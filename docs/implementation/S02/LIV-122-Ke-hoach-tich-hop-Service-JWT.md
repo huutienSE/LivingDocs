@@ -48,3 +48,13 @@ GitHub xác nhận nhánh `test2` có đầu nguồn `4eaae721457b47fe04dc3cadc0
 - V3 ghi `refs/heads/test2`, `PRESENT`, SHA B, `sourceRevision=1`. Bằng chứng đã lọc của lượt chạy nằm trong `backend/repository-integration-service/target/liv122-test2/evidence.json`.
 
 S02 chưa ghi nhận A trên chính `test2` trước khi người dùng tạo commit B. Vì vậy lượt này chứng minh SHA cũ thực bị từ chối và SHA mới được chấp nhận. Phép kiểm tăng phiên bản qua thay đổi thực còn cần một commit tiếp theo trên `test2`, lấy B vừa ghi làm mốc và đối chiếu quan sát sau thay đổi với `sourceRevision=1`.
+
+## Hoàn tất kiểm thử chuyển đầu nguồn test2 ngày 27/11/2026
+
+Sau khi S02 đã quan sát B với `sourceRevision=1`, người dùng tạo commit mới trên chính `test2`. GitHub xác nhận đầu nguồn mới C là `b26ba429a0a51e070ee7056876851d8cd30c5e81`, có commit cha B `4eaae721457b47fe04dc3cadc095b5f1b448a1c9`.
+
+- Ba lượt API-069 trả C và API-070 trả `PASS/CURRENT` với C, dùng JWT do S01 cấp qua HTTPS và GitHub App thật.
+- Gửi B cho `explicitSha` của API-069 và `boundHeadSha` của API-070 đều nhận `409 STALE_SHA`.
+- PostgreSQL trước lượt gọi vẫn giữ B với `sourceRevision=1`; sau lượt gọi giữ C với `sourceRevision=2`. Các lượt đọc/xác minh cùng C tiếp tục trả phiên bản 2.
+- Sai thao tác hoặc ID kết nối vẫn trả 403, sai workspace hoặc nhánh không theo dõi trả 404. Ca nguồn không khả dụng không chạy lại trong lượt này.
+- Bằng chứng đã lọc nằm tại `backend/repository-integration-service/target/liv122-test2/transition-evidence.json`. Lượt này hoàn tất ca thay đổi đầu nguồn thực trên một đích đã được S02 quan sát trước thay đổi. Các ca PR/fork, đo thời gian đầy đủ và bàn giao S03/S04 vẫn theo phạm vi mở của kế hoạch.
