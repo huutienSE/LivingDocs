@@ -610,10 +610,9 @@ paths:
       - S02 Internal
       operationId: api069_post
       summary: Resolve authoritative source head
-      description: 'LD-API-001 API-069. HTTP adapter implemented locally in LIV-122. Production service identity claim
-        contract is pending: requests are denied by default until trusted decoder and scoped workload mapper are integrated.
-        Test-only signed JWTs do not prove S03/S04 integration. Maximum request body 16 KiB; unknown/duplicate JSON
-        fields are rejected.'
+      description: 'LD-API-001 API-069. Requires an S01 Service JWT for workload:s03, audience livingdocs-s02-internal
+        and operation source:resolve. The token binds the method, path, tenant, workspace and repository connection.
+        Missing JWKS trust denies requests. Maximum request body 16 KiB; unknown/duplicate JSON fields are rejected.'
       x-api-id: API-069
       x-contract-state: INTERNAL_CANDIDATE
       x-gateway-exposure: not-enabled
@@ -860,10 +859,9 @@ paths:
       - S02 Internal
       operationId: api070_post
       summary: Validate bound source head
-      description: 'LD-API-001 API-070. HTTP adapter implemented locally in LIV-122. Production service identity claim
-        contract is pending: requests are denied by default until trusted decoder and scoped workload mapper are integrated.
-        Test-only signed JWTs do not prove S03/S04 integration. Maximum request body 16 KiB; unknown/duplicate JSON
-        fields are rejected.'
+      description: 'LD-API-001 API-070. Requires an S01 Service JWT for workload:s04, audience livingdocs-s02-internal
+        and operation source:validate. The token binds the method, path, tenant, workspace and repository connection.
+        Missing JWKS trust denies requests. Maximum request body 16 KiB; unknown/duplicate JSON fields are rejected.'
       x-api-id: API-070
       x-contract-state: INTERNAL_CANDIDATE
       x-gateway-exposure: not-enabled

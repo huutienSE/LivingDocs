@@ -286,6 +286,15 @@ class SourceHttpTests {
             var actualRequired = new TreeSet<String>(); actual.path("required").forEach(value -> actualRequired.add(value.asString()));
             var expectedRequired = new TreeSet<String>(); expected.path("required").forEach(value -> expectedRequired.add(value.asString()));
             assertEquals(expectedRequired, actualRequired, name + ": required");
+            if (name.equals("SourceSnapshotView") || name.equals("SourceValidationReceipt")) {
+                for (String property : expectedFields) {
+                    for (String constraint : List.of("pattern", "minLength", "maxLength")) {
+                        assertEquals(expected.path("properties").path(property).path(constraint),
+                                actual.path("properties").path(property).path(constraint),
+                                name + "." + property + ": " + constraint);
+                    }
+                }
+            }
         }
     }
 

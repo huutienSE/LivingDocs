@@ -1,6 +1,7 @@
 package com.livingdocs.dto.response;
 
 import com.livingdocs.dto.request.SourceTargetKind;
+import com.livingdocs.dto.SourceWirePatterns;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;
@@ -13,15 +14,15 @@ import lombok.Getter;
 public class SourceValidationReceipt {
     @Schema(allowableValues = "PASS") private final String validationStatus;
     @Schema(allowableValues = "CURRENT") private final String reason;
-    private final UUID validationId;
-    private final UUID tenantId;
-    private final UUID workspaceId;
-    private final UUID repositoryConnectionId;
+    @Schema(pattern = SourceWirePatterns.UUID) private final UUID validationId;
+    @Schema(pattern = SourceWirePatterns.UUID) private final UUID tenantId;
+    @Schema(pattern = SourceWirePatterns.UUID) private final UUID workspaceId;
+    @Schema(pattern = SourceWirePatterns.UUID) private final UUID repositoryConnectionId;
     private final SourceTargetKind targetKind;
-    private final String targetRef;
-    private final String validatedHeadSha;
-    private final String configRevision;
-    private final String sourceRevision;
+    @Schema(minLength = 1, maxLength = 512) private final String targetRef;
+    @Schema(pattern = SourceWirePatterns.SHA) private final String validatedHeadSha;
+    @Schema(minLength = 1, maxLength = 255, pattern = "\\S") private final String configRevision;
+    @Schema(pattern = "^[1-9][0-9]{0,18}$") private final String sourceRevision;
     private final Instant checkedAt;
     private final Instant expiresAt;
 

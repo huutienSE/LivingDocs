@@ -6,6 +6,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -22,15 +25,16 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.web.client.RestTemplate;
 
 @Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(SourceServiceJwtConfiguration.TrustProperties.class)
 public class SourceServiceJwtConfiguration {
     private static final Duration JWKS_TIMEOUT = Duration.ofSeconds(2);
     private static final String AUDIENCE = "livingdocs-s02-internal";
 
     @Bean
     JwtDecoder sourceServiceJwtDecoder(
-            @Value("${livingdocs.source.security.service-jwks-uri:}") String jwksUri,
-            @Value("${livingdocs.source.security.service-issuer:urn:livingdocs:s01}") String issuer,
+            TrustProperties trust,
             @Value("${livingdocs.source.http.allow-insecure-transport:false}") boolean allowInsecure) {
+        String jwksUri = trust.jwksUri;
         if (jwksUri.isBlank()) {
             return token -> { throw new JwtException("Source service token trust is not configured"); };
         }
@@ -49,7 +53,7 @@ public class SourceServiceJwtConfiguration {
                 .jwsAlgorithm(SignatureAlgorithm.RS256)
                 .restOperations(new RestTemplate(requests)).build();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                new JwtIssuerValidator(issuer), new JwtTimestampValidator(Duration.ZERO),
+                new JwtIssuerValidator(trust.issuer), new JwtTimestampValidator(Duration.ZERO),
                 SourceServiceJwtConfiguration::validateServiceToken));
         return decoder;
     }
@@ -69,5 +73,16 @@ public class SourceServiceJwtConfiguration {
             return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"));
         }
         return OAuth2TokenValidatorResult.success();
+    }
+
+    @ConfigurationProperties("livingdocs.source.security")
+    static final class TrustProperties {
+        private final String jwksUri;
+        private final String issuer;
+
+        TrustProperties(@DefaultValue("") String serviceJwksUri, @DefaultValue("urn:livingdocs:s01") String serviceIssuer) {
+            this.jwksUri = serviceJwksUri == null ? "" : serviceJwksUri;
+            this.issuer = serviceIssuer;
+        }
     }
 }

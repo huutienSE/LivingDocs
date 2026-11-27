@@ -10,4 +10,30 @@ S01 đã có API cấp JWT dịch vụ (Service JWT), ký RS256, hiệu lực 60
 
 Mỗi lát cắt có một commit cục bộ sau khi kiểm thử. Ca gọi S01 thật cần bộ đăng ký workload S03/S04, cấu hình TLS và kết nối kho đã cấp quyền truy cập. Không ghi khóa riêng, JWT hay mật khẩu vào kết quả kiểm thử.
 
+## Chạy lại kiểm thử tích hợp
+
+1. Dùng PostgreSQL thử nghiệm riêng, áp dụng Flyway V1–V3 cho S02 và nạp kết nối thật theo [hướng dẫn dữ liệu thử GitHub](LIV-122-Kiem-thu-GitHub-that.md). Đăng ký workload `s03` cho `source:resolve` và `s04` cho `source:validate` ở S01.
+2. Chạy S01 và S02 bằng HTTPS với chứng chỉ khớp tên máy chủ. Đặt `LIVINGDOCS_SOURCE_SERVICE_JWKS_URI` thành URL HTTPS `/.well-known/jwks.json` của S01, và cấu hình JVM của S02 tin CA ký chứng chỉ S01. Mặc định S02 tin issuer `urn:livingdocs:s01`. Để trống JWKS URI sẽ giữ chế độ từ chối.
+3. Từ thư mục gốc, chạy lệnh dưới đây. Thay giá trị SHA bằng đầu nguồn kiểm trực tiếp trên GitHub. Script hỏi mật khẩu thử nghiệm của các workload và ghi bằng chứng đã lọc. Tùy chọn `--ca-file` chỉ cần khi CA chưa có trong chuỗi tin cậy của Python.
+
+```powershell
+python scripts/verify_liv122.py `
+  --s01 https://127.0.0.1:18481 --s02 https://127.0.0.1:18482 `
+  --ca-file 'C:/path/to/local-ca.pem' `
+  --tenant 12200000-0000-4000-8000-000000000001 `
+  --workspace 12200000-0000-4000-8000-000000000002 `
+  --connection 12200000-0000-4000-8000-000000000004 `
+  --expected-sha '<SHA-hien-hanh-tu-GitHub>' `
+  --samples 5 --output backend/repository-integration-service/target/liv122-evidence.json
+```
+
+Khi đầu nguồn đã thực sự chuyển từ A sang B, chạy lại với `--expected-sha B --previous-sha A` từ bằng chứng lần trước. Script kiểm cả hai API từ chối A. Đối chiếu V3 để xác nhận B và `sourceRevision` mới. Để kiểm 503, chuẩn bị một kết nối thử riêng không có khóa App dùng được rồi truyền `--unavailable-connection` và `--unavailable-config-revision` của kết nối đó.
+
+## Bằng chứng kiểm thử cục bộ ngày 27/11/2026
+
+- S01 và S02 chạy trên HTTPS với chứng chỉ thử được kiểm tra, PostgreSQL 17 dùng dữ liệu thử riêng. S01 cấp mã qua API thực cho S03/S04 thử nghiệm. S02 đọc nhánh `refs/heads/main` qua GitHub App thật và trả SHA `351ee46328288729148635e218491be161767f77`. API-070 trả `PASS/CURRENT` trong 5 lượt. PostgreSQL ghi `PRESENT`, `sourceRevision=1` và không ghi đầu nguồn cho kết nối thử thiếu khóa.
+- Cả hai API trả 403 khi dùng mã sai thao tác, 404 khi sai workspace hoặc đích nhánh, 409 khi SHA kỳ vọng khác đầu nguồn và 503 cho kết nối thử thiếu khóa. Mã tương quan và tiêu đề `Cache-Control: no-store` được kiểm trên các phản hồi S02.
+- Độ trễ HTTP cục bộ của lượt 5 mẫu trên gói S02 cuối cùng có p50/p95 khoảng 1,42/3,27 giây cho API-069 và 1,22/1,65 giây cho API-070. Đây là phép đo tuần tự của máy gọi, chưa đủ để chốt ngân sách thời gian, tải hay phân vị vận hành.
+- Còn mở ca đổi đầu nguồn thực A→B, kiểm thử PR/fork bằng fixture thật, kiểm thử từ tiến trình S03/S04 và phép đo theo từng chặng với tải và lỗi theo HLD §10.5. Hai tuyến vẫn mang trạng thái `INTERNAL_CANDIDATE` và không được đưa qua Gateway công khai.
+
 [Bàn giao JWT từ S01](../authorization/LIV-138-pr2-service-jwt-fresh-authorization.md) · [Hợp đồng OpenAPI S02](../../../contracts/openapi/s02-repository.yaml)
