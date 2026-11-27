@@ -58,3 +58,14 @@ Sau khi S02 đã quan sát B với `sourceRevision=1`, người dùng tạo comm
 - PostgreSQL trước lượt gọi vẫn giữ B với `sourceRevision=1`; sau lượt gọi giữ C với `sourceRevision=2`. Các lượt đọc/xác minh cùng C tiếp tục trả phiên bản 2.
 - Sai thao tác hoặc ID kết nối vẫn trả 403, sai workspace hoặc nhánh không theo dõi trả 404. Ca nguồn không khả dụng không chạy lại trong lượt này.
 - Bằng chứng đã lọc nằm tại `backend/repository-integration-service/target/liv122-test2/transition-evidence.json`. Lượt này hoàn tất ca thay đổi đầu nguồn thực trên một đích đã được S02 quan sát trước thay đổi. Các ca PR/fork, đo thời gian đầy đủ và bàn giao S03/S04 vẫn theo phạm vi mở của kế hoạch.
+
+## Bằng chứng PR và nhánh xóa/phục hồi ngày 27/11/2026
+
+Môi trường vẫn là S01/S02 qua HTTPS, PostgreSQL 17 biệt lập và GitHub App thật với kho `TienTuiTeen1405/livingdocs-s02-test`. GitHub xác nhận [PR #1](https://github.com/TienTuiTeen1405/livingdocs-s02-test/pull/1) thuộc cùng kho, đã merge, có SHA đầu PR `4a15cb6bf9d9b523e169addb13f1a77b4fe8b51c` và SHA merge khác `da8fa82ba4f5d4d0cc3fec5a114af4c445b58216`. Theo hợp đồng hiện tại, PR đã merge vẫn có thể đọc đầu nguồn nếu GitHub còn trả đủ danh tính và ref.
+
+- Hai lượt API-069/070 cho `targetKind=PR`, `targetRef=1` trả đúng SHA đầu PR và `PASS/CURRENT`; V3 ghi `PRESENT`, `sourceRevision=1`. SHA kỳ vọng khác trả `409 STALE_SHA`; sai thao tác/ID kết nối trả 403 và sai workspace trả 404. Bằng chứng đã lọc: `backend/repository-integration-service/target/liv122-test2/pr1-evidence.json`.
+- Tạo nhánh thử riêng [`codex/liv122-head-slash`](https://github.com/TienTuiTeen1405/livingdocs-s02-test/tree/codex/liv122-head-slash) từ commit `4a15cb6…`, khai báo theo dõi trong PostgreSQL thử. Hai lượt API-069/070 trả đúng SHA và `PASS/CURRENT`; V3 ghi `PRESENT`, `sourceRevision=1`. Bằng chứng: `target/liv122-test2/slash-branch-evidence.json` của S02.
+- Xóa chính nhánh thử đó trên GitHub. API-069 trả `404 UNKNOWN_REF`, V3 ghi `ABSENT`, SHA trống và tăng `sourceRevision` từ 1 lên 2. API-070 với `configRevision=v1:5:1` cũng trả `404 UNKNOWN_REF`. Lần đầu dùng nhầm revision cũ `v1:4:1` nên nhận `409` trước khi chạy lại; thêm nhánh theo dõi đã tăng revision cấu hình kết nối từ 4 lên 5.
+- Khôi phục nhánh bằng nút Restore của GitHub, vẫn trỏ commit `4a15cb6…`. Hai lượt API-069/070 lại trả SHA đó và `PASS/CURRENT`; V3 chuyển `ABSENT → PRESENT`, `sourceRevision=3`. Bằng chứng: `target/liv122-test2/restored-branch-evidence.json` của S02.
+
+Các kết quả này hoàn tất ca PR cùng kho có SHA head khác SHA merge, nhánh chứa dấu `/`, nhánh thật bị xóa và phục hồi. Chưa kiểm PR từ fork, các lỗi upstream/quyền bị thu hồi, toàn bộ ngân sách thời gian hay tiến trình tiêu thụ S03/S04 thật. Không có commit mã dự án nào được push trong lượt kiểm thử này.
