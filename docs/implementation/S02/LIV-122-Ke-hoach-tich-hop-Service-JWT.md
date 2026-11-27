@@ -37,3 +37,14 @@ Khi đầu nguồn đã thực sự chuyển từ A sang B, chạy lại với `
 - Còn mở ca đổi đầu nguồn thực A→B, kiểm thử PR/fork bằng fixture thật, kiểm thử từ tiến trình S03/S04 và phép đo theo từng chặng với tải và lỗi theo HLD §10.5. Hai tuyến vẫn mang trạng thái `INTERNAL_CANDIDATE` và không được đưa qua Gateway công khai.
 
 [Bàn giao JWT từ S01](../authorization/LIV-138-pr2-service-jwt-fresh-authorization.md) · [Hợp đồng OpenAPI S02](../../../contracts/openapi/s02-repository.yaml)
+
+## Bằng chứng nhánh test2 ngày 27/11/2026
+
+GitHub xác nhận nhánh `test2` có đầu nguồn `4eaae721457b47fe04dc3cadc095b5f1b448a1c9` (B), với commit cha `351ee46328288729148635e218491be161767f77` (A). S01 và S02 chạy HTTPS trên môi trường thử nghiệm biệt lập, S01 cấp JWT thật và S02 dùng GitHub App đọc kho `TienTuiTeen1405/livingdocs-s02-test`.
+
+- Ba lượt đọc/xác minh B qua API-069/070 đạt `SOURCE_RESOLVED` và `PASS/CURRENT`.
+- API-069 với `explicitSha=A` và API-070 với `boundHeadSha=A` đều trả `409 STALE_SHA`.
+- Ca sai thao tác hoặc ID kết nối trả 403; sai workspace hoặc nhánh không được theo dõi trả 404.
+- V3 ghi `refs/heads/test2`, `PRESENT`, SHA B, `sourceRevision=1`. Bằng chứng đã lọc của lượt chạy nằm trong `backend/repository-integration-service/target/liv122-test2/evidence.json`.
+
+S02 chưa ghi nhận A trên chính `test2` trước khi người dùng tạo commit B. Vì vậy lượt này chứng minh SHA cũ thực bị từ chối và SHA mới được chấp nhận. Phép kiểm tăng phiên bản qua thay đổi thực còn cần một commit tiếp theo trên `test2`, lấy B vừa ghi làm mốc và đối chiếu quan sát sau thay đổi với `sourceRevision=1`.
