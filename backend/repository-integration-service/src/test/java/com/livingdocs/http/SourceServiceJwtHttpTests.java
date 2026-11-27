@@ -15,8 +15,10 @@ import com.livingdocs.exception.SourceProblems;
 import com.livingdocs.mapper.SourceHttpMapperImpl;
 import com.livingdocs.model.SourceResolveResult;
 import com.livingdocs.model.SourceScope;
+import com.livingdocs.model.SourceValidationResult;
 import com.livingdocs.model.TargetKind;
 import com.livingdocs.model.ValidationReason;
+import com.livingdocs.model.ValidationStatus;
 import com.livingdocs.security.S01SourceServiceIdentityMapper;
 import com.livingdocs.service.SourceResolveService;
 import com.livingdocs.service.SourceValidationService;
@@ -103,6 +105,30 @@ class SourceServiceJwtHttpTests {
     }
 
     @Test
+    void s04ReceivesEvidenceForTheCurrentBoundHead() throws Exception {
+        Instant now = Instant.now();
+        var scope = new SourceScope(TENANT, WORKSPACE);
+        when(validator.validate(eq(scope), any())).thenReturn(new SourceValidationResult(
+                UUID.randomUUID(), TENANT, WORKSPACE, REPOSITORY, TargetKind.BRANCH, REF, SHA, "v1:1:1",
+                ValidationStatus.PASS, ValidationReason.CURRENT, SHA, "1", now, now.plusSeconds(30)));
+
+        request(VALIDATE, token("workload:s04", "source:validate", VALIDATE, claims -> {}), REPOSITORY)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SOURCE_VALIDATED"))
+                .andExpect(jsonPath("$.data.validationStatus").value("PASS"))
+                .andExpect(jsonPath("$.data.reason").value("CURRENT"))
+                .andExpect(jsonPath("$.data.validatedHeadSha").value(SHA));
+    }
+
+    @Test
+    void s04ValidateTokenCannotBeUsedToResolveOrReadAnotherConnection() throws Exception {
+        String bearer = token("workload:s04", "source:validate", VALIDATE, claims -> {});
+        request(RESOLVE, bearer, REPOSITORY).andExpect(status().isForbidden());
+        request(VALIDATE, bearer, UUID.randomUUID()).andExpect(status().isForbidden());
+        verifyNoInteractions(resolver, validator);
+    }
+
+    @Test
     void s03ResolveTokenCannotAccessValidateOrAnotherConnection() throws Exception {
         String bearer = token("workload:s03", "source:resolve", RESOLVE, claims -> {});
         request(VALIDATE, bearer, REPOSITORY).andExpect(status().isForbidden())
@@ -134,12 +160,13 @@ class SourceServiceJwtHttpTests {
     }
 
     private ResultActions request(String path, String bearer, UUID connection) throws Exception {
+        String binding = VALIDATE.equals(path) ? ",\"boundHeadSha\":\"" + SHA + "\",\"configRevision\":\"v1:1:1\"" : "";
         return mvc.perform(post(path).servletPath(path)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"repositoryConnectionId":"%s","targetKind":"TRACKED_BRANCH","targetRef":"%s"}
-                        """.formatted(connection, REF)));
+                        {"repositoryConnectionId":"%s","targetKind":"TRACKED_BRANCH","targetRef":"%s"%s}
+                        """.formatted(connection, REF, binding)));
     }
 
     private static String token(String workload, String operation, String path, Consumer<JWTClaimsSet.Builder> customize)

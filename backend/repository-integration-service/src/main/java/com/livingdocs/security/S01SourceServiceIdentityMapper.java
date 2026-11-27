@@ -28,7 +28,7 @@ public final class S01SourceServiceIdentityMapper implements SourceServiceIdenti
             throw invalidIdentity();
         }
 
-        var scope = new SourceScope(uuidClaim(jwt, "tenant_id"), uuidClaim(jwt, "workspace_id"));
+        var scope = new SourceScope(uuidClaim(jwt, "tenant_id"), uuidClaim(jwt, "workspace_id"), jwt.getExpiresAt());
         return new SourceServiceAuthentication(workload, scope, uuidClaim(jwt, "repository_connection_id"),
                 List.of(new SimpleGrantedAuthority((String) operation)));
     }

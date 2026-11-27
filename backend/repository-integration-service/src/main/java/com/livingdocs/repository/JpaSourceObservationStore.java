@@ -5,8 +5,11 @@ import com.livingdocs.entity.SourceTargetKey;
 import com.livingdocs.exception.SourceApiException;
 import com.livingdocs.exception.SourceApiException.UnavailableReason;
 import com.livingdocs.model.SourceRequestDeadline;
+import com.livingdocs.model.SourceScope;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -53,13 +56,15 @@ public class JpaSourceObservationStore {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
     public WriteResult writeObservation(SourceTargetKey target, String authorityId, String expectedConfigRevision,
-                                        long expectedVersion, Observation observation) {
+                                        long expectedVersion, Observation observation, Instant identityExpiresAt) {
         if (expectedVersion < 0) {
             throw new IllegalArgumentException("Observation version must be non-negative");
         }
         Objects.requireNonNull(observation);
+        SourceScope.requireActiveIdentity(identityExpiresAt, Clock.systemUTC());
         SourceRequestDeadline.check();
         Outcome access = lockAndCheckTarget(target, authorityId, expectedConfigRevision);
+        SourceScope.requireActiveIdentity(identityExpiresAt, Clock.systemUTC());
         if (access != Outcome.ACCEPTED) {
             return rejected(access);
         }
@@ -81,6 +86,7 @@ public class JpaSourceObservationStore {
 
         SourceTargetHeadEntity head = heads.findByTargetAndAuthorityRepositoryId(target, authorityId)
                 .orElseThrow(JpaSourceObservationStore::unavailable);
+        SourceScope.requireActiveIdentity(identityExpiresAt, Clock.systemUTC());
         SourceRequestDeadline.check();
         return new WriteResult(Outcome.ACCEPTED, head);
     }

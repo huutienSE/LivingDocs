@@ -109,7 +109,8 @@ public class SourceResolveServiceImpl implements SourceResolveService {
                     Long.toString(commit.getSourceRepositoryId()), commit.getSha().toLowerCase(Locale.ROOT));
             SourceRequestDeadline.check();
             var written = observations.writeObservation(target, authorityId, configRevision,
-                    read.getObservationVersion(), observation);
+                    read.getObservationVersion(), observation, scope.serviceTokenExpiresAt());
+            scope.requireActiveIdentity(java.time.Clock.systemUTC());
             SourceRequestDeadline.check();
             if (written.getOutcome() != JpaSourceObservationStore.Outcome.ACCEPTED) {
                 return result(scope, request, writeFailure(written.getOutcome()), null, null);

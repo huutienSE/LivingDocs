@@ -6,6 +6,7 @@ import com.livingdocs.entity.SourceTargetHeadEntity;
 import com.livingdocs.entity.SourceTargetHeadEntity.HeadState;
 import com.livingdocs.entity.SourceTargetKey;
 import com.livingdocs.exception.SourceApiException;
+import com.livingdocs.exception.SourceApiError;
 import com.livingdocs.exception.SourceApiException.UnavailableReason;
 import com.livingdocs.model.SourceConnection;
 import com.livingdocs.model.SourceScope;
@@ -67,6 +68,27 @@ class SourceValidationServiceTests {
             assertFailure(limited.validate(SCOPE, request()), ValidationReason.SOURCE_UNAVAILABLE);
             verifyNoInteractions(store);
         }
+    }
+
+    @Test
+    void serviceIdentityExpiringDuringTheReadCannotWriteOrReturnEvidence() {
+        var scope = new SourceScope(SCOPE.tenantId(), SCOPE.workspaceId(), NOW.plusSeconds(1));
+        var time = new java.util.concurrent.atomic.AtomicReference<>(NOW);
+        Clock advancing = new Clock() {
+            public ZoneId getZone() { return ZoneOffset.UTC; }
+            public Clock withZone(ZoneId zone) { return this; }
+            public Instant instant() { return time.get(); }
+        };
+        when(github.readCurrent(scope, REPO, TargetKind.BRANCH, REF, CONFIG)).thenAnswer(invocation -> {
+            time.set(NOW.plusSeconds(1));
+            return new Result(Outcome.OBSERVED, new SourceConnection(SCOPE, REPO, CONFIG, true),
+                    commit(123456L, 123456L, SHA), AUTHORITY, 6);
+        });
+
+        var validation = new SourceValidationServiceImpl(github, store, advancing, VALIDITY);
+        var failure = assertThrows(SourceApiException.class, () -> validation.validate(scope, request()));
+        assertEquals(SourceApiError.INVALID_SERVICE_IDENTITY, failure.getError());
+        verifyNoInteractions(store);
     }
 
     @Test
@@ -166,7 +188,7 @@ class SourceValidationServiceTests {
 
         org.mockito.Mockito.reset(github);
         stubObserved(request(), commit(123456L, 123456L, SHA));
-        when(store.writeObservation(any(), eq(AUTHORITY), eq(CONFIG), eq(6L), any()))
+        when(store.writeObservation(any(), eq(AUTHORITY), eq(CONFIG), eq(6L), any(), eq(null)))
                 .thenThrow(new DataAccessResourceFailureException(secret));
         assertUnavailable(service.validate(SCOPE, request()), secret);
     }
@@ -219,7 +241,7 @@ class SourceValidationServiceTests {
         var write = mock(WriteResult.class);
         when(write.getOutcome()).thenReturn(JpaSourceObservationStore.Outcome.ACCEPTED);
         when(write.getHead()).thenReturn(head);
-        when(store.writeObservation(eq(target), eq(AUTHORITY), eq(CONFIG), eq(6L), any())).thenReturn(write);
+        when(store.writeObservation(eq(target), eq(AUTHORITY), eq(CONFIG), eq(6L), any(), eq(null))).thenReturn(write);
     }
 
     private static CommitObservation commit(long authority, long repository, String sha) {

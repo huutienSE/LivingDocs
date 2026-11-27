@@ -100,6 +100,7 @@ public class SourceValidationServiceImpl implements SourceValidationService {
         try {
             var read = github.readCurrent(scope, request.repositoryConnectionId(), request.targetKind(),
                     request.targetRef(), request.expectedConfigRevision());
+            scope.requireActiveIdentity(clock);
             SourceRequestDeadline.check();
             boolean absent = read.getOutcome() == GitHubSourceLookup.Outcome.REF_ABSENT;
             if (!absent && read.getOutcome() != GitHubSourceLookup.Outcome.OBSERVED) {
@@ -133,7 +134,8 @@ public class SourceValidationServiceImpl implements SourceValidationService {
                     : Observation.present(Long.toString(commit.getSourceRepositoryId()), commit.getSha());
             SourceRequestDeadline.check();
             var written = observations.writeObservation(target, authorityId, request.expectedConfigRevision(),
-                    read.getObservationVersion(), observation);
+                    read.getObservationVersion(), observation, scope.serviceTokenExpiresAt());
+            scope.requireActiveIdentity(clock);
             SourceRequestDeadline.check();
             if (written.getOutcome() != JpaSourceObservationStore.Outcome.ACCEPTED) {
                 return result(validationId, scope, request, writeFailure(written.getOutcome()), null, checkedAt, expiresAt);
