@@ -17,6 +17,9 @@ server:
 
 livingdocs:
   source:
+    security:
+      service-issuer: ${LIVINGDOCS_SOURCE_SERVICE_ISSUER:urn:livingdocs:s01}
+      service-jwks-uri: ${LIVINGDOCS_SOURCE_SERVICE_JWKS_URI:}
     request-timeout: "${LIVINGDOCS_SOURCE_REQUEST_TIMEOUT_SECONDS:15}s"
     github:
       client-id: ${LIVINGDOCS_SOURCE_GITHUB_CLIENTID:}

@@ -5,7 +5,7 @@ import com.livingdocs.exception.SourceProblems;
 import com.livingdocs.security.SourceServiceIdentityMapper;
 import com.livingdocs.security.SourceBodyLimitFilter;
 import com.livingdocs.security.SourceTransportFilter;
-import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -20,23 +20,12 @@ import org.springframework.security.config.ObjectPostProcessor;
 
 @Configuration(proxyBeanMethods = false)
 public class SourceSecurityConfiguration {
-    private static SourceServiceIdentityMapper denyUnconfiguredIdentity() {
-        // Chưa có contract claim workload/scope: tuyệt đối không suy quyền từ user JWT/header/body.
-        return jwt -> { throw new AuthenticationServiceException("Service identity contract is not configured"); };
-    }
-
-    private static JwtDecoder denyUnconfiguredTrust() {
-        return token -> { throw new org.springframework.security.oauth2.jwt.JwtException(
-                "Service token trust is not configured"); };
-    }
-
     @Bean
-    SecurityFilterChain sourceSecurityFilterChain(HttpSecurity http, ObjectProvider<JwtDecoder> decoders,
-                                                ObjectProvider<SourceServiceIdentityMapper> identityMappers,
+    SecurityFilterChain sourceSecurityFilterChain(HttpSecurity http,
+                                                @Qualifier("sourceServiceJwtDecoder") JwtDecoder decoder,
+                                                @Qualifier("sourceServiceIdentity") SourceServiceIdentityMapper identities,
                                                 SourceProblems problems,
                                                 @Value("${livingdocs.source.http.allow-insecure-transport:false}") boolean allowInsecure) throws Exception {
-        JwtDecoder decoder = decoders.getIfAvailable(SourceSecurityConfiguration::denyUnconfiguredTrust);
-        SourceServiceIdentityMapper identities = identityMappers.getIfAvailable(SourceSecurityConfiguration::denyUnconfiguredIdentity);
         http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable())

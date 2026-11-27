@@ -1,0 +1,73 @@
+package com.livingdocs.config;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.web.client.RestTemplate;
+
+@Configuration(proxyBeanMethods = false)
+public class SourceServiceJwtConfiguration {
+    private static final Duration JWKS_TIMEOUT = Duration.ofSeconds(2);
+    private static final String AUDIENCE = "livingdocs-s02-internal";
+
+    @Bean
+    JwtDecoder sourceServiceJwtDecoder(
+            @Value("${livingdocs.source.security.service-jwks-uri:}") String jwksUri,
+            @Value("${livingdocs.source.security.service-issuer:urn:livingdocs:s01}") String issuer,
+            @Value("${livingdocs.source.http.allow-insecure-transport:false}") boolean allowInsecure) {
+        if (jwksUri.isBlank()) {
+            return token -> { throw new JwtException("Source service token trust is not configured"); };
+        }
+        URI uri = URI.create(jwksUri);
+        if (uri.getHost() == null || uri.getUserInfo() != null || uri.getFragment() != null
+                || !("https".equalsIgnoreCase(uri.getScheme())
+                     || (allowInsecure && "http".equalsIgnoreCase(uri.getScheme())))) {
+            throw new IllegalArgumentException("Source service JWKS must use a trusted HTTPS URL");
+        }
+
+        var http = HttpClient.newBuilder().connectTimeout(JWKS_TIMEOUT)
+                .followRedirects(HttpClient.Redirect.NEVER).build();
+        var requests = new JdkClientHttpRequestFactory(http);
+        requests.setReadTimeout(JWKS_TIMEOUT);
+        var decoder = NimbusJwtDecoder.withJwkSetUri(uri.toString())
+                .jwsAlgorithm(SignatureAlgorithm.RS256)
+                .restOperations(new RestTemplate(requests)).build();
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                new JwtIssuerValidator(issuer), new JwtTimestampValidator(Duration.ZERO),
+                SourceServiceJwtConfiguration::validateServiceToken));
+        return decoder;
+    }
+
+    private static OAuth2TokenValidatorResult validateServiceToken(Jwt jwt) {
+        Instant issued = jwt.getIssuedAt();
+        Instant starts = jwt.getNotBefore();
+        Instant expires = jwt.getExpiresAt();
+        Instant now = Instant.now();
+        if (!List.of(AUDIENCE).equals(jwt.getAudience())
+                || !"service".equals(jwt.getClaims().get("token_use"))
+                || !(jwt.getHeaders().get("kid") instanceof String kid) || kid.isBlank()
+                || !(jwt.getClaims().get("jti") instanceof String id) || id.isBlank()
+                || issued == null || starts == null || expires == null
+                || issued.isAfter(now) || !expires.isAfter(now) || starts.isBefore(issued)
+                || !expires.isAfter(starts) || Duration.between(issued, expires).compareTo(Duration.ofSeconds(60)) > 0) {
+            return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"));
+        }
+        return OAuth2TokenValidatorResult.success();
+    }
+}
