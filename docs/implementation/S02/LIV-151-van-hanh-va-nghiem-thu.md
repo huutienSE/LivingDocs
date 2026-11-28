@@ -24,7 +24,7 @@ sequenceDiagram
     S-->>FE: 201, authorizationUrl, installationUrl, nonce cookie
     FE->>GH: Chuyển trình duyệt tới authorizationUrl
     U->>GH: Chấp thuận hoặc từ chối
-    GH->>G: GET callback?state&code (hoặc error), nonce cookie
+    GH->>G: GET callback?state&code (hoặc error)&iss tùy chọn, nonce cookie
     G->>S: Callback GET duy nhất không yêu cầu JWT LivingDocs
     S->>DB: Kiểm state/cookie/binding; CAS PENDING -> EXCHANGING
     S->>GH: Đổi code + PKCE; GET /user
@@ -59,6 +59,12 @@ Các tham chiếu bổ sung: pinned S01 JWKS HTTPS, pinned S01 base HTTPS, brows
 Compose chỉ mount secret directory read-only. Bố cục: `app/<filename>.pem`, `client-secret`, `state/v1.key`, `credential/v1.key`; cấu hình `S02_GITHUB_SECRETS_DIR` trỏ ra ngoài repository. Các biến HTTPS phải trỏ tới địa chỉ tin cậy; không đổi thành HTTP Docker DNS để vượt kiểm tra trust. Triển khai TLS trực tiếp hoặc cấu hình trust proxy giới hạn ở hạ tầng đã duyệt; không bật tin mọi X-Forwarded-* từ client. Local fixture chỉ bật `allow-local-http` trên loopback.
 
 Gateway chỉ mở đúng method/path của sáu operation. Callback dùng state + cookie, các operation còn lại yêu cầu JWT S01. Không mở S01 OAuth callback hoặc source workload routes. CORS credentials vẫn false: FE onboarding chạy cùng origin với Gateway. Response timeout route 12 giây, filter bao trùm cả response body; các route khác giữ 5 giây. Nếu body đã commit rồi bị timeout, kết nối bị hủy, không viết chèn Problem vào JSON dở.
+
+GitHub.com có thể thêm `iss=https://github.com/login/oauth` vào callback OAuth. S02 chấp nhận `iss` tùy chọn với đúng giá trị issuer GitHub.com và từ chối issuer khác, tham số lặp hoặc query lạ. [GitHub OAuth issuer](https://docs.github.com/en/apps/github-authentication-discovery-endpoints#issuer).
+
+Demo Postman local: chạy `tests/postman/setup-liv151-flow1-env.sh` sau khi fixture `run_flow1_s01_s02.py --postman` báo `READY`. Script tạo `target/liv151-postman-import/PRIVATE.postman_environment.json` chứa đủ biến từ fixture đang chạy; dùng `--context-id <UUID>` để điền ID mới từ trang browser completion. Import file này cùng `tests/postman/liv151-real-flow1.postman_collection.json`. File private nằm trong `target` và không được Share/Persist lên Postman Cloud; `contextId` hết hạn cần tạo lại consent browser.
+
+Nhóm 4 và 7 của collection bỏ qua request nếu `contextId` còn trống, tránh gửi query sai gây `400 INVALID_REQUEST`. Sau browser consent, nhập `contextId` mới và chạy lại nhóm 4 trong 15 phút. Grant dùng `grantIdempotencyKey` cố định của phiên fixture: gửi lại cùng key, actor và payload trả về chính grant cũ; key mới khi đã có grant ACTIVE sẽ bị S01 trả `409 GRANT_CONFLICT` đúng contract. Muốn diễn lại bước tạo grant mới, khởi động fixture database mới thay vì sửa khóa trong phiên cũ.
 
 ## Checklist kiểm thử cuối task
 
