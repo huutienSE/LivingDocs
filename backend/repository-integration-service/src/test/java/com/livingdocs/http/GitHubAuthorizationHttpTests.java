@@ -197,7 +197,12 @@ class GitHubAuthorizationHttpTests {
             String id = data.path("contextId").asString();
             String state = java.util.Arrays.stream(java.net.URI.create(data.path("authorizationUrl").asString()).getRawQuery().split("&"))
                     .filter(p -> p.startsWith("state=")).findFirst().orElseThrow().substring(6);
-            var callback = client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(base + "/authorization/callback?state=" + state + "&code=fixture-code"))
+            var wrongIssuer = client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(base + "/authorization/callback?state=" + state + "&code=fixture-code&iss=https%3A%2F%2Fexample.invalid"))
+                    .header("Cookie", created.headers().firstValue("Set-Cookie").orElseThrow().split(";", 2)[0]).GET().build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofString());
+            org.junit.jupiter.api.Assertions.assertEquals(400, wrongIssuer.statusCode(), wrongIssuer.body());
+            org.junit.jupiter.api.Assertions.assertTrue(wrongIssuer.body().contains("INVALID_REQUEST"));
+            var callback = client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(base + "/authorization/callback?state=" + state + "&code=fixture-code&iss=https%3A%2F%2Fgithub.com%2Flogin%2Foauth"))
                     .header("Cookie", created.headers().firstValue("Set-Cookie").orElseThrow().split(";", 2)[0]).GET().build(),
                     java.net.http.HttpResponse.BodyHandlers.ofString());
             org.junit.jupiter.api.Assertions.assertEquals(303, callback.statusCode(), callback.body());

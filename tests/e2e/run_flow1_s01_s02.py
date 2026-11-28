@@ -108,10 +108,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--database', default='livingdocs_liv151_flow1_' + time.strftime('%m%d%H%M%S'))
     parser.add_argument('--key-reference', default='')
+    parser.add_argument('--postman', action='store_true', help='Prepare a fresh manual session and keep services running; do not execute the test scenario')
+    parser.add_argument('--github-client-secret-path', default=os.environ.get('LIVINGDOCS_GITHUB_AUTHORIZATION_CLIENT_SECRET_PATH',''))
     args = parser.parse_args()
     if not args.database.startswith('livingdocs_liv151_flow1_') or not args.database.replace('_', '').isalnum():
         raise SystemExit('Only a fresh task-specific fixture database is accepted')
-    for port in (18480,18481,18482,18491,58479):
+    for port in (18480,18481,18482,18491,58479,18443):
         with socket.socket() as probe:
             if probe.connect_ex(('127.0.0.1',port)) == 0:
                 raise SystemExit('Fixture port already in use; refusing to contact an existing service: '+str(port))
@@ -119,6 +121,7 @@ def main():
     out.mkdir(parents=True, exist_ok=False)
     cluster = TARGET/'liv151-postgres-20261127'
     children, streams = [], []
+    browser_server = None
     redis_name = args.database.replace('_', '-') + '-redis'
     pg_started = redis_started = False
     base_s01, base_s02, gateway = 'http://127.0.0.1:18481', 'http://127.0.0.1:18482', 'http://127.0.0.1:18480'
@@ -144,6 +147,10 @@ def main():
         gatewaylibs = dependencies('infrastructure/api-gateway', out/'gateway-libs')
         keys = out/'keys'
         run([JAVA, '-cp', str(s01libs/'*'), ROOT/'tests/e2e/Flow1FixtureKeys.java', keys, TENANT])
+        if args.postman:
+            for purpose in ('state','credential'):
+                directory=keys/purpose; directory.mkdir()
+                (directory/'v1.key').write_text(base64.b64encode(secrets.token_bytes(32)).decode())
         common = os.environ.copy()
         common.update(DB_URL='jdbc:postgresql://127.0.0.1:58451/'+args.database, SPRING_PROFILES_ACTIVE='db',
                       REDIS_HOST='127.0.0.1', REDIS_PORT='58479')
@@ -172,7 +179,14 @@ def main():
                 'livingdocs.source.s01.allow-local-http':'true', 'livingdocs.source.http.allow-insecure-transport':'true',
                 'livingdocs.github.authorization.allow-local-http':'true', 'livingdocs.github.authorization.s01-base-uri':base_s01,
                 'livingdocs.github.authorization.jwk-set-uri':base_s01+'/.well-known/jwks.json',
-                'livingdocs.github.authorization.cleanup-enabled':'false'})
+                'livingdocs.github.authorization.cleanup-enabled':'false'} | ({
+                    'livingdocs.github.authorization.browser-origin':'https://localhost:18443',
+                    'livingdocs.github.authorization.callback-uri':'https://localhost:18443/api/v1/integrations/github/authorization/callback',
+                    'livingdocs.github.authorization.completion-uri':'https://localhost:18443/postman/github/complete',
+                    'livingdocs.github.authorization.state-key-directory':str(keys/'state'),
+                    'livingdocs.github.authorization.credential-key-directory':str(keys/'credential'),
+                    'livingdocs.github.authorization.client-secret-path':args.github_client_secret_path,
+                } if args.postman else {}))
         wait_ready(base_s02, s02_child)
         # Read only public configuration references; raw credentials remain in the existing private mount.
         public = {}
@@ -191,6 +205,7 @@ def main():
              '-v','installation_id=183597993','-v','repository_id=1463763176','-v','credential_ref='+key_ref],input=fixture)
 
         gatewayenv = common | dict(SPRING_PROFILES_ACTIVE='', GATEWAY_PORT='18480', GATEWAY_MANAGEMENT_PORT='18491',
+                GATEWAY_ALLOWED_ORIGINS='https://localhost:18443' if args.postman else 'http://localhost:3000',
                 S01_SERVICE_URI=base_s01, S02_SERVICE_URI=base_s02, JWT_ISSUER_URI='urn:livingdocs:s01',
                 JWT_AUDIENCE='livingdocs-api', JWT_JWK_SET_URI=base_s01+'/.well-known/jwks.json')
         gateway_child = launch('gateway', ROOT/'infrastructure/api-gateway/target/liv151-e2e-build/classes', gatewaylibs,
@@ -221,6 +236,35 @@ def main():
             INSERT INTO identity.workspace_role_assignments(tenant_id,workspace_id,workspace_membership_id,role_code)
               VALUES ('{TENANT}','{WORKSPACE}','{member}','TECHNICAL_LEAD'),('{TENANT}','{WORKSPACE}','{member}','DEVELOPER');
         """)
+        if args.postman:
+            from github_consent_browser import start as start_browser
+            browser_server=start_browser(TARGET/'liv151-local-https',gateway,identities['lead_email'],WORKSPACE,
+                    os.environ.get('OPENSSL_BIN','C:/msys64/ucrt64/bin/openssl.exe'))
+            values=dict(baseUrl=gateway,s01Url=base_s01,s02Url=base_s02,browserOrigin='https://localhost:18443',
+                        tenantId=TENANT,workspaceId=WORKSPACE,repositoryConnectionId=CONNECTION,
+                        workspaceMembershipId=member,installationId='183597993',installationPage='1',
+                        leadEmail=identities['lead_email'],ownerEmail=identities['owner_email'],password=password,
+                        contextId='',grantIdempotencyKey=str(uuid.uuid5(uuid.NAMESPACE_URL,args.database+'/grant')),
+                        userJwt='',leadJwt='',ownerJwt='',resolvedSha='',configRevision='',grantId='')
+            for workload in ('s03','s04'):
+                secret=(keys/(workload+'.secret')).read_text()
+                values[workload+'WorkloadBasic']=base64.b64encode((workload+':'+secret).encode()).decode()
+            environment=dict(id=str(uuid.uuid4()),name='LivingDocs REAL GitHub - local session',
+                             values=[dict(key=key,value=value,enabled=True,type='secret' if key in ('password','s03WorkloadBasic','s04WorkloadBasic') else 'default') for key,value in values.items()],
+                             _postman_variable_scope='environment')
+            environment_path=out/'PRIVATE.postman_environment.json'
+            environment_path.write_text(json.dumps(environment,indent=2)+'\n',encoding='utf-8')
+            stop_path=out/'STOP'
+            manifest=dict(status='READY',database=args.database,gateway=gateway,s01=base_s01,s02=base_s02,
+                          environmentPath=str(environment_path),stopPath=str(stop_path),browserStart='https://localhost:18443/postman/github/start',
+                          scope='Real services and GitHub key references; no scenario executed; no App settings changed')
+            (out/'postman-session.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
+            print(json.dumps(manifest,indent=2),flush=True)
+            while not stop_path.exists():
+                if any(child.poll() is not None for child in children): raise RuntimeError('A manual-session service exited; inspect its local log')
+                time.sleep(1)
+            evidence['result']='MANUAL_SESSION_STOPPED'
+            return
         tokens = {role:http(gateway,'/api/v1/auth/login','POST',{'email':identities[role+'_email'],'password':password})['data']['accessToken']
                   for role in ('lead','owner')}
         checks = evidence['checks']
@@ -294,6 +338,8 @@ def main():
         evidence['failure']=str(error)
         raise
     finally:
+        if browser_server is not None:
+            browser_server.shutdown();browser_server.server_close()
         for child in reversed(children):
             child.terminate()
             try: child.wait(timeout=15)
