@@ -20,6 +20,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public final class GitHubAuthorizationContextRequestFilter extends OncePerRequestFilter {
     private static final String BASE = "/api/v1/integrations/github/authorization-contexts";
     private static final String CALLBACK = "/api/v1/integrations/github/authorization/callback";
+    private static final String GITHUB_OAUTH_ISSUER = "https://github.com/login/oauth";
     private final GitHubAuthorizationProblems problems;
     private final GitHubAuthorizationProperties config;
     private final GitHubAuthorizationBodyGuard body;
@@ -41,7 +42,9 @@ public final class GitHubAuthorizationContextRequestFilter extends OncePerReques
             if (callback) {
                 request.setAttribute(GitHubAuthorizationProblems.ALLOW_ATTRIBUTE, "GET");
                 if (!"GET".equals(request.getMethod())) fail(GitHubAuthorizationError.METHOD_NOT_ALLOWED);
-                noDeclaredBody(request); query(request, Set.of("state", "code", "error"), 8192);
+                noDeclaredBody(request); query(request, Set.of("state", "code", "error", "iss"), 8192);
+                String issuer = request.getParameter("iss");
+                if (issuer != null && !GITHUB_OAUTH_ISSUER.equals(issuer)) fail(GitHubAuthorizationError.INVALID_REQUEST);
                 String state = request.getParameter("state"), code = request.getParameter("code"), error = request.getParameter("error");
                 if (state == null || state.length() > 2048 || (code == null) == (error == null)
                         || (code != null && code.length() > 2048)) fail(GitHubAuthorizationError.OAUTH_STATE_INVALID);
