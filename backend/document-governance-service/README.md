@@ -1,4 +1,42 @@
-# S04 — Staff Review, Submit Draft, Review Queue và Review Context
+# S04 — Staff Review, Submit Draft, Review Queue, Context và History
+
+## API-121 — Review History
+
+`GET /api/v1/document-versions/{versionId}/review-history?page=0&size=20` trả
+`SuccessResponse<ReviewHistoryView>` với code `REVIEW_HISTORY_LOADED`, current
+state/stage/revision và lịch sử đã lưu. `Cache-Control: no-store`; không ghi state,
+audit hoặc gọi fresh API-039. Gateway/S04 xác thực JWT độc lập; S01 API-038 cung cấp
+`DOCUMENT_READ + WORKSPACE_VIEW` trong cùng workspace grant, cộng repository grant
+khi version có repository. Theo DOCUMENT_SCOPE, không bắt buộc role Staff và không
+tự thêm ACL document. Dùng chung transport `StaffReadAccessResolver`; policy đọc
+history là `DocumentReadPolicy`, không thay Staff-only policy của queue/context.
+
+V7 tạo read-only view `document.review_history` với `security_invoker=true`, giữ RLS
+của base tables. Audit được nối decision/submission đúng tenant/version; decision
+đã có audit chỉ xuất hiện một lần. Legacy decision chưa có audit vẫn hiện với dữ liệu
+đã lưu, trường chưa biết giữ NULL. Content revisions là bản ghi nguồn riêng, không
+đoán liên kết với edit audit hoặc suy diễn người sửa là AI/human khi dữ liệu không nói rõ.
+Không trả raw audit metadata/authorization, không gọi S01 để làm giàu tên actor.
+
+Timeline tăng dần `(occurredAt, id)`; id có prefix nguồn (`AUDIT:`, `REVIEW_DECISION:`,
+`CONTENT_REVISION:`) để phân biệt UUID trùng giữa các bảng. Offset paging ổn định khi
+tập dữ liệu không đổi, không cam kết cursor stability khi có writer đồng thời.
+Default/max page size và timeout: `S04_REVIEW_HISTORY_DEFAULT_PAGE_SIZE=20`,
+`S04_REVIEW_HISTORY_MAX_PAGE_SIZE=100`, `S04_REVIEW_HISTORY_QUERY_TIMEOUT_MS=2000`.
+Tham số query lạ, trùng, rỗng hoặc vượt giới hạn bị 400; inaccessible version trả 404,
+thiếu quyền đọc 403, authority unavailable 503. Count/page/status cùng read-only
+repeatable-read transaction với tenant và statement timeout transaction-local.
+
+Chạy từ repository root sau khi build JARs S01/S04/Gateway:
+
+```powershell
+python -X utf8 scripts/test_api121_s01_integration.py --newman-cli "$env:TEMP/livingdocs-newman/node_modules/newman/bin/newman.js"
+```
+
+Runner dùng DB/service tạm, có restart S04 thật; grant/content SQL fixtures được
+ghi nhãn. Không coi protected PASS fail-closed khi thiếu S02 là PASS thành công,
+hoặc coi API history đã nghiệm thu FE/AI/authoring. Chi tiết xem
+[report LIV-146](../../docs/implementation/LIV-146-implementation-report.md).
 
 ## API-116 — Staff Review Context
 

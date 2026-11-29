@@ -96,9 +96,9 @@ class Hash {public static void main(String[] a) throws Exception {Files.writeStr
         common = {"server.address": "127.0.0.1", "spring.config.import": "", "spring.profiles.active": "db",
                   "DB_URL": f"jdbc:postgresql://127.0.0.1:{pg_port}/livingdocs", "spring.jpa.hibernate.ddl-auto": "validate"}
 
-        def start(index, options):
+        def start(index, options, append_log=False):
             logfile = args.output.parent / f"{api}-service-{index}.log"
-            stream = logfile.open("w", encoding="utf-8"); logs.append(stream)
+            stream = logfile.open("a" if append_log else "w", encoding="utf-8"); logs.append(stream)
             environment = {k:v for k,v in os.environ.items() if not k.startswith(("DB_", "FLYWAY_", "SPRING_", "S01_", "S04_", "JWT_", "REDIS_", "LOGIN_RATE_"))}
             process = subprocess.Popen([java, "-jar", str(jars[index]), *[f"--{k}={v}" for k,v in {**common, **options}.items()]],
                                        cwd=temp, env=environment, stdout=stream, stderr=subprocess.STDOUT)
@@ -116,7 +116,7 @@ class Hash {public static void main(String[] a) throws Exception {Files.writeStr
                     "JWT_PRIVATE_KEY_PATH":private, "JWT_PUBLIC_KEY_PATH":public, "LOGIN_RATE_LIMIT_PEPPER_PATH":pepper,
                     "REDIS_HOST":"127.0.0.1", "REDIS_PORT":redis_port, "livingdocs.security.workloads.registry-path":registry,
                     "livingdocs.security.workloads.allow-insecure-transport":"true"})
-        start(1, {"server.port":ports[1], "DB_SCHEMA":"document", "DB_USERNAME":"ld_s04_app", "DB_PASSWORD":"test-only",
+        s04_options = {"server.port":ports[1], "DB_SCHEMA":"document", "DB_USERNAME":"ld_s04_app", "DB_PASSWORD":"test-only",
                   "FLYWAY_USERNAME":"ld_s04_migrator", "FLYWAY_PASSWORD":"test-only", "S01_ISSUER_URI":"urn:livingdocs:s01",
                   "S01_JWK_SET_URI":s01+"/.well-known/jwks.json", "S04_TOKEN_AUDIENCE":"livingdocs-api",
                   "S01_REVIEW_ACCESS_CONTEXT_URI":s01+"/api/v1/users/me/access-context", "S04_REVIEW_ALLOW_INSECURE_HTTP":"true",
@@ -124,7 +124,8 @@ class Hash {public static void main(String[] a) throws Exception {Files.writeStr
                   "S01_READ_ACCESS_CONTEXT_URI":s01+"/api/v1/users/me/access-context", "S04_READ_ALLOW_INSECURE_HTTP":"true",
                   "S01_AUTHORIZATION_SERVICE_TOKEN_URI":s01+"/internal/v1/auth/service-tokens",
                   "S01_AUTHORIZATION_EVALUATION_URI":s01+"/internal/v1/authorization/evaluate",
-                  "S04_AUTHORIZATION_WORKLOAD_SECRET_PATH":secret, "S04_AUTHORIZATION_ALLOW_INSECURE_HTTP":"true"})
+                  "S04_AUTHORIZATION_WORKLOAD_SECRET_PATH":secret, "S04_AUTHORIZATION_ALLOW_INSECURE_HTTP":"true"}
+        document_process = start(1, s04_options)
         start(2, {"server.port":ports[2], "management.server.port":ports[3], "spring.profiles.active":"",
                   "JWT_ISSUER_URI":"urn:livingdocs:s01", "JWT_JWK_SET_URI":s01+"/.well-known/jwks.json", "JWT_AUDIENCE":"livingdocs-api",
                   "S01_SERVICE_URI":s01, "S04_SERVICE_URI":s04})
@@ -176,8 +177,15 @@ INSERT INTO document.document_evidence_refs(document_evidence_id,tenant_id,docum
 
         def newman(folder): report["newman"].append(run_newman(folder, variables, args.newman_cli, temp, collection_path))
         if scenario is not None:
-            scenario.run(sql=sql, check=check, newman=newman, variables=variables, authority=authority,
-                         secret=secret, tenant=tenant, actor=actor, workspace_member=wm, s04=s04)
+            arguments = dict(sql=sql, check=check, newman=newman, variables=variables, authority=authority,
+                             secret=secret, tenant=tenant, actor=actor, workspace_member=wm, s04=s04)
+            if getattr(scenario, "NEEDS_RESTART", False):
+                def restart_s04():
+                    nonlocal document_process
+                    document_process.terminate(); document_process.wait(timeout=20)
+                    document_process = start(1, s04_options, append_log=True)
+                arguments["restart_s04"] = restart_s04
+            scenario.run(**arguments)
             report["result"] = "PASS"
             return
         def counts(): return sql("SELECT (SELECT sum(revision) FROM document.document_versions) || ':' || (SELECT count(*) FROM document.document_audits) || ':' || (SELECT count(*) FROM document.submit_requests) || ':' || (SELECT count(*) FROM document.review_decisions);")

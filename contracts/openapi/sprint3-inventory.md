@@ -90,7 +90,7 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-118 | S04 | `POST` | `/api/v1/document-versions/{versionId}/review-comments` | CANDIDATE | Allowlist (JWT) |
 | API-119 | S04 | `PATCH` | `/api/v1/document-versions/{versionId}/staff-edits` | CANDIDATE | Allowlist (JWT) |
 | API-120 | S04 | `POST` | `/api/v1/document-versions/{versionId}/staff-decisions` | IN_PROGRESS | Allowlist (JWT) |
-| API-121 | S04 | `GET` | `/api/v1/document-versions/{versionId}/review-history` | CANDIDATE | Allowlist (JWT) |
+| API-121 | S04 | `GET` | `/api/v1/document-versions/{versionId}/review-history` | IN_PROGRESS | Allowlist (JWT) |
 | API-122 | S04 | `GET` | `/api/v1/approval-queue` | CANDIDATE | Allowlist (JWT) |
 | API-123 | S04 | `GET` | `/api/v1/document-versions/{versionId}/approval-context` | CANDIDATE | Allowlist (JWT) |
 | API-124 | S04 | `POST` | `/api/v1/document-versions/{versionId}/manager-decisions` | PLANNED | Allowlist (JWT) |

@@ -1131,51 +1131,95 @@ paths:
   /api/v1/document-versions/{versionId}/review-history:
     get:
       tags:
-        - S04 Public
+      - S04 Public
       operationId: api121_get
-      summary: Review history
-      description: 'LD-API-001 API-121. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Review history and current workflow status
+      description: 'LIV-146. DOCUMENT_SCOPE: DOCUMENT_READ + WORKSPACE_VIEW in one API-038 workspace grant, plus repository
+        access when bound; no Staff role requirement, no API-039 on GET and no additional document ACL. Current version
+        status, persisted audit/decision/content records in a repeatable-read snapshot. Audit-linked review decisions
+        appear once; unlinked legacy decisions remain visible. Content revisions are distinct records, not guessed
+        audit associations. No raw metadata or cross-service identity enrichment. Stable ascending occurredAt then
+        source-qualified id; offset pagination is stable for an unchanged dataset. Owner/FE payload review remains
+        pending.'
       x-api-id: API-121
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Scoped chronological persisted history and current workflow status
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReviewHistoryView'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
+                $ref: '#/components/schemas/ReviewHistoryApiResponse'
+        '400':
+          description: Invalid version ID or page/size
+          content: &historyOp001
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: JWT missing or invalid
+          content: *historyOp001
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum:
+                - Bearer
+        '403':
+          description: Document read permission missing
+          content: *historyOp001
+        '404':
+          description: Version absent or outside document scope
+          content: *historyOp001
+        '405':
+          description: Only GET supported
+          content: *historyOp001
+          headers:
+            Allow:
+              schema:
+                type: string
+        '406':
+          description: Unsupported response media type
+          content: *historyOp001
+        '500':
+          description: History persistence failure or query timeout
+          content: *historyOp001
+        '503':
+          description: S01 authority unavailable or malformed
+          content: *historyOp001
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       parameters:
-        - name: versionId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
-        - name: page
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 0
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
-        - name: size
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      - name: size
+        in: query
+        required: false
+        description: Default and maximum from server configuration; default deployment 20/100.
+        schema:
+          type: integer
+          minimum: 1
   /api/v1/approval-queue:
     get:
       tags:
@@ -2560,18 +2604,175 @@ components:
           type: string
           maxLength: 2000
           nullable: true
+    ReviewHistoryApiResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: string
+          example: REVIEW_HISTORY_LOADED
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ReviewHistoryView'
     ReviewHistoryView:
       type: object
-      description: 'CANDIDATE S04: decisions + audit visibility limited by scope.'
+      additionalProperties: false
+      required:
+      - versionId
+      - documentId
+      - state
+      - reviewStage
+      - revision
+      - items
+      - page
+      - size
+      - totalElements
       properties:
         versionId:
           type: string
           format: uuid
+        documentId:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+          - DRAFT
+          - IN_REVIEW
+          - APPROVED
+          - PUBLISHED
+          - NEEDS_REVALIDATION
+          - REJECTED
+          - SUPERSEDED
+        reviewStage:
+          type: string
+          enum:
+          - STAFF_REVIEW
+          - MANAGER_APPROVAL
+          - null
+          nullable: true
+        revision:
+          type: integer
+          minimum: 0
+          format: int64
         items:
           type: array
           items:
-            $ref: '#/components/schemas/CandidateObject'
-
+            $ref: '#/components/schemas/ReviewHistoryItem'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+        totalElements:
+          type: integer
+          minimum: 0
+          format: int64
+    ReviewHistoryItem:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - origin
+      - actorRef
+      - action
+      - occurredAt
+      properties:
+        id:
+          type: string
+          description: 'Source-qualified immutable record key: AUDIT:<UUID>, REVIEW_DECISION:<UUID>, CONTENT_REVISION:<UUID>'
+        origin:
+          type: string
+          enum:
+          - AUDIT
+          - REVIEW_DECISION
+          - CONTENT_REVISION
+        actorRef:
+          type: string
+        action:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        decision:
+          type: string
+          enum:
+          - PASS
+          - RETURN_FOR_REVISION
+          - null
+          nullable: true
+        decisionId:
+          type: string
+          format: uuid
+          nullable: true
+        feedback:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        reviewRound:
+          type: integer
+          minimum: 1
+          nullable: true
+        previousState:
+          type: string
+          enum:
+          - DRAFT
+          - IN_REVIEW
+          - APPROVED
+          - PUBLISHED
+          - NEEDS_REVALIDATION
+          - REJECTED
+          - SUPERSEDED
+          - null
+          nullable: true
+        newState:
+          type: string
+          enum:
+          - DRAFT
+          - IN_REVIEW
+          - APPROVED
+          - PUBLISHED
+          - NEEDS_REVALIDATION
+          - REJECTED
+          - SUPERSEDED
+          - null
+          nullable: true
+        previousReviewStage:
+          type: string
+          enum:
+          - STAFF_REVIEW
+          - MANAGER_APPROVAL
+          - null
+          nullable: true
+        newReviewStage:
+          type: string
+          enum:
+          - STAFF_REVIEW
+          - MANAGER_APPROVAL
+          - null
+          nullable: true
+        previousRevision:
+          type: integer
+          minimum: 0
+          format: int64
+          nullable: true
+        newRevision:
+          type: integer
+          minimum: 0
+          format: int64
+          nullable: true
+        contentRevisionNo:
+          type: integer
+          minimum: 1
+          nullable: true
     SubmitApiResponse:
       type: object
       additionalProperties: false

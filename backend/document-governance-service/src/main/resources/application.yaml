@@ -26,10 +26,14 @@ springdoc:
     enabled: ${S04_OPENAPI_ENABLED:false}
     version: OPENAPI_3_0
   packages-to-scan: com.livingdocs.document.controller
-  paths-to-match: /api/v1/document-versions/*/staff-decisions,/api/v1/document-versions/*/submit,/api/v1/review-queue,/api/v1/document-versions/*/review-context
+  paths-to-match: /api/v1/document-versions/*/staff-decisions,/api/v1/document-versions/*/submit,/api/v1/review-queue,/api/v1/document-versions/*/review-context,/api/v1/document-versions/*/review-history
   override-with-generic-response: false
 
 livingdocs:
+  review-history:
+    default-page-size: ${S04_REVIEW_HISTORY_DEFAULT_PAGE_SIZE:20}
+    max-page-size: ${S04_REVIEW_HISTORY_MAX_PAGE_SIZE:100}
+    query-timeout-ms: ${S04_REVIEW_HISTORY_QUERY_TIMEOUT_MS:2000}
   review-context:
     query-timeout-ms: ${S04_REVIEW_CONTEXT_QUERY_TIMEOUT_MS:2000}
   review-queue:
