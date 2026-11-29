@@ -2,12 +2,16 @@ package com.livingdocs.identity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.livingdocs.identity.dto.request.ServiceTokenRequest;
 import com.livingdocs.identity.security.JwtTokenIssuer;
 import com.livingdocs.identity.security.ServiceJwtIssuer;
-import com.livingdocs.identity.dto.request.ServiceTokenRequest;
 import com.livingdocs.identity.service.RegistrationService;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
+import java.util.Base64;
 import java.util.HexFormat;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -38,10 +42,13 @@ class WorkspaceAdministrationIntegrationTest {
     @Container static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17")
             .withDatabaseName("livingdocs").withUsername("postgres").withPassword("postgres")
             .withInitScript("s01-test-schema.sql");
+    private static final Path[] JWT_KEYS = jwtKeys();
     @DynamicPropertySource static void properties(DynamicPropertyRegistry p) {
         p.add("DB_URL", DB::getJdbcUrl); p.add("DB_SCHEMA", () -> "identity");
         p.add("DB_USERNAME", () -> "ld_s01_app"); p.add("DB_PASSWORD", () -> "test_app_password");
         p.add("FLYWAY_USERNAME", DB::getUsername); p.add("FLYWAY_PASSWORD", DB::getPassword);
+        p.add("livingdocs.security.jwt.private-key-path", () -> JWT_KEYS[0].toString());
+        p.add("livingdocs.security.jwt.public-key-path", () -> JWT_KEYS[1].toString());
     }
     @Autowired MockMvc mvc;
     @Autowired RegistrationService registration;
@@ -210,6 +217,26 @@ class WorkspaceAdministrationIntegrationTest {
     }
     private String bearer(UUID identity) {
         return "Bearer " + tokens.issue(identity);
+    }
+    private static Path[] jwtKeys() {
+        try {
+            var generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            var pair = generator.generateKeyPair();
+            return new Path[]{pem("PRIVATE KEY", pair.getPrivate().getEncoded()),
+                    pem("PUBLIC KEY", pair.getPublic().getEncoded())};
+        } catch (Exception ex) {
+            throw new ExceptionInInitializerError(ex);
+        }
+    }
+    private static Path pem(String type, byte[] encoded) throws Exception {
+        Path path = Files.createTempFile("liv163-workspace-jwt-", ".pem");
+        String content = "-----BEGIN " + type + "-----\n"
+                + Base64.getMimeEncoder(64, new byte[]{'\n'}).encodeToString(encoded)
+                + "\n-----END " + type + "-----\n";
+        Files.writeString(path, content, StandardCharsets.US_ASCII);
+        path.toFile().deleteOnExit();
+        return path;
     }
     private JdbcTemplate admin() {
         return new JdbcTemplate(new DriverManagerDataSource(DB.getJdbcUrl(), "postgres", "postgres"));
