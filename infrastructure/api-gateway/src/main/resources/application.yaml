@@ -156,7 +156,7 @@ gateway:
 management:
   server:
     port: ${GATEWAY_MANAGEMENT_PORT:9091}
-    address: 127.0.0.1
+    address: ${GATEWAY_MANAGEMENT_ADDRESS:127.0.0.1}
 
   endpoints:
     web:
