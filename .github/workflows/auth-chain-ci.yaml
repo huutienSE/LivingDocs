@@ -74,11 +74,12 @@ jobs:
         working-directory: infrastructure/docker
         run: docker compose --profile services --profile gateway up -d --build identity-organization-service api-gateway
 
-      # 6. Chờ JWKS 200 và Gateway 401 khi thiếu token trước khi chạy collection.
-      - name: Wait for JWKS and Gateway
+      # 6. Chờ JWKS, management health và Gateway auth guard trước khi chạy collection.
+      - name: Wait for JWKS and Gateway health
         run: |
           for attempt in $(seq 1 60); do
             if curl -fsS -o /dev/null http://127.0.0.1:8081/.well-known/jwks.json &&
+               curl -fsS -o /dev/null http://127.0.0.1:9091/actuator/health &&
                [ "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/users/me/access-context)" = 401 ]; then
               exit 0
             fi
@@ -101,8 +102,8 @@ jobs:
           connect_roles="$(docker compose exec -T postgres psql -U postgres -d livingdocs -At \
             -c "SELECT string_agg(role_code, ',' ORDER BY role_code) FROM identity.role_permissions WHERE permission_code='REPOSITORY_CONNECT'")"
           echo "S01 migrations=$migrations RLS tables=$rls_tables app BYPASSRLS=$app_bypassrls app owns tenants=$app_owns_tenants connect roles=$connect_roles"
-          test "$migrations" = 7
-          test "$rls_tables" = 12
+          test "$migrations" = 9
+          test "$rls_tables" = 14
           test "$app_bypassrls" = f
           test "$app_owns_tenants" = f
           test "$connect_roles" = DEVELOPER,TECHNICAL_LEAD
@@ -144,6 +145,12 @@ jobs:
       - name: Run LIV-162 Grant route fail-closed collection
         run: |
           npx --yes newman@6.2.3 run tests/postman/liv162-grant-route-smoke.postman_collection.json \
+            --env-var gatewayUrl=http://127.0.0.1:8080 --reporters cli
+
+      - name: Run LIV-163 Administration route fail-closed collection
+        run: |
+          npx --yes newman@6.2.3 run tests/postman/liv163-onboarding-admin.postman_collection.json \
+            --folder "Route smoke" \
             --env-var gatewayUrl=http://127.0.0.1:8080 --reporters cli
 
       # 8. In trạng thái container để hỗ trợ chẩn đoán, không in key/pepper.
