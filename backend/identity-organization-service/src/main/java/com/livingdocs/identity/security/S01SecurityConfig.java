@@ -68,6 +68,18 @@ public class S01SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/tenants/*/workspaces/*/repository-grants",
                                 "/api/v1/tenants/*/workspaces/*/repository-grants/*/verify",
                                 "/api/v1/tenants/*/workspaces/*/repository-grants/*/revoke").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/users/me/tenant-invitations",
+                                "/api/v1/tenants/*/memberships", "/api/v1/tenants/*/workspaces",
+                                "/api/v1/tenants/*/workspaces/*/memberships",
+                                "/api/v1/tenants/*/workspaces/*/roles").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/users/me/tenant-invitations/*/accept",
+                                "/api/v1/tenants/*/invitations", "/api/v1/tenants/*/invitations/cancel",
+                                "/api/v1/tenants/*/workspaces",
+                                "/api/v1/tenants/*/workspaces/*/memberships").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/tenants/*/memberships/*",
+                                "/api/v1/tenants/*/workspaces/*/memberships/*").authenticated()
+                        .requestMatchers(HttpMethod.PUT,
+                                "/api/v1/tenants/*/workspaces/*/memberships/*/roles").authenticated()
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, ignored) -> {

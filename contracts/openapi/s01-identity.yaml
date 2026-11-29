@@ -4,7 +4,8 @@ info:
   version: 0.2.0
   description: >-
     LD-API-001 v0.4 + LIV-133. S01 :8081/v3/api-docs chỉ liệt kê controller đang chạy:
-    Register, Login, API-038, API-039, Service Token và JWKS. YAML này còn có
+    Register, Login, API-038, API-039, Service Token, Repository Grant lifecycle,
+    Tenant/Workspace administration và JWKS. YAML này còn có
     CANDIDATE/BLOCKED từ API inventory để thiết kế; những path đó chưa có controller.
     x-contract-state thể hiện trạng thái contract; các UUID/JWT trong example chỉ
     minh họa wire shape, không phải fixture hoặc bằng chứng API đã chạy.
@@ -565,199 +566,144 @@ paths:
             schema:
               $ref: '#/components/schemas/CandidateObject'
   /api/v1/tenants/{tenantId}/invitations:
+    parameters:
+      - {name: tenantId, in: path, required: true, schema: {type: string, format: uuid}}
     post:
-      tags:
-        - S01 Public
       operationId: api019_post
-      summary: '[CANDIDATE] Mời thành viên'
-      description: 'LD-API-001 API-019. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
       x-api-id: API-019
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
-      responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: tenantId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CandidateObject'
-  /api/v1/tenants/{tenantId}/memberships:
-    get:
-      tags:
-        - S01 Public
-      operationId: api023_get
-      summary: '[CANDIDATE] Tenant memberships'
-      description: 'LD-API-001 API-023. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
-      x-api-id: API-023
-      x-contract-state: CANDIDATE
-      x-gateway-exposure: public
-      responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: tenantId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
-  /api/v1/tenants/{tenantId}/memberships/{membershipId}:
-    patch:
-      tags:
-        - S01 Public
-      operationId: api024_patch
-      summary: '[CANDIDATE] Sửa membership'
-      description: 'LD-API-001 API-024. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
-      x-api-id: API-024
-      x-contract-state: CANDIDATE
-      x-gateway-exposure: public
-      responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: tenantId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
-        - name: membershipId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+      summary: Invite a registered ACTIVE Identity by normalized email
+      description: Generic response does not reveal account existence; no membership is created until recipient acceptance. Email ownership is not verified in this MVP.
+      security: [{bearerAuth: []}]
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/CandidateObject'
-  /api/v1/tenants/{tenantId}/workspaces:
-    get:
-      tags:
-        - S01 Public
-      operationId: api028_get
-      summary: '[CANDIDATE] Danh sách workspaces'
-      description: 'LD-API-001 API-028. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
-      x-api-id: API-028
-      x-contract-state: CANDIDATE
-      x-gateway-exposure: public
+            schema: {$ref: '#/components/schemas/InviteTenantMemberRequest'}
+            example: {email: lan@example.test}
       responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WorkspaceList'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: tenantId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+        '202': {description: Generic invitation request receipt, content: {application/json: {schema: {$ref: '#/components/schemas/InvitationReceiptApiResponse'}, examples: {received: {$ref: '#/components/examples/InvitationReceipt'}}}}}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/OwnerRequired'}
+  /api/v1/tenants/{tenantId}/invitations/cancel:
+    parameters:
+      - {name: tenantId, in: path, required: true, schema: {type: string, format: uuid}}
     post:
-      tags:
-        - S01 Public
-      operationId: api029_post
-      summary: '[CANDIDATE] Tạo workspace'
-      description: 'LD-API-001 API-029. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
-      x-api-id: API-029
-      x-contract-state: CANDIDATE
+      operationId: liv163_invitation_cancel
+      x-api-id: LIV-163-INVITATION-CANCEL
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
-      responses:
-        '201':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WorkspaceView'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: tenantId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+      summary: Cancel pending invitation by email without recipient enumeration
+      security: [{bearerAuth: []}]
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/WorkspaceCreateRequest'
+            schema: {$ref: '#/components/schemas/InviteTenantMemberRequest'}
+            example: {email: lan@example.test}
+      responses:
+        '202': {description: Generic cancellation receipt, content: {application/json: {schema: {$ref: '#/components/schemas/InvitationReceiptApiResponse'}, examples: {received: {$ref: '#/components/examples/InvitationReceipt'}}}}}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/OwnerRequired'}
+  /api/v1/users/me/tenant-invitations:
+    get:
+      operationId: liv163_invitation_list_own
+      x-api-id: LIV-163-INVITATION-LIST
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      summary: List my unexpired pending Tenant invitations
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Recipient-only invitations, content: {application/json: {schema: {$ref: '#/components/schemas/InvitationListApiResponse'}, examples: {pending: {$ref: '#/components/examples/InvitationList'}}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/IdentityInactive'}
+  /api/v1/users/me/tenant-invitations/{invitationId}/accept:
+    parameters:
+      - {name: invitationId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: liv163_invitation_accept
+      x-api-id: LIV-163-INVITATION-ACCEPT
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      summary: Accept my own invitation atomically with Tenant Membership creation
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Accepted or idempotent replay, content: {application/json: {schema: {$ref: '#/components/schemas/InvitationAcceptApiResponse'}, examples: {accepted: {$ref: '#/components/examples/InvitationAccepted'}}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/InvitationUnavailable'}
+        '409': {$ref: '#/components/responses/AdminConflict'}
+  /api/v1/tenants/{tenantId}/memberships:
+    parameters:
+      - {name: tenantId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: api023_get
+      x-api-id: API-023
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      summary: List Tenant Members as active Tenant Owner
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Scoped member list, content: {application/json: {schema: {$ref: '#/components/schemas/TenantMemberListApiResponse'}, examples: {members: {$ref: '#/components/examples/TenantMemberList'}}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/OwnerRequired'}
+  /api/v1/tenants/{tenantId}/memberships/{membershipId}:
+    parameters:
+      - {name: tenantId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: membershipId, in: path, required: true, schema: {type: string, format: uuid}}
+    delete:
+      operationId: liv163_tenant_member_revoke
+      x-api-id: API-024
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      summary: Revoke Tenant Member while preserving Last Active Owner
+      security: [{bearerAuth: []}]
+      responses:
+        '204': {description: Membership revoked without a response body}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/OwnerRequired'}
+        '409': {$ref: '#/components/responses/AdminConflict'}
+  /api/v1/tenants/{tenantId}/workspaces:
+    parameters:
+      - {name: tenantId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: api028_get
+      x-api-id: API-028
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      summary: List active Workspaces as Tenant Owner
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200': {description: Paged Workspaces, content: {application/json: {schema: {$ref: '#/components/schemas/WorkspacePageApiResponse'}, examples: {page: {$ref: '#/components/examples/WorkspacePage'}}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/OwnerRequired'}
+    post:
+      operationId: api029_post
+      x-api-id: API-029
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      summary: Create Workspace with actor-scoped Idempotency-Key
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}, example: 88888888-8888-4888-8888-888888888888}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkspaceCreateRequest'}
+            example: {name: Engineering}
+      responses:
+        '201': {description: Workspace created, content: {application/json: {schema: {$ref: '#/components/schemas/WorkspaceApiResponse'}, examples: {created: {$ref: '#/components/examples/WorkspaceCreated'}}}}}
+        '200': {description: Idempotent replay, content: {application/json: {schema: {$ref: '#/components/schemas/WorkspaceApiResponse'}, examples: {replayed: {$ref: '#/components/examples/WorkspaceCreated'}}}}}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/OwnerRequired'}
+        '409': {$ref: '#/components/responses/AdminConflict'}
   /api/v1/workspaces/{workspaceId}:
     get:
       tags:
@@ -831,197 +777,97 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CandidateObject'
-  /api/v1/workspaces/{workspaceId}/memberships:
+  /api/v1/tenants/{tenantId}/workspaces/{workspaceId}/memberships:
+    parameters:
+      - {name: tenantId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: workspaceId, in: path, required: true, schema: {type: string, format: uuid}}
     get:
-      tags:
-        - S01 Public
       operationId: api033_get
-      summary: '[CANDIDATE] Thành viên workspace'
-      description: 'LD-API-001 API-033. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
       x-api-id: API-033
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
+      summary: List effective Workspace Members as Tenant Owner
+      security: [{bearerAuth: []}]
       responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WorkspaceMembershipView'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: workspaceId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+        '200': {description: Active members, content: {application/json: {schema: {$ref: '#/components/schemas/WorkspaceMemberListApiResponse'}, examples: {members: {$ref: '#/components/examples/WorkspaceMemberList'}}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/OwnerRequired'}
     post:
-      tags:
-        - S01 Public
       operationId: api034_post
-      summary: '[CANDIDATE] Gán thành viên'
-      description: 'LD-API-001 API-034. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
       x-api-id: API-034
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
-      responses:
-        '201':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WorkspaceMembershipView'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: workspaceId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+      summary: Add an active Tenant Member to a Workspace
+      security: [{bearerAuth: []}]
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/WorkspaceMembershipRequest'
-  /api/v1/workspaces/{workspaceId}/memberships/{membershipId}:
+            schema: {$ref: '#/components/schemas/AddWorkspaceMemberRequest'}
+            example: {tenantMembershipId: 33333333-3333-4333-8333-333333333333}
+      responses:
+        '201': {description: Membership created, content: {application/json: {schema: {$ref: '#/components/schemas/WorkspaceMemberApiResponse'}, examples: {added: {$ref: '#/components/examples/WorkspaceMemberAdded'}}}}}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/OwnerRequired'}
+        '409': {$ref: '#/components/responses/AdminConflict'}
+  /api/v1/tenants/{tenantId}/workspaces/{workspaceId}/memberships/{membershipId}:
+    parameters:
+      - {name: tenantId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: workspaceId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: membershipId, in: path, required: true, schema: {type: string, format: uuid}}
     delete:
-      tags:
-        - S01 Public
       operationId: api035_delete
-      summary: '[CANDIDATE] Gỡ thành viên'
-      description: 'LD-API-001 API-035. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
       x-api-id: API-035
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
+      summary: Revoke a scoped Workspace Membership
+      security: [{bearerAuth: []}]
       responses:
-        '204':
-          description: Không có response body.
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: workspaceId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
-        - name: membershipId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
-  /api/v1/workspaces/{workspaceId}/memberships/{membershipId}/roles:
+        '204': {description: Membership revoked without a response body}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/OwnerRequired'}
+  /api/v1/tenants/{tenantId}/workspaces/{workspaceId}/memberships/{membershipId}/roles:
+    parameters:
+      - {name: tenantId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: workspaceId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: membershipId, in: path, required: true, schema: {type: string, format: uuid}}
     put:
-      tags:
-        - S01 Public
       operationId: api036_put
-      summary: '[CANDIDATE] Gán roles'
-      description: 'LD-API-001 API-036. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
       x-api-id: API-036
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
-      responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WorkspaceMembershipView'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
+      summary: Atomically replace the full active Workspace role set
+      security: [{bearerAuth: []}]
       parameters:
-        - name: workspaceId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
-        - name: membershipId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+        - {name: If-Match, in: header, required: true, schema: {type: string, pattern: '^"[0-9]+"$'}, example: '"0"'}
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/CandidateObject'
-  /api/v1/workspaces/{workspaceId}/roles:
-    get:
-      tags:
-        - S01 Public
-      operationId: api037_get
-      summary: '[CANDIDATE] Danh mục roles'
-      description: 'LD-API-001 API-037. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
-      x-api-id: API-037
-      x-contract-state: CANDIDATE
-      x-gateway-exposure: public
+            schema: {$ref: '#/components/schemas/ReplaceWorkspaceRolesRequest'}
+            example: {roleCodes: [DEVELOPER, TECHNICAL_LEAD]}
       responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: workspaceId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+        '200': {description: New role set and ETag, headers: {ETag: {description: Quoted roleSetVersion returned by S01, schema: {type: string}, example: '"3"'}}, content: {application/json: {schema: {$ref: '#/components/schemas/WorkspaceMemberApiResponse'}, examples: {replaced: {$ref: '#/components/examples/WorkspaceRolesReplaced'}}}}}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/OwnerRequired'}
+        '412': {$ref: '#/components/responses/RoleSetChanged'}
+  /api/v1/tenants/{tenantId}/workspaces/{workspaceId}/roles:
+    parameters:
+      - {name: tenantId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: workspaceId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: api037_get
+      x-api-id: API-037
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      summary: List approved Workspace role codes
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Role codes, content: {application/json: {schema: {$ref: '#/components/schemas/WorkspaceRoleCatalogApiResponse'}, examples: {catalog: {$ref: '#/components/examples/WorkspaceRoleCatalog'}}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/OwnerRequired'}
   /internal/v1/auth/service-tokens:
     post:
       tags: [S01 Internal]
@@ -1244,18 +1090,22 @@ paths:
       summary: Request a PENDING Repository Grant
       security: [{bearerAuth: []}]
       parameters:
-        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}, example: 99999999-9999-4999-8999-999999999999}
       requestBody:
         required: true
         content:
           application/json:
             schema: {$ref: '#/components/schemas/RepositoryGrantRequest'}
+            example:
+              workspaceMembershipId: 44444444-4444-4444-8444-444444444444
+              repositoryConnectionId: 66666666-6666-4666-8666-666666666666
+              provenance: Technical Lead requests repository documentation access
       responses:
-        '201': {description: PENDING grant, content: {application/json: {schema: {$ref: '#/components/schemas/RepositoryGrantApiResponse'}}}}
-        '400': {$ref: '#/components/responses/Problem'}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-        '409': {$ref: '#/components/responses/Problem'}
+        '201': {description: PENDING grant, content: {application/json: {schema: {$ref: '#/components/schemas/RepositoryGrantApiResponse'}, examples: {pending: {$ref: '#/components/examples/GrantPending'}}}}}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/GrantScopeDenied'}
+        '409': {$ref: '#/components/responses/GrantConflict'}
     get:
       operationId: liv162_grant_list
       x-api-id: LIV-162-GRANT-LIST
@@ -1263,9 +1113,9 @@ paths:
       summary: List scoped Repository Grants
       security: [{bearerAuth: []}]
       responses:
-        '200': {description: Scoped grants, content: {application/json: {schema: {$ref: '#/components/schemas/RepositoryGrantListApiResponse'}}}}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
+        '200': {description: Scoped grants, content: {application/json: {schema: {$ref: '#/components/schemas/RepositoryGrantListApiResponse'}, examples: {pending: {$ref: '#/components/examples/GrantList'}}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/GrantScopeDenied'}
   /api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants/{grantId}:
     parameters:
       - {name: tenantId, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1278,9 +1128,18 @@ paths:
       summary: Get a scoped Repository Grant
       security: [{bearerAuth: []}]
       responses:
-        '200': {description: Grant detail, content: {application/json: {schema: {$ref: '#/components/schemas/RepositoryGrantApiResponse'}}}}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
+        '200':
+          description: Grant detail; state and effective flag reflect current S02 binding evidence.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RepositoryGrantApiResponse'}
+              examples:
+                pending: {$ref: '#/components/examples/GrantLoadedPending'}
+                verified: {$ref: '#/components/examples/GrantLoadedVerified'}
+                bindingUnavailable: {$ref: '#/components/examples/GrantLoadedBindingUnavailable'}
+                revoked: {$ref: '#/components/examples/GrantLoadedRevoked'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/GrantScopeDenied'}
   /api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants/{grantId}/verify:
     parameters:
       - {name: tenantId, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1293,11 +1152,11 @@ paths:
       summary: Verify a pending Grant against authoritative S02 binding
       security: [{bearerAuth: []}]
       responses:
-        '200': {description: Verified Grant, content: {application/json: {schema: {$ref: '#/components/schemas/RepositoryGrantApiResponse'}}}}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-        '409': {$ref: '#/components/responses/Problem'}
-        '503': {$ref: '#/components/responses/Problem'}
+        '200': {description: Verified Grant after authoritative S02 binding check, content: {application/json: {schema: {$ref: '#/components/schemas/RepositoryGrantApiResponse'}, examples: {verified: {$ref: '#/components/examples/GrantVerified'}}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/GrantSelfVerificationDenied'}
+        '409': {$ref: '#/components/responses/GrantBindingConflict'}
+        '503': {$ref: '#/components/responses/BindingUnavailable'}
   /api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants/{grantId}/revoke:
     parameters:
       - {name: tenantId, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1310,9 +1169,9 @@ paths:
       summary: Revoke a scoped Repository Grant
       security: [{bearerAuth: []}]
       responses:
-        '200': {description: Revoked Grant, content: {application/json: {schema: {$ref: '#/components/schemas/RepositoryGrantApiResponse'}}}}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
+        '200': {description: Revoked Grant, content: {application/json: {schema: {$ref: '#/components/schemas/RepositoryGrantApiResponse'}, examples: {revoked: {$ref: '#/components/examples/GrantRevoked'}}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/GrantScopeDenied'}
 components:
   securitySchemes:
     workloadBasic:
@@ -1341,7 +1200,364 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    InvalidRequest:
+      description: Representative HTTP 400 validation or scope failure.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          example: {type: 'about:blank', title: Invalid request, status: 400, detail: Request is invalid, instance: 'urn:uuid:44444444-4444-4444-8444-444444444444', code: INVALID_REQUEST, correlationId: example-correlation-id}
+    Unauthenticated:
+      description: Missing or invalid User JWT, rejected before the Controller.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          example: {type: 'about:blank', title: Unauthenticated, status: 401, detail: The request is not authorized, instance: 'urn:uuid:44444444-4444-4444-8444-444444444444', code: UNAUTHENTICATED, correlationId: example-correlation-id}
+    OwnerRequired:
+      description: Representative Owner-only policy failure; scope-specific codes may differ.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          example: {type: 'about:blank', title: Forbidden, status: 403, detail: Current authority is unavailable for this identity, instance: 'urn:uuid:44444444-4444-4444-8444-444444444444', code: TENANT_OWNER_REQUIRED, correlationId: example-correlation-id}
+    IdentityInactive:
+      description: Inactive Identity cannot read its Invitations.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          example: {type: 'about:blank', title: Forbidden, status: 403, detail: Current authority is unavailable for this identity, instance: 'urn:uuid:44444444-4444-4444-8444-444444444444', code: IDENTITY_INACTIVE, correlationId: example-correlation-id}
+    InvitationUnavailable:
+      description: Invitation is not visible to this authenticated recipient.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          example: {type: 'about:blank', title: Forbidden, status: 403, detail: Current authority is unavailable for this identity, instance: 'urn:uuid:44444444-4444-4444-8444-444444444444', code: INVITATION_NOT_AVAILABLE, correlationId: example-correlation-id}
+    AdminConflict:
+      description: Representative HTTP 409 administration conflict; the reason remains private.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          example: {type: 'about:blank', title: Conflict, status: 409, detail: The administration action conflicts with current authority, instance: 'urn:uuid:44444444-4444-4444-8444-444444444444', code: ADMIN_CONFLICT, correlationId: example-correlation-id}
+    RoleSetChanged:
+      description: If-Match no longer matches the current role set.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          example: {type: 'about:blank', title: Precondition failed, status: 412, detail: The workspace role set changed; reload it and retry, instance: 'urn:uuid:44444444-4444-4444-8444-444444444444', code: ROLE_SET_CHANGED, correlationId: example-correlation-id}
+    GrantScopeDenied:
+      description: Human actor lacks the scoped Grant permission.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          example: {type: 'about:blank', title: Forbidden, status: 403, detail: Current authority is unavailable for this identity, instance: 'urn:uuid:44444444-4444-4444-8444-444444444444', code: GRANT_SCOPE_DENIED, correlationId: example-correlation-id}
+    GrantConflict:
+      description: Representative Grant lifecycle conflict; exact detail depends on the transition.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          example: {type: 'about:blank', title: Conflict, status: 409, detail: Active grant already exists, instance: 'urn:uuid:44444444-4444-4444-8444-444444444444', code: GRANT_CONFLICT, correlationId: example-correlation-id}
+    GrantSelfVerificationDenied:
+      description: Requester cannot verify their own Grant.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          example: {type: 'about:blank', title: Forbidden, status: 403, detail: Current authority is unavailable for this identity, instance: 'urn:uuid:44444444-4444-4444-8444-444444444444', code: SELF_VERIFICATION_DENIED, correlationId: example-correlation-id}
+    GrantBindingConflict:
+      description: S02 returned a binding outside the required ACTIVE scope or revision.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          example: {type: 'about:blank', title: Conflict, status: 409, detail: Repository binding is not active, instance: 'urn:uuid:44444444-4444-4444-8444-444444444444', code: GRANT_CONFLICT, correlationId: example-correlation-id}
+    BindingUnavailable:
+      description: S02 binding authority is unavailable; verification fails closed.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          example: {type: 'about:blank', title: Service unavailable, status: 503, detail: Repository binding authority is temporarily unavailable, instance: 'urn:uuid:44444444-4444-4444-8444-444444444444', code: BINDING_UNAVAILABLE, correlationId: example-correlation-id}
+  examples:
+    InvitationReceipt:
+      summary: Generic 202; account existence is never disclosed
+      value: {code: TENANT_INVITATION_RECEIVED, message: Invitation request received, data: null}
+    InvitationList:
+      summary: Only the authenticated recipient sees pending invitations
+      value:
+        code: TENANT_INVITATIONS_LOADED
+        message: Tenant invitations loaded
+        data:
+          - {invitationId: 55555555-5555-4555-8555-555555555555, tenantId: 11111111-1111-4111-8111-111111111111, status: PENDING, expiresAt: '2026-12-07T10:00:00Z'}
+    InvitationAccepted:
+      summary: Accept and replay return the same ACTIVE Tenant Membership ID
+      value:
+        code: TENANT_INVITATION_ACCEPTED
+        message: Tenant invitation accepted
+        data: {membershipId: 33333333-3333-4333-8333-333333333333}
+    TenantMemberList:
+      summary: Scoped Tenant Memberships, including status and joinedAt
+      value:
+        code: TENANT_MEMBERS_LOADED
+        message: Tenant members loaded
+        data:
+          - {membershipId: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa, tenantId: 11111111-1111-4111-8111-111111111111, identityId: bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb, status: ACTIVE, joinedAt: '2026-11-29T10:00:00Z'}
+          - {membershipId: 33333333-3333-4333-8333-333333333333, tenantId: 11111111-1111-4111-8111-111111111111, identityId: cccccccc-cccc-4ccc-8ccc-cccccccccccc, status: ACTIVE, joinedAt: '2026-11-30T10:00:00Z'}
+    WorkspacePage:
+      summary: Page of ACTIVE Workspaces, not a bare array
+      value:
+        code: WORKSPACES_LOADED
+        message: Workspaces loaded
+        data:
+          items:
+            - {workspaceId: 22222222-2222-4222-8222-222222222222, tenantId: 11111111-1111-4111-8111-111111111111, name: Engineering, status: ACTIVE, createdAt: '2026-11-30T10:00:00Z'}
+          page: 0
+          size: 20
+          totalElements: 1
+    WorkspaceCreated:
+      summary: HTTP 201 create and HTTP 200 idempotent replay share this body
+      value:
+        code: WORKSPACE_CREATED
+        message: Workspace created
+        data: {workspaceId: 22222222-2222-4222-8222-222222222222, tenantId: 11111111-1111-4111-8111-111111111111, name: Engineering, status: ACTIVE, createdAt: '2026-11-30T10:00:00Z'}
+    WorkspaceMemberList:
+      summary: Effective Workspace Members with their current active role sets
+      value:
+        code: WORKSPACE_MEMBERS_LOADED
+        message: Workspace members loaded
+        data:
+          - {workspaceMembershipId: 44444444-4444-4444-8444-444444444444, tenantId: 11111111-1111-4111-8111-111111111111, workspaceId: 22222222-2222-4222-8222-222222222222, tenantMembershipId: 33333333-3333-4333-8333-333333333333, identityId: cccccccc-cccc-4ccc-8ccc-cccccccccccc, status: ACTIVE, roleCodes: [DEVELOPER, TECHNICAL_LEAD], roleSetVersion: 3}
+    WorkspaceMemberAdded:
+      summary: New Workspace Membership has no roles until assigned
+      value:
+        code: WORKSPACE_MEMBER_ADDED
+        message: Workspace member added
+        data: {workspaceMembershipId: 44444444-4444-4444-8444-444444444444, tenantId: 11111111-1111-4111-8111-111111111111, workspaceId: 22222222-2222-4222-8222-222222222222, tenantMembershipId: 33333333-3333-4333-8333-333333333333, identityId: cccccccc-cccc-4ccc-8ccc-cccccccccccc, status: ACTIVE, roleCodes: [], roleSetVersion: 0}
+    WorkspaceRolesReplaced:
+      summary: Full active role set after PUT; ETag is the quoted version
+      value:
+        code: WORKSPACE_ROLES_REPLACED
+        message: Workspace roles replaced
+        data: {workspaceMembershipId: 44444444-4444-4444-8444-444444444444, tenantId: 11111111-1111-4111-8111-111111111111, workspaceId: 22222222-2222-4222-8222-222222222222, tenantMembershipId: 33333333-3333-4333-8333-333333333333, identityId: cccccccc-cccc-4ccc-8ccc-cccccccccccc, status: ACTIVE, roleCodes: [DEVELOPER, TECHNICAL_LEAD], roleSetVersion: 3}
+    WorkspaceRoleCatalog:
+      summary: Role codes from the WORKSPACE-scoped catalog
+      value:
+        code: WORKSPACE_ROLE_CATALOG_LOADED
+        message: Workspace roles loaded
+        data: [DEVELOPER, MANAGER, STAFF, TECHNICAL_LEAD]
+    GrantPending:
+      summary: ACTIVE/PENDING does not grant effective repository authority
+      value:
+        code: REPOSITORY_GRANT_REQUESTED
+        message: Repository grant requested
+        data: &pendingGrantData
+          grantId: 77777777-7777-4777-8777-777777777777
+          tenantId: 11111111-1111-4111-8111-111111111111
+          workspaceId: 22222222-2222-4222-8222-222222222222
+          workspaceMembershipId: 44444444-4444-4444-8444-444444444444
+          repositoryConnectionId: 66666666-6666-4666-8666-666666666666
+          status: ACTIVE
+          verificationStatus: PENDING
+          verificationSource: null
+          effective: false
+          effectiveReason: GRANT_NOT_VERIFIED
+          verifiedBindingRevision: null
+          verifiedAt: null
+          endedAt: null
+    GrantLoadedPending:
+      summary: GET returns the Grant with a distinct success code
+      value: {code: REPOSITORY_GRANT_LOADED, message: Repository grant loaded, data: *pendingGrantData}
+    GrantList:
+      summary: List response uses an array even when there is one Grant
+      value:
+        code: REPOSITORY_GRANTS_LOADED
+        message: Repository grants loaded
+        data: [*pendingGrantData]
+    GrantVerified:
+      summary: Only valid after a live authoritative S02 binding response
+      value:
+        code: REPOSITORY_GRANT_VERIFIED
+        message: Repository grant verified
+        data: &verifiedGrantData
+          grantId: 77777777-7777-4777-8777-777777777777
+          tenantId: 11111111-1111-4111-8111-111111111111
+          workspaceId: 22222222-2222-4222-8222-222222222222
+          workspaceMembershipId: 44444444-4444-4444-8444-444444444444
+          repositoryConnectionId: 66666666-6666-4666-8666-666666666666
+          status: ACTIVE
+          verificationStatus: VERIFIED
+          verificationSource: S02
+          effective: true
+          effectiveReason: null
+          verifiedBindingRevision: 5
+          verifiedAt: '2026-11-30T10:00:00Z'
+          endedAt: null
+    GrantLoadedVerified:
+      summary: GET while the authoritative S02 binding remains ACTIVE
+      value: {code: REPOSITORY_GRANT_LOADED, message: Repository grant loaded, data: *verifiedGrantData}
+    GrantLoadedBindingUnavailable:
+      summary: GET stays HTTP 200 but does not expose stale authority during S02 outage
+      value:
+        code: REPOSITORY_GRANT_LOADED
+        message: Repository grant loaded
+        data:
+          grantId: 77777777-7777-4777-8777-777777777777
+          tenantId: 11111111-1111-4111-8111-111111111111
+          workspaceId: 22222222-2222-4222-8222-222222222222
+          workspaceMembershipId: 44444444-4444-4444-8444-444444444444
+          repositoryConnectionId: 66666666-6666-4666-8666-666666666666
+          status: ACTIVE
+          verificationStatus: VERIFIED
+          verificationSource: S02
+          effective: false
+          effectiveReason: BINDING_UNVERIFIED
+          verifiedBindingRevision: 5
+          verifiedAt: '2026-11-30T10:00:00Z'
+          endedAt: null
+    GrantRevoked:
+      summary: REVOKED Grant is never effective
+      value:
+        code: REPOSITORY_GRANT_REVOKED
+        message: Repository grant revoked
+        data: &revokedGrantData
+          grantId: 77777777-7777-4777-8777-777777777777
+          tenantId: 11111111-1111-4111-8111-111111111111
+          workspaceId: 22222222-2222-4222-8222-222222222222
+          workspaceMembershipId: 44444444-4444-4444-8444-444444444444
+          repositoryConnectionId: 66666666-6666-4666-8666-666666666666
+          status: REVOKED
+          verificationStatus: VERIFIED
+          verificationSource: S02
+          effective: false
+          effectiveReason: GRANT_REVOKED
+          verifiedBindingRevision: 5
+          verifiedAt: '2026-11-30T10:00:00Z'
+          endedAt: '2026-11-30T11:00:00Z'
+    GrantLoadedRevoked:
+      summary: GET after revoke has its own success code and cannot authorize
+      value: {code: REPOSITORY_GRANT_LOADED, message: Repository grant loaded, data: *revokedGrantData}
   schemas:
+    InviteTenantMemberRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email: {type: string, format: email, maxLength: 320, description: Outer ASCII spaces are trimmed and lookup is case insensitive.}
+    TenantInvitationView:
+      type: object
+      required: [invitationId, tenantId, status, expiresAt]
+      properties:
+        invitationId: {type: string, format: uuid}
+        tenantId: {type: string, format: uuid}
+        status: {type: string, enum: [PENDING]}
+        expiresAt: {type: string, format: date-time}
+    TenantInvitationList:
+      type: array
+      items: {$ref: '#/components/schemas/TenantInvitationView'}
+    TenantMembershipAccepted:
+      type: object
+      required: [membershipId]
+      properties:
+        membershipId: {type: string, format: uuid}
+    TenantMemberView:
+      type: object
+      required: [membershipId, tenantId, identityId, status, joinedAt]
+      properties:
+        membershipId: {type: string, format: uuid}
+        tenantId: {type: string, format: uuid}
+        identityId: {type: string, format: uuid}
+        status: {type: string, enum: [ACTIVE, REVOKED, ENDED]}
+        joinedAt: {type: string, format: date-time}
+    WorkspaceMemberView:
+      type: object
+      required: [workspaceMembershipId, tenantId, workspaceId, tenantMembershipId, identityId, status, roleCodes, roleSetVersion]
+      properties:
+        workspaceMembershipId: {type: string, format: uuid}
+        tenantId: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        tenantMembershipId: {type: string, format: uuid}
+        identityId: {type: string, format: uuid}
+        status: {type: string, enum: [ACTIVE, REVOKED, ENDED]}
+        roleCodes:
+          type: array
+          items: {type: string, enum: [DEVELOPER, TECHNICAL_LEAD, STAFF, MANAGER]}
+        roleSetVersion: {type: integer, format: int64, minimum: 0}
+    AddWorkspaceMemberRequest:
+      type: object
+      required: [tenantMembershipId]
+      properties:
+        tenantMembershipId: {type: string, format: uuid}
+    ReplaceWorkspaceRolesRequest:
+      type: object
+      required: [roleCodes]
+      properties:
+        roleCodes:
+          type: array
+          uniqueItems: true
+          items: {type: string, enum: [DEVELOPER, TECHNICAL_LEAD, STAFF, MANAGER]}
+    InvitationReceiptApiResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponseBase'
+        - type: object
+          required: [data]
+          properties:
+            data: {type: object, nullable: true}
+    InvitationListApiResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponseBase'
+        - type: object
+          required: [data]
+          properties:
+            data: {$ref: '#/components/schemas/TenantInvitationList'}
+    InvitationAcceptApiResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponseBase'
+        - type: object
+          required: [data]
+          properties:
+            data: {$ref: '#/components/schemas/TenantMembershipAccepted'}
+    TenantMemberListApiResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponseBase'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items: {$ref: '#/components/schemas/TenantMemberView'}
+    WorkspaceApiResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponseBase'
+        - type: object
+          required: [data]
+          properties:
+            data: {$ref: '#/components/schemas/WorkspaceView'}
+    WorkspacePageApiResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponseBase'
+        - type: object
+          required: [data]
+          properties:
+            data: {$ref: '#/components/schemas/WorkspaceList'}
+    WorkspaceMemberApiResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponseBase'
+        - type: object
+          required: [data]
+          properties:
+            data: {$ref: '#/components/schemas/WorkspaceMemberView'}
+    WorkspaceMemberListApiResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponseBase'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items: {$ref: '#/components/schemas/WorkspaceMemberView'}
+    WorkspaceRoleCatalogApiResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponseBase'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items: {type: string, enum: [DEVELOPER, TECHNICAL_LEAD, STAFF, MANAGER]}
     RepositoryGrantRequest:
       type: object
       required: [workspaceMembershipId, repositoryConnectionId, provenance]
@@ -1584,7 +1800,7 @@ components:
           type: string
     WorkspaceCreateRequest:
       type: object
-      description: 'CANDIDATE: S01 quyết định naming/validation, tenant lấy từ URI và principal, không đọc từ body.'
+      description: Tenant comes from the URI and verified principal; name is not unique.
       additionalProperties: false
       required:
         - name
@@ -1592,11 +1808,10 @@ components:
         name:
           type: string
           minLength: 1
-        description:
-          type: string
+          maxLength: 255
     WorkspaceView:
       type: object
-      description: 'CANDIDATE S01: response dùng cho workspace list/detail.'
+      required: [workspaceId, tenantId, name, status, createdAt]
       properties:
         workspaceId:
           type: string
@@ -1608,8 +1823,13 @@ components:
           type: string
         status:
           type: string
+          enum: [ACTIVE, ARCHIVED]
+        createdAt:
+          type: string
+          format: date-time
     WorkspaceList:
       type: object
+      required: [items, page, size, totalElements]
       properties:
         items:
           type: array

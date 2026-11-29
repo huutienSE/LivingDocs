@@ -12,6 +12,8 @@ spring:
       timeout: 2s
 
 livingdocs:
+  invitation:
+    ttl: ${TENANT_INVITATION_TTL:7d}
   s02:
     binding:
       base-url: ${S02_BINDING_BASE_URL:}

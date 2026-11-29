@@ -81,6 +81,18 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.CONFLICT, "GRANT_CONFLICT", "Conflict", ex.getMessage(), request);
     }
 
+    @ExceptionHandler(AdminConflictException.class)
+    public ResponseEntity<ProblemDetail> adminConflict(Exception ex, HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "ADMIN_CONFLICT", "Conflict",
+                "The administration action conflicts with current authority", request);
+    }
+
+    @ExceptionHandler(AdminPreconditionException.class)
+    public ResponseEntity<ProblemDetail> adminPrecondition(Exception ex, HttpServletRequest request) {
+        return problem(HttpStatus.PRECONDITION_FAILED, "ROLE_SET_CHANGED", "Precondition failed",
+                "The workspace role set changed; reload it and retry", request);
+    }
+
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<ProblemDetail> invalidCredentials(InvalidCredentialsException ex, HttpServletRequest request) {
         return problem(HttpStatus.UNAUTHORIZED, InvalidCredentialsException.CODE,
