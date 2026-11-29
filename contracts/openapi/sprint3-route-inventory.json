@@ -104,7 +104,7 @@
     "method": "POST",
     "path": "/api/v1/tenants/{tenantId}/invitations",
     "business": "Mời thành viên",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -113,16 +113,16 @@
     "method": "GET",
     "path": "/api/v1/tenants/{tenantId}/memberships",
     "business": "Tenant memberships",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
     "apiId": "API-024",
     "service": "S01",
-    "method": "PATCH",
+    "method": "DELETE",
     "path": "/api/v1/tenants/{tenantId}/memberships/{membershipId}",
-    "business": "Sửa membership",
-    "state": "CANDIDATE",
+    "business": "Thu hồi Tenant Membership; bảo vệ Last Active Owner",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -131,7 +131,7 @@
     "method": "GET",
     "path": "/api/v1/tenants/{tenantId}/workspaces",
     "business": "Danh sách workspaces",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -140,7 +140,7 @@
     "method": "POST",
     "path": "/api/v1/tenants/{tenantId}/workspaces",
     "business": "Tạo workspace",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -165,45 +165,45 @@
     "apiId": "API-033",
     "service": "S01",
     "method": "GET",
-    "path": "/api/v1/workspaces/{workspaceId}/memberships",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/memberships",
     "business": "Thành viên workspace",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
     "apiId": "API-034",
     "service": "S01",
     "method": "POST",
-    "path": "/api/v1/workspaces/{workspaceId}/memberships",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/memberships",
     "business": "Gán thành viên",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
     "apiId": "API-035",
     "service": "S01",
     "method": "DELETE",
-    "path": "/api/v1/workspaces/{workspaceId}/memberships/{membershipId}",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/memberships/{membershipId}",
     "business": "Gỡ thành viên",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
     "apiId": "API-036",
     "service": "S01",
     "method": "PUT",
-    "path": "/api/v1/workspaces/{workspaceId}/memberships/{membershipId}/roles",
-    "business": "Gán roles",
-    "state": "CANDIDATE",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/memberships/{membershipId}/roles",
+    "business": "Thay thế toàn bộ Workspace role set với If-Match",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
     "apiId": "API-037",
     "service": "S01",
     "method": "GET",
-    "path": "/api/v1/workspaces/{workspaceId}/roles",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/roles",
     "business": "Danh mục roles",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -233,11 +233,51 @@
     "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
-  {"apiId":"LIV-162-GRANT-REQUEST","service":"S01","method":"POST","path":"/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants","business":"Request PENDING Repository Grant","state":"IN_PROGRESS","gatewayEnabled":true},
-  {"apiId":"LIV-162-GRANT-LIST","service":"S01","method":"GET","path":"/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants","business":"List scoped Repository Grants","state":"IN_PROGRESS","gatewayEnabled":true},
-  {"apiId":"LIV-162-GRANT-GET","service":"S01","method":"GET","path":"/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants/{grantId}","business":"Get scoped Repository Grant","state":"IN_PROGRESS","gatewayEnabled":true},
-  {"apiId":"LIV-162-GRANT-VERIFY","service":"S01","method":"POST","path":"/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants/{grantId}/verify","business":"Verify Grant against S02","state":"IN_PROGRESS","gatewayEnabled":true},
-  {"apiId":"LIV-162-GRANT-REVOKE","service":"S01","method":"POST","path":"/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants/{grantId}/revoke","business":"Revoke Repository Grant","state":"IN_PROGRESS","gatewayEnabled":true},
+  {
+    "apiId": "LIV-162-GRANT-REQUEST",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants",
+    "business": "Request PENDING Repository Grant",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "LIV-162-GRANT-LIST",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants",
+    "business": "List scoped Repository Grants",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "LIV-162-GRANT-GET",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants/{grantId}",
+    "business": "Get scoped Repository Grant",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "LIV-162-GRANT-VERIFY",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants/{grantId}/verify",
+    "business": "Verify Grant against S02",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "LIV-162-GRANT-REVOKE",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants/{grantId}/revoke",
+    "business": "Revoke Repository Grant",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
   {
     "apiId": "API-046",
     "service": "S02",
@@ -1029,5 +1069,32 @@
     "business": "AI index sync internal",
     "state": "INTERNAL_CANDIDATE",
     "gatewayEnabled": false
+  },
+  {
+    "apiId": "LIV-163-INVITATION-CANCEL",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/tenants/{tenantId}/invitations/cancel",
+    "business": "Tenant Owner cancel invitation by email",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "LIV-163-INVITATION-LIST",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/users/me/tenant-invitations",
+    "business": "Recipient-only invitation list",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "LIV-163-INVITATION-ACCEPT",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/users/me/tenant-invitations/{invitationId}/accept",
+    "business": "Accept own invitation",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
   }
 ]
