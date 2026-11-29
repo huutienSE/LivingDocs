@@ -6,6 +6,7 @@ import com.livingdocs.identity.dto.response.SuccessResponse;
 import com.livingdocs.identity.model.SuccessCode;
 import com.livingdocs.identity.service.RepositoryGrantService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -33,6 +34,7 @@ public class RepositoryGrantController {
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "liv162_grant_request", security = @SecurityRequirement(name = "bearerAuth"))
+    @ApiResponse(responseCode = "201", description = "PENDING Repository Grant created or replayed")
     public ResponseEntity<SuccessResponse<RepositoryGrantResponse>> request(@AuthenticationPrincipal Jwt user,
             @PathVariable UUID tenantId, @PathVariable UUID workspaceId,
             @RequestHeader("Idempotency-Key") UUID idempotencyKey, //Mã nhận diện lần yêu cầu để chống tạo trùng khi retry
