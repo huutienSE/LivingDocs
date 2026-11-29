@@ -54,7 +54,8 @@ class AuthorityWriterPrivilegeIntegrationTest {
         assertThat(runtime.queryForObject("SELECT session_user", String.class)).isEqualTo("ld_s01_app");
         assertThat(runtime.queryForObject("SELECT has_table_privilege('ld_s01_app','identity.repository_grants','INSERT')", Boolean.class)).isFalse();
         assertThat(runtime.queryForObject("SELECT has_table_privilege('ld_s01_http_writer','identity.repository_grants','INSERT')", Boolean.class)).isTrue();
-        assertThat(runtime.queryForObject("SELECT has_table_privilege('ld_s01_http_writer','identity.workspace_memberships','UPDATE')", Boolean.class)).isFalse();
+        assertThat(runtime.queryForObject("SELECT has_column_privilege('ld_s01_http_writer','identity.workspace_memberships','status','UPDATE')", Boolean.class)).isTrue();
+        assertThat(runtime.queryForObject("SELECT has_column_privilege('ld_s01_http_writer','identity.workspace_memberships','identity_id','UPDATE')", Boolean.class)).isFalse();
         assertThat(runtime.queryForObject("SELECT rolbypassrls OR rolsuper OR rolcreaterole FROM pg_roles WHERE rolname='ld_s01_http_writer'", Boolean.class)).isFalse();
         assertThatThrownBy(() -> runtime.update("INSERT INTO identity.repository_grants(tenant_id,workspace_id,workspace_membership_id,repository_connection_id,provenance,operator_identity_id) VALUES (?,?,?,?,?,?)",
                 tenant, workspace, member, connection, "Direct app write denied", actor)).isInstanceOf(RuntimeException.class);
