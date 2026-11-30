@@ -10,4 +10,5 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface RoleCatalogRepository extends JpaRepository<RoleCatalog, String> {
+    List<RoleCatalog> findByScopeTypeOrderByRoleCode(String scopeType);
 }
