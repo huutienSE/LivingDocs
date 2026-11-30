@@ -57,7 +57,7 @@ Từ chối là **quyết định** (HTTP 200, `allowed=false`); S04 chuyển th
 5. **Frontend dựa trên LIV-119** (chưa merge vào `develop` khi soạn). PR của T02 phải rebase sau khi LIV-119 merge; 3 file dùng chung bị sửa (`routes.tsx`, `App.tsx`, `styles.css`) — xem `frontend-shared-files.patch`.
 6. **Ngữ nghĩa thu hồi:** "đã từng giữ Manager, nay không còn" ⇒ `PERMISSION_REVOKED`; "chưa từng" ⇒ `FORBIDDEN_SCOPE`. Điều này cho chính người đó biết trạng thái của mình, không lộ thông tin về tenant khác (cross-tenant luôn là `FORBIDDEN_SCOPE`). Xác nhận đây là hành vi mong muốn.
 7. **Điều hướng theo Effective Permission (LD-DEC-027 §4.4):** UI hiện liệt kê cả "Staff Review" và "Manager Approval" cho mọi user đã đăng nhập; server quyết định. Ẩn menu theo quyền cần API-038 (`access-context`) — chưa có schema.
-8. **Kết nối DB của S01:** repository dùng JDBC thuần trên `DataSource`; giả định `spring-boot-starter-flyway` kéo theo DataSource. Runtime role phải là `ld_s01_app` (không phải owner, nếu không RLS bị bỏ qua) và cần `GRANT USAGE ON SCHEMA identity`.
+8. **Kết nối DB của S01:** repository dùng JDBC thuần; `DataSource` được lấy **lười qua `ObjectProvider`** vì profile mặc định của S01 không có `spring.datasource` (chỉ profile `db` có) — nhờ vậy ứng dụng và test `contextLoads` sẵn có vẫn khởi động được, còn khi thiếu DB thì API-039 trả 503 (fail-closed). Runtime role phải là `ld_s01_app` (không phải owner, nếu không RLS bị bỏ qua) và cần `GRANT USAGE ON SCHEMA identity`. **Chưa chạy `contextLoads` thật** (không có Maven).
 
 ## 5. Ma trận kiểm chứng (đã chạy gì, ở đâu, kết quả)
 
@@ -65,7 +65,7 @@ Từ chối là **quyết định** (HTTP 200, `allowed=false`); S04 chuyển th
 |---|---|---|---|
 | Frontend | `npm test`, `npx tsc --noEmit`, `npm run build` trong `frontend/` | **69 test đạt** (30 của LIV-119 không đổi + 39 mới), tsc sạch, build OK | Chưa chạy trong trình duyệt/E2E |
 | Frontend — đột biến | Cố ý phá code 10 lần | 10/10 bị test bắt | — |
-| S01 logic + JDBC | JDK 21 + JUnit Jupiter 5.10 + **PostgreSQL 16.15 thật**, migration V1,V2 (từ `develop`) + V3 | **49 test đạt** (2 file unit + 1 file tích hợp DB) | **Chưa build bằng Maven/Spring Boot 4.1.1** — môi trường không truy cập được Maven Central |
+| S01 logic + JDBC | JDK 21 + JUnit Jupiter 5.10 + **PostgreSQL 16.15 thật**, migration V1,V2 (từ `develop`) + V3 | **50 test đạt** (2 file unit + 1 file tích hợp DB) | **Chưa build bằng Maven/Spring Boot 4.1.1** — môi trường không truy cập được Maven Central |
 | S01 — đột biến | 11 lỗi cố ý | 10 bị bắt (2 lỗ hổng test phát hiện và đã vá); 1 đột biến tương đương (bộ lọc tenant dư thừa ở truy vấn workspace — bị truy vấn khác chặn cùng ca) | — |
 | Lớp Spring của S01 (controller, advice, `@Component`) | Biên dịch với stub annotation | Biên dịch sạch với `-Xlint:all` | **Chỉ chứng minh mã tự nhất quán**, không chứng minh khớp API Spring Boot 4.1.1; **chưa có test HTTP** |
 | Postman | Newman 6.2.3 + mock tạm | Mock đúng: 56 request/162 assertion, 0 lỗi; 6 lỗi cố ý đều bị bắt | **Chưa chạy trên stack thật** |
