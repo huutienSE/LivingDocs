@@ -754,7 +754,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '405':
-          description: Only GET supported
+          description: Unsupported method
           content:
             application/problem+json:
               schema:
@@ -950,7 +950,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '405':
-          description: Only GET supported
+          description: Unsupported method
           content:
             application/problem+json:
               schema:
@@ -1003,8 +1003,8 @@ paths:
         when bound. Ordered by createdAt ASC then id ASC; offset pages are stable on an unchanged dataset. sectionRef
         is an opaque historical reference as stored, nullable and potentially outdated after content changes; GET does
         not resolve, remap or certify it against latest content. No invented comment/request-change type. Current resource
-        authorization applies on every page. Read-only transaction; no API-039, S02 or writes. API-118 create/readback
-        and FE acceptance remain separate integration gates.'
+        authorization applies on every page. Read-only transaction; no API-039, S02 or writes. API-118 provides feedback-only
+        creation; paired create/readback verification is recorded in the LIV-148 report. FE acceptance remains pending.'
       x-api-id: API-117
       x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
@@ -1046,7 +1046,7 @@ paths:
           description: Version absent or outside document scope
           content: *commentsOp001
         '405':
-          description: Only GET supported
+          description: Unsupported method
           content: *commentsOp001
           headers:
             Allow:
@@ -1086,43 +1086,119 @@ paths:
           minimum: 1
     post:
       tags:
-        - S04 Public
+      - S04 Public
       operationId: api118_post
-      summary: Thêm review comment
-      description: 'LD-API-001 API-118. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Add feedback during Staff Review without changing workflow
+      description: 'Feedback-only contract selected by user on 2026-11-29. Requires STAFF and DOCUMENT_STAFF_REVIEW in the
+        same workspace grant and exact repository scope. Only IN_REVIEW / STAFF_REVIEW accepts comments. Actor/time are server-derived.
+        Comment and audit commit atomically; state, stage and revision stay unchanged. sectionRef is optional opaque historical
+        text: no section-existence certification, type inference or remapping. Each successful POST creates a new comment;
+        no idempotency/retry guarantee, If-Match or API-039 requirement for this feedback-only action. API-120 remains the
+        explicit Return for Revision operation.'
       x-api-id: API-118
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
       responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+        '201':
+          description: Comment and audit stored atomically; workflow unchanged
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
+                $ref: '#/components/schemas/ReviewCommentViewApiResponse'
+        '400':
+          description: Invalid JSON, fields, section reference, version ID or query
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: JWT missing or invalid
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum:
+                - Bearer
+        '403':
+          description: Staff review permission missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Version absent or outside document scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '405':
+          description: Unsupported method
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '406':
+          description: Unsupported response media type
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Version is not in IN_REVIEW / STAFF_REVIEW
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          description: JSON required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Persistence/lock/query timeout; no changes committed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: S01 authority unavailable or malformed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       parameters:
-        - name: versionId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              $ref: '#/components/schemas/ReviewCommentCreate'
   /api/v1/document-versions/{versionId}/staff-edits:
     patch:
       tags:
@@ -1225,7 +1301,7 @@ paths:
           description: Version absent or outside document scope
           content: *historyOp001
         '405':
-          description: Only GET supported
+          description: Unsupported method
           content: *historyOp001
           headers:
             Allow:
@@ -2902,3 +2978,29 @@ components:
         createdAt:
           type: string
           format: date-time
+    ReviewCommentCreate:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        sectionRef:
+          type: string
+          nullable: true
+          maxLength: 255
+          description: Optional nonblank opaque reference, no NUL. Stored verbatim without remapping or section-existence certification.
+        message:
+          type: string
+          minLength: 1
+          maxLength: 10000
+          description: Nonblank feedback, no NUL. Stored verbatim; request for changes does not change workflow.
+    ReviewCommentViewApiResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ReviewCommentView'

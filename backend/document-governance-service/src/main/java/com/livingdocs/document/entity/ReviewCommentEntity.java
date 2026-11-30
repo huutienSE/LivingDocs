@@ -7,7 +7,10 @@ import org.hibernate.annotations.Immutable;
 /** Canonical immutable feedback. A section reference is historical and is never remapped by GET. */
 @Entity @Table(name="review_comments", schema="document") @Immutable
 @Getter @Builder @NoArgsConstructor(access=AccessLevel.PROTECTED) @AllArgsConstructor(access=AccessLevel.PRIVATE)
-public class ReviewCommentEntity {
+public class ReviewCommentEntity implements org.springframework.data.domain.Persistable<UUID> {
+    @Transient @Builder.Default private boolean newEntity = true;
+    @Override public boolean isNew() { return newEntity; }
+    @PostLoad @PostPersist private void markStored() { newEntity = false; }
     @Id @Column(name="review_comment_id") private UUID id;
     @Column(name="tenant_id", nullable=false) private UUID tenantId;
     @Column(name="document_version_id", nullable=false) private UUID versionId;

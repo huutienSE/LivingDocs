@@ -1,5 +1,32 @@
 # S04 — Staff Review, Submit Draft, Review Queue, Context, History và Comments
 
+## API-118 — Add Review Feedback
+
+`POST /api/v1/document-versions/{versionId}/review-comments` nhận `message` bắt buộc
+(nonblank, tối đa 10.000 ký tự) và `sectionRef` tùy chọn/null (nonblank nếu có,
+tối đa 255 ký tự). Cả hai phải là JSON string và không chứa NUL; nội dung giữ nguyên.
+Actor/time do server xác định; không nhận actor, type hoặc decision từ client.
+
+JWT được Gateway và S04 verify độc lập; API-038 cung cấp STAFF + DOCUMENT_STAFF_REVIEW
+trong cùng workspace grant, đúng tenant/workspace/repository. S01 lỗi thì fail closed.
+Chỉ `IN_REVIEW / STAFF_REVIEW` được ghi; ngoài trạng thái này trả 409. Comment và
+audit commit cùng transaction/RLS; lỗi audit rollback comment đã flush. POST trả
+201 `SuccessResponse<ReviewCommentView>`, `REVIEW_COMMENT_CREATED`, `no-store`.
+
+Feedback không đổi state/stage/revision, không gọi API-039/S02; Return for Revision
+vẫn qua API-120. sectionRef là opaque historical reference, không xác nhận section
+tồn tại hoặc tự remap. Mỗi POST thành công tạo comment mới; chưa có idempotency.
+
+Kiểm chứng tạo qua Gateway → API-117 đọc → restart S04 → đọc lại:
+
+```powershell
+python -X utf8 scripts/test_api118_s01_integration.py --newman-cli "$env:TEMP/livingdocs-newman/node_modules/newman/bin/newman.js"
+```
+
+Chạy từ repository root sau khi build JAR S01/S04/Gateway. Xem
+[report LIV-148](../../docs/implementation/LIV-148-implementation-report.md) và
+[collection](../../tests/postman/liv148-review-comments-create.postman_collection.json).
+
 ## API-117 — Read Review Comments
 
 `GET /api/v1/document-versions/{versionId}/review-comments?page=0&size=20` trả
@@ -10,7 +37,8 @@ không thêm migration, Flyway/RLS vẫn 7/13.
 
 SectionRef được giữ nguyên như một tham chiếu lịch sử, có thể đã cũ. GET không tự
 remap, xác nhận anchor còn hợp lệ, bỏ comment khi content đổi hoặc gán loại
-comment/request-change chưa lưu trong DB. API-118 và FE cần phối hợp riêng.
+comment/request-change chưa lưu trong DB. API-118 đã có writer feedback-only;
+FE resolve/remap anchor vẫn cần contract riêng.
 
 Gateway/S04 xác thực JWT độc lập; shared API-038 + DocumentReadPolicy yêu cầu
 DOCUMENT_READ và WORKSPACE_VIEW trong cùng grant, đúng workspace/repository.
