@@ -7,4 +7,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface DocumentContentRevisionJpaRepository extends JpaRepository<DocumentContentRevisionEntity, UUID> {
     Optional<DocumentContentRevisionEntity> findFirstByTenantIdAndVersionIdOrderByRevisionNoDesc(UUID tenantId, UUID versionId);
+    boolean existsByTenantIdAndVersionIdAndEditorIdentityId(UUID tenantId, UUID versionId, UUID editorIdentityId);
 }

@@ -88,7 +88,7 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-116 | S04 | `GET` | `/api/v1/document-versions/{versionId}/review-context` | IN_PROGRESS | Allowlist (JWT) |
 | API-117 | S04 | `GET` | `/api/v1/document-versions/{versionId}/review-comments` | IN_PROGRESS | Allowlist (JWT) |
 | API-118 | S04 | `POST` | `/api/v1/document-versions/{versionId}/review-comments` | IN_PROGRESS | Allowlist (JWT) |
-| API-119 | S04 | `PATCH` | `/api/v1/document-versions/{versionId}/staff-edits` | CANDIDATE | Allowlist (JWT) |
+| API-119 | S04 | `PATCH` | `/api/v1/document-versions/{versionId}/staff-edits` | IN_PROGRESS | Allowlist (JWT) |
 | API-120 | S04 | `POST` | `/api/v1/document-versions/{versionId}/staff-decisions` | IN_PROGRESS | Allowlist (JWT) |
 | API-121 | S04 | `GET` | `/api/v1/document-versions/{versionId}/review-history` | IN_PROGRESS | Allowlist (JWT) |
 | API-122 | S04 | `GET` | `/api/v1/approval-queue` | CANDIDATE | Allowlist (JWT) |

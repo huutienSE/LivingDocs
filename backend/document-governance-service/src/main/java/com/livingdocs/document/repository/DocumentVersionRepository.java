@@ -73,4 +73,17 @@ public class DocumentVersionRepository {
         query.setParameterList("evidence", evidenceIds);
         return ((Number) query.getSingleResult()).longValue() == evidenceIds.size();
     }
+
+    /** Content edits keep workflow unchanged but must advance the optimistic-lock revision. */
+    public DocumentVersion contentEdited(DocumentVersion before) {
+        var row = versions.findById(before.id()).orElseThrow(DocumentVersionNotFoundException::new);
+        if (!row.getTenantId().equals(before.tenantId()) || row.getRevision() != before.revision()
+                || row.getState() != DocumentState.IN_REVIEW || row.getReviewStage() != ReviewStage.STAFF_REVIEW)
+            throw new ReviewRevisionConflictException();
+        // The caller already holds the version/scope locks. Hibernate owns the @Version increment.
+        entities.lock(row, jakarta.persistence.LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        versions.flush();
+        if (row.getRevision() != before.revision() + 1) throw new ReviewRevisionConflictException();
+        return find(before.id(), before.tenantId(), false).orElseThrow(DocumentVersionNotFoundException::new);
+    }
 }

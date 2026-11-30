@@ -12,7 +12,8 @@ public enum SuccessCode {
     REVIEW_CONTEXT_LOADED("REVIEW_CONTEXT_LOADED", "Staff review context loaded"),
     REVIEW_HISTORY_LOADED("REVIEW_HISTORY_LOADED", "Review history loaded"),
     REVIEW_COMMENTS_LOADED("REVIEW_COMMENTS_LOADED", "Review comments loaded"),
-    REVIEW_COMMENT_CREATED("REVIEW_COMMENT_CREATED", "Review comment created");
+    REVIEW_COMMENT_CREATED("REVIEW_COMMENT_CREATED", "Review comment created"),
+    STAFF_MINOR_EDITED("STAFF_MINOR_EDITED", "Staff correction recorded");
 
     private final String wireCode;
     private final String defaultMessage;

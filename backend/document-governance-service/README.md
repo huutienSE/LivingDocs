@@ -1,5 +1,54 @@
 # S04 — Staff Review, Submit Draft, Review Queue, Context, History và Comments
 
+## API-119 — Staff prose corrections
+
+`PATCH /api/v1/document-versions/{versionId}/staff-edits` yêu cầu JWT, strong
+`If-Match` và DTO `StaffMinorEditRequest`:
+
+```json
+{
+  "baseContentRevisionNo": 1,
+  "reason": "Correct prose typo",
+  "corrections": [
+    {"startOffset": 15, "endOffset": 20, "expectedText": "signn", "replacementText": "sign"}
+  ]
+}
+```
+
+Ví dụ trên áp dụng cho snapshot `# Guide\n\nUsers signn in with email.\n`.
+Offsets là UTF-16, bắt đầu 0, end exclusive và cùng trỏ vào snapshot gốc.
+Chỉ nhận pure root prose paragraphs theo CommonMark cho MARKDOWN/TEXT; exact text
+phải khớp duy nhất, không overlap/no-op hoặc thay toàn body. Không sửa heading,
+code/list/link/HTML/front matter hay đưa markup vào replacement. Đây là boundary
+kỹ thuật, không phải bộ phân loại ngữ nghĩa tự chứng nhận một edit là “minor”.
+
+STAFF + DOCUMENT_STAFF_REVIEW trong cùng workspace grant và đúng tenant/repository;
+API-038 trước DB transaction, S01 fresh API-039 dùng action DOCUMENT_STAFF_REVIEW
+trước write transaction; S01 lỗi thì fail closed. Repository-free chưa được PR2
+fresh hỗ trợ. Sau ALLOW, khóa version/scope rồi kiểm lại state, ETag, content và
+template/source binding. Snapshot thiếu text/format hoặc source binding thiếu bị chặn.
+
+Thành công: 200 `SuccessResponse<DocumentVersionView>` / `STAFF_MINOR_EDITED`,
+ETag mới, no-store; state/stage giữ Staff Review, version revision tăng. Content
+snapshot/editor identity/audit append cùng transaction. ContentRef mới là URN của
+snapshot DB S04, không phải URL tải artifact. GET API-116 đọc snapshot mới;
+API-121 đọc audit/editor history; API-117 giữ comment/reference lịch sử nguyên vẹn.
+Không tự remap anchor, không gọi S02 hoặc chứng nhận GitHub SHA hiện hành.
+
+`FinalApprovalEditorGuard.requireNotEditor` là phần editor của No Self Final
+Approval, dùng trong transaction/RLS của consumer. API-124 chưa có trên nhánh;
+không coi guard này là toàn bộ eligibility/creator checks hoặc E2E Manager approval.
+
+Config `S04_STAFF_EDITS_QUERY_TIMEOUT_MS` mặc định 2000 ms mỗi câu lệnh DB.
+Lệnh từ repository root sau khi build JAR S01/S04/Gateway:
+
+```powershell
+python -X utf8 scripts/test_api119_s01_integration.py --newman-cli "$env:TEMP/livingdocs-newman/node_modules/newman/bin/newman.js"
+```
+
+Xem [report LIV-149](../../docs/implementation/LIV-149-implementation-report.md) và
+[collection](../../tests/postman/liv149-staff-minor-edits.postman_collection.json).
+
 ## API-118 — Add Review Feedback
 
 `POST /api/v1/document-versions/{versionId}/review-comments` nhận `message` bắt buộc

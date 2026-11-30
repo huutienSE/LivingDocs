@@ -7,11 +7,16 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import org.hibernate.annotations.Immutable;
 
 @Entity @Table(schema = "document", name = "content_revisions") @Immutable
-@Getter @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class DocumentContentRevisionEntity {
+@Getter @Builder @NoArgsConstructor(access = AccessLevel.PROTECTED) @AllArgsConstructor(access = AccessLevel.PRIVATE)
+public class DocumentContentRevisionEntity implements org.springframework.data.domain.Persistable<UUID> {
+    @Transient @Builder.Default private boolean newEntity = true;
+    @Override public boolean isNew() { return newEntity; }
+    @PostLoad @PostPersist private void markStored() { newEntity = false; }
     @Id @Column(name = "content_revision_id") private UUID id;
     @Column(name = "tenant_id", nullable = false) private UUID tenantId;
     @Column(name = "document_version_id", nullable = false) private UUID versionId;
