@@ -765,13 +765,12 @@
     }
   },
   "limits": [
-    "Repository-free Submit/replay 503 under current S01 DOCUMENT_AUTHOR scope contract.",
-    "Controlled SQL VERIFIED grants do not prove production onboarding or S02 trusted binding.",
-    "Submit checks persisted evidence/source provenance only; no live S02 current-SHA validation.",
+    "Real S01-to-S02 binding runtime/connection/grant evidence is required after S01 V9; live Submit/replay integration is BLOCKED.",
+    "Repository-free DOCUMENT_AUTHOR is unsupported: 503 if initial authority permits; 403 when API-038 has removed Document permission.",
+    "Submit checks persisted evidence/source binding; live current-SHA API-070 is not part of API-113.",
     "No atomic cross-service revocation guarantee.",
-    "Fresh endpoints/credential use livingdocs.authorization; old Review settings remain fallback for workload s04.",
-    "Gateway global anonymous RFC9457 remains a dependency; full Gateway verify not rerun.",
-    "No remote CI, QA approval, deploy or full Golden Flow acceptance."
+    "Historical SQL-fixture Newman results do not establish live integration with the current S01 baseline.",
+    "Remote CI/reviewer/QA/deployment and full Golden Flow are not verified."
   ],
   "historicalEvidence": {
     "beforeFreshIntegration20261126": {
@@ -2966,5 +2965,74 @@
     "compatibility": "Legacy livingdocs.review fresh properties/environment remain fallback; new namespace takes precedence including explicit false",
     "verification": "Submit runtime uses new environment; Review runtime uses old aliases; configuration tests cover fallback/precedence/HTTPS",
     "scope": "LIV-143 naming/config verification snapshot; LIV-118 unchanged; publication state is verified through Git refs"
+  },
+  "latestVerificationSection": "s01DevelopIntegration",
+  "s01DevelopIntegration": {
+    "checkedAt": "2026-11-30T15:35:47.808774+00:00",
+    "branch": "feature/LIV-143-s04-submit-draft-for-staff-review",
+    "mergeCommit": "f5349fef30911c8e83a98ce9a4b11f8630ae9c0c",
+    "developCommit": "2efd43eeaa35282a57d779f7f5557a8b6129f0fb",
+    "scope": "API-113 Submit/resubmit only; no implementation or runner changes for other APIs",
+    "codeSync": "COMPLETE_LOCAL",
+    "liveIntegration": "BLOCKED",
+    "reason": "No configured real S02 binding runtime/connection and production grant verification in the current test environment.",
+    "scopeBoundary": "API-113 checks canonical persisted source provenance; source-currentness validation is not added to Submit.",
+    "s04Verify": {
+      "result": "PASS_COMPONENT_REGRESSION_ONLY",
+      "tests": 102,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "finishedAt": "2026-11-30T22:33:38+07:00",
+      "log": "backend/document-governance-service/target/liv143-s01-v9-verify-complete.log"
+    },
+    "focusedSubmitRegression": {
+      "result": "PASS",
+      "tests": 1,
+      "finishedAt": "2026-11-30T22:31:51+07:00",
+      "log": "backend/document-governance-service/target/liv143-submit-focused.log"
+    },
+    "componentHarness": {
+      "change": "Pin livingdocs.authorization service-token-uri, authorization-uri, workload-secret-path and allow-insecure-http to the existing component authority server.",
+      "scope": "Test configuration only; no new S02 receiver or change to production authorization guards."
+    },
+    "staticVerification": {
+      "result": "PASS",
+      "openApiSpecs": 6,
+      "catalogApis": 122,
+      "gatewayMethodPaths": 99,
+      "routeGroups": 23,
+      "composeConfig": "PASS"
+    },
+    "artifactsSha256": {
+      "backend/document-governance-service/target/document-governance-service-0.0.1-SNAPSHOT.jar": "7789f8df4fac639e0594a63ddc02b3f6434156c4ab83e3deed468192d77003c4",
+      "backend/document-governance-service/src/test/java/com/livingdocs/document/PostgresTestSupport.java": "a7219efc78b9f01cf9e48a7bd7e49848812c572553afbc68e766a50d44386382",
+      "tests/postman/liv143-submit.postman_collection.json": "520bac55181594e3cd975b415d46872a3e501020a9508a089982fb6f9755c5a5",
+      "scripts/test_api113_s01_integration.py": "1ee8a3f145c823135926cf085f4e9caf8a3c2d86e59a5d0d6624a421f2610507"
+    },
+    "failedComponentRuns": [
+      {
+        "log": "backend/document-governance-service/target/liv143-s01-v9-verify.log",
+        "tests": 102,
+        "failures": 35,
+        "errors": 1,
+        "skipped": 0
+      },
+      {
+        "log": "backend/document-governance-service/target/liv143-s01-v9-verify-final.log",
+        "tests": 102,
+        "failures": 35,
+        "errors": 1,
+        "skipped": 0
+      }
+    ],
+    "liveRequirements": [
+      "Real S02 repository-binding receiver and trusted S01 Service JWT settings",
+      "Real connection/effective grant and authorized Developer",
+      "Canonical Draft, evidence/source binding and Gateway/S01/S04 DB readback across Submit/resubmit/replay/restart"
+    ],
+    "masterDecision": "UNCHANGED",
+    "remoteCi": "NOT_VERIFIED",
+    "deployment": "NOT_RUN"
   }
 }
