@@ -1,4 +1,38 @@
-# S04 — Staff Review, Submit Draft, Review Queue, Context và History
+# S04 — Staff Review, Submit Draft, Review Queue, Context, History và Comments
+
+## API-117 — Read Review Comments
+
+`GET /api/v1/document-versions/{versionId}/review-comments?page=0&size=20` trả
+`SuccessResponse<ReviewCommentList>` / `REVIEW_COMMENTS_LOADED`, gồm versionId,
+items, page, size, totalElements. Item có id, versionId, actorIdentityId,
+sectionRef nullable, message và createdAt. Đọc bảng review_comments hiện có;
+không thêm migration, Flyway/RLS vẫn 7/13.
+
+SectionRef được giữ nguyên như một tham chiếu lịch sử, có thể đã cũ. GET không tự
+remap, xác nhận anchor còn hợp lệ, bỏ comment khi content đổi hoặc gán loại
+comment/request-change chưa lưu trong DB. API-118 và FE cần phối hợp riêng.
+
+Gateway/S04 xác thực JWT độc lập; shared API-038 + DocumentReadPolicy yêu cầu
+DOCUMENT_READ và WORKSPACE_VIEW trong cùng grant, đúng workspace/repository.
+Không bắt buộc Staff role, không thêm ACL document hoặc gọi fresh API-039/S02 cho GET.
+Read-only repeatable-read transaction giữ tenant/timeout transaction-local.
+Sort ASC (createdAt,id), default/max size 20/100; paging ổn định trên dữ liệu không đổi.
+Unknown/duplicate/blank/invalid query bị 400; inaccessible version 404, thiếu quyền
+403, authority unavailable 503; errors RFC 9457. Response no-store/correlation.
+
+Config: `S04_REVIEW_COMMENTS_DEFAULT_PAGE_SIZE`, `S04_REVIEW_COMMENTS_MAX_PAGE_SIZE`,
+`S04_REVIEW_COMMENTS_QUERY_TIMEOUT_MS` (mặc định 20, 100, 2000 ms); Compose đã forward.
+Regression từ thư mục service: `mvn -B -ntp verify`; test harness pin cả namespace
+authorization dùng chung vào S01 fixture, không lấy authority từ cấu hình local.
+Integration từ repository root, sau khi build JARs:
+
+```powershell
+python -X utf8 scripts/test_api117_s01_integration.py --newman-cli "$env:TEMP/livingdocs-newman/node_modules/newman/bin/newman.js"
+```
+
+Runner dùng Gateway/S01/S04/PostgreSQL/Redis và restart process thật; comments/content/
+grants là SQL fixtures có ghi nhãn, không phải API-118 create/readback hoặc FE/AI proof.
+Xem [report LIV-147](../../docs/implementation/LIV-147-implementation-report.md).
 
 ## API-121 — Review History
 

@@ -10,7 +10,8 @@ public enum SuccessCode {
     DOCUMENT_SUBMITTED("DOCUMENT_SUBMITTED", "Document submitted for Staff Review"),
     REVIEW_QUEUE_LOADED("REVIEW_QUEUE_LOADED", "Staff review queue loaded"),
     REVIEW_CONTEXT_LOADED("REVIEW_CONTEXT_LOADED", "Staff review context loaded"),
-    REVIEW_HISTORY_LOADED("REVIEW_HISTORY_LOADED", "Review history loaded");
+    REVIEW_HISTORY_LOADED("REVIEW_HISTORY_LOADED", "Review history loaded"),
+    REVIEW_COMMENTS_LOADED("REVIEW_COMMENTS_LOADED", "Review comments loaded");
 
     private final String wireCode;
     private final String defaultMessage;

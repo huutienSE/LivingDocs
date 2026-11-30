@@ -1,0 +1,916 @@
+{
+  "info": {
+    "name": "LIV-147 API-117 Read Review Comments",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Real Gateway/S01/S04 read path and restart. SQL comments/content/grants are controlled fixtures; not API-118 create/readback or FE/AI evidence. Historical opaque sectionRef, no remap or invented classification."
+  },
+  "item": [
+    {
+      "name": "01 Canonical comments",
+      "item": [
+        {
+          "name": "Persisted comment fields and historical references",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Typed envelope and fields',()=>{pm.expect(body.code).to.eql('REVIEW_COMMENTS_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>pm.expect(Object.keys(e).sort()).to.eql(['id','versionId','actorIdentityId','sectionRef','message','createdAt'].sort()));});",
+                  "pm.test('No store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv147-newman');});",
+                  "pm.test('Persisted result',()=>{pm.expect(body.data.versionId).to.eql(pm.environment.get('versionId'));pm.expect(body.data.totalElements).to.eql(3);pm.expect(body.data.items).to.eql(JSON.parse(pm.environment.get('expectedComments')));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stable timestamp tie page 0",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments?page=0&size=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Typed envelope and fields',()=>{pm.expect(body.code).to.eql('REVIEW_COMMENTS_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>pm.expect(Object.keys(e).sort()).to.eql(['id','versionId','actorIdentityId','sectionRef','message','createdAt'].sort()));});",
+                  "pm.test('No store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv147-newman');});",
+                  "pm.test('Persisted result',()=>{pm.expect(body.data.totalElements).to.eql(3);pm.expect(body.data.items).to.eql([JSON.parse(pm.environment.get('expectedComments'))[0]]);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stable timestamp tie page 1",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments?page=1&size=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Typed envelope and fields',()=>{pm.expect(body.code).to.eql('REVIEW_COMMENTS_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>pm.expect(Object.keys(e).sort()).to.eql(['id','versionId','actorIdentityId','sectionRef','message','createdAt'].sort()));});",
+                  "pm.test('No store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv147-newman');});",
+                  "pm.test('Persisted result',()=>{pm.expect(body.data.totalElements).to.eql(3);pm.expect(body.data.items).to.eql([JSON.parse(pm.environment.get('expectedComments'))[1]]);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stable timestamp tie page 2",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments?page=2&size=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Typed envelope and fields',()=>{pm.expect(body.code).to.eql('REVIEW_COMMENTS_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>pm.expect(Object.keys(e).sort()).to.eql(['id','versionId','actorIdentityId','sectionRef','message','createdAt'].sort()));});",
+                  "pm.test('No store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv147-newman');});",
+                  "pm.test('Persisted result',()=>{pm.expect(body.data.totalElements).to.eql(3);pm.expect(body.data.items).to.eql([JSON.parse(pm.environment.get('expectedComments'))[2]]);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Page beyond end",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments?page=3&size=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Typed envelope and fields',()=>{pm.expect(body.code).to.eql('REVIEW_COMMENTS_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>pm.expect(Object.keys(e).sort()).to.eql(['id','versionId','actorIdentityId','sectionRef','message','createdAt'].sort()));});",
+                  "pm.test('No store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv147-newman');});",
+                  "pm.test('Persisted result',()=>{pm.expect(body.data.items).to.eql([]);pm.expect(body.data.totalElements).to.eql(3);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Empty version",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{secondaryVersionId}}/review-comments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Typed envelope and fields',()=>{pm.expect(body.code).to.eql('REVIEW_COMMENTS_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>pm.expect(Object.keys(e).sort()).to.eql(['id','versionId','actorIdentityId','sectionRef','message','createdAt'].sort()));});",
+                  "pm.test('No store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv147-newman');});",
+                  "pm.test('Persisted result',()=>{pm.expect(body.data.items).to.eql([]);pm.expect(body.data.totalElements).to.eql(0);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "foreignTenantVersionId",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{foreignTenantVersionId}}/review-comments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+                  "const body=pm.response.json();",
+                  "pm.test('Problem code/media/correlation',()=>{pm.expect(body.code).to.eql('DOCUMENT_VERSION_NOT_FOUND');pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.correlationId).to.eql('liv147-newman');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "foreignWorkspaceVersionId",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{foreignWorkspaceVersionId}}/review-comments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+                  "const body=pm.response.json();",
+                  "pm.test('Problem code/media/correlation',()=>{pm.expect(body.code).to.eql('DOCUMENT_VERSION_NOT_FOUND');pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.correlationId).to.eql('liv147-newman');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "foreignRepositoryVersionId",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{foreignRepositoryVersionId}}/review-comments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+                  "const body=pm.response.json();",
+                  "pm.test('Problem code/media/correlation',()=>{pm.expect(body.code).to.eql('DOCUMENT_VERSION_NOT_FOUND');pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.correlationId).to.eql('liv147-newman');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "missingVersionId",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{missingVersionId}}/review-comments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+                  "const body=pm.response.json();",
+                  "pm.test('Problem code/media/correlation',()=>{pm.expect(body.code).to.eql('DOCUMENT_VERSION_NOT_FOUND');pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.correlationId).to.eql('liv147-newman');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid page=-1",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments?page=-1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('Problem code/media/correlation',()=>{pm.expect(body.code).to.eql('INVALID_REQUEST');pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.correlationId).to.eql('liv147-newman');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid size=0",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments?size=0"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('Problem code/media/correlation',()=>{pm.expect(body.code).to.eql('INVALID_REQUEST');pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.correlationId).to.eql('liv147-newman');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid size=101",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments?size=101"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('Problem code/media/correlation',()=>{pm.expect(body.code).to.eql('INVALID_REQUEST');pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.correlationId).to.eql('liv147-newman');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid page=2147483647&size=100",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments?page=2147483647&size=100"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('Problem code/media/correlation',()=>{pm.expect(body.code).to.eql('INVALID_REQUEST');pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.correlationId).to.eql('liv147-newman');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid page=0&page=1",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments?page=0&page=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('Problem code/media/correlation',()=>{pm.expect(body.code).to.eql('INVALID_REQUEST');pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.correlationId).to.eql('liv147-newman');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid sectionRef=unknown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments?sectionRef=unknown"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('Problem code/media/correlation',()=>{pm.expect(body.code).to.eql('INVALID_REQUEST');pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.correlationId).to.eql('liv147-newman');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid version UUID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/not-a-uuid/review-comments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('Problem code/media/correlation',()=>{pm.expect(body.code).to.eql('INVALID_REQUEST');pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.correlationId).to.eql('liv147-newman');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unsupported Accept",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/xml"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 406',()=>pm.response.to.have.status(406));",
+                  "const body=pm.response.json();",
+                  "pm.test('Problem code/media/correlation',()=>{pm.expect(body.code).to.eql('NOT_ACCEPTABLE');pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.correlationId).to.eql('liv147-newman');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unsupported HTTP method at S04",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{s04Url}}/api/v1/document-versions/{{versionId}}/review-comments",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 405',()=>pm.response.to.have.status(405));",
+                  "const body=pm.response.json();",
+                  "pm.test('Problem code/media/correlation',()=>{pm.expect(body.code).to.eql('METHOD_NOT_ALLOWED');pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.correlationId).to.eql('liv147-newman');});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Content changed",
+      "item": [
+        {
+          "name": "Historical anchors remain unchanged after content edit",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Typed envelope and fields',()=>{pm.expect(body.code).to.eql('REVIEW_COMMENTS_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>pm.expect(Object.keys(e).sort()).to.eql(['id','versionId','actorIdentityId','sectionRef','message','createdAt'].sort()));});",
+                  "pm.test('No store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv147-newman');});",
+                  "pm.test('Persisted result',()=>{pm.expect(body.data.versionId).to.eql(pm.environment.get('versionId'));pm.expect(body.data.totalElements).to.eql(3);pm.expect(body.data.items).to.eql(JSON.parse(pm.environment.get('expectedComments')));});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Restart persisted",
+      "item": [
+        {
+          "name": "Same comments after actual process restart",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Typed envelope and fields',()=>{pm.expect(body.code).to.eql('REVIEW_COMMENTS_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>pm.expect(Object.keys(e).sort()).to.eql(['id','versionId','actorIdentityId','sectionRef','message','createdAt'].sort()));});",
+                  "pm.test('No store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv147-newman');});",
+                  "pm.test('Persisted result',()=>{pm.expect(body.data.versionId).to.eql(pm.environment.get('versionId'));pm.expect(body.data.totalElements).to.eql(3);pm.expect(body.data.items).to.eql(JSON.parse(pm.environment.get('expectedComments')));});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Non Staff reader",
+      "item": [
+        {
+          "name": "Developer with document scope reads comments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Typed envelope and fields',()=>{pm.expect(body.code).to.eql('REVIEW_COMMENTS_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>pm.expect(Object.keys(e).sort()).to.eql(['id','versionId','actorIdentityId','sectionRef','message','createdAt'].sort()));});",
+                  "pm.test('No store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv147-newman');});",
+                  "pm.test('Persisted result',()=>{pm.expect(body.data.versionId).to.eql(pm.environment.get('versionId'));pm.expect(body.data.totalElements).to.eql(3);pm.expect(body.data.items).to.eql(JSON.parse(pm.environment.get('expectedComments')));});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Repository revoked",
+      "item": [
+        {
+          "name": "Revoked repository denied",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+                  "const body=pm.response.json();",
+                  "pm.test('Problem code/media/correlation',()=>{pm.expect(body.code).to.eql('DOCUMENT_VERSION_NOT_FOUND');pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.correlationId).to.eql('liv147-newman');});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Permission removed",
+      "item": [
+        {
+          "name": "Read permission removed",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403',()=>pm.response.to.have.status(403));",
+                  "const body=pm.response.json();",
+                  "pm.test('Problem code/media/correlation',()=>{pm.expect(body.code).to.eql('REVIEW_FORBIDDEN');pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.correlationId).to.eql('liv147-newman');});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 S01 unavailable",
+      "item": [
+        {
+          "name": "Authority down fails closed",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv147-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 503',()=>pm.response.to.have.status(503));",
+                  "const body=pm.response.json();",
+                  "pm.test('Problem code/media/correlation',()=>{pm.expect(body.code).to.eql('AUTHORIZATION_UNAVAILABLE');pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.correlationId).to.eql('liv147-newman');});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

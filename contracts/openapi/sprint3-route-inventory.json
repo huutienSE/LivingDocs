@@ -743,7 +743,7 @@
     "method": "GET",
     "path": "/api/v1/document-versions/{versionId}/review-comments",
     "business": "Review comments",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {

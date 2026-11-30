@@ -996,51 +996,94 @@ paths:
   /api/v1/document-versions/{versionId}/review-comments:
     get:
       tags:
-        - S04 Public
+      - S04 Public
       operationId: api117_get
-      summary: Review comments
-      description: 'LD-API-001 API-117. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Read persisted review comments
+      description: 'LIV-147. DOCUMENT_SCOPE: DOCUMENT_READ and WORKSPACE_VIEW in the same grant, with repository access
+        when bound. Ordered by createdAt ASC then id ASC; offset pages are stable on an unchanged dataset. sectionRef
+        is an opaque historical reference as stored, nullable and potentially outdated after content changes; GET does
+        not resolve, remap or certify it against latest content. No invented comment/request-change type. Current resource
+        authorization applies on every page. Read-only transaction; no API-039, S02 or writes. API-118 create/readback
+        and FE acceptance remain separate integration gates.'
       x-api-id: API-117
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Scoped persisted comments, including an empty list
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
+                $ref: '#/components/schemas/ReviewCommentListApiResponse'
+        '400':
+          description: Invalid version ID or page/size
+          content: &commentsOp001
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: JWT missing or invalid
+          content: *commentsOp001
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum:
+                - Bearer
+        '403':
+          description: Document read permission missing
+          content: *commentsOp001
+        '404':
+          description: Version absent or outside document scope
+          content: *commentsOp001
+        '405':
+          description: Only GET supported
+          content: *commentsOp001
+          headers:
+            Allow:
+              schema:
+                type: string
+        '406':
+          description: Unsupported response media type
+          content: *commentsOp001
+        '500':
+          description: Comment read failure or database query timeout
+          content: *commentsOp001
+        '503':
+          description: S01 authority unavailable or malformed
+          content: *commentsOp001
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       parameters:
-        - name: versionId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
-        - name: page
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 0
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
-        - name: size
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      - name: size
+        in: query
+        required: false
+        description: Default and maximum from server configuration; default deployment 20/100.
+        schema:
+          type: integer
+          minimum: 1
     post:
       tags:
         - S04 Public
@@ -2785,3 +2828,77 @@ components:
           type: string
         data:
           $ref: "#/components/schemas/DocumentVersionView"
+    ReviewCommentListApiResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ReviewCommentList'
+    ReviewCommentList:
+      type: object
+      additionalProperties: false
+      required:
+      - versionId
+      - items
+      - page
+      - size
+      - totalElements
+      properties:
+        versionId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewCommentView'
+        page:
+          type: integer
+          format: int32
+          minimum: 0
+        size:
+          type: integer
+          format: int32
+          minimum: 1
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+    ReviewCommentView:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - versionId
+      - actorIdentityId
+      - sectionRef
+      - message
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        versionId:
+          type: string
+          format: uuid
+        actorIdentityId:
+          type: string
+          format: uuid
+        sectionRef:
+          type: string
+          nullable: true
+          maxLength: 255
+          description: Opaque reference as recorded; may be null or outdated. No automatic
+            remap or current-anchor validation.
+        message:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
