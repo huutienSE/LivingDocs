@@ -1,0 +1,2808 @@
+{
+  "info": {
+    "name": "LIV-121 · S3-US02-T02 · Manager Decision security over Gateway",
+    "description": "Security/acceptance tests for Manager approval (API-122/123/124/125) through the API Gateway on the REAL stack (no mocks, LD-SPR3-GUIDE-001 §6.1). AC: 403/guard errors, no owner implicit approval, no self approval; revoked-role and cross-tenant cases never mutate state. Contract: LD-API-001 v0.4.1.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 Setup — login actors",
+      "description": "Mỗi actor đăng nhập qua Gateway (API-002); token chỉ nằm trong biến environment, không được log/commit.",
+      "item": [
+        {
+          "name": "S3-MGR-00a · Login Manager A (independent, tenant A)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('accessToken returned', () => pm.expect(body && body.accessToken).to.be.a('string'));",
+                  "if (body && body.accessToken) pm.environment.set('tokenMgrA', body.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{mgrAEmail}}\", \"password\": \"{{mgrAPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-00b · Login Manager+Developer A (author of versionIdSelf)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('accessToken returned', () => pm.expect(body && body.accessToken).to.be.a('string'));",
+                  "if (body && body.accessToken) pm.environment.set('tokenAuthorMgrA', body.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{authorMgrAEmail}}\", \"password\": \"{{authorMgrAPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-00c · Login Tenant Owner A (no Manager role)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('accessToken returned', () => pm.expect(body && body.accessToken).to.be.a('string'));",
+                  "if (body && body.accessToken) pm.environment.set('tokenOwnerA', body.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{ownerAEmail}}\", \"password\": \"{{ownerAPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-00d · Login Manager B (tenant B)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('accessToken returned', () => pm.expect(body && body.accessToken).to.be.a('string'));",
+                  "if (body && body.accessToken) pm.environment.set('tokenMgrB', body.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{mgrBEmail}}\", \"password\": \"{{mgrBPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-00e · Login Developer A (not Manager)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('accessToken returned', () => pm.expect(body && body.accessToken).to.be.a('string'));",
+                  "if (body && body.accessToken) pm.environment.set('tokenDevA', body.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{devAEmail}}\", \"password\": \"{{devAPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-00f · Login Manager A whose role will be revoked",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('accessToken returned', () => pm.expect(body && body.accessToken).to.be.a('string'));",
+                  "if (body && body.accessToken) pm.environment.set('tokenRevokedMgrA', body.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{revokedMgrAEmail}}\", \"password\": \"{{revokedMgrAPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 Happy path — queue/context (API-122/123)",
+      "description": "",
+      "item": [
+        {
+          "name": "S3-MGR-01 · Manager A sees own-tenant version in queue, not tenant B's",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const s = JSON.stringify(body);",
+                  "pm.test('queue lists versionIdApprove', () => pm.expect(s).to.include(pm.environment.get('versionIdApprove')));",
+                  "pm.test('queue does NOT list tenant B version', () => pm.expect(s).to.not.include(pm.environment.get('versionIdB')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/approval-queue?page=0&size=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "approval-queue"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "100"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-02 · Manager A reads approval context + strong ETag (versionIdApprove)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('strong ETag present', () => pm.expect(pm.response.headers.get('ETag')).to.match(/^\"[^\"]+\"$/));",
+                  "pm.environment.set('etagApprove', pm.response.headers.get('ETag'));",
+                  "const v = (body && (body.version || body)) || {};",
+                  "pm.test('awaiting Manager approval', () => { pm.expect(v.state).to.eql('IN_REVIEW'); pm.expect(v.reviewStage).to.eql('MANAGER_APPROVAL'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "approval-context"
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-02b · Manager A reads context (versionIdSelf, authored by Manager+Developer A)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('strong ETag present', () => pm.expect(pm.response.headers.get('ETag')).to.match(/^\"[^\"]+\"$/));",
+                  "pm.environment.set('etagSelf', pm.response.headers.get('ETag'));",
+                  "const v = (body && (body.version || body)) || {};",
+                  "pm.test('awaiting Manager approval', () => { pm.expect(v.state).to.eql('IN_REVIEW'); pm.expect(v.reviewStage).to.eql('MANAGER_APPROVAL'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdSelf}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdSelf}}",
+                "approval-context"
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-02c · Manager A reads context (versionIdReturn)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('strong ETag present', () => pm.expect(pm.response.headers.get('ETag')).to.match(/^\"[^\"]+\"$/));",
+                  "pm.environment.set('etagReturn', pm.response.headers.get('ETag'));",
+                  "const v = (body && (body.version || body)) || {};",
+                  "pm.test('awaiting Manager approval', () => { pm.expect(v.state).to.eql('IN_REVIEW'); pm.expect(v.reviewStage).to.eql('MANAGER_APPROVAL'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdReturn}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdReturn}}",
+                "approval-context"
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-02d · To-be-revoked Manager reads context BEFORE revocation (holds a valid ETag)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('strong ETag present', () => pm.expect(pm.response.headers.get('ETag')).to.match(/^\"[^\"]+\"$/));",
+                  "pm.environment.set('etagRevoke', pm.response.headers.get('ETag'));",
+                  "const v = (body && (body.version || body)) || {};",
+                  "pm.test('awaiting Manager approval', () => { pm.expect(v.state).to.eql('IN_REVIEW'); pm.expect(v.reviewStage).to.eql('MANAGER_APPROVAL'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRevokedMgrA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdRevoke}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdRevoke}}",
+                "approval-context"
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-02e · Manager B reads own version (baseline for cross-tenant readback)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('strong ETag present', () => pm.expect(pm.response.headers.get('ETag')).to.match(/^\"[^\"]+\"$/));",
+                  "pm.environment.set('etagB', pm.response.headers.get('ETag'));",
+                  "const v = (body && (body.version || body)) || {};",
+                  "pm.test('awaiting Manager approval', () => { pm.expect(v.state).to.eql('IN_REVIEW'); pm.expect(v.reviewStage).to.eql('MANAGER_APPROVAL'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrB}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdB}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdB}}",
+                "approval-context"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Negative — authentication",
+      "description": "",
+      "item": [
+        {
+          "name": "S3-MGR-10 · Queue without token → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [401]', () => pm.expect([401]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/approval-queue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "approval-queue"
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-11 · Queue with malformed token → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [401]', () => pm.expect([401]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer not.a.valid.jwt"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/approval-queue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "approval-queue"
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-12 · Decision without token → 401, no mutation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [401]', () => pm.expect([401]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagApprove}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"FINAL_APPROVE\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-12r · Readback: unchanged",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const v = (body && (body.version || body)) || {};",
+                  "pm.test('state unchanged: IN_REVIEW/MANAGER_APPROVAL', () => { pm.expect(v.state).to.eql('IN_REVIEW'); pm.expect(v.reviewStage).to.eql('MANAGER_APPROVAL'); });",
+                  "pm.test('ETag unchanged (no mutation)', () => pm.expect(pm.response.headers.get('ETag')).to.eql(pm.environment.get('etagApprove')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "approval-context"
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-13 · Spoofed role/tenant headers are ignored (Developer token + X-Role: MANAGER) → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [403]', () => pm.expect([403]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });",
+                  "pm.test('code = FORBIDDEN_SCOPE', () => pm.expect(body.code).to.eql('FORBIDDEN_SCOPE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenDevA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagApprove}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "X-Role",
+                "value": "MANAGER"
+              },
+              {
+                "key": "X-Tenant-Id",
+                "value": "{{tenantIdA}}"
+              },
+              {
+                "key": "X-Roles",
+                "value": "MANAGER"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"FINAL_APPROVE\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-13r · Readback: unchanged",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const v = (body && (body.version || body)) || {};",
+                  "pm.test('state unchanged: IN_REVIEW/MANAGER_APPROVAL', () => { pm.expect(v.state).to.eql('IN_REVIEW'); pm.expect(v.reviewStage).to.eql('MANAGER_APPROVAL'); });",
+                  "pm.test('ETag unchanged (no mutation)', () => pm.expect(pm.response.headers.get('ETag')).to.eql(pm.environment.get('etagApprove')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "approval-context"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Negative — NO owner implicit approval (AC)",
+      "description": "Tenant Owner không mặc nhiên có quyền duyệt tài liệu (LD-DEC-025 §3.9/3.15, LD-DEC-029 §5).",
+      "item": [
+        {
+          "name": "S3-MGR-20 · Tenant Owner (no Manager role) queue → 403, or 200 without the version",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('owner gets no approval work', () => {",
+                  "  if (pm.response.code === 200) { pm.expect(JSON.stringify(body)).to.not.include(pm.environment.get('versionIdApprove')); }",
+                  "  else { pm.expect(pm.response.code).to.eql(403); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenOwnerA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/approval-queue?page=0&size=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "approval-queue"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "100"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-21 · Tenant Owner reads approval context → 403 FORBIDDEN_SCOPE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [403]', () => pm.expect([403]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });",
+                  "pm.test('code = FORBIDDEN_SCOPE', () => pm.expect(body.code).to.eql('FORBIDDEN_SCOPE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenOwnerA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "approval-context"
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-22 · Tenant Owner FINAL_APPROVE with a VALID ETag → 403 FORBIDDEN_SCOPE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [403]', () => pm.expect([403]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });",
+                  "pm.test('code = FORBIDDEN_SCOPE', () => pm.expect(body.code).to.eql('FORBIDDEN_SCOPE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenOwnerA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagApprove}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"FINAL_APPROVE\", \"reason\": \"Owner tries to approve\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-22r · Readback: still MANAGER_APPROVAL, same ETag",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const v = (body && (body.version || body)) || {};",
+                  "pm.test('state unchanged: IN_REVIEW/MANAGER_APPROVAL', () => { pm.expect(v.state).to.eql('IN_REVIEW'); pm.expect(v.reviewStage).to.eql('MANAGER_APPROVAL'); });",
+                  "pm.test('ETag unchanged (no mutation)', () => pm.expect(pm.response.headers.get('ETag')).to.eql(pm.environment.get('etagApprove')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "approval-context"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Negative — NO self approval (AC)",
+      "description": "Kiểm theo Identity + lịch sử tác giả/người sửa của chính Document Version (LD-DEC-027 §4.6): đa vai trò không tạo ngoại lệ.",
+      "item": [
+        {
+          "name": "S3-MGR-30 · Author (also Manager) FINAL_APPROVE own version → 403 SELF_APPROVAL_FORBIDDEN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [403]', () => pm.expect([403]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });",
+                  "pm.test('code = SELF_APPROVAL_FORBIDDEN', () => pm.expect(body.code).to.eql('SELF_APPROVAL_FORBIDDEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenAuthorMgrA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagSelf}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdSelf}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdSelf}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"FINAL_APPROVE\", \"reason\": \"Self approval attempt\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-30r · Readback: still MANAGER_APPROVAL, same ETag, no decision recorded",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const v = (body && (body.version || body)) || {};",
+                  "pm.test('state unchanged: IN_REVIEW/MANAGER_APPROVAL', () => { pm.expect(v.state).to.eql('IN_REVIEW'); pm.expect(v.reviewStage).to.eql('MANAGER_APPROVAL'); });",
+                  "pm.test('ETag unchanged (no mutation)', () => pm.expect(pm.response.headers.get('ETag')).to.eql(pm.environment.get('etagSelf')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdSelf}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdSelf}}",
+                "approval-context"
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-31 · approval-history shows no decision for the self-approval attempt",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('no FINAL_APPROVE recorded yet', () => pm.expect(JSON.stringify(body)).to.not.include('FINAL_APPROVE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdSelf}}/approval-history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdSelf}}",
+                "approval-history"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Negative — cross-tenant (AC: no state mutation)",
+      "description": "",
+      "item": [
+        {
+          "name": "S3-MGR-40 · Manager B reads tenant A context → 403/404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [403, 404]', () => pm.expect([403, 404]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrB}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "approval-context"
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-41 · Manager B FINAL_APPROVE tenant A version (with A's valid ETag) → 403/404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [403, 404]', () => pm.expect([403, 404]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagApprove}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"FINAL_APPROVE\", \"reason\": \"cross-tenant attempt\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-41r · Readback A: unchanged",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const v = (body && (body.version || body)) || {};",
+                  "pm.test('state unchanged: IN_REVIEW/MANAGER_APPROVAL', () => { pm.expect(v.state).to.eql('IN_REVIEW'); pm.expect(v.reviewStage).to.eql('MANAGER_APPROVAL'); });",
+                  "pm.test('ETag unchanged (no mutation)', () => pm.expect(pm.response.headers.get('ETag')).to.eql(pm.environment.get('etagApprove')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "approval-context"
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-42 · Manager A FINAL_APPROVE tenant B version (with B's valid ETag) → 403/404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [403, 404]', () => pm.expect([403, 404]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagB}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdB}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdB}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"FINAL_APPROVE\", \"reason\": \"cross-tenant attempt\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-42r · Readback B: unchanged",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const v = (body && (body.version || body)) || {};",
+                  "pm.test('state unchanged: IN_REVIEW/MANAGER_APPROVAL', () => { pm.expect(v.state).to.eql('IN_REVIEW'); pm.expect(v.reviewStage).to.eql('MANAGER_APPROVAL'); });",
+                  "pm.test('ETag unchanged (no mutation)', () => pm.expect(pm.response.headers.get('ETag')).to.eql(pm.environment.get('etagB')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrB}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdB}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdB}}",
+                "approval-context"
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-43 · Tenant B queue never lists tenant A's version",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('no tenant A data', () => pm.expect(JSON.stringify(body)).to.not.include(pm.environment.get('versionIdApprove')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrB}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/approval-queue?page=0&size=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "approval-queue"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "100"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-44 · Cross-tenant denial looks the same as 'not found' (no existence oracle)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [403, 404]', () => pm.expect([403, 404]).to.include(pm.response.code));",
+                  "pm.environment.set('probeNonExistentStatus', String(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrB}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdNonExistent}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdNonExistent}}",
+                "approval-context"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Negative — wrong role in the same tenant",
+      "description": "",
+      "item": [
+        {
+          "name": "S3-MGR-50 · Developer (non-Manager) queue → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [403]', () => pm.expect([403]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });",
+                  "pm.test('code = FORBIDDEN_SCOPE', () => pm.expect(body.code).to.eql('FORBIDDEN_SCOPE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenDevA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/approval-queue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "approval-queue"
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-51 · Developer FINAL_APPROVE → 403 FORBIDDEN_SCOPE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [403]', () => pm.expect([403]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });",
+                  "pm.test('code = FORBIDDEN_SCOPE', () => pm.expect(body.code).to.eql('FORBIDDEN_SCOPE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenDevA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagApprove}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"FINAL_APPROVE\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-51r · Readback: unchanged",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const v = (body && (body.version || body)) || {};",
+                  "pm.test('state unchanged: IN_REVIEW/MANAGER_APPROVAL', () => { pm.expect(v.state).to.eql('IN_REVIEW'); pm.expect(v.reviewStage).to.eql('MANAGER_APPROVAL'); });",
+                  "pm.test('ETag unchanged (no mutation)', () => pm.expect(pm.response.headers.get('ETag')).to.eql(pm.environment.get('etagApprove')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "approval-context"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Negative — revoked role (fresh authorization via S01)",
+      "description": "AC: revoked role. Cần stack thật có S01 (API-039) được S04 gọi ngay trong transition (LD-API-001 §4.2).",
+      "item": [
+        {
+          "name": "S3-MGR-60 · Tenant Owner revokes MANAGER from the Manager (API-036)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenOwnerA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/workspaces/{{workspaceIdA}}/memberships/{{membershipIdRevokedMgrA}}/roles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "workspaces",
+                "{{workspaceIdA}}",
+                "memberships",
+                "{{membershipIdRevokedMgrA}}",
+                "roles"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"roleCodes\": {{revokedMgrRolesAfterRevoke}}, \"expectedRevision\": {{membershipRevisionRevokedMgrA}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Thu hồi role KHÔNG làm token cũ hết hạn: JWT của Manager vẫn hợp lệ, nên quyền phải được S01 kiểm tra lại tại thời điểm quyết định."
+          }
+        },
+        {
+          "name": "S3-MGR-61 · Revoked Manager (SAME still-valid token, valid ETag) FINAL_APPROVE → 403 PERMISSION_REVOKED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [403]', () => pm.expect([403]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });",
+                  "pm.test('code = PERMISSION_REVOKED', () => pm.expect(body.code).to.eql('PERMISSION_REVOKED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRevokedMgrA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagRevoke}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdRevoke}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdRevoke}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"FINAL_APPROVE\", \"reason\": \"approve after revocation\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-61r · Readback: unchanged, same ETag",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const v = (body && (body.version || body)) || {};",
+                  "pm.test('state unchanged: IN_REVIEW/MANAGER_APPROVAL', () => { pm.expect(v.state).to.eql('IN_REVIEW'); pm.expect(v.reviewStage).to.eql('MANAGER_APPROVAL'); });",
+                  "pm.test('ETag unchanged (no mutation)', () => pm.expect(pm.response.headers.get('ETag')).to.eql(pm.environment.get('etagRevoke')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdRevoke}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdRevoke}}",
+                "approval-context"
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-62 · Revoked Manager queue → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [403]', () => pm.expect([403]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRevokedMgrA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/approval-queue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "approval-queue"
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-63 · Revoked Manager reads context → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [403]', () => pm.expect([403]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRevokedMgrA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdRevoke}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdRevoke}}",
+                "approval-context"
+              ]
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-64 · Revoked Manager RETURN_TO_STAFF (other Manager actions too) → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [403]', () => pm.expect([403]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRevokedMgrA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagRevoke}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdRevoke}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdRevoke}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_TO_STAFF\", \"reason\": \"x\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-64r · Readback: still unchanged",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const v = (body && (body.version || body)) || {};",
+                  "pm.test('state unchanged: IN_REVIEW/MANAGER_APPROVAL', () => { pm.expect(v.state).to.eql('IN_REVIEW'); pm.expect(v.reviewStage).to.eql('MANAGER_APPROVAL'); });",
+                  "pm.test('ETag unchanged (no mutation)', () => pm.expect(pm.response.headers.get('ETag')).to.eql(pm.environment.get('etagRevoke')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdRevoke}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdRevoke}}",
+                "approval-context"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Negative — preconditions & validation (Manager A on versionIdApprove)",
+      "description": "",
+      "item": [
+        {
+          "name": "S3-MGR-70 · Missing If-Match → 428 PRECONDITION_REQUIRED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [428]', () => pm.expect([428]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });",
+                  "pm.test('code = PRECONDITION_REQUIRED', () => pm.expect(body.code).to.eql('PRECONDITION_REQUIRED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"FINAL_APPROVE\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-71 · Stale If-Match → 412 REVISION_CONFLICT",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [412]', () => pm.expect([412]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });",
+                  "pm.test('code = REVISION_CONFLICT', () => pm.expect(body.code).to.eql('REVISION_CONFLICT'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"stale-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"FINAL_APPROVE\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-72 · Missing Idempotency-Key → 400/428",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [400, 428]', () => pm.expect([400, 428]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagApprove}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"FINAL_APPROVE\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-73 · RETURN_TO_STAFF without reason → 400/422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [400, 422]', () => pm.expect([400, 422]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagApprove}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_TO_STAFF\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-74 · RETURN_TO_DEVELOPER with whitespace-only reason → 400/422 (BVA)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [400, 422]', () => pm.expect([400, 422]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagApprove}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_TO_DEVELOPER\", \"reason\": \"   \"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-75 · REJECT without reason → 400/422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [400, 422]', () => pm.expect([400, 422]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagApprove}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"REJECT\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-76 · Unknown decision value → 400/422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [400, 422]', () => pm.expect([400, 422]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagApprove}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"APPROVE\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-76r · Readback: unchanged after every rejected request",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const v = (body && (body.version || body)) || {};",
+                  "pm.test('state unchanged: IN_REVIEW/MANAGER_APPROVAL', () => { pm.expect(v.state).to.eql('IN_REVIEW'); pm.expect(v.reviewStage).to.eql('MANAGER_APPROVAL'); });",
+                  "pm.test('ETag unchanged (no mutation)', () => pm.expect(pm.response.headers.get('ETag')).to.eql(pm.environment.get('etagApprove')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdApprove}}/approval-context",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdApprove}}",
+                "approval-context"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Happy path — decisions (API-124) + idempotency [MUTATES STATE — reseed before re-running]",
+      "description": "",
+      "item": [
+        {
+          "name": "S3-MGR-80 · Manager A RETURN_TO_STAFF with reason → back to STAFF_REVIEW",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('returned to Staff review', () => { pm.expect(body.state).to.eql('IN_REVIEW'); pm.expect(body.reviewStage).to.eql('STAFF_REVIEW'); });",
+                  "pm.test('new ETag', () => pm.expect(pm.response.headers.get('ETag')).to.not.eql(pm.environment.get('etagReturn')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagReturn}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdReturn}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdReturn}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_TO_STAFF\", \"reason\": \"C\\u1ea7n Staff ki\\u1ec3m tra l\\u1ea1i v\\u00ed d\\u1ee5 l\\u1ed7i 409\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-81 · INDEPENDENT Manager FINAL_APPROVE the version Manager+Developer A authored → APPROVED (control: the block was independence, not a bug)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('idemKeyApprove', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('APPROVED', () => pm.expect(body.state).to.eql('APPROVED'));",
+                  "pm.environment.set('etagSelfApproved', pm.response.headers.get('ETag'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagSelf}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKeyApprove}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdSelf}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdSelf}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"FINAL_APPROVE\", \"reason\": \"\\u0110\\u00e3 \\u0111\\u1ed1i chi\\u1ebfu source evidence\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-82 · Replay same Idempotency-Key + same payload → same outcome, no second decision",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('still APPROVED', () => pm.expect(body.state).to.eql('APPROVED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagSelf}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKeyApprove}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdSelf}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdSelf}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"FINAL_APPROVE\", \"reason\": \"\\u0110\\u00e3 \\u0111\\u1ed1i chi\\u1ebfu source evidence\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-83 · Same Idempotency-Key + different payload → 409 IDEMPOTENCY_CONFLICT",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [409]', () => pm.expect([409]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });",
+                  "pm.test('code = IDEMPOTENCY_CONFLICT', () => pm.expect(body.code).to.eql('IDEMPOTENCY_CONFLICT'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagSelf}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idemKeyApprove}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdSelf}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdSelf}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"REJECT\", \"reason\": \"changed my mind\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-84 · FINAL_APPROVE again after APPROVED → 409 STATE_TRANSITION_FORBIDDEN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [409]', () => pm.expect([409]).to.include(pm.response.code));",
+                  "pm.test('Content-Type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json'));",
+                  "pm.test('typed problem has code + correlationId', () => { pm.expect(body && body.code, 'code').to.be.a('string'); pm.expect(body && body.correlationId, 'correlationId').to.exist; });",
+                  "pm.test('code = STATE_TRANSITION_FORBIDDEN', () => pm.expect(body.code).to.eql('STATE_TRANSITION_FORBIDDEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagSelfApproved}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdSelf}}/manager-decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdSelf}}",
+                "manager-decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"FINAL_APPROVE\", \"reason\": \"again\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3-MGR-85 · approval-history has exactly ONE FINAL_APPROVE (replay did not double-record)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let body; try { body = pm.response.json(); } catch (e) { body = undefined; }",
+                  "pm.test('HTTP in [200]', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('exactly one FINAL_APPROVE', () => pm.expect((JSON.stringify(body).match(/FINAL_APPROVE/g) || []).length).to.eql(1));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenMgrA}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/document-versions/{{versionIdSelf}}/approval-history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "document-versions",
+                "{{versionIdSelf}}",
+                "approval-history"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
