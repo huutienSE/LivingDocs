@@ -31,6 +31,7 @@ public class TenantMembershipOperationsImpl implements TenantMembershipOperation
         checks.activeIdentity(command.identityId());
         require(members.findActive(command.tenantId(), command.identityId()).isEmpty(),
                 "Active membership already exists");
+        // 4. Tạo TenantMembership, lưu DB và trả membershipId.
         return members.saveAndFlush(new TenantMembership(command.tenantId(), command.identityId())).getMembershipId();
     }
 
@@ -48,16 +49,26 @@ public class TenantMembershipOperationsImpl implements TenantMembershipOperation
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void revokeMember(RevokeAuthority command, UUID actorIdentityId) {
+        // 1. Bắt buộc chạy trong transaction hiện có.
+        // Khóa Tenant để tránh các thao tác Owner đồng thời.
         checks.lockTenant(command.tenantId());
+        // 2. Tìm Membership cần thu hồi theo ID.
+        // required() kiểm targetId không null.
         TenantMembership member = members.findById(required(command.targetId(), "targetId"))
                 .orElseThrow(() -> new IllegalArgumentException("Tenant membership not found"));
         require(command.tenantId().equals(member.getTenantId()), "Tenant membership scope mismatch");
         require(!actorIdentityId.equals(member.getIdentityId()), "Actor cannot revoke own membership");
+
+        // kiểm tra xem membership đang muốn revoke này có đang là TENANT_OWNER
         if (roles.findActive(command.tenantId(), member.getMembershipId()).stream()
                 .anyMatch(role -> "TENANT_OWNER".equals(role.getRoleCode()))) {
+
+            // 6. Nếu là Owner, Tenant phải còn ít nhất 1 Owner khác.
             require(checks.activeOwnerCount(command.tenantId()) > 1, "Cannot revoke last Tenant Owner");
         }
+        // 7. Chuyển Membership ACTIVE -> REVOKED.
         member.revoke();
+
         members.saveAndFlush(member);
         // Child rows remain historical, but every effective lookup must require an
         // ACTIVE parent. This is tested via API-038 and the future fresh evaluator.
