@@ -1,0 +1,37 @@
+﻿"Summary","Issue Type","Priority","Labels","Description"
+"[Infra] Compose clean-start đầy đủ: Gateway, S01, S02, S04, frontend","Task","High","s3-demo01 infra clean-start","Phát hiện: compose trên `develop`/LIV-114/115/119 chỉ có PostgreSQL; compose PoC (gateway + demo-service-a/b) chỉ còn trên `main`. Người ngoài đội không thể dựng hệ thống bằng một lệnh.
+Cần: service Gateway, S01, S02, S04 (profile `db`) và frontend (hoặc hướng dẫn chạy chính thức), healthcheck, thứ tự khởi động.
+AC: từ clone sạch + `.env` → `docker compose up -d --build` → `preflight.sh` exit 0.
+Liên quan: LIV-96/113 (scaffold + Compose), LIV-102. Kiểm tra trùng LIV-113/115 trước khi tạo."
+"[Infra] Đồng bộ .env.example với compose và application-db.yaml","Task","High","s3-demo01 infra clean-start","Phát hiện: compose yêu cầu POSTGRES_USER/POSTGRES_PASSWORD nhưng `.env.example` (develop) chỉ liệt kê cổng của compose PoC cũ; các service cần DB_URL/DB_USERNAME/DB_PASSWORD/DB_SCHEMA/FLYWAY_USERNAME/FLYWAY_PASSWORD.
+AC: `.env.example` có đủ biến (giá trị mẫu, không secret) cho DB, 3 service, GitHub App, JWT; `docker compose config` không báo thiếu biến."
+"[Infra] Duyệt và merge script khởi tạo role/schema DB (01-roles-and-schemas.sh)","Task","High","s3-demo01 infra database","Phát hiện: các migration giả định sẵn schema `identity`/`repository`/`document` do `ld_sNN_migrator` sở hữu và role runtime `ld_sNN_app`, nhưng repo không có bước tạo → DB trống không chạy được Flyway.
+Đã có bản đề xuất `infrastructure/docker/postgres/init/01-roles-and-schemas.sh` (đã chạy trên PostgreSQL 16 trống: migration S01 V1–V3, S02 V1, S04 V1 áp dụng; test `s01-tenant-isolation-test.sql` PASS với role runtime).
+Cần xác nhận: tên role migrator S01 (`ld_s01_migrator` được SUY RA theo S02/S04), mount vào `/docker-entrypoint-initdb.d`, quản lý mật khẩu.
+AC: DB trống + script → Flyway chạy sạch cho cả 3 service; chưa kiểm chứng bằng Docker/Flyway thật."
+"[Contract] Xuất bản OpenAPI cho API-039/113/114/120/122/123/124/127/128","Task","High","s3-demo01 contract","Phát hiện: `contracts/openapi` chỉ có README; LD-API-001 chưa chốt request/response body → harness và UI phải suy ra field (DoD #2: API/OpenAPI contract cập nhật).
+AC: spec OpenAPI trong repo, CI kiểm tra contract; body ApprovalQueueView/ApprovalContextView, StaffDecisionRequest, PublishRequest, ExportRequest được chốt.
+Liên quan: S3-US02-T01, LIV-97/98/99."
+"[Contract] Chốt 7 khoảng trống contract do harness S3-DEMO01 phát hiện","Task","High","s3-demo01 contract","1) Client lấy `sourceValidationReference` (do S02 cấp) bằng API nào? 2) Draft thủ công bind `source_sha` khi nào? 3) Kênh `inviteToken` trong môi trường dev/test. 4) Platform Admin bootstrap. 5) Mã lỗi khi source đổi lúc Final Approve (contract chỉ nêu cho Publish). 6) Tên field kết quả export (branchName/pullRequestUrl/commitSha). 7) Body của API-011/014/029/113/114/132.
+AC: mỗi câu hỏi có quyết định ghi vào LD-API-001/Decision Log; harness bỏ phần `[ASSUMED]` tương ứng."
+"[Security] Cơ chế xác thực service-to-service (SEC-DES-01) cho API nội bộ API-039","Story","High","s3-demo01 security s01","Phát hiện: S01 `POST /internal/v1/authorization/evaluate` mặc định từ chối mọi caller (`DenyAllServiceIdentityVerifier`) vì cơ chế (mTLS / service JWT / network policy) chưa được quyết định; không dùng danh tính cố định tạm thời vì sẽ cho phép bất kỳ caller mạng nào duyệt tài liệu.
+AC: ADR chọn cơ chế; S04 gọi được API-039; có test bảo mật caller giả mạo bị 401; gỡ verifier mặc định.
+Liên quan: S3-US02-T02, LIV-84, LIV-87, LIV-120."
+"[Security] Hợp đồng freshness/revocation cho quyết định đặc quyền (race window S01–S04)","Task","Medium","s3-demo01 security","LD-API-001 §4.2 thừa nhận không có transaction xuyên S01/S04: quyền có thể bị thu hồi ngay sau khi S01 trả allowed. Đề xuất: S04 gọi API-039 ngay trong transition và tôn trọng `expiresAt` (30 giây trong bản đề xuất). Cần quyết định chính thức và test.
+AC: tài liệu hóa cửa sổ rủi ro chấp nhận được hoặc cơ chế loại bỏ; test chứng minh hành vi."
+"[Gateway] Route S01/S02/S04 + chặn /internal/** khỏi Gateway công khai","Task","High","s3-demo01 gateway security","Phát hiện: Gateway trên `develop` chỉ route /backend, /service-a, /service-b (PoC). API-039 và `/internal/v1/source/*` tuyệt đối không được lộ qua Gateway công khai.
+AC: route các API CORE; `preflight.sh` xác nhận `/internal/**` không truy cập được công khai; JWT validation.
+Liên quan: LIV-115 (kiểm tra trùng)."
+"[DB] Hợp nhất migration workspace/role (V3 đề xuất) với LIV-84","Task","High","s3-demo01 database s01","S3-US02-T02 đề xuất `V3__create_workspace_rbac_tables.sql` (workspaces, workspace_memberships, workspace_role_assignments, tenant_owner_grants + RLS + ràng buộc cùng tenant) theo LD-DATA-002; LIV-84 cũng phụ trách các bảng này. Flyway chặn trùng version.
+AC: một migration duy nhất được cả hai bên đồng ý; test cô lập tenant cho 4 bảng mới."
+"[UI] Màn hình Audit/History cho reviewer (version timeline: ai, vai trò, lúc nào, trigger)","Story","Medium","s3-demo01 ui audit","Phát hiện: demo phải trình bày audit bằng API vì chưa có UI; AC S3-DEMO01 yêu cầu reviewer xem version/state/audit thay đổi thật. Nguồn dữ liệu: API-104/109/111/121/125.
+AC: timeline theo version, lọc theo vai trò (AI/Staff/Manager), hiển thị Source Commit SHA.
+Kiểm tra trùng LIV-123 (Publish + audit + UI blocked states) và LIV-132 trước khi tạo."
+"[UI] Điều hướng theo Effective Permission (API-038 access-context)","Story","Low","s3-demo01 ui","Menu hiện liệt kê cả Staff Review và Manager Approval cho mọi user đã đăng nhập; server quyết định. LD-DEC-027 §4.4: UI hiển thị module theo Effective Permission, không có role switch. Cần schema AccessContextView.
+AC: user chỉ thấy module mà họ có quyền; test không có đường vòng bằng URL trực tiếp (server vẫn là guard)."
+"[QA] CI: chạy selftest harness S3-DEMO01 và test S01 với PostgreSQL service container","Task","Medium","s3-demo01 qa ci","Test DB của S01 bị JUnit đánh dấu aborted khi thiếu `LD_TEST_DB_URL`; CI phải cung cấp DB (service container/Testcontainers + Flyway) để chúng thật sự chạy. Thêm `check-all.sh` của harness vào CI.
+AC: CI log hiển thị số test DB đã chạy (không aborted); pipeline fail nếu harness selftest không n/n."
+"[QA] Playwright E2E luồng Staff PASS → Manager FINAL_APPROVE trên stack thật","Task","Medium","s3-demo01 qa e2e","Hiện UI chỉ được kiểm bằng Vitest/RTL; chưa có E2E trình duyệt trên stack thật (LD-SPR3-GUIDE-001 §6.1). 
+AC: spec Playwright cho login → Staff queue → PASS → Manager queue → FINAL_APPROVE, và ca bị chặn (self/owner/thu hồi); chạy trong CI khi stack sẵn sàng."
+"[Demo] Seed môi trường demo: Platform Admin bootstrap + kênh inviteToken dev","Task","Medium","s3-demo01 seed","Harness seed qua API thật nhưng cần: tài khoản Platform Administrator có sẵn (không thể tự đăng ký — LD-DEC-028) và cách lấy inviteToken (response ở profile dev/test hoặc email sink).
+AC: tài liệu + cơ chế chính thức; `node run.mjs seed` chạy được từ DB trống không can thiệp thủ công ngoài Repository Connection."
