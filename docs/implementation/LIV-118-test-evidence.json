@@ -1940,5 +1940,54 @@
     "codeChanges": "Collection/runner/docs only in this update; production Java and service JARs unchanged; no Maven rerun",
     "remoteCi": "NOT RUN",
     "deployment": "NOT RUN"
+  },
+  "latestVerificationSection": "s01DevelopIntegration",
+  "s01DevelopIntegration": {
+    "branch": "feature/LIV-118-s04-review-state-persistence",
+    "mergeCommit": "bdd09c0b0568cb33c7a0520c6655d77146115a96",
+    "developCommit": "2efd43eeaa35282a57d779f7f5557a8b6129f0fb",
+    "scope": "API-120 production dependency integration only; no substitute S02 receiver",
+    "codeSync": "COMPLETE_LOCAL",
+    "liveIntegration": "BLOCKED",
+    "reason": "Real S02 binding runtime/configuration and test connection are unavailable in the current environment; production API-070 adapter is not implemented in S04.",
+    "runtimeBehavior": {
+      "api038": "When S02 binding is unavailable, repositories do not contribute effective Document permissions.",
+      "api039": "S02 binding lookup unavailable fails closed; no local grant fallback.",
+      "staffPass": "S04 production SourceReviewValidator adapter is absent; repository-bound PASS cannot be declared integrated."
+    },
+    "s04Verify": {
+      "result": "PASS_COMPONENT_REGRESSION_ONLY",
+      "tests": 91,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "finishedAt": "2026-11-30T21:54:16+07:00",
+      "log": "backend/document-governance-service/target/liv118-s01-v9-verify.log"
+    },
+    "requiredForLiveVerification": [
+      "Real S02 binding/source runtime and trusted S01 Service JWT configuration",
+      "Existing GitHub App credential references loaded by S02",
+      "Real test repository connection, effective actor scope and persisted source binding",
+      "S04 production API-070 adapter and end-to-end API-120 verification"
+    ],
+    "evidencePolicy": "Component/static tests and historical Newman evidence do not establish live S01/S02/S04 integration.",
+    "prePushReview": {
+      "checkedAt": "2026-11-30T15:24:41.375057+00:00",
+      "runtimeDiffFromMerge": "NONE",
+      "openApiSchemas": {
+        "result": "PASS",
+        "count": 6
+      },
+      "gatewayInventory": {
+        "result": "PASS",
+        "catalogApis": 122,
+        "publicMethodPaths": 99,
+        "routeGroups": 23
+      },
+      "reportLinks": "PASS",
+      "masterDecision": "UNCHANGED",
+      "liveIntegration": "BLOCKED",
+      "componentEvidence": "S04 mvn verify 91 tests PASS at 2026-11-30T21:54:16+07:00; runtime source unchanged since this run"
+    }
   }
 }
