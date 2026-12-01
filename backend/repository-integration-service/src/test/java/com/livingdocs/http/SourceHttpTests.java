@@ -39,14 +39,12 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.oauth2.core.*;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -57,7 +55,6 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"livingdocs.source.lookup.github-ready-statuses=CONNECTED", "livingdocs.source.http.allow-insecure-transport=true"})
 @ActiveProfiles("db")
-@Import(SourceHttpTests.TestTrust.class)
 @EnabledIfEnvironmentVariable(named = "DB_URL", matches = "jdbc:postgresql:.*")
 class SourceHttpTests {
     @LocalServerPort
@@ -71,6 +68,8 @@ class SourceHttpTests {
     @Autowired private JsonMapper json;
     @MockitoBean private GitHubInstallationTokenProvider tokens;
     @MockitoBean private GitHubSourceClient github;
+    @TestBean(name = "sourceServiceJwtDecoder", methodName = "testJwtDecoder") private JwtDecoder decoder;
+    @TestBean(name = "sourceServiceIdentity", methodName = "testIdentities") private SourceServiceIdentityMapper identities;
     private final List<UUID> tenants = new ArrayList<>();
 
     @Test
@@ -287,6 +286,15 @@ class SourceHttpTests {
             var actualRequired = new TreeSet<String>(); actual.path("required").forEach(value -> actualRequired.add(value.asString()));
             var expectedRequired = new TreeSet<String>(); expected.path("required").forEach(value -> expectedRequired.add(value.asString()));
             assertEquals(expectedRequired, actualRequired, name + ": required");
+            if (name.equals("SourceSnapshotView") || name.equals("SourceValidationReceipt")) {
+                for (String property : expectedFields) {
+                    for (String constraint : List.of("pattern", "minLength", "maxLength")) {
+                        assertEquals(expected.path("properties").path(property).path(constraint),
+                                actual.path("properties").path(property).path(constraint),
+                                name + "." + property + ": " + constraint);
+                    }
+                }
+            }
         }
     }
 
@@ -364,31 +372,28 @@ class SourceHttpTests {
         } catch (Exception failure) { throw new IllegalStateException(failure); }
     }
 
-    @TestConfiguration(proxyBeanMethods = false)
-    static class TestTrust {
-        @Bean @org.springframework.context.annotation.Primary JwtDecoder testJwtDecoder() {
-            var decoder = NimbusJwtDecoder.withPublicKey((RSAPublicKey) KEY.getPublic()).build();
-            decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(ISSUER),
-                    new JwtClaimValidator<List<String>>("aud", audience -> audience != null && audience.contains("s02-test"))));
-            return decoder;
-        }
+    private static JwtDecoder testJwtDecoder() {
+        var decoder = NimbusJwtDecoder.withPublicKey((RSAPublicKey) KEY.getPublic()).build();
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(ISSUER),
+                new JwtClaimValidator<List<String>>("aud", audience -> audience != null && audience.contains("s02-test"))));
+        return decoder;
+    }
 
-        @Bean @org.springframework.context.annotation.Primary SourceServiceIdentityMapper testIdentities() {
-            // Claim names below belong exclusively to the test issuer, not a production contract.
-            return jwt -> {
-                if (Boolean.TRUE.equals(jwt.getClaimAsBoolean("test_reject_with_internal_failure"))) {
-                    throw new IllegalStateException("TEST-AUTH-ADAPTER-FAILURE");
-                }
-                if (!"service".equals(jwt.getClaimAsString("test_identity")) || !"test-s04".equals(jwt.getSubject())) {
-                    throw new BadCredentialsException("Not a test workload");
-                }
-                return new SourceServiceAuthentication(jwt.getSubject(), new SourceScope(
-                        UUID.fromString(jwt.getClaimAsString("test_tenant")),
-                        UUID.fromString(jwt.getClaimAsString("test_workspace"))),
-                        UUID.fromString(jwt.getClaimAsString("test_repository")),
-                        jwt.getClaimAsStringList("test_permissions").stream().map(SimpleGrantedAuthority::new).toList());
-            };
-        }
+    private static SourceServiceIdentityMapper testIdentities() {
+        // Claim names below belong exclusively to the test issuer, not a production contract.
+        return jwt -> {
+            if (Boolean.TRUE.equals(jwt.getClaimAsBoolean("test_reject_with_internal_failure"))) {
+                throw new IllegalStateException("TEST-AUTH-ADAPTER-FAILURE");
+            }
+            if (!"service".equals(jwt.getClaimAsString("test_identity")) || !"test-s04".equals(jwt.getSubject())) {
+                throw new BadCredentialsException("Not a test workload");
+            }
+            return new SourceServiceAuthentication(jwt.getSubject(), new SourceScope(
+                    UUID.fromString(jwt.getClaimAsString("test_tenant")),
+                    UUID.fromString(jwt.getClaimAsString("test_workspace"))),
+                    UUID.fromString(jwt.getClaimAsString("test_repository")),
+                    jwt.getClaimAsStringList("test_permissions").stream().map(SimpleGrantedAuthority::new).toList());
+        };
     }
 
     @AfterEach

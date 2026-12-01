@@ -147,6 +147,37 @@ class GatewayRoutingIntegrationTest {
     }
 
     @Test
+    void routesTenantWorkspaceAdministrationAndKeepsInternalPathsPrivate() {
+        String base = "/api/v1/tenants/t-1";
+        String member = base + "/workspaces/w-1/memberships/m-1";
+        client.get().uri("/api/v1/users/me/tenant-invitations")
+                .exchange().expectStatus().isUnauthorized();
+        client.get().uri(base + "/memberships")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer routing-token")
+                .header("X-Correlation-ID", "liv163-list")
+                .exchange().expectStatus().isOk().expectBody(String.class)
+                .isEqualTo("S01|GET|" + base + "/memberships|liv163-list");
+        client.post().uri(base + "/invitations")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer routing-token")
+                .header("X-Correlation-ID", "liv163-invite")
+                .exchange().expectStatus().isOk().expectBody(String.class)
+                .isEqualTo("S01|POST|" + base + "/invitations|liv163-invite");
+        client.put().uri(member + "/roles")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer routing-token")
+                .header("X-Correlation-ID", "liv163-roles")
+                .exchange().expectStatus().isOk().expectBody(String.class)
+                .isEqualTo("S01|PUT|" + member + "/roles|liv163-roles");
+        client.delete().uri(member)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer routing-token")
+                .header("X-Correlation-ID", "liv163-revoke")
+                .exchange().expectStatus().isOk().expectBody(String.class)
+                .isEqualTo("S01|DELETE|" + member + "|liv163-revoke");
+        client.get().uri("/internal/v1/tenant-invitations")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer routing-token")
+                .exchange().expectStatus().isForbidden();
+    }
+
+    @Test
     void routesRepositoryRequestToS02() {
         client.get()
                 .uri("/api/v1/repositories/repo-1/connection")

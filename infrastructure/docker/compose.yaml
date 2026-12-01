@@ -45,6 +45,7 @@ services:
       S01_INTERNAL_ALLOW_INSECURE_TRANSPORT: "true"
       S02_BINDING_BASE_URL: ${S02_BINDING_BASE_URL:-http://repository-integration-service:8082}
       S02_BINDING_ALLOW_HTTP: "true"
+      TENANT_INVITATION_TTL: ${TENANT_INVITATION_TTL:-7d}
     volumes:
       - ${S01_JWT_SECRETS_DIR:-../../../livingdocs-secrets}:/run/secrets:ro
     ports:

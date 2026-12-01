@@ -3,6 +3,7 @@ package com.livingdocs.security;
 import com.livingdocs.exception.SourceApiError;
 import com.livingdocs.exception.SourceApiException;
 import com.livingdocs.model.SourceScope;
+import java.time.Clock;
 import java.util.Collection;
 import java.util.UUID;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
@@ -24,6 +25,7 @@ public final class SourceServiceAuthentication extends AbstractAuthenticationTok
     }
 
     public SourceScope authorize(UUID requestedConnection) {
+        scope.requireActiveIdentity(Clock.systemUTC());
         if (!repositoryConnectionId.equals(requestedConnection)) {
             throw new SourceApiException(SourceApiError.FORBIDDEN_SCOPE);
         }

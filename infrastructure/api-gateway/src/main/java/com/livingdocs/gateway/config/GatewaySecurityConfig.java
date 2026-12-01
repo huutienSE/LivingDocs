@@ -1,5 +1,6 @@
 package com.livingdocs.gateway.config;
 
+import org.springframework.boot.security.autoconfigure.actuate.web.reactive.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -42,6 +43,7 @@ public class GatewaySecurityConfig {
                 .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource)) // goi den GatewayCorsConfig de ap dung quy tac CORS
                 .authorizeExchange(exchanges -> exchanges
+                        .matchers(EndpointRequest.to("health")).permitAll()
                         .pathMatchers(
                                 "/internal/v1",
                                 "/internal/v1/**",

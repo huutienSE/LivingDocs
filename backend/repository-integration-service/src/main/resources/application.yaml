@@ -38,6 +38,9 @@ livingdocs:
       cleanup-delay-ms: ${LIVINGDOCS_GITHUB_AUTHORIZATION_CLEANUP_DELAY_MS:30000}
       allow-local-http: ${LIVINGDOCS_GITHUB_AUTHORIZATION_ALLOW_LOCAL_HTTP:false}
   source:
+    security:
+      service-issuer: ${LIVINGDOCS_SOURCE_SERVICE_ISSUER:urn:livingdocs:s01}
+      service-jwks-uri: ${LIVINGDOCS_SOURCE_SERVICE_JWKS_URI:}
     s01:
       enabled: ${LIVINGDOCS_SOURCE_S01_ENABLED:false}
       jwk-set-uri: ${LIVINGDOCS_SOURCE_S01_JWK_SET_URI:}

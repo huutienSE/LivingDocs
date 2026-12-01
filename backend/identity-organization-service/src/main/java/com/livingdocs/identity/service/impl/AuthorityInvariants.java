@@ -46,10 +46,15 @@ public class AuthorityInvariants {
         return tenant;
     }
 
-    /** Serialize all ownership changes on the same tenant before counting owners. */
+    /** CLI and HTTP ownership changes share this transaction-scoped lock. */
     public void lockTenant(UUID tenantId) {
-        var ids = jdbc.queryForList("SELECT tenant_id FROM identity.tenants WHERE tenant_id = ? FOR UPDATE",
-                UUID.class, required(tenantId, "tenantId"));
+        UUID scopedTenant = required(tenantId, "tenantId");
+        // The HTTP writer cannot lock tenants with SELECT FOR UPDATE. Hash collisions
+        // only serialize unrelated tenants; they cannot weaken the owner invariant.
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?::text, 163))",
+                scopedTenant.toString());
+        var ids = jdbc.queryForList("SELECT tenant_id FROM identity.tenants WHERE tenant_id = ?",
+                UUID.class, scopedTenant);
         require(ids.size() == 1, "Tenant not found");
     }
 

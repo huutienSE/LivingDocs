@@ -16,6 +16,7 @@ import com.livingdocs.repository.JpaSourceObservationStore.Observation;
 import com.livingdocs.service.GitHubSourceLookup;
 import com.livingdocs.service.SourceResolveService;
 import jakarta.persistence.PersistenceException;
+import java.time.Clock;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.regex.Pattern;
@@ -72,6 +73,7 @@ public class SourceResolveServiceImpl implements SourceResolveService {
         try {
             // API-069 tra cấu hình hiện hành từ S02 cùng lúc đọc phiên bản quan sát.
             var read = github.readCurrent(scope, request.repositoryConnectionId(), request.targetKind(), request.targetRef(), null);
+            scope.requireActiveIdentity(Clock.systemUTC());
             SourceRequestDeadline.check();
             boolean absent = read.getOutcome() == GitHubSourceLookup.Outcome.REF_ABSENT;
             if (!absent && read.getOutcome() != GitHubSourceLookup.Outcome.OBSERVED) {
@@ -109,7 +111,8 @@ public class SourceResolveServiceImpl implements SourceResolveService {
                     Long.toString(commit.getSourceRepositoryId()), commit.getSha().toLowerCase(Locale.ROOT));
             SourceRequestDeadline.check();
             var written = observations.writeObservation(target, authorityId, configRevision,
-                    read.getObservationVersion(), observation);
+                    read.getObservationVersion(), observation, scope.serviceTokenExpiresAt());
+            scope.requireActiveIdentity(Clock.systemUTC());
             SourceRequestDeadline.check();
             if (written.getOutcome() != JpaSourceObservationStore.Outcome.ACCEPTED) {
                 return result(scope, request, writeFailure(written.getOutcome()), null, null);

@@ -241,7 +241,7 @@ class SourceObservationPersistenceTests {
         var oldHead = Optional.of(commit(A));
         when(github.readBranch(access, REF)).thenAnswer(invocation -> {
             assertEquals(Outcome.ACCEPTED, store.writeObservation(target, AUTHORITY, input.expectedConfigRevision(),
-                    0, Observation.present(AUTHORITY, B)).getOutcome());
+                    0, Observation.present(AUTHORITY, B), null).getOutcome());
             return oldHead;
         });
 
@@ -450,7 +450,7 @@ class SourceObservationPersistenceTests {
     private JpaSourceObservationStore.WriteResult write(SourceTargetKey target, JpaConnectionLookup.TargetContext context,
                                                         Observation observation) {
         return store.writeObservation(target, AUTHORITY, context.getConnection().configRevision(),
-                context.getObservationVersion(), observation);
+                context.getObservationVersion(), observation, null);
     }
 
     private SourceTargetKey fixture(TargetKind kind) {
