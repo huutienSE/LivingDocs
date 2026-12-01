@@ -1,96 +1,116 @@
 # LIV-143 — API-113 Submit Draft
 
-**Người lập:** Codex. **Cập nhật:** 27/11/2026, UTC+7.
+**Tác giả:** Codex. **Cập nhật:** 30/11/2026, UTC+7.
 **Nhánh:** `feature/LIV-143-s04-submit-draft-for-staff-review`.
-**Phạm vi:** Submit/resubmit Draft, authority, persisted evidence/binding, ETag/idempotency và atomic state/receipt/audit.
-Fresh authorization được người dùng yêu cầu triển khai trực tiếp ngày 27/11. Chưa deploy hoặc sửa DB ứng dụng.
+**Trạng thái:** implementation đã có; tích hợp live Gateway/S01/S02/S04 sau đồng bộ **BLOCKED**.
 
-Model kết quả fresh dùng tên trung lập `AuthorizationDecision` cho cả Submit và Review.
-Fresh client dùng namespace chung `livingdocs.authorization.*`; vẫn nhận alias Review cũ để tương thích.
+## Phạm vi và trạng thái code
 
-## Kết quả triển khai
+`POST /api/v1/document-versions/{versionId}/submit` chuyển Draft hoặc Draft được
+trả về sang `IN_REVIEW / STAFF_REVIEW`, giữ lịch sử và lưu receipt/audit nguyên tử.
 
-1. User JWT được S04 xác minh issuer/JWKS/audience/expiry. API-038 lấy authority thật từ S01,
-   không lấy role/scope tự khai từ request. Client chung `S01AccessContextClient` xử lý HTTP/parser,
-   giữ đầy đủ grants; adapter Submit giữ policy DEVELOPER + DOCUMENT_AUTHOR + WORKSPACE_VIEW và mã lỗi riêng.
-2. Read transaction đặt tenant RLS và xác định version/scope. Đóng transaction trước khi xin Service JWT
-   và gọi API-039 bằng User JWT + service assertion cho **DOCUMENT_AUTHOR**.
-3. Sau ALLOW, write transaction khóa lại version/scope, đối chiếu action/tenant/workspace/repository,
-   kiểm quyền local rồi xử lý replay hoặc kiểm revision/state/evidence/binding cho request mới.
-4. Chuyển DRAFT → IN_REVIEW/STAFF_REVIEW. Version, submit receipt/snapshot và audit cùng commit/rollback.
-   Audit bổ sung authorization decisionId/action/scope/authzRevision/evaluatedAt, không chứa token/secret.
-5. Exact replay vẫn cần API-038 và fresh ALLOW mới; giữ body/ETag gốc, không ghi thêm receipt/audit.
-6. Public success `SuccessResponse<T>`, RFC 9457 errors, ETag và input budget giữ nguyên.
-   Contract **0.3.0** công bố fresh bắt buộc và hành vi repository-free mới.
+Nhánh nhận `develop` tại `2efd43eeaa35282a57d779f7f5557a8b6129f0fb` bằng merge
+`f5349fe`, gồm repository grant lifecycle và tenant/workspace administration của S01.
+Đồng bộ source không xác nhận live integration hoặc task Done.
 
-Code helper/comment có sẵn trong `DocumentSubmitServiceImpl` được giữ và mở rộng, không thay bằng bản service cũ.
-Refactor API-038 đã kiểm 91 tests và commit riêng `9d38de5`; hai nhánh liên quan đã nhận chung commit local.
-Phần fresh Submit được bàn giao riêng trên nhánh hiện tại; trạng thái phân phối kiểm bằng Git refs, không tự đưa vào develop.
+| Hạng mục | Triển khai |
+| --- | --- |
+| JWT và authority | S04 verify issuer/audience/JWKS/expiry; API-038 cung cấp Identity, tenant và effective grants |
+| Local permission | DEVELOPER + DOCUMENT_AUTHOR + WORKSPACE_VIEW trong cùng workspace grant; đúng tenant và repository scope |
+| Fresh authorization | S01 cấp Service JWT; API-039 đánh giá DOCUMENT_AUTHOR với User JWT + service assertion; kiểm action/scope/thời gian |
+| Submit/resubmit | Chỉ DRAFT có reviewStage null; success vào STAFF_REVIEW trên cùng version, tăng revision |
+| Evidence/source binding | Evidence usable đúng tenant/version; repository-bound phải có persisted target/ref/config/capturedAt và SHA hợp lệ |
+| ETag/idempotency | Strong If-Match; thiếu 428, stale 412; key/revision/note không khớp trả 409; exact replay giữ response/ETag gốc |
+| Persistence/audit | JPA/Flyway/RLS; version/submit receipt/response snapshot/audit cùng commit hoặc rollback |
 
-## Giới hạn runtime
+Read transaction đặt tenant RLS, đọc version/scope và kiểm quyền rồi đóng trước
+HTTP S01. Sau fresh ALLOW, write transaction khóa version và scope, kiểm lại quyền
+và action/scope của decision. Replay được xét trước state/revision mới, nhưng
+vẫn phải qua authority hiện hành. Request mới kiểm Draft/evidence/binding trước write.
 
-| Giới hạn | Hành vi |
-|---|---|
-| Repository-free Submit | S01 yêu cầu repository ID cho DOCUMENT_AUTHOR; request mới/replay hiện **503 AUTHORIZATION_UNAVAILABLE**. Cần chốt contract trước khi mở positive path |
-| Grant production | Positive integration dùng CONTROLLED SQL VERIFIED-grant fixture trong DB tạm; chưa chứng minh Request/Verify/Activate hoặc trusted S02 binding |
-| Current source | Submit kiểm persisted SHA/provenance/evidence; không gọi live current-SHA API. Không tự thêm source validation vào scope Submit |
-| Revocation | S01 evaluation và commit S04 không nguyên tử xuyên service; chưa bảo đảm instant revocation |
-| Deployment/QA | Credential/registry/TLS cần provision thực tế; chưa deploy, remote CI, peer approval hoặc full flow nghiệm thu |
-| Gateway | Anonymous security body còn giới hạn RFC 9457 toàn Gateway; Newman kiểm 401/challenge, không công bố global conformance |
+Audit ghi actor, submission ID, revision/stage trước-sau, evidence refs, source binding,
+note, correlation và fresh decision; không ghi JWT hoặc workload credential.
 
-Fresh DENY trả 403 FORBIDDEN_SCOPE; user authentication lỗi trả 401 UNAUTHENTICATED;
-workload/assertion/config/upstream lỗi trả 503 AUTHORIZATION_UNAVAILABLE. Các nhánh này không mutate DB.
-Scope hoặc revision thay đổi sau ALLOW bị chặn trước write. Source/evidence/state guards vẫn giữ.
+## Giới hạn tích hợp và tác động runtime
 
-## Cấu hình và DevOps
+| Phần | Hiện trạng | Tác động / điều kiện hoàn tất |
+| --- | --- | --- |
+| S01 → S02 repository binding | S01 V1–V9 yêu cầu grant có verification_source S02, verified_binding_revision và binding ACTIVE đúng scope/revision. Chưa có S02 runtime/connection thật được cấu hình cho môi trường kiểm thử này | API-038 loại repository không hiệu lực; mất các repository phù hợp thì loại DOCUMENT_* và Submit/replay có thể bị 403 FORBIDDEN_SCOPE trước fresh |
+| Fresh lookup | API-039 DENY khi binding stale/inactive; authority unavailable trả 503 khi cần lookup | S04 giữ fail-closed; không cache ALLOW hoặc thay bằng API-038 snapshot cũ |
+| Repository-free | Fresh DOCUMENT_AUTHOR chưa hỗ trợ document không có repository | Nếu qua được kiểm quyền ban đầu thì request/replay trả 503 AUTHORIZATION_UNAVAILABLE; nếu Document permission đã bị API-038 loại thì 403. Cần chốt contract S01–S04 |
+| Revocation | S01 evaluation và commit S04 là hai thời điểm | Chưa có atomic revocation guarantee xuyên service; phải kiểm race và recheck scope theo contract |
+| Deployment/nghiệm thu | Chưa có lượt live với actor/grant/connection thật sau đồng bộ; remote CI/reviewer/QA chưa xác minh | Chưa xác nhận live Submit/resubmit/replay hoặc Golden Flow |
 
-API-038 Submit tiếp tục dùng `S01_SUBMIT_ACCESS_CONTEXT_URI` và `S04_SUBMIT_ALLOW_INSECURE_HTTP`.
-Shared fresh client của workload s04 dùng các cấu hình đã có:
-`S01_AUTHORIZATION_SERVICE_TOKEN_URI`, `S01_AUTHORIZATION_EVALUATION_URI`, `S04_AUTHORIZATION_WORKLOAD_SECRET_PATH`,
-`S04_AUTHORIZATION_ALLOW_INSECURE_HTTP`, được ánh xạ vào `livingdocs.authorization.*`.
-Các property/biến môi trường Review cũ vẫn là fallback; namespace mới được ưu tiên, kể cả explicit false cho HTTP.
-API-038 vẫn dùng cấu hình Review/Submit riêng. Cùng workload s04 và operation authorization:evaluate.
-Không cache ALLOW, không fallback sang API-038, không giữ private key S01 ở S04.
-Mặc định HTTPS; HTTP chỉ là ngoại lệ local tường minh. Không sửa migration V1–V4, Flyway history hoặc `.env` thật.
+Submit kiểm **persisted** source binding và evidence, không gọi API-070 kiểm SHA
+hiện hành. Source-currentness tại các transition downstream không được tính thành
+capability đã triển khai trong API-113.
+
+Lỗi user authentication trả 401 UNAUTHENTICATED; fresh DENY hoặc thiếu scope trả
+403 FORBIDDEN_SCOPE; workload/assertion/config/upstream unavailable trả
+503 AUTHORIZATION_UNAVAILABLE. Các nhánh lỗi không được ghi partial state/receipt/audit.
+
+## Cấu hình và điều kiện vận hành
+
+- API-038 dùng `S01_SUBMIT_ACCESS_CONTEXT_URI`, `S04_SUBMIT_ALLOW_INSECURE_HTTP`.
+- Shared fresh dùng `S01_AUTHORIZATION_SERVICE_TOKEN_URI`,
+  `S01_AUTHORIZATION_EVALUATION_URI`, `S04_AUTHORIZATION_WORKLOAD_SECRET_PATH`,
+  `S04_AUTHORIZATION_ALLOW_INSECURE_HTTP`; ánh xạ `livingdocs.authorization.*`.
+  Alias Review cũ là fallback; namespace chung được ưu tiên, kể cả explicit false.
+- Cấu hình workload s04, audience/operation/action/resource allowlist và credential
+  ngoài Git. S04 không giữ private key của S01; HTTPS mặc định, HTTP local phải bật tường minh.
+- S01 cần binding URL tới S02 thật; S02 xác minh Service JWT và đọc connection canonical.
+  Grant VERIFIED cũ/OPERATOR_ATTESTED không tự trở thành effective.
+- DB cũ cần backup, bootstrap HTTP writer role trước V7 rồi để Flyway áp các version
+  còn thiếu tới V9 theo runbook S01. Không sửa migration đã áp dụng hoặc reset volume.
+- Nghiệm thu cần request qua Gateway với Draft/evidence/binding thật, kiểm Submit,
+  resubmit, replay, restart, revoked/stale scope và lỗi upstream qua DB readback.
+
+[Collection API-113](../../tests/postman/liv143-submit.postman_collection.json)
+và `scripts/test_api113_s01_integration.py` là artifacts kiểm thử hiện hữu.
+Runner dùng SQL authority/grant fixtures và giả định trước S01 V9; chưa phù hợp
+để nghiệm thu live integration sau đồng bộ. Không dùng controlled receiver thay S02
+để kết luận tích hợp thật.
 
 ## Kiểm chứng
 
-| Kiểm tra local | Kết quả |
-|---|---|
-| Maven S04 cuối | **102/102 PASS**, gồm 3 tests fallback/precedence cấu hình chung; 2026-11-27T17:55:24+07:00 |
-| Runner Gateway/S01/S04 | **36/36 checks PASS** với cấu hình chung mới; 2026-11-27T17:57:47+07:00 |
-| Newman API-113 | **34 requests / 60 assertions PASS**, 5 phase, 0 failures/skips |
-| Regression collection Review | **38 requests / 75 assertions PASS**, 32 runner checks với alias cấu hình cũ |
-| Static contracts/config | **6 OpenAPI VALID**, 114 APIs/91 Gateway entries/19 groups; Compose valid, không deploy |
+| Kiểm tra | Bằng chứng | Phạm vi kết luận |
+| --- | --- | --- |
+| Maven S04 sau đồng bộ | 102 tests PASS, 0 failure/error/skip; BUILD SUCCESS, 30/11/2026 22:33:38 UTC+7; target/liv143-s01-v9-verify-complete.log | Component/regression với PostgreSQL và authority test doubles có sẵn; không phải S02 live integration |
+| OpenAPI/Gateway | 6 specs hợp lệ; 122 catalog APIs / 99 exact public method-path / 23 route groups | Static contract/routing, không chứng minh authority/source runtime |
+| Compose | config --quiet PASS với profiles services/gateway | Chỉ validate cấu hình; chưa deploy hoặc nâng DB ứng dụng |
+| Live Gateway/S01/S02/S04 | BLOCKED | Thiếu S02 runtime/configuration/connection và real grant evidence |
+| Newman lịch sử | 34 requests / 60 assertions, 36 runner checks PASS; 27/11/2026 17:57:47 UTC+7 | S01/Gateway/S04 với controlled SQL authority setup trước S01 V9; không dùng thay evidence live hiện tại |
+| Remote CI / reviewer / QA | Chưa xác minh | Gate riêng trước merge/nghiệm thu |
 
-Lượt này không chạy lại full Gateway Maven suite; không đổi source Gateway hoặc suy ra toàn bộ Gateway checks PASS.
-Artifacts nằm trong S04 `target/`; có thể bị clean/ghi đè, manifest giữ summary và hash.
+Component tests ghim cả namespace shared và alias Review vào authority test server
+hiện hữu để không phụ thuộc cấu hình authority trong .env của máy chạy.
+Cấu hình này không thay đổi runtime authorization hoặc thêm S02 test receiver.
 
-[Collection](../../tests/postman/liv143-submit.postman_collection.json) và runner đã cập nhật fixture repository-bound,
-kiểm positive Submit/Return/resubmit/replay, PENDING grant, repository-free 503, revoke/outage và credential workload sai.
-Runner kiểm state/revision/receipt/audit và fresh decision trong DB. JWT, API-038, Service JWT và API-039 gọi S01 thật;
-grant/Draft vẫn là controlled SQL fixtures. Raw credential/environment/report chỉ ở thư mục tạm và được dọn.
+Lệnh regression từ `backend/document-governance-service`:
 
 ```powershell
-# Working directory: repository root; cần JAR S01/S04/Gateway đã build
-python -X utf8 scripts/test_api113_s01_integration.py --gateway-newman --newman-cli "$env:TEMP/livingdocs-newman/node_modules/newman/bin/newman.js"
+mvn -B -ntp verify
 ```
 
-Lượt đầu refactor gặp Docker engine chưa chạy, đã khởi động nền và chạy lại 91/91 PASS.
-Lượt đầu fresh có một assertion cũ đếm một lần evaluate; đã sửa thành hai lần cho Submit + Staff Return.
-Không tính các lượt lỗi là PASS. Evidence/hash/logs và kết quả lịch sử: [manifest](LIV-143-test-evidence.json).
+[Manifest](LIV-143-test-evidence.json) ghi hiện trạng ở `s01DevelopIntegration`;
+các section trước là lịch sử. Log/JAR trong target không được commit.
 
-## Master Decision và nguồn
+## Đối chiếu Master Decision
 
-Layered Service interface/Impl, JPA/Flyway/RLS, DTO/MapStruct, SuccessResponse/RFC 9457 và atomic persistence
-được giữ. Fresh API-039 đã triển khai theo yêu cầu người dùng; LD-D17 được kiểm qua Maven + Newman + HTTP/DB thật.
-Không suy ra full Golden Flow hoặc Story Done từ kết quả của slice này.
+| Yêu cầu | Hiện trạng |
+| --- | --- |
+| LD-D02/03/06 | Layered Service interface/implementation, typed DTO, MapStruct và JPA đã có |
+| LD-D04/05 | Flyway validate, transaction-local RLS, locking/rollback tests |
+| LD-D10 | Client JWT/API-038/Service JWT/API-039 production đã có; live chain sau đồng bộ chưa hoàn tất |
+| LD-D11/12 | SuccessResponse, RFC 9457, strong ETag và contract tests; không suy ra global Gateway error conformance |
+| LD-D17 | Component/static evidence được tách khỏi live integration còn thiếu |
 
-- [Jira LIV-143](https://huutiense25.atlassian.net/browse/LIV-143): nguồn scope đã đối chiếu ở phiên trước;
-  không cập nhật hoặc xác nhận Jira status mới trong lượt này; tác giả description chưa xác minh độc lập.
-- [S01 contract](../../contracts/openapi/s01-identity.yaml): author Git huutienSE, 24/11/2026;
-  action DOCUMENT_AUTHOR được đối chiếu với implementation và HTTP thật, không đoán action DOCUMENT_SUBMIT.
-- [Master Decision](../engineering/LivingDocs_Master_Decisions_Technical_Rules_Team_Agent_Handoff_2026-11-13.md)
-  và [Standards v3](../engineering/LivingDocs_Backend_Engineering_Standards_v3.md): Owner snapshot 13/11/2026,
-  nguồn quy tắc nội bộ; bản bàn giao không tự thay approved contract hoặc xác nhận runtime.
-- Codex thực hiện và ghi evidence local 27/11; chưa có reviewer/QA độc lập hoặc remote CI cho diff mới.
+## Nguồn và độ tin cậy
+
+| Nguồn | Tác giả / thời gian / nơi đăng | Giá trị và giới hạn |
+| --- | --- | --- |
+| [LIV-143](https://huutiense25.atlassian.net/browse/LIV-143) | Jira LivingDocsPro; reporter HAI NGUYEN XUAN; updated 22/11/2026 20:23:23 UTC+7; đọc 30/11 | Scope Submit/state/audit, restart, scope/evidence/ETag và retry; reporter không xác minh tác giả mọi sửa description; In Progress không là evidence PASS |
+| [S01 OpenAPI](../../contracts/openapi/s01-identity.yaml), [S04 OpenAPI](../../contracts/openapi/s04-document.yaml) | Repository tại merge f5349fe; đối chiếu code 30/11 | Wire contract; YAML không chứng minh runtime |
+| [PR #37](https://github.com/huutienSE/LivingDocs/pull/37), [PR #38](https://github.com/huutienSE/LivingDocs/pull/38) | GitHub; develop merge 2efd43e do Huynh Pham Huu Tien qua GitHub, 30/11/2026 03:39:29 UTC+7 | S01 grant/onboarding baseline; chưa xác nhận live S04 integration |
+| [Master Decision](../engineering/LivingDocs_Master_Decisions_Technical_Rules_Team_Agent_Handoff_2026-11-13.md), [Standards v3](../engineering/LivingDocs_Backend_Engineering_Standards_v3.md) | Repository nội bộ; Master snapshot 13/11, Git author huutienSE tại e32b1c3 ngày 14/11; đối chiếu 30/11 | Kiến trúc, guards và evidence; giữ nguyên file, không thay approved contract |
+| [Grant runbook](authorization/LIV-162-pr3-grant-lifecycle.md), [onboarding runbook](authorization/LIV-163-pr4-onboarding-admin.md) | Tài liệu S01 nhận từ develop, đọc 30/11 | Migration/config và dependency; kết quả service khác không thay nghiệm thu API-113 |
