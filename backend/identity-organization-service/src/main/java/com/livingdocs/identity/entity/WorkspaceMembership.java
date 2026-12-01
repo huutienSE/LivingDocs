@@ -14,9 +14,11 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Entity
 @Table(schema = "identity", name = "workspace_memberships")
+@DynamicUpdate
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class WorkspaceMembership {
@@ -68,6 +70,9 @@ public class WorkspaceMembership {
 
     @Column(name = "status")
     private String status;
+
+    @Column(name = "role_set_version", updatable = false)
+    private Long roleSetVersion = 0L;
 
     @Column(name = "ended_at")
     private Instant endedAt;
