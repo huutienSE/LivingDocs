@@ -435,6 +435,45 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+    post:
+      tags:
+        - S04 Public
+      operationId: api105_post
+      summary: Tạo version draft
+      description: 'LD-API-001 API-105. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-105
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '201':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentVersionView'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
   /api/v1/document-versions/{versionId}:
     get:
       tags:
