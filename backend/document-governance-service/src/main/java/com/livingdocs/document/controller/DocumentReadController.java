@@ -30,7 +30,6 @@ import org.springframework.web.bind.annotation.*;
     @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class))),
     @ApiResponse(responseCode = "403", description = "Document read permission required", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class))),
     @ApiResponse(responseCode = "404", description = "Resource absent or outside scope", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class))),
-    @ApiResponse(responseCode = "405", description = "Method not allowed", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class))),
     @ApiResponse(responseCode = "406", description = "Not acceptable", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class))),
     @ApiResponse(responseCode = "500", description = "Persistence failure", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class))),
     @ApiResponse(responseCode = "503", description = "Authorization unavailable", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class)))
@@ -46,6 +45,7 @@ public class DocumentReadController {
     @Parameter(name = "If-None-Match", in = ParameterIn.HEADER,
             schema = @Schema(type = "string"), description = "Complete representation ETag; authorization is checked before 304")
     @ApiResponse(responseCode = "200", description = "Scoped version content", useReturnTypeSchema = true, headers = {@Header(name = "Cache-Control", schema = @Schema(type = "string", allowableValues = "no-store")), @Header(name = "X-Correlation-ID", schema = @Schema(type = "string")), @Header(name = "ETag", schema = @Schema(type = "string"))})
+    @ApiResponse(responseCode = "405", description = "Method not allowed", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class)))
     @ApiResponse(responseCode = "304", description = "Representation unchanged after authorization", content = @Content, headers = {@Header(name = "Cache-Control", schema = @Schema(type = "string", allowableValues = "no-store")), @Header(name = "X-Correlation-ID", schema = @Schema(type = "string")), @Header(name = "ETag", schema = @Schema(type = "string"))})
     public ResponseEntity<SuccessResponse<DocumentVersionDetailsView>> version(@PathVariable UUID versionId,
             @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {

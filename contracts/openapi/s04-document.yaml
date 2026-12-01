@@ -239,12 +239,6 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/DocumentReadProblem'
-        '405':
-          description: Request rejected or dependency unavailable
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/DocumentReadProblem'
         '406':
           description: Request rejected or dependency unavailable
           content:
@@ -406,12 +400,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/DocumentReadProblem'
         '404':
-          description: Request rejected or dependency unavailable
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/DocumentReadProblem'
-        '405':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:

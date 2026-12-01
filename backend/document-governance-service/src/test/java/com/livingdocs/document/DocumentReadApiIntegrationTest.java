@@ -163,6 +163,23 @@ class DocumentReadApiIntegrationTest extends PostgresTestSupport {
         grant(f,f.tenant(),f.workspace(),List.of("DEVELOPER"),List.of("DOCUMENT_READ","WORKSPACE_VIEW"),List.of(other.repository()));
         problem(get(version(f),f,Map.of()),404);problem(get(document(f)+"/versions",f,Map.of()),404);
     }
+    @Test void wrongMethodsMatchSecurityAndMvcContracts() throws Exception {
+        var f=readable();
+        for(String method:List.of("POST","PUT","PATCH","DELETE")) {
+            for(String path:List.of(document(f),document(f)+"/versions",version(f))) {
+                var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+path))
+                    .header("Authorization","Bearer "+tokenFor(f)).header("X-Correlation-ID","liv164-reads")
+                    .method(method,HttpRequest.BodyPublishers.noBody()).build();
+                var response=http.send(request,HttpResponse.BodyHandlers.ofString());
+                boolean versionPath=path.equals(version(f));
+                problem(response,versionPath?405:403);
+                assertThat(json.readTree(response.body()).path("code").asString())
+                    .isEqualTo(versionPath?"METHOD_NOT_ALLOWED":"REVIEW_FORBIDDEN");
+                if(versionPath) assertThat(response.headers().firstValue("Allow").orElseThrow()).contains("GET");
+                else assertThat(response.headers().firstValue("Allow")).isEmpty();
+            }
+        }
+    }
     @Test void staticAndRuntimeReadContractsHaveConcreteMatchingDataShapes() throws Exception {
         var f=readable();var runtime=json.readTree(get("/v3/api-docs",f,Map.of()).body());
         var options=new org.yaml.snakeyaml.LoaderOptions();options.setMaxAliasesForCollections(1000);
