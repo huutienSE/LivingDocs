@@ -57,9 +57,13 @@ public class ProvisioningServiceImpl implements ProvisioningService {
         } else if ("REQUEST_REPOSITORY_GRANT".equals(m.getType())) {
             scopeVerifier.requireOwnTechnicalLead(tenant, m.getWorkspaceId(), m.getWorkspaceMembershipId(), actor.identityId());
         } else {
-            boolean ownerChange = "ASSIGN_TENANT_ROLE".equals(m.getType())
-                    || "REVOKE_TENANT_ROLE".equals(m.getType())
-                    || "REVOKE_TENANT_MEMBER".equals(m.getType());
+            // Serialize policy validation with every Owner-scoped CLI mutation.
+            // HTTP administration takes the same lock before validating Owner.
+            boolean ownerChange = List.of("ADD_TENANT_MEMBER", "CREATE_WORKSPACE",
+                    "ADD_WORKSPACE_MEMBER", "ASSIGN_WORKSPACE_ROLE",
+                    "ASSIGN_TENANT_ROLE", "REVOKE_TENANT_ROLE",
+                    "REVOKE_TENANT_MEMBER", "REVOKE_WORKSPACE_MEMBER",
+                    "REVOKE_WORKSPACE_ROLE").contains(m.getType());
             scopeVerifier.requireTenantOwner(tenant, actor.identityId(), ownerChange);
         }
 
