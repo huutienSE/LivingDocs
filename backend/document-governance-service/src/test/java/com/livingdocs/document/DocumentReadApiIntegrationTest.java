@@ -140,6 +140,7 @@ class DocumentReadApiIntegrationTest extends PostgresTestSupport {
     @Test void representationEtagsChangeWithContentAndConditionalReadsStillCheckAuthority() throws Exception {
         var f=readable();var response=get(version(f),f,Map.of());data(response);
         var etag=response.headers().firstValue("ETag").orElseThrow();
+        assertThat(com.livingdocs.document.controller.VersionEtags.require(f.version(),etag)).isZero();
         assertThat(get(version(f),f,Map.of("If-None-Match",etag)).statusCode()).isEqualTo(304);
         assertThat(get(version(f),f,Map.of("If-None-Match","*")).statusCode()).isEqualTo(304);
         execute("INSERT INTO document.content_revisions(tenant_id,document_version_id,revision_no,content_ref,editor_identity_id,content_text,content_format) VALUES (?,?,2,'local://new',?,'changed','TEXT')",f.tenant(),f.version(),f.actor());
@@ -170,6 +171,13 @@ class DocumentReadApiIntegrationTest extends PostgresTestSupport {
             var actual=runtime.path("paths").path(entry.getKey()).path("get");var expected=spec.path("paths").path(entry.getKey()).path("get");
             assertThat(actual.path("operationId")).isEqualTo(expected.path("operationId"));
             assertThat(actual.path("responses").propertyNames()).containsExactlyInAnyOrderElementsOf(expected.path("responses").propertyNames());
+            for(String status:List.of("200","304")) if(expected.path("responses").has(status))
+                assertThat(actual.path("responses").path(status).path("headers").propertyNames())
+                    .containsExactlyInAnyOrderElementsOf(expected.path("responses").path(status).path("headers").propertyNames());
+            var error=resolve(runtime,actual.path("responses").path("400").path("content").path("application/problem+json").path("schema"));
+            var expectedError=spec.path("components").path("schemas").path("DocumentReadProblem");
+            shape(runtime,error,expectedError);
+            assertThat(error.path("properties").path("code").path("enum")).isEqualTo(expectedError.path("properties").path("code").path("enum"));
             var envelope=resolve(runtime,actual.path("responses").path("200").path("content").path("application/json").path("schema"));
             assertThat(envelope.path("properties").propertyNames()).containsExactlyInAnyOrder("code","message","data");
             var view=resolve(runtime,envelope.path("properties").path("data"));

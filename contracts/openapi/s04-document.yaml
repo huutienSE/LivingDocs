@@ -220,49 +220,49 @@ paths:
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '401':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '403':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '404':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '405':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '406':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '500':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '503':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
   /api/v1/documents/{documentId}/metadata:
     patch:
       tags:
@@ -392,49 +392,49 @@ paths:
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '401':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '403':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '404':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '405':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '406':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '500':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '503':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
     post:
       tags:
         - S04 Public
@@ -528,49 +528,49 @@ paths:
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '401':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '403':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '404':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '405':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '406':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '500':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
         '503':
           description: Request rejected or dependency unavailable
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/DocumentReadProblem'
   /api/v1/document-versions/{versionId}/content:
     patch:
       tags:
@@ -3671,3 +3671,42 @@ components:
           type: string
         data:
           $ref: '#/components/schemas/DocumentVersionDetailsView'
+
+    DocumentReadProblem:
+      type: object
+      description: RFC 9457 Problem Details + extension code/correlationId.
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - instance
+      - code
+      - correlationId
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+        code:
+          type: string
+          enum:
+          - INVALID_REQUEST
+          - UNAUTHENTICATED
+          - REVIEW_FORBIDDEN
+          - DOCUMENT_NOT_FOUND
+          - DOCUMENT_VERSION_NOT_FOUND
+          - AUTHORIZATION_UNAVAILABLE
+          - METHOD_NOT_ALLOWED
+          - NOT_ACCEPTABLE
+          - PERSISTENCE_ERROR
+        correlationId:
+          type: string
