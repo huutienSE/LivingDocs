@@ -50,7 +50,7 @@ public class DocumentReadServiceImpl implements DocumentReadService {
 
     private DocumentEntity scopedDocument(UUID documentId, S01AccessContext actor) {
         var grants = DocumentReadPolicy.grants(actor);
-        if (grants.isEmpty()) throw new ReviewRequestException(ReviewErrorCode.REVIEW_FORBIDDEN, "Document read permission is required.");
+        if (grants.isEmpty()) throw new DocumentReadException(ReviewErrorCode.REVIEW_FORBIDDEN, "Document read permission is required.");
         scopes.setTenant(actor.tenantId());
         scopes.setQueryTimeout(2000);
         var document = documents.findByTenantIdAndId(actor.tenantId(), documentId).orElseThrow(DocumentReadServiceImpl::notFound);
@@ -59,7 +59,7 @@ public class DocumentReadServiceImpl implements DocumentReadService {
         return document;
     }
 
-    private static ReviewRequestException notFound() {
-        return new ReviewRequestException(ReviewErrorCode.DOCUMENT_NOT_FOUND, "Document not found.");
+    private static DocumentReadException notFound() {
+        return new DocumentReadException(ReviewErrorCode.DOCUMENT_NOT_FOUND, "Document not found.");
     }
 }
