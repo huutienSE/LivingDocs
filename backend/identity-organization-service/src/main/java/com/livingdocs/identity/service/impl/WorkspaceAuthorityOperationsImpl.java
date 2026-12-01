@@ -55,6 +55,7 @@ public class WorkspaceAuthorityOperationsImpl implements WorkspaceAuthorityOpera
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public UUID assignRole(AssignWorkspaceRole command) {
+        checks.lockTenant(command.tenantId());
         checks.roleScope(command.roleCode(), "WORKSPACE");
         WorkspaceMembership member = checks.activeWorkspaceMember(command.tenantId(),
                 command.workspaceId(), command.workspaceMembershipId());
@@ -75,6 +76,7 @@ public class WorkspaceAuthorityOperationsImpl implements WorkspaceAuthorityOpera
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void revokeRole(RevokeAuthority command) {
+        checks.lockTenant(command.tenantId());
         WorkspaceRoleAssignment role = roles.findById(required(command.targetId(), "targetId"))
                 .orElseThrow(() -> new IllegalArgumentException("Workspace role not found"));
         require(command.tenantId().equals(role.getTenantId()), "Workspace role scope mismatch");
