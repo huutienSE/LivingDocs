@@ -438,42 +438,100 @@ paths:
   /api/v1/document-versions/{versionId}:
     get:
       tags:
-        - S04 Public
+      - S04 Public
       operationId: api106_get
-      summary: Đọc exact document version
-      description: 'LD-API-001 API-106. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Read scoped document data (API-106)
+      description: Persisted S04 data, authorized through S01 API-038; current Published
+        is deferred.
       x-api-id: API-106
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-None-Match
+        in: header
+        schema:
+          type: string
       responses:
+        '304':
+          description: Representation unchanged after authorization
+          headers:
+            Cache-Control: &api106_id001
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID: &api106_id002
+              schema:
+                type: string
+            ETag: &api106_id003
+              schema:
+                type: string
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Scoped persisted data
+          headers:
+            Cache-Control: *api106_id001
+            X-Correlation-ID: *api106_id002
+            ETag: *api106_id003
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DocumentVersionView'
-          headers:
-            ETag:
-              description: Strong ETag từ đúng document version, bắt buộc cho protected mutation.
+                $ref: '#/components/schemas/DocumentVersionDetailsViewApiResponse'
+        '400':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
               schema:
-                type: string
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: versionId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '405':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /api/v1/document-versions/{versionId}/content:
     patch:
       tags:
@@ -3488,3 +3546,89 @@ components:
         revision: {type: integer}
         creatorActorRef: {type: string}
         createdAt: {type: string, format: date-time}
+
+    DocumentVersionDetailsView:
+      type: object
+      properties:
+        versionId:
+          type: string
+          format: uuid
+        documentId:
+          type: string
+          format: uuid
+        versionNo:
+          type: integer
+        state:
+          type: string
+        reviewStage:
+          type: string
+          nullable: true
+        revision:
+          type: integer
+        creatorActorRef:
+          type: string
+        initiatedByIdentityId:
+          type: string
+          format: uuid
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        templateVersionId:
+          type: string
+          format: uuid
+          nullable: true
+        sourceSha:
+          type: string
+          nullable: true
+        sourceTargetKind:
+          type: string
+          nullable: true
+        sourceTargetRef:
+          type: string
+          nullable: true
+        sourceComparisonSha:
+          type: string
+          nullable: true
+        sourceConfigRevision:
+          type: string
+          nullable: true
+        sourceCapturedAt:
+          type: string
+          format: date-time
+          nullable: true
+        content:
+          type: string
+          nullable: true
+        contentFormat:
+          type: string
+          nullable: true
+        contentRef:
+          type: string
+          nullable: true
+        contentRevisionNo:
+          type: integer
+          nullable: true
+        editorIdentityId:
+          type: string
+          format: uuid
+          nullable: true
+        contentCreatedAt:
+          type: string
+          format: date-time
+          nullable: true
+    DocumentVersionDetailsViewApiResponse:
+      type: object
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: string
+          enum:
+          - DOCUMENT_VERSION_LOADED
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DocumentVersionDetailsView'

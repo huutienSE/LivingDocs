@@ -1,5 +1,6 @@
 package com.livingdocs.document.service.impl;
 
+import com.livingdocs.document.dto.response.DocumentVersionDetailsView;
 import com.livingdocs.document.dto.response.DocumentVersionPage;
 import com.livingdocs.document.dto.request.DocumentVersionsQuery;
 import org.springframework.data.domain.PageRequest;
@@ -25,6 +26,7 @@ public class DocumentReadServiceImpl implements DocumentReadService {
     private final CollectionJpaRepository collections;
     private final DocumentVersionJpaRepository versions;
     private final DocumentReadMapper mapper;
+    private final DocumentContentRevisionJpaRepository contents;
 
     @Override
     public DocumentDetailsView document(UUID documentId, S01AccessContext actor) {
@@ -46,6 +48,19 @@ public class DocumentReadServiceImpl implements DocumentReadService {
                         Sort.by("versionNo").descending()));
         return new DocumentVersionPage(documentId,
                 page.getContent().stream().map(mapper::summary).toList(), page.getNumber(), page.getSize(), page.getTotalElements());
+    }
+
+    @Override
+    public DocumentVersionDetailsView version(UUID versionId, S01AccessContext actor) {
+        var grants = DocumentReadPolicy.grants(actor);
+        if (grants.isEmpty()) throw new DocumentReadException(ReviewErrorCode.REVIEW_FORBIDDEN, "Document read permission is required.");
+        scopes.setTenant(actor.tenantId());
+        scopes.setQueryTimeout(2000);
+        var scope = scopes.find(versionId, actor.tenantId(), false).orElseThrow(DocumentVersionNotFoundException::new);
+        if (!DocumentReadPolicy.permits(grants, scope.workspaceId(), scope.repositoryConnectionId())) throw new DocumentVersionNotFoundException();
+        var version = versions.findById(versionId).orElseThrow(DocumentVersionNotFoundException::new);
+        var content = contents.findFirstByTenantIdAndVersionIdOrderByRevisionNoDesc(actor.tenantId(), versionId).orElse(null);
+        return mapper.version(version, content);
     }
 
     private DocumentEntity scopedDocument(UUID documentId, S01AccessContext actor) {

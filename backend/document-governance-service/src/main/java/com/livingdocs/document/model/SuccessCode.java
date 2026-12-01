@@ -14,6 +14,7 @@ public enum SuccessCode {
     REVIEW_COMMENTS_LOADED("REVIEW_COMMENTS_LOADED", "Review comments loaded"),
     REVIEW_COMMENT_CREATED("REVIEW_COMMENT_CREATED", "Review comment created"),
     DOCUMENT_VERSIONS_LOADED("DOCUMENT_VERSIONS_LOADED", "Document versions loaded"),
+    DOCUMENT_VERSION_LOADED("DOCUMENT_VERSION_LOADED", "Document version loaded"),
     DOCUMENT_LOADED("DOCUMENT_LOADED", "Document loaded"),
     DOCUMENT_CREATED("DOCUMENT_CREATED", "Document created"),
     STAFF_MINOR_EDITED("STAFF_MINOR_EDITED", "Staff correction recorded");

@@ -1,5 +1,9 @@
 package com.livingdocs.document.controller;
 
+import tools.jackson.databind.json.JsonMapper;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import java.util.Objects;
 import com.livingdocs.document.dto.request.DocumentVersionsQuery;
 import org.springdoc.core.annotations.ParameterObject;
 import jakarta.validation.Valid;
@@ -34,6 +38,24 @@ import org.springframework.web.bind.annotation.*;
 public class DocumentReadController {
     private final DocumentReadService service;
     private final StaffReadAccessResolver authority;
+    private final JsonMapper json;
+
+    @GetMapping(value = "/api/v1/document-versions/{versionId}", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(operationId = "api106_get", summary = "Exact document version and its latest persisted content")
+    @Parameter(name = "If-None-Match", in = ParameterIn.HEADER,
+            schema = @Schema(type = "string"), description = "Complete representation ETag; authorization is checked before 304")
+    @ApiResponse(responseCode = "200", description = "Scoped version content", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "304", description = "Representation unchanged after authorization", content = @Content)
+    public ResponseEntity<SuccessResponse<DocumentVersionDetailsView>> version(@PathVariable UUID versionId,
+            @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        if (!request.getParameterMap().isEmpty()) throw new ReviewRequestException(ReviewErrorCode.INVALID_REQUEST, "No query parameters accepted.");
+        var view = service.version(versionId, authority.resolve(jwt, (String) request.getAttribute(RequestCorrelationFilter.ATTRIBUTE)));
+        var body = SuccessResponse.of(SuccessCode.DOCUMENT_VERSION_LOADED, view);
+        String etag = VersionEtags.formatContext(versionId, view.getRevision(), json.writeValueAsBytes(body));
+        if ("*".equals(Objects.toString(request.getHeader(HttpHeaders.IF_NONE_MATCH), "").trim()))
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(etag).cacheControl(CacheControl.noStore()).build();
+        return ResponseEntity.ok().eTag(etag).cacheControl(CacheControl.noStore()).body(body);
+    }
 
     @GetMapping(value = "/api/v1/documents/{documentId}/versions", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "api104_get", summary = "Document version summaries, newest first")
