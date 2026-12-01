@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 /** Used within the adapter's mandatory tenant transaction, after acquiring scope locks. */
 public interface DocumentVersionJpaRepository extends JpaRepository<DocumentVersionEntity, UUID> {
+    Optional<DocumentVersionEntity> findFirstByTenantIdAndDocumentIdOrderByVersionNoDesc(UUID tenantId, UUID documentId);
+
     Optional<DocumentVersionEntity> findFirstByTenantIdAndDocumentIdAndVersionNoLessThanAndStateInOrderByVersionNoDesc(
             UUID tenantId, UUID documentId, int versionNo, Collection<DocumentState> states);
 }
