@@ -635,7 +635,7 @@
     "method": "POST",
     "path": "/api/v1/workspaces/{workspaceId}/documents",
     "business": "Tạo document",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {

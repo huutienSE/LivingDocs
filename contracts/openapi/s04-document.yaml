@@ -61,24 +61,96 @@ paths:
         - S04 Public
       operationId: api100_post
       summary: Tạo document
-      description: 'LD-API-001 API-100. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      description: 'LIV-164 API-100: Tạo canonical document ACTIVE trong collection active cùng workspace/tenant sau khi
+        kiểm tra API-038 access context và fresh API-039 DOCUMENT_AUTHOR ALLOW ngoài DB transaction.'
       x-api-id: API-100
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
       responses:
         '201':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Document created or exact idempotent replay returned.
+          headers:
+            Location:
+              description: Canonical document resource path
+              schema:
+                type: string
+                format: uri-reference
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            X-Correlation-ID:
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DocumentView'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
+                $ref: '#/components/schemas/DocumentCreatedApiResponse'
+        '400':
+          description: Invalid request body, header, or path parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+        '401':
+          description: Invalid token or upstream S01 authentication failure
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum: [Bearer]
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+        '403':
+          description: Missing fresh DOCUMENT_AUTHOR permission or replay scope mismatch
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+        '404':
+          description: Collection not found in workspace/tenant scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+        '405':
+          description: Method not allowed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+        '406':
+          description: Response media type not acceptable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+        '409':
+          description: Collection is not active or Idempotency-Key conflicts with another payload
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+        '415':
+          description: Request media type not supported
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+        '500':
+          description: Persistence failure; no changes were committed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+        '503':
+          description: Authorization authority unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
       security:
         - bearerAuth: []
       parameters:
@@ -88,7 +160,19 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9._:-]{1,128}$
+          description: Tenant/actor/workspace/create idempotency scope; different payload with same key returns 409.
+        - name: X-Correlation-ID
+          in: header
+          required: false
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
       requestBody:
         required: true
         content:
@@ -2755,17 +2839,112 @@ components:
           type: string
     DocumentCreateRequest:
       type: object
-      description: 'CANDIDATE S04: membership và collection ownership server-side.'
+      description: 'LIV-164 API-100: strict document creation payload; workspace and ownership are server-derived.'
+      additionalProperties: false
+      required:
+        - title
+        - collectionId
+        - repositoryConnectionId
       properties:
         title:
           type: string
+          minLength: 1
+          maxLength: 500
+          description: Single-line document title, trimmed of leading and trailing whitespace; control characters and line breaks are rejected.
         collectionId:
           type: string
           format: uuid
-        templateId:
+        repositoryConnectionId:
           type: string
           format: uuid
-          nullable: true
+    DocumentCreatedResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - documentId
+        - workspaceId
+        - collectionId
+        - repositoryConnectionId
+        - title
+        - ownershipRef
+        - status
+      properties:
+        documentId:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        collectionId:
+          type: string
+          format: uuid
+        repositoryConnectionId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 500
+        ownershipRef:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [ACTIVE]
+    DocumentCreatedApiResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+        - data
+      properties:
+        code:
+          type: string
+          enum: [DOCUMENT_CREATED]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DocumentCreatedResponse'
+    DocumentCreateProblem:
+      type: object
+      required:
+        - type
+        - title
+        - status
+        - detail
+        - instance
+        - code
+        - correlationId
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+        code:
+          type: string
+          enum:
+            - INVALID_REQUEST
+            - UNAUTHENTICATED
+            - DOCUMENT_CREATION_FORBIDDEN
+            - COLLECTION_NOT_FOUND
+            - METHOD_NOT_ALLOWED
+            - NOT_ACCEPTABLE
+            - COLLECTION_NOT_ACTIVE
+            - IDEMPOTENCY_CONFLICT
+            - UNSUPPORTED_MEDIA_TYPE
+            - PERSISTENCE_ERROR
+            - AUTHORIZATION_UNAVAILABLE
+        correlationId:
+          type: string
     DocumentView:
       type: object
       description: CANDIDATE S04; document version là tài nguyên riêng.
