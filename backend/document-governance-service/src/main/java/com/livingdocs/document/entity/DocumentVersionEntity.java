@@ -49,6 +49,13 @@ public class DocumentVersionEntity {
     @Column(name = "revision", nullable = false)
     private long revision;
 
+    @Column(name = "creator_actor_ref", insertable = false, updatable = false)
+    private String creatorActorRef;
+    @Column(name = "initiated_by_identity_id", insertable = false, updatable = false)
+    private UUID initiatedByIdentityId;
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private Instant createdAt;
+
     public void review(DocumentState state, ReviewStage reviewStage) {
         this.state = state;
         this.reviewStage = reviewStage;

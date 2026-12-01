@@ -340,90 +340,101 @@ paths:
   /api/v1/documents/{documentId}/versions:
     get:
       tags:
-        - S04 Public
+      - S04 Public
       operationId: api104_get
-      summary: Danh sách document versions
-      description: 'LD-API-001 API-104. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Read scoped document data (API-104)
+      description: Persisted S04 data, authorized through S01 API-038; current Published
+        is deferred.
       x-api-id: API-104
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+          maximum: 2147483647
+      - name: size
+        in: query
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+          maximum: 100
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Scoped persisted data
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: documentId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
-        - name: page
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 0
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
-        - name: size
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
-    post:
-      tags:
-        - S04 Public
-      operationId: api105_post
-      summary: Tạo version draft
-      description: 'LD-API-001 API-105. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
-      x-api-id: API-105
-      x-contract-state: CANDIDATE
-      x-gateway-exposure: public
-      responses:
-        '201':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+                $ref: '#/components/schemas/DocumentVersionPageApiResponse'
+        '400':
+          description: Request rejected or dependency unavailable
           content:
-            application/json:
+            application/problem+json:
               schema:
-                $ref: '#/components/schemas/DocumentVersionView'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: documentId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CandidateObject'
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '405':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /api/v1/document-versions/{versionId}:
     get:
       tags:
@@ -3436,3 +3447,44 @@ components:
           type: string
         data:
           $ref: '#/components/schemas/DocumentDetailsView'
+
+    DocumentVersionPage:
+      type: object
+      properties:
+        documentId:
+          type: string
+          format: uuid
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/DocumentVersionSummary'}
+    DocumentVersionPageApiResponse:
+      type: object
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: string
+          enum:
+          - DOCUMENT_VERSIONS_LOADED
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DocumentVersionPage'
+    DocumentVersionSummary:
+      type: object
+      properties:
+        versionId: {type: string, format: uuid}
+        versionNo: {type: integer}
+        state: {type: string, enum: [DRAFT, IN_REVIEW, APPROVED, PUBLISHED, NEEDS_REVALIDATION, REJECTED, SUPERSEDED]}
+        reviewStage: {type: string, nullable: true}
+        revision: {type: integer}
+        creatorActorRef: {type: string}
+        createdAt: {type: string, format: date-time}

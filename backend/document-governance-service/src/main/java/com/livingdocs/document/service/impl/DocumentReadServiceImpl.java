@@ -1,5 +1,9 @@
 package com.livingdocs.document.service.impl;
 
+import com.livingdocs.document.dto.response.DocumentVersionPage;
+import com.livingdocs.document.dto.request.DocumentVersionsQuery;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import com.livingdocs.document.dto.response.DocumentDetailsView;
 import com.livingdocs.document.entity.DocumentEntity;
 import com.livingdocs.document.exception.*;
@@ -28,6 +32,20 @@ public class DocumentReadServiceImpl implements DocumentReadService {
         var collection = collections.findByTenantIdAndId(actor.tenantId(), document.getCollectionId()).orElseThrow(DocumentReadServiceImpl::notFound);
         var latest = versions.findFirstByTenantIdAndDocumentIdOrderByVersionNoDesc(actor.tenantId(), documentId);
         return mapper.document(document, collection.getWorkspaceId(), latest.map(v -> v.getId()).orElse(null));
+    }
+
+    @Override
+    public DocumentVersionPage versions(UUID documentId, S01AccessContext actor,
+            DocumentVersionsQuery query) {
+        scopedDocument(documentId, actor);
+        if (query.getPage() < 0 || query.getSize() < 1 || query.getSize() > 100
+                || (long) query.getPage() * query.getSize() > Integer.MAX_VALUE)
+            throw new ReviewRequestException(ReviewErrorCode.INVALID_REQUEST, "Invalid version page or size.");
+        var page = versions.findByTenantIdAndDocumentId(actor.tenantId(), documentId,
+                PageRequest.of(query.getPage(), query.getSize(),
+                        Sort.by("versionNo").descending()));
+        return new DocumentVersionPage(documentId,
+                page.getContent().stream().map(mapper::summary).toList(), page.getNumber(), page.getSize(), page.getTotalElements());
     }
 
     private DocumentEntity scopedDocument(UUID documentId, S01AccessContext actor) {

@@ -50,7 +50,7 @@ public class ReviewSecurityConfiguration {
                 .authorizeHttpRequests(a -> a.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/v3/api-docs", "/v3/api-docs.yaml").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/workspaces/{workspaceId}/documents").authenticated()
-                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/documents/{documentId}").authenticated()
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/documents/{documentId}", "/api/v1/documents/{documentId}/versions").authenticated()
                         .requestMatchers("/api/v1/document-versions/**", "/api/v1/review-queue").authenticated().anyRequest().denyAll())
                 .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint).accessDeniedHandler((request, response, exception) ->
                         problems.write(request, response, ReviewErrorCode.REVIEW_FORBIDDEN, "Access denied.")))
