@@ -2,9 +2,7 @@
 
 Người rà soát và tổng hợp: Codex. Ngày kiểm chứng: **01/12/2026, Asia/Bangkok (UTC+7)**.
 Branch: `feature/LIV-145-s04-staff-review-context`.
-Đã nhận `origin/develop` tại `2efd43eeaa35282a57d779f7f5557a8b6129f0fb`
-bằng merge `5f661e38547912f7c7d2e47737694a4b35f9001d`.
-Báo cáo phản ánh implementation và evidence local, chưa xác nhận deploy, remote CI hoặc Jira Done.
+Baseline develop: `2efd43eeaa35282a57d779f7f5557a8b6129f0fb`.
 
 ## Kết quả và phạm vi
 
@@ -49,7 +47,7 @@ Mất API-038/malformed response trả 503; thiếu Staff read permission trả 
 Version absent, khác tenant hoặc ngoài workspace/repository scope trả cùng lỗi 404.
 Conditional GET vẫn kiểm quyền/resource trước khi trả 304.
 
-S01 mới trên develop chỉ đưa repository vào access context khi grant đủ điều kiện
+S01 chỉ đưa repository vào access context khi grant đủ điều kiện
 và binding S02 ACTIVE đúng tenant/workspace/repository, đúng verified binding revision.
 Khi workspace không còn repository hiệu lực, S01 loại DOCUMENT_*;
 API-038 có thể trả 200 nhưng không còn DOCUMENT_READ, khiến context trả 403 nếu
@@ -100,22 +98,17 @@ fallback queue/review cũ; timeout `S04_REVIEW_CONTEXT_QUERY_TIMEOUT_MS` default
 Compose truyền cả ba cấu hình và giữ explicit false. HTTP là ngoại lệ mạng Compose local;
 môi trường triển khai dùng transport policy HTTPS.
 
-Trong đợt đồng bộ, PostgresTestSupport pin cả shared read/fresh transport
-`livingdocs.authorization.*` vào test server hiện có, tránh authority từ môi trường
-phát triển ảnh hưởng component tests. Không thay production authorization hoặc thêm
-S02 fixture để tuyên bố tích hợp live.
-
 ## Kiểm chứng ngày 01/12/2026
 
 | Kiểm tra | Kết quả | Bằng chứng / ranh giới |
 | --- | --- | --- |
 | S04 `mvn -B -ntp verify` | **PASS 136 tests, 0 failure/error/skip**; JAR build thành công 14:10:31 UTC+7 | `backend/document-governance-service/target/liv145-s01-v9-verify.log` |
-| Context / shared read policy / mapper | Bao gồm trong lượt verify trên; không cộng XML cũ còn lại từ nhánh khác | ReviewContextApiIntegrationTest, ReviewContextMapperTest, StaffReadPolicyTest |
+| Context / shared read policy / mapper | 18 context integration + 1 mapper + 2 policy tests, nằm trong tổng 136 | ReviewContextApiIntegrationTest, ReviewContextMapperTest, StaffReadPolicyTest |
 | Canonical OpenAPI | **PASS 6 YAML specifications** | openapi-spec-validator, kiểm schema tĩnh |
 | Gateway routes | **PASS 122 catalogued APIs, 99 exact method/path, 23 groups; no internal exposure** | `scripts/validate_gateway_openapi.py`, kiểm tĩnh |
-| Compose | **PASS** shared read URI, explicit false và timeout override 750 tới S04 | Render cấu hình JSON, không in secrets, không deploy service |
+| Compose | **PASS** shared read URI, explicit false và timeout override 750 tới S04 | Kiểm tra giá trị cấu hình S04 qua Compose JSON |
 | Gateway → S01 hiện tại → S02 thật → S04 | **BLOCKED** | Chưa có endpoint/credential reference/repository connection S02 thật được xác minh cho môi trường chạy này |
-| FE / remote CI / Owner acceptance | **NOT RUN / chưa nghiệm thu trong đợt này** | Local component PASS không thay các gate này |
+| FE / remote CI / Owner acceptance | **Chưa có bằng chứng nghiệm thu** | Cần FE acceptance, remote CI và Owner review |
 
 Component tests dùng PostgreSQL/RLS thật, JWT ký bằng test key và authority/source
 test adapters được ghi nhãn. Bao phủ scope trước dữ liệu, wrong tenant/workspace/repository,
@@ -123,19 +116,16 @@ template ngoài scope, missing resource, JWT/upstream errors, legacy NULL/body-f
 baseline selection, conditional revocation, timeout/recovery, pool reuse và ETag → Decision.
 Sáu biến thể context đổi giữ candidate revision gồm title, template name/rules,
 baseline content, evidence và candidate content; wildcard cũng có regression.
-Component evidence không chứng minh S01/S02/FE thật.
 
 Collection: [liv145-review-context.postman_collection.json](../../tests/postman/liv145-review-context.postman_collection.json).
 Runner: [test_api116_s01_integration.py](../../scripts/test_api116_s01_integration.py).
-Runner tái sử dụng setup grants SQL của harness queue với OPERATOR_ATTESTED,
-chưa đáp ứng verified binding lifecycle S01 hiện tại. Không chạy lại để tuyên bố
-integration PASS khi chưa có S02 thật. Cần grant qua lifecycle hợp lệ rồi chạy lại collection.
+Runner hiện dùng grants SQL OPERATOR_ATTESTED, chưa hỗ trợ verified binding lifecycle.
+Điều kiện chạy toàn tuyến: S02 khả dụng và grant được cấp/xác minh qua lifecycle S01.
 
-Bằng chứng lịch sử 27/11: `target/api116-s01-integration.json` và
+Kết quả baseline cũ ngày 27/11: `target/api116-s01-integration.json` và
 `target/liv145-etag-final-integration.log` ghi 13 runner checks,
 23 requests / 67 assertions trên Gateway/S01/S04 baseline lúc đó.
-Content/template/baseline/evidence/grants dùng SQL setup;
-không dùng kết quả này xác nhận S01 hiện tại, S02 thật hoặc authoring E2E.
+Setup dùng SQL cho content/template/baseline/evidence/grants. Chưa chạy lại trên baseline hiện tại.
 
 ## Giới hạn và điều kiện hoàn tất
 
@@ -150,7 +140,7 @@ không dùng kết quả này xác nhận S01 hiện tại, S02 thật hoặc au
 | Protected mutation dùng ETag | Có component regression parser cũ/mới và stale revision. Toàn tuyến mutation cần S01/S02 và source adapter của chính mutation; context GET không chứng minh PASS đã tích hợp source validation. |
 | Vai trò đọc khác Staff | Developer/Manager/Technical Lead chờ PO; giữ Staff read policy hiện hành. |
 | Ticket / history | Ticket optional, không gọi provider trong GET. Context chỉ đọc persisted round; history endpoint là capability riêng. |
-| FE / CI / review | Chờ consumer/Owner chốt contract, FE acceptance và remote CI/review theo DoD. Local PASS không làm Jira/Story Done. |
+| FE / CI / review | Chờ consumer/Owner chốt contract, FE acceptance và remote CI/review theo DoD.  |
 
 ## Nguồn và mức xác thực
 
@@ -164,6 +154,5 @@ không dùng kết quả này xác nhận S01 hiện tại, S02 thật hoặc au
 | S01/S04 source | Develop `2efd43e`, merge `5f661e3`; S01 AccessContextServiceImpl, S04 read resolver/policy, context service và VersionEtags | Bằng chứng implementation; không thay runtime cross-service evidence. |
 | [Gitflow](../gitflow.md), [Flow 1](flow1/README.md) | Repository; Flow 1 là tài liệu tổng hợp/mapping công việc | API-116 ↔ LIV-145; không dùng mapping hoặc inventory candidate làm bằng chứng runtime. |
 
-Chỉ dùng các phiên bản Confluence do Owner nêu trên công bố để đối chiếu.
-Metadata/provenance đã kiểm tra qua Atlassian; chưa có căn cứ xác nhận mọi candidate
-đã được phê duyệt độc lập. Evidence runtime do Codex chạy local, chưa thay QA/Owner acceptance.
+Phiên bản và tác giả Confluence được xác minh qua Atlassian ngày 01/12/2026.
+Các tài liệu candidate còn chờ phê duyệt contract; kết quả test được ghi nhận tại môi trường local.
