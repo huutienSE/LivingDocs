@@ -20,6 +20,7 @@ import com.livingdocs.document.service.DocumentCreationSnapshotCodec;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -66,6 +67,12 @@ public class DocumentCreationServiceImpl implements DocumentCreationService {
         UUID actorIdentityId = accessContext.identityId();
         if (tenantId == null || actorIdentityId == null) {
             throw DocumentCreationException.authorizationUnavailable();
+        }
+        if (accessContext.grants().stream().noneMatch(grant ->
+                workspaceId.equals(grant.workspaceId()) && grant.roles().contains("DEVELOPER")
+                        && grant.permissions().containsAll(Set.of("WORKSPACE_VIEW", "DOCUMENT_AUTHOR"))
+                        && grant.repositoryIds().contains(request.getRepositoryConnectionId()))) {
+            throw DocumentCreationException.forbidden();
         }
         AuthorizationDecision decision = authorizationClient.requireDocumentAuthor(
                 tenantId, workspaceId, request.getRepositoryConnectionId(), jwt.getTokenValue(), correlationId);

@@ -307,6 +307,68 @@ class DocumentCreateApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
+    void accessContextRequiresDeveloperPermissionsAndRepositoryInTheSameWorkspaceGrant() throws Exception {
+        var f = seedActiveCollection();
+        var permissions = List.of("WORKSPACE_VIEW", "DOCUMENT_AUTHOR");
+        var developer = List.of("DEVELOPER");
+        var repositories = List.of(f.repository);
+        var deniedContexts = List.of(
+                List.of(),
+                List.of(ReviewAuthorityTestServer.grant(UUID.randomUUID(), developer, permissions, repositories)),
+                List.of(ReviewAuthorityTestServer.grant(f.workspace, List.of("STAFF"), permissions, repositories)),
+                List.of(ReviewAuthorityTestServer.grant(f.workspace, developer, List.of("DOCUMENT_AUTHOR"), repositories)),
+                List.of(ReviewAuthorityTestServer.grant(f.workspace, developer, List.of("WORKSPACE_VIEW"), repositories)),
+                List.of(ReviewAuthorityTestServer.grant(f.workspace, developer, permissions, List.of())));
+
+        // Fresh ALLOW must not replace the local role/scope guards from API-038.
+        ReviewAuthorityTestServer.FRESH_DECISIONS.put(f.actor, "ALLOW");
+        try {
+            for (int i = 0; i < deniedContexts.size(); i++) {
+                ReviewAuthorityTestServer.CONTEXTS.put(f.actor,
+                        ReviewAuthorityTestServer.context(f.actor, f.tenant, deniedContexts.get(i)));
+                expectProblem(post(port, f.workspace, token(f),
+                                validJson("Scope guard", f.collection, f.repository), "denied-scope-" + i,
+                                "application/json", "application/json"),
+                        403, "DOCUMENT_CREATION_FORBIDDEN");
+            }
+        } finally {
+            ReviewAuthorityTestServer.FRESH_DECISIONS.remove(f.actor);
+            allowAuthor(f);
+        }
+        assertThat(ReviewAuthorityTestServer.FRESH_CALLS.getOrDefault(f.actor, 0)).isZero();
+        assertThat(documentCount(f.tenant)).isZero();
+        assertThat(receiptCount(f.tenant)).isZero();
+        assertThat(auditCount(f.tenant)).isZero();
+    }
+
+    @Test
+    void multiRoleDeveloperCanCreateAndReplayButLosingDeveloperRoleBlocksReplay() throws Exception {
+        var f = seedActiveCollection();
+        ReviewAuthorityTestServer.CONTEXTS.put(f.actor, ReviewAuthorityTestServer.context(f.actor, f.tenant,
+                List.of(ReviewAuthorityTestServer.grant(f.workspace, List.of("STAFF", "DEVELOPER"),
+                        List.of("WORKSPACE_VIEW", "DOCUMENT_AUTHOR"), List.of(f.repository)))));
+        String payload = validJson("Multi-role author", f.collection, f.repository);
+        String bearer = token(f);
+        var created = post(port, f.workspace, bearer, payload, "multi-role-author", "application/json", "application/json");
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+        var replay = post(port, f.workspace, bearer, payload, "multi-role-author", "application/json", "application/json");
+        assertThat(replay.statusCode()).as(replay.body()).isEqualTo(201);
+        assertThat(replay.body()).isEqualTo(created.body());
+        assertThat(ReviewAuthorityTestServer.FRESH_CALLS.getOrDefault(f.actor, 0)).isEqualTo(2);
+
+        // Keep fresh ALLOW and all scope/permission fields; removing DEVELOPER alone must deny replay.
+        ReviewAuthorityTestServer.CONTEXTS.put(f.actor, ReviewAuthorityTestServer.context(f.actor, f.tenant,
+                List.of(ReviewAuthorityTestServer.grant(f.workspace, List.of("STAFF"),
+                        List.of("WORKSPACE_VIEW", "DOCUMENT_AUTHOR"), List.of(f.repository)))));
+        expectProblem(post(port, f.workspace, bearer, payload, "multi-role-author", "application/json", "application/json"),
+                403, "DOCUMENT_CREATION_FORBIDDEN");
+        assertThat(ReviewAuthorityTestServer.FRESH_CALLS.getOrDefault(f.actor, 0)).isEqualTo(2);
+        assertThat(documentCount(f.tenant)).isEqualTo(1);
+        assertThat(receiptCount(f.tenant)).isEqualTo(1);
+        assertThat(auditCount(f.tenant)).isEqualTo(1);
+    }
+
+    @Test
     void s01FailuresAndDenials_failClosedWithoutLeakingCollectionExistence() throws Exception {
         var f = seedActiveCollection();
         String missingCollectionBody = validJson("Probe", UUID.randomUUID(), f.repository);
@@ -517,8 +579,11 @@ class DocumentCreateApiIntegrationTest extends PostgresTestSupport {
                         "application/json"),
                 409,
                 "IDEMPOTENCY_CONFLICT");
-        // Need repo-agnostic or valid fresh allow for changed repo check:
+        // Authorize both repositories so this checks payload conflict rather than missing access.
         UUID otherRepo = UUID.randomUUID();
+        ReviewAuthorityTestServer.CONTEXTS.put(f.actor, ReviewAuthorityTestServer.context(f.actor, f.tenant,
+                List.of(ReviewAuthorityTestServer.grant(f.workspace, List.of("DEVELOPER"),
+                        List.of("WORKSPACE_VIEW", "DOCUMENT_AUTHOR"), List.of(f.repository, otherRepo)))));
         expectProblem(
                 post(
                         port,
@@ -530,6 +595,7 @@ class DocumentCreateApiIntegrationTest extends PostgresTestSupport {
                         "application/json"),
                 409,
                 "IDEMPOTENCY_CONFLICT");
+        allowAuthor(f);
 
         // Same key by another actor in same workspace creates a separate document
         UUID secondActor = UUID.randomUUID();
