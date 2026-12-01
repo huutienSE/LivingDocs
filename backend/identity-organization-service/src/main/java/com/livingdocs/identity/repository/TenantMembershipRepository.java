@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface TenantMembershipRepository extends JpaRepository<TenantMembership, UUID> {
+    List<TenantMembership> findByTenantIdOrderByJoinedAtAsc(UUID tenantId);
     @Query("select m from TenantMembership m where m.tenantId = :tenantId and m.identityId = :identityId and m.status = 'ACTIVE'")
     Optional<TenantMembership> findActive(@Param("tenantId") UUID tenantId, @Param("identityId") UUID identityId);
 }
