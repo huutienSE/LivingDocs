@@ -24,8 +24,7 @@ public final class DocumentCreateRequest {
     @NotNull
     @Schema(
             minLength = 1,
-            maxLength = 500,
-            description = "Single-line document title, trimmed of leading and trailing whitespace; control characters and line breaks are rejected.")
+            description = "Single-line document title; must contain 1 to 500 Unicode characters after trimming leading and trailing whitespace. Control characters and line breaks are rejected.")
     private final String title;
 
     @NotNull
