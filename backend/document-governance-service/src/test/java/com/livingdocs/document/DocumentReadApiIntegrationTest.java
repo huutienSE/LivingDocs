@@ -86,4 +86,25 @@ class DocumentReadApiIntegrationTest extends PostgresTestSupport {
         grant(f,f.tenant(),f.workspace(),List.of("DEVELOPER"),List.of("WORKSPACE_VIEW"),List.of());
         problem(get(document(f),f,Map.of()),403);
     }
+    @Test void versionHistoryIsPagedNewestFirstAndContainsNoContent() throws Exception {
+        var f=readable();var newer=UUID.randomUUID();
+        execute("INSERT INTO document.document_versions(document_version_id,tenant_id,document_id,version_no,state,creator_actor_ref) VALUES (?,?,?,2,'DRAFT','creator')",newer,f.tenant(),f.document());
+        var first=data(get(document(f)+"/versions?size=1",f,Map.of()));
+        assertThat(first.path("totalElements").asLong()).isEqualTo(2);
+        assertThat(first.path("items").get(0).path("versionId").asString()).isEqualTo(newer.toString());
+        var second=data(get(document(f)+"/versions?page=1&size=1",f,Map.of()));
+        assertThat(second.path("items").get(0).path("versionId").asString()).isEqualTo(f.version().toString());
+        assertThat(second.toString()).doesNotContain("contentRef","contentText","contentFormat");
+        assertThat(data(get(document(f)+"/versions?page=2&size=1",f,Map.of())).path("items").size()).isZero();
+    }
+    @Test void emptyDocumentHasEmptyHistoryAndInvalidPagingIsRejected() throws Exception {
+        var f=readable();var empty=UUID.randomUUID();
+        execute("INSERT INTO document.documents(document_id,tenant_id,collection_id,repository_connection_id,title,ownership_ref) SELECT ?,tenant_id,collection_id,repository_connection_id,'empty','creator' FROM document.documents WHERE document_id=?",empty,f.document());
+        var d=data(get("/api/v1/documents/"+empty+"/versions",f,Map.of()));
+        assertThat(d.path("items").size()).isZero();assertThat(d.path("totalElements").asLong()).isZero();
+        for(String q:List.of("page=-1","size=0","size=101","size=","page=x","page=0&page=1","sort=desc","page=2147483647&size=100"))
+            problem(get(document(f)+"/versions?"+q,f,Map.of()),400);
+        problem(get(document(f)+"/versions",readable(),Map.of()),404);
+        problem(get("/api/v1/documents/"+UUID.randomUUID()+"/versions",f,Map.of()),404);
+    }
 }
