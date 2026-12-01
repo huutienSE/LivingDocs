@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -42,6 +43,9 @@ class GatewayFoundationTest {
 
     @Autowired
     WebTestClient client;
+
+    @LocalManagementPort
+    int managementPort;
 
     @MockitoBean
     ReactiveJwtDecoder jwtDecoder;
@@ -115,6 +119,22 @@ class GatewayFoundationTest {
                         "Bearer valid-test-token")
                 .exchange()
                 .expectStatus().isForbidden();
+    }
+
+    @Test
+    void managementHealthIsAvailableWithoutExposingOtherEndpoints() {
+        WebTestClient management = WebTestClient.bindToServer()
+                .baseUrl("http://127.0.0.1:" + managementPort)
+                .build();
+
+        management.get().uri("/actuator/health")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.status").isEqualTo("UP");
+        management.get().uri("/actuator/info")
+                .exchange()
+                .expectStatus().isUnauthorized();
     }
 
     @Test

@@ -1,0 +1,936 @@
+{
+  "info": {
+    "name": "LIV-163 PR4 onboarding and administration final",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Route smoke",
+      "item": [
+        {
+          "name": "Invite needs JWT",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/tenants/11111111-1111-4111-8111-111111111111/invitations",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invite needs JWT', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel needs JWT",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/tenants/11111111-1111-4111-8111-111111111111/invitations/cancel",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cancel needs JWT', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Own invitations need JWT",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/users/me/tenant-invitations",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Own invitations need JWT', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Accept needs JWT",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/users/me/tenant-invitations/33333333-3333-4333-8333-333333333333/accept",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Accept needs JWT', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tenant members need JWT",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/tenants/11111111-1111-4111-8111-111111111111/memberships",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Tenant members need JWT', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tenant revoke needs JWT",
+          "request": {
+            "method": "DELETE",
+            "url": "{{gatewayUrl}}/api/v1/tenants/11111111-1111-4111-8111-111111111111/memberships/33333333-3333-4333-8333-333333333333",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Tenant revoke needs JWT', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Workspace list needs JWT",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/tenants/11111111-1111-4111-8111-111111111111/workspaces",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Workspace list needs JWT', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Workspace create needs JWT",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/tenants/11111111-1111-4111-8111-111111111111/workspaces",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Workspace create needs JWT', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Workspace member add needs JWT",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/tenants/11111111-1111-4111-8111-111111111111/workspaces/22222222-2222-4222-8222-222222222222/memberships",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Workspace member add needs JWT', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Workspace role replace needs JWT",
+          "request": {
+            "method": "PUT",
+            "url": "{{gatewayUrl}}/api/v1/tenants/11111111-1111-4111-8111-111111111111/workspaces/22222222-2222-4222-8222-222222222222/memberships/33333333-3333-4333-8333-333333333333/roles",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Workspace role replace needs JWT', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Workspace member revoke needs JWT",
+          "request": {
+            "method": "DELETE",
+            "url": "{{gatewayUrl}}/api/v1/tenants/11111111-1111-4111-8111-111111111111/workspaces/22222222-2222-4222-8222-222222222222/memberships/33333333-3333-4333-8333-333333333333",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Workspace member revoke needs JWT', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Role catalog needs JWT",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/tenants/11111111-1111-4111-8111-111111111111/workspaces/22222222-2222-4222-8222-222222222222/roles",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Role catalog needs JWT', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Internal path rejects invalid JWT",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/internal/v1/tenant-invitations",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer invalid"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Internal path rejects invalid JWT', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Local onboarding flow",
+      "item": [
+        {
+          "name": "Register test recipient",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/auth/register",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{recipientEmail}}\",\"password\":\"{{recipientPassword}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Register test recipient', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login owner",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{ownerEmail}}\",\"password\":\"{{ownerPassword}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login owner', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('ownerJwt', pm.response.json().data.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login recipient",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{recipientEmail}}\",\"password\":\"{{recipientPassword}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login recipient', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('recipientJwt', pm.response.json().data.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unprovisioned recipient cannot invite",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/invitations",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{recipientJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"unknown@example.test\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Unprovisioned recipient cannot invite', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Owner invites recipient",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/invitations",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ownerJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{recipientEmail}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Owner invites recipient', () => pm.response.to.have.status(202));",
+                  "pm.test('Generic receipt', () => pm.expect(pm.response.json().data).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recipient lists own invitation",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/users/me/tenant-invitations",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{recipientJwt}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Recipient lists own invitation', () => pm.response.to.have.status(200));",
+                  "const invitations=pm.response.json().data; pm.test('Recipient sees invitation', () => pm.expect(invitations.length).to.be.above(0));",
+                  "pm.collectionVariables.set('invitationId', invitations.find(x => x.tenantId === pm.environment.get('tenantId')).invitationId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Owner cannot accept recipient invitation",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/users/me/tenant-invitations/{{invitationId}}/accept",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ownerJwt}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Owner cannot accept recipient invitation', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recipient accepts",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/users/me/tenant-invitations/{{invitationId}}/accept",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{recipientJwt}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Recipient accepts', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('tenantMembershipId', pm.response.json().data.membershipId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recipient accept replay",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/users/me/tenant-invitations/{{invitationId}}/accept",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{recipientJwt}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Recipient accept replay', () => pm.response.to.have.status(200));",
+                  "pm.test('Same membership', () => pm.expect(pm.response.json().data.membershipId).to.eql(pm.collectionVariables.get('tenantMembershipId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Member without Owner role cannot create Workspace",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/workspaces",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{recipientJwt}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Forbidden\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Member without Owner role cannot create Workspace', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Owner creates workspace",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/workspaces",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ownerJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{workspaceKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"LIV-163 Newman workspace\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Owner creates workspace', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('workspaceId', pm.response.json().data.workspaceId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Workspace create replay",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/workspaces",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ownerJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{workspaceKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"LIV-163 Newman workspace\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Workspace create replay', () => pm.response.to.have.status(200));",
+                  "pm.test('Same workspace', () => pm.expect(pm.response.json().data.workspaceId).to.eql(pm.collectionVariables.get('workspaceId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Changed Workspace payload conflicts with key",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/workspaces",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ownerJwt}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{workspaceKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Different\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Changed Workspace payload conflicts with key', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Owner adds Workspace Member",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/memberships",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ownerJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"tenantMembershipId\":\"{{tenantMembershipId}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Owner adds Workspace Member', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('workspaceMembershipId', pm.response.json().data.workspaceMembershipId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Owner assigns role set",
+          "request": {
+            "method": "PUT",
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/memberships/{{workspaceMembershipId}}/roles",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ownerJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"0\""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"roleCodes\":[\"DEVELOPER\",\"TECHNICAL_LEAD\"]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Owner assigns role set', () => pm.response.to.have.status(200));",
+                  "pm.test('Two roles effective', () => pm.expect(pm.response.json().data.roleCodes.length).to.eql(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stale role If-Match fails",
+          "request": {
+            "method": "PUT",
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/memberships/{{workspaceMembershipId}}/roles",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ownerJwt}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"0\""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"roleCodes\":[\"STAFF\"]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Stale role If-Match fails', () => pm.response.to.have.status(412));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recipient access context has workspace",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/users/me/access-context",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{recipientJwt}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Recipient access context has workspace', () => pm.response.to.have.status(200));",
+                  "pm.test('Workspace visible', () => pm.expect(pm.response.json().data.workspaceGrants.some(x => x.workspaceId === pm.collectionVariables.get('workspaceId'))).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Owner revokes Workspace Member",
+          "request": {
+            "method": "DELETE",
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/memberships/{{workspaceMembershipId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ownerJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Owner revokes Workspace Member', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recipient workspace authority removed",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/users/me/access-context",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{recipientJwt}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Recipient workspace authority removed', () => pm.response.to.have.status(200));",
+                  "pm.test('Workspace no longer effective', () => pm.expect(pm.response.json().data.workspaceGrants).to.be.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Owner revokes Tenant Member",
+          "request": {
+            "method": "DELETE",
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/memberships/{{tenantMembershipId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ownerJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Owner revokes Tenant Member', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recipient tenant authority removed",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/users/me/access-context",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{recipientJwt}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Recipient tenant authority removed', () => pm.response.to.have.status(200));",
+                  "pm.test('Tenant no longer effective', () => pm.expect(pm.response.json().data.tenantId).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

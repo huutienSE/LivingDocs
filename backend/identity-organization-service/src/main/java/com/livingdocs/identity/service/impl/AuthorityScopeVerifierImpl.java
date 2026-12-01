@@ -33,8 +33,13 @@ public class AuthorityScopeVerifierImpl implements AuthorityScopeVerifier {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireTenantOwner(UUID tenant, UUID actor, boolean ownershipChange) {
+        // Bước 1: Kiểm actor thuộc đúng Tenant và Tenant ACTIVE.
         requireOwnTenant(tenant, actor);
+
+        // Khóa Tenant nếu ownershipChange = true.
         if (ownershipChange) checks.lockTenant(tenant);
+
+        // Kiểm actor có role TENANT_OWNER ACTIVE.
         Boolean owner = jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM identity.tenant_role_assignments a
                   JOIN identity.tenant_memberships m ON m.tenant_id = a.tenant_id
@@ -59,15 +64,22 @@ public class AuthorityScopeVerifierImpl implements AuthorityScopeVerifier {
         require(Boolean.TRUE.equals(lead), "Active TECHNICAL_LEAD role required");
     }
 
+    //kiem tra actor thuoc tenant nào
     private void requireOwnTenant(UUID tenant, UUID actor) {
-        setLocal("app.identity_id", actor.toString());
+        setLocal("app.identity_id", actor.toString());// Đặt Identity để RLS cho phép đọc Membership của chính actor.
+        // Tìm các Tenant mà actor đang có Membership ACTIVE.
         List<UUID> own = jdbc.queryForList("""
                 SELECT tenant_id FROM identity.tenant_memberships
                 WHERE identity_id = ? AND status = 'ACTIVE'
                 """, UUID.class, actor);
+
+        // đảm bảo danh sách vừa truy vấn phải có đúng 1 tenant đang ACTIVE thì mới pass
         require(own.size() == 1 && tenant.equals(own.getFirst()),
                 "Active tenant membership required in target tenant");
+        // Đặt Tenant scope cho các truy vấn RLS tiếp theo.
         setLocal("app.tenant_id", tenant.toString());
+
+        // Xác nhận Tenant tồn tại và có status ACTIVE.
         checks.activeTenant(tenant);
     }
 

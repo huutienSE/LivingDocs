@@ -11,7 +11,22 @@ public enum SuccessCode {
     LOGIN_SUCCEEDED("LOGIN_SUCCEEDED", "Login completed"),
     ACCESS_CONTEXT_LOADED("ACCESS_CONTEXT_LOADED", "Access context loaded"),
     SERVICE_TOKEN_ISSUED("SERVICE_TOKEN_ISSUED", "Service token issued"),
-    AUTHORIZATION_EVALUATED("AUTHORIZATION_EVALUATED", "Authorization evaluated");
+    AUTHORIZATION_EVALUATED("AUTHORIZATION_EVALUATED", "Authorization evaluated"),
+    REPOSITORY_GRANT_REQUESTED("REPOSITORY_GRANT_REQUESTED", "Repository grant requested"),
+    REPOSITORY_GRANTS_LOADED("REPOSITORY_GRANTS_LOADED", "Repository grants loaded"),
+    REPOSITORY_GRANT_LOADED("REPOSITORY_GRANT_LOADED", "Repository grant loaded"),
+    REPOSITORY_GRANT_VERIFIED("REPOSITORY_GRANT_VERIFIED", "Repository grant verified"),
+    REPOSITORY_GRANT_REVOKED("REPOSITORY_GRANT_REVOKED", "Repository grant revoked"),
+    TENANT_INVITATION_RECEIVED("TENANT_INVITATION_RECEIVED", "Invitation request received"),
+    TENANT_INVITATION_ACCEPTED("TENANT_INVITATION_ACCEPTED", "Tenant invitation accepted"),
+    TENANT_INVITATIONS_LOADED("TENANT_INVITATIONS_LOADED", "Tenant invitations loaded"),
+    TENANT_MEMBERS_LOADED("TENANT_MEMBERS_LOADED", "Tenant members loaded"),
+    WORKSPACES_LOADED("WORKSPACES_LOADED", "Workspaces loaded"),
+    WORKSPACE_CREATED("WORKSPACE_CREATED", "Workspace created"),
+    WORKSPACE_MEMBERS_LOADED("WORKSPACE_MEMBERS_LOADED", "Workspace members loaded"),
+    WORKSPACE_MEMBER_ADDED("WORKSPACE_MEMBER_ADDED", "Workspace member added"),
+    WORKSPACE_ROLES_REPLACED("WORKSPACE_ROLES_REPLACED", "Workspace roles replaced"),
+    WORKSPACE_ROLE_CATALOG_LOADED("WORKSPACE_ROLE_CATALOG_LOADED", "Workspace roles loaded");
 
     private final String wireCode;
     private final String defaultMessage;
