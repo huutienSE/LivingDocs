@@ -1,212 +1,158 @@
 # LIV-144 — API-115 Staff Review Queue
 
-Người triển khai và tổng hợp: **Codex**, theo yêu cầu trực tiếp của người dùng.
-Ngày kiểm chứng: **27/11/2026, Asia/Bangkok (UTC+7)**.
-Branch: `feature/LIV-144-s04-staff-review-queue`; nền trước triển khai: `f8457b1`.
-Report phản ánh triển khai trên branch và kết quả kiểm chứng local; không phải xác nhận đã deploy hoặc Jira Done.
+Người rà soát và tổng hợp: Codex. Kiểm chứng local: **01/12/2026, Asia/Bangkok (UTC+7)**.
+Branch: `feature/LIV-144-s04-staff-review-queue`.
+Đã đồng bộ `origin/develop` tại `2efd43eeaa35282a57d779f7f5557a8b6129f0fb`
+bằng merge commit `5f10899509955a4d40bf2a48f71806287952fbdf`.
+Báo cáo phản ánh code và bằng chứng local, chưa xác nhận deploy, remote CI hoặc Jira Done.
 
-## Chuẩn đối chiếu trong repository
+## Phạm vi đã triển khai
 
-Theo chỉ định trực tiếp của người dùng ngày **27/11/2026**, dùng
-[Master Decision trong repo](../engineering/LivingDocs_Master_Decisions_Technical_Rules_Team_Agent_Handoff_2026-11-13.md)
-làm chuẩn engineering khi triển khai và review tại repository này, gồm
-`SuccessResponse<T>`, Service interface/implementation, JPA/Flyway, RLS và test evidence.
-Jira/Confluence tiếp tục cung cấp scope, business requirements và service ownership.
-Bản Master trên Confluence còn nội dung cũ về wrapper; điểm này không thay đổi chuẩn
-repo mà người dùng đã chọn. Các mục đề xuất/chưa chốt trong tài liệu vẫn giữ trạng thái đó.
+`GET /api/v1/review-queue` đọc PostgreSQL S04, trả
+`SuccessResponse<ReviewQueueView>` với code `REVIEW_QUEUE_LOADED`,
+`data={items,page,size,totalElements}`. View chỉ lấy candidate
+`IN_REVIEW / STAFF_REVIEW`. GET không ghi state, revision, receipt, decision hoặc audit.
 
-## Kết quả và phạm vi
+| Yêu cầu LIV-144 | Triển khai / trạng thái |
+| --- | --- |
+| Queue canonical | JPA đọc view `document.staff_review_queue`; candidate Submit xuất hiện, PASS/Return rời queue, resubmit xuất hiện lại theo state hiện hành. Chuỗi chuyển trạng thái đã kiểm thử ở mức component; toàn tuyến service thật còn chờ. |
+| Filter | Kết hợp AND: workspace, repository connection, `templateId`, drift severity, khoảng Submit inclusive. Scope áp trong SQL trước pagination/count. |
+| Sort | REPOSITORY, TEMPLATE, DRIFT_SEVERITY, SUBMISSION_DATE; ASC/DESC. Repository/template theo UUID; severity LOW < MEDIUM < HIGH < CRITICAL; NULL cuối; tie-break `versionId ASC`. |
+| Pagination/budget | Mặc định page 0, size 20, submission date DESC; max size 100, timeout 2000ms cấu hình được. Offset vượt khả năng JPA bị 400. Đây là query budget server, chưa phải performance acceptance. |
+| Query validation | Sai kiểu/enum/ngày, khoảng ngày ngược, tham số lạ/lặp/rỗng trả 400. Queue/page rỗng hợp lệ trả 200 với total đúng scope. |
+| Contract | DTO cụ thể, MapStruct, Springdoc và canonical OpenAPI; Gateway có GET allowlist. Inventory giữ IN_PROGRESS, chờ review contract/FE. |
 
-Đã triển khai `GET /api/v1/review-queue` trên S04, đọc PostgreSQL thật, trả
-`SuccessResponse<ReviewQueueView>` với code `REVIEW_QUEUE_LOADED` và
-`data={items,page,size,totalElements}`. Queue chỉ chứa `IN_REVIEW / STAFF_REVIEW`.
-API không sửa state, revision, submission receipt, review decision hoặc audit.
-
-Phạm vi theo [LIV-144](https://huutiense25.atlassian.net/browse/LIV-144):
-
-- Candidate đã Submit xuất hiện trong queue; PASS/Return thành công làm candidate
-  rời queue, resubmit làm candidate xuất hiện lại.
-- Filter kết hợp AND theo workspace, repository connection, template, severity
-  và khoảng ngày Submit inclusive. Template filter dùng `templateId`.
-- Sort theo `REPOSITORY`, `TEMPLATE`, `DRIFT_SEVERITY`, `SUBMISSION_DATE`; hai chiều
-  ASC/DESC. Repository/template sort theo UUID; severity LOW < MEDIUM < HIGH <
-  CRITICAL; NULL luôn cuối, tie-break `versionId ASC`.
-- Mặc định page 0, submission date DESC. Size mặc định 20, max size 100 và query
-  timeout 2000ms là cấu hình server có thể đổi qua `S04_REVIEW_QUEUE_*`; OpenAPI
-  không đóng một hard cap theo môi trường. Offset vượt khả năng JPA bị từ chối.
-  Với Compose hiện tại, các biến queue mới chưa được forward vào container;
-  khả năng override bằng môi trường Compose còn cần sửa như ghi ở phần giới hạn.
-- Query sai kiểu, enum/ngày không hợp lệ, biên ngày ngược, tham số lạ, lặp hoặc
-  rỗng bị 400; queue/page rỗng trả 200 với total đúng scope.
-- Mở đúng route S04 và Springdoc; Gateway đã có GET allowlist nên không thêm route.
-  OpenAPI và inventory chỉ đánh dấu `IN_PROGRESS`, còn owner/FE review.
-
-## Auth và transaction
+## Auth và tích hợp S01 hiện tại
 
 ```text
-User JWT → Gateway/S04 verify → S01 API-038 thật
-  → Staff read policy → transaction read-only + tenant RLS
-  → scoped JPA query/count → mapper → success envelope
+JWT S01 → Gateway/S04 verify
+  → S01 API-038 access context
+      → S02 binding verification đối với repository grant
+  → S04 Staff read policy
+  → transaction read-only + tenant RLS
+  → scoped query/count → DTO → SuccessResponse
 ```
 
-JWT được kiểm chữ ký, issuer, audience, expiry và Identity subject theo cấu hình
-S01 hiện có. `ReviewQueueAccessResolver` tái sử dụng `S01AccessContextClient`;
-không đọc role/grant do client tự gửi hoặc tin grant trong token tự dựng.
+S04 kiểm chữ ký, issuer, audience, expiry và Identity subject của JWT.
+`ReviewQueueAccessResolver` dùng `S01AccessContextClient`, không lấy quyền từ
+header do client cung cấp hoặc tin quyền cũ trong JWT.
+Trong cùng workspace grant phải có `STAFF + DOCUMENT_READ + WORKSPACE_VIEW`;
+candidate có repository phải thuộc `repositoryIds` của chính grant đó.
+Không ghép workspace của grant này với repository của grant khác.
+Filter workspace/repository ngoài quyền trả 403. Vai trò khác Staff chưa được mở quyền đọc, chờ PO chốt.
 
-Theo quyết định người dùng trong phiên 27/11: triển khai **Staff trước**. Trong
-cùng workspace grant cần `STAFF + DOCUMENT_READ + WORKSPACE_VIEW`; candidate gắn
-repository cần repository nằm trong chính grant đó. Repository-free candidate
-được giới hạn bởi workspace được cấp. Không trộn repository của grant A với
-workspace B. Filter workspace/repository ngoài quyền trả 403.
+API-115 là read: không yêu cầu DOCUMENT_STAFF_REVIEW, không gọi fresh API-039,
+không xin Service JWT và không gọi trực tiếp S02 source validation.
+API-038 hoàn tất trước transaction DB S04.
 
-Không yêu cầu `DOCUMENT_STAFF_REVIEW` cho việc đọc và không gọi fresh API-039,
-Service JWT hoặc S02 source validation trong API-115. Các protected mutation
-vẫn giữ nguyên guard hiện có. Quyền đọc của vai trò khác **pending**, chưa mở.
+Sau cập nhật S01 trên develop, repository grant chỉ đóng góp quyền khi có binding
+S02 ACTIVE đúng tenant/workspace/repository và đúng verified binding revision.
+S01 loại DOCUMENT_* khi workspace không còn repository grant hiệu lực;
+API-038 có thể vẫn trả 200 nhưng không còn DOCUMENT_READ.
+S04 khi không có grant Staff đủ quyền trả `403 REVIEW_FORBIDDEN`, không bỏ qua kiểm quyền.
+Nếu còn quyền ở repository khác, query tiếp tục lọc theo tập repository hiệu lực.
 
-API-038 hoàn tất trước transaction DB. Service interface/implementation dùng
-transaction read-only `REPEATABLE_READ`, tenant context và statement timeout
-transaction-local trên cùng Hibernate connection. Content và count cùng snapshot;
-mọi scope/filter áp trong SQL trước pagination/count. JPA/MapStruct mapping trả DTO,
-không trả Entity. View `security_invoker=true` giữ RLS ở các bảng nguồn; app chỉ có
-SELECT trên view. Timeout trả lỗi đã lọc, transaction rollback và lần đọc sau hoạt động.
+Repository-free candidate được phép đọc trong workspace của grant Staff đủ quyền.
+Tuy nhiên, S01 hiện loại DOCUMENT_READ nếu workspace không có repository grant hiệu lực;
+do đó quyền đọc repository-free cho workspace không có repository hiệu lực
+**chưa được chứng minh toàn tuyến**, cần S01 chốt coverage.
+Không áp giới hạn fresh authorization của mutation thành lỗi 503 cho queue GET.
 
-Success có `Cache-Control: no-store`, correlation header. Lỗi RFC 9457 có stable code
-và correlationId: 400 invalid query; 401 JWT; 403 thiếu quyền/scope; 405/406 lỗi HTTP;
-500 persistence/query timeout; 503 authority unavailable/malformed. Không lộ SQL,
-upstream body hoặc credential.
+## Persistence và tính nhất quán
 
-## Persistence và thay đổi liên quan
+- Service interface/implementation; `@Transactional(readOnly=true, isolation=REPEATABLE_READ)`.
+  Content và count dùng cùng snapshot. Tenant context và statement timeout là transaction-local
+  trên cùng Hibernate connection; RLS được giữ khi tái sử dụng connection.
+- `V5__staff_review_queue.sql` là migration bổ sung, không sửa V1–V4:
+  nullable `drift_severity`, constraint enum, index candidate/receipt và view
+  `security_invoker=true`. App có SELECT trên view; nguồn dữ liệu đều trong schema S04.
+  Tổng 5 migration, 13 bảng RLS.
+- Submission time/actor lấy receipt mới nhất theo resulting revision.
+  Legacy không có receipt giữ NULL, không thay bằng version creation time.
+- Severity NULL nghĩa là chưa biết; không đổi thành LOW, không tự tính AI confidence.
+  Cột read model chưa chứng minh contract truyền severity S03 → S04 đã hoàn tất.
+- Success có `Cache-Control: no-store`, correlation header.
+  Lỗi RFC 9457/stable code/correlationId: 400 query; 401 JWT; 403 quyền/scope;
+  405/406 HTTP; 500 persistence/timeout; 503 API-038 unavailable/malformed.
+  Không lộ SQL, upstream body hoặc credential.
 
-Migration mới `V5__staff_review_queue.sql` giữ nguyên V1–V4:
+Các file chính thuộc `backend/document-governance-service/src/main/java/com/livingdocs/document/`:
+`controller/ReviewQueueController.java`, `security/ReviewQueueAccessResolver.java`,
+`service/impl/ReviewQueueServiceImpl.java`, `entity/ReviewQueueEntry.java`,
+`repository/ReviewQueueJpaRepository.java`, `mapper/ReviewQueueMapper.java`,
+các DTO query/response, `config/ReviewQueueProperties.java` và exception handler.
 
-- Thêm `drift_severity` nullable với constraint LOW/MEDIUM/HIGH/CRITICAL. NULL là
-  chưa biết, không phải LOW hoặc không có drift; API đọc không tự tính severity.
-  Đây là lựa chọn read model cho queue trong thay đổi hiện tại, chưa phải thiết kế
-  snapshot/mapping S03–S04 đã được contract owner phê duyệt.
-- View nối các bảng **trong schema S04**, không join schema service khác.
-  Submission time/actor lấy từ receipt mới nhất theo resulting revision; dữ liệu
-  legacy không có receipt giữ NULL, không thay bằng version creation time.
-- Thêm index phục vụ candidate queue và receipt mới nhất. Không thêm bảng RLS mới:
-  vẫn 13 bảng RLS, tổng 5 migration. CI hiện có được cập nhật đúng count này.
+## Thay đổi trong đợt đồng bộ
 
-Các file production chính nằm trong `backend/document-governance-service/`:
+1. Nhận develop/S01 hiện tại vào đúng nhánh LIV-144, giữ nghiệp vụ API-115.
+2. Pin namespace `livingdocs.authorization.*` trong `PostgresTestSupport`
+   vào authority test server hiện có, tránh component test đọc cấu hình authority
+   từ môi trường phát triển. Đây là cấu hình test; không phải tích hợp S01/S02 live.
+3. Compose truyền đủ 5 biến riêng của queue vào S04:
+   `S01_REVIEW_QUEUE_ACCESS_CONTEXT_URI`, `S04_REVIEW_QUEUE_ALLOW_INSECURE_HTTP`,
+   `S04_REVIEW_QUEUE_DEFAULT_PAGE_SIZE`, `S04_REVIEW_QUEUE_MAX_PAGE_SIZE`,
+   `S04_REVIEW_QUEUE_QUERY_TIMEOUT_MS`.
+   Giữ default 20/100/2000ms; HTTP chỉ là ngoại lệ mạng Compose local.
+   Môi trường triển khai phải cấu hình HTTPS theo transport policy.
 
-| Vai trò | File |
-| --- | --- |
-| HTTP/query DTO | `controller/ReviewQueueController.java`, `dto/request/ReviewQueueQuery.java` |
-| Auth read adapter | `security/ReviewQueueAccessResolver.java` |
-| Use case | `service/ReviewQueueService.java`, `service/impl/ReviewQueueServiceImpl.java` |
-| JPA read model | `entity/ReviewQueueEntry.java`, `repository/ReviewQueueJpaRepository.java` |
-| Mapping/response | `mapper/ReviewQueueMapper.java`, `dto/response/ReviewQueueItem.java`, `ReviewQueueView.java` |
-| Config/errors | `config/ReviewQueueProperties.java`, `exception/InvalidReviewQueueQueryException.java`, `ReviewQueueExceptionHandler.java` |
+## Kiểm chứng ngày 01/12/2026
 
-Các đường dẫn Java trong bảng tính từ `src/main/java/com/livingdocs/document/`.
-File hiện có chỉ được sửa để thêm success code, route/security, Springdoc, config,
-README/env example và regression assertions cho endpoint/migration mới. Helper
-Newman hiện có nhận collection path tùy chọn để runner queue tái sử dụng; default
-collection của runner cũ được giữ. Không thêm dependency hoặc CI workflow mới.
-
-## Kiểm chứng
-
-| Kiểm tra | Kết quả local | Bằng chứng |
+| Kiểm tra | Kết quả | Bằng chứng / ranh giới |
 | --- | --- | --- |
-| S04 `mvn -B -ntp verify` — lượt review mới nhất | PASS 115 tests, 0 failure/error/skip; build JAR thành công lúc 19:00:01 | `target/liv144-recheck.log` |
-| API-115 sau bổ sung failure/recovery tests | PASS 13 tests, 0 failure/error/skip lúc 18:33:41 | `target/liv144-queue-final.log`, Surefire XML |
-| Canonical OpenAPI | PASS 6 YAML schemas | `openapi-spec-validator 0.7.2` |
-| Gateway contract/routes | PASS 114 catalogued APIs, 91 method/path, 19 route groups; không public internal | `scripts/validate_gateway_openapi.py`; static validation |
-| Gateway/S01/S04 + Newman | PASS 10 runner checks; 23 requests / 79 assertions, 0 failure/skip; 18:33:40–18:36:08 UTC+7 | `target/api115-s01-integration.json` |
-| Whitespace diff | PASS | `git diff --check`; UTF-8/no trailing spaces cho Java mới |
+| S04 `mvn -B -ntp verify` | **PASS: 115 tests, 0 failure/error/skip**, JAR build thành công 14:03:34 UTC+7 | `backend/document-governance-service/target/liv144-s01-v9-verify-complete.log` |
+| Queue suites trong lượt verify trên | **PASS: 13 tests** (11 API integration + 2 service), đã nằm trong 115 | Surefire ReviewQueueApiIntegrationTest/ReviewQueueServiceTest; không cộng lại các XML cũ còn lưu từ nhánh khác |
+| Canonical OpenAPI | **PASS: 6 YAML specifications** | openapi-spec-validator; kiểm schema tĩnh |
+| Gateway routes | **PASS: 122 catalogued APIs, 99 exact method/path, 23 groups; no internal exposure** | `scripts/validate_gateway_openapi.py`; kiểm tĩnh |
+| Compose | **PASS** cấu hình và cả 5 biến queue override tới đúng S04 environment | Render Compose JSON với giá trị kiểm tra khác default, không in secret, không khởi động/deploy service |
+| Toàn tuyến Gateway → S01 hiện tại → S02 thật → S04 | **BLOCKED** | Chưa có cấu hình endpoint/credential reference/repository connection S02 thật được xác minh cho môi trường chạy này |
+| FE / remote CI / Owner acceptance | **NOT RUN / chưa nghiệm thu trong đợt này** | Component PASS không thay các gate này |
 
-Lượt Maven toàn bộ mới nhất đã chạy đủ **115 test**, gồm 13 test của queue suite;
-không cộng các lượt chạy trùng thành số test độc lập. Lượt queue suite riêng ở
-18:33:41 là evidence bổ sung trước lượt regression toàn bộ.
-Component tests dùng JWT ký bằng test key và API-038/039/source validator test adapters,
-được ghi nhãn riêng; PostgreSQL và RLS là thật. Test thêm query timeout bằng table lock,
-HTTP errors, grants theo từng cặp scope, count/pagination, các bộ lọc/sort, metadata
-nullable, tenant connection reuse, runtime Springdoc so với canonical schema và
-Submit → queue → PASS/Return.
+Component tests dùng PostgreSQL/RLS thật, JWT ký bằng test key và authority/source
+test adapters có ghi nhãn. Bao phủ query/filter/sort/count, scope grants theo từng cặp,
+tenant isolation/pool reuse, timeout bằng table lock và recovery, metadata nullable,
+HTTP errors, Springdoc và Submit → queue → PASS/Return.
+Kết quả này không chứng minh grant lifecycle S01/S02 hay source validation thật.
 
-Collection riêng: [liv144-review-queue.postman_collection.json](../../tests/postman/liv144-review-queue.postman_collection.json).
+Collection: [liv144-review-queue.postman_collection.json](../../tests/postman/liv144-review-queue.postman_collection.json).
 Runner: [test_api115_s01_integration.py](../../scripts/test_api115_s01_integration.py).
-Chạy từ repository root sau khi build JARs S01/S04/Gateway:
+Runner hiện có dùng SQL setup grants `OPERATOR_ATTESTED` theo baseline cũ;
+chưa đáp ứng verified binding lifecycle S01 hiện tại.
+Không chạy lại runner để tuyên bố tích hợp thật khi chưa có S02.
+Khi có môi trường thật, cần chuẩn bị grant qua lifecycle hợp lệ và chạy lại collection.
 
-```powershell
-python -X utf8 scripts/test_api115_s01_integration.py --newman-cli "$env:TEMP/livingdocs-newman/node_modules/newman/bin/newman.js"
-```
+Bằng chứng lịch sử 27/11: `target/api115-s01-integration.json` ghi 10 runner checks,
+23 requests / 79 assertions trên Gateway/S01/S04 baseline lúc đó.
+SQL fixtures đã tham gia setup; kết quả cũ **không phải PASS của baseline S01 hiện tại**
+và không xác nhận S02, FE hoặc toàn Flow 1.
 
-Runner tạo DB/Redis và Java processes cô lập, SQL fixtures được ghi nhãn; dùng S01
-register/login/JWT/API-038 thật, fresh authorization thật cho Submit/Return/resubmit,
-và Gateway thật. Không đọc `.env` hoặc dùng DB đang phát triển. Credential/raw Newman
-chỉ ở temp, JSON evidence đã lọc nằm trong S04 target, có SHA256 JAR/runner/collection.
-Chứng cứ local không thay remote CI, FE acceptance hoặc production grant lifecycle.
+## Giới hạn và điều kiện nghiệm thu còn lại
 
-Newman theo phase: scoped queue **15 request / 54 assertion**; Return/resubmit
-**4 / 12**; revoked repository **2 / 7**; revoked Staff **1 / 3**; S01 unavailable
-**1 / 3**. Các GET được so sánh tổng revision/audit/submission/decision trước và sau
-để xác nhận không ghi state. JWT thiếu bị Gateway trả 401; JWT bị sửa bị S04 trả 401.
-Đổi workload secret thành giá trị sai không làm GET queue thất bại, xác nhận read
-không phụ thuộc fresh/workload authorization.
+| Phần chờ | Tác động / điều kiện hoàn tất |
+| --- | --- |
+| S01 → S02 binding thật | Cần S02 endpoint, service authentication/credential reference và repository connection thật; grant ACTIVE/VERIFIED đúng revision. Kiểm tra cả revoke/inactive/unavailable trước khi tuyên bố auth toàn tuyến PASS. Queue GET không cần thêm API-039 hoặc source adapter. |
+| Quyền repository-free | S04 đọc theo workspace, nhưng quyền DOCUMENT_READ upstream khi không có repository grant hiệu lực cần được S01/Owner chốt và kiểm chứng. Không tự cấp quyền bù tại S04. |
+| Severity S03 → S04 | Chưa có contract/adapter đã kiểm chứng cho dữ liệu severity thật. Cần provenance, liên kết candidate/source SHA, quy tắc nhiều DriftIssue và snapshot/cập nhật. Không tự lấy mức cao nhất. Filter/sort hiện chỉ chứng minh trên dữ liệu DB kiểm thử. |
+| Submit / PASS / Return → queue toàn tuyến | Đã có component evidence. Cần chạy lại bằng S01/S02 thật; PASS có dependency source validation của mutation, không phải dependency trực tiếp của GET queue. |
+| Vai trò đọc bổ sung | Developer/Manager/Technical Lead chờ PO; policy hiện hành Staff trước. |
+| Contract/FE, performance, CI/review | Cần Owner/consumer chốt DTO/query, FE acceptance, load/budget acceptance và CI/review theo DoD. Backend report không xác nhận UI đã triển khai. |
 
-SHA256 của S04 JAR đã chạy:
-`87e79b6ef97576804e45c51b97daa0b06ae513e8bfc8753d04d11cbfa3161a00`.
-Collection:
-`f8ea8e7eee2f2e3b921ea0fadca5995c5c020eaed4aad936e45501b008dfadce`.
-Đã đối chiếu lại cả 5 hash JAR/runner/collection trong JSON với file trên đĩa sau run.
+“Producer severity” là phía cung cấp kết quả drift có provenance; không mặc định yêu cầu
+một Kafka producer riêng cho API-115. Phần queue chỉ đọc/filter/sort giá trị S04 lưu;
+không triển khai engine S03, consumer hoặc thuật toán tổng hợp khi contract chưa chốt.
 
-## Giới hạn và phần chờ
+## Nguồn và mức xác thực
 
-1. Quyền đọc bổ sung Developer/Manager/Technical Lead chờ Owner/PO, theo quyết định
-   Staff trước của người dùng; chưa tuyên bố giải quyết mâu thuẫn RBAC toàn hệ thống.
-2. Severity filter/sort đã chạy với giá trị lưu DB; **chưa có đường dữ liệu severity
-   S03 → S04 được chốt và tích hợp**. Giới hạn này gồm cả capability service cung cấp
-   lẫn contract/adapter tiếp nhận của S04, chi tiết ở bảng dưới. Dữ liệu chưa biết
-   giữ NULL; SQL fixture không chứng minh tích hợp S03.
-3. Chưa nghiệm thu FE với DTO/query mới, chưa có owner phê duyệt contract hoặc remote
-   CI cho thay đổi local; inventory giữ `IN_PROGRESS`.
-4. PASS thành công được chứng minh bằng component test có source validator test
-   adapter. Newman kiểm chứng Return/resubmit với S01/Gateway/S04 thật, không coi
-   đây là bằng chứng tích hợp S02 hoặc toàn Flow 1. API đọc không phụ thuộc S02.
-5. Default sort/filter/budgets đã được mô tả cụ thể để owner/FE review; chưa có
-   performance/load acceptance. Gateway anonymous JWT error body là hành vi sẵn có;
-   integration kiểm 401 tại Gateway, không nhận đó là bằng chứng đủ RFC 9457 của Gateway.
-6. **Phần cấu hình S04 còn cần sửa:** `infrastructure/docker/compose.yaml` chưa
-   forward các biến `S04_REVIEW_QUEUE_DEFAULT_PAGE_SIZE`, `S04_REVIEW_QUEUE_MAX_PAGE_SIZE`,
-   `S04_REVIEW_QUEUE_QUERY_TIMEOUT_MS` và URI override riêng của queue. Đã kiểm tra bằng
-   `docker compose config` với env file tạm rỗng và các giá trị test: các key không có
-   trong environment của container S04. Default và API-038 fallback vẫn hoạt động.
-   Đây là việc cấu hình trên nhánh hiện tại, không phải dependency service khác.
-
-### Severity: ranh giới service và điều kiện tích hợp
-
-“Producer severity” trong trao đổi trước chỉ phần cung cấp dữ liệu drift; tài liệu
-không bắt buộc một Kafka producer riêng cho API-115.
-
-| Phần việc | Trách nhiệm / hiện trạng | Điều còn thiếu để kiểm chứng |
+| Nguồn | Tác giả / phiên bản / nơi đăng | Xác thực và giới hạn |
 | --- | --- | --- |
-| Phát hiện, phân loại và xác định severity của DriftIssue | S03 sở hữu theo LD-ARCH-003; module S03 trên nhánh đang kiểm tra mới có application bootstrap, chưa thấy implementation DriftIssue/severity | Capability S03 và evidence source-linked thật; chưa xác minh code trên các nhánh riêng của service khác |
-| Chuyển dữ liệu sang candidate/read model | S03 cung cấp kết quả, S04 kiểm tra và ghi schema của mình qua contract đã thống nhất; S03 không ghi trực tiếp DB S04 | Payload/API hoặc event, provenance và consumer/adapter S04; API-160 materialize candidate hiện còn INTERNAL_CANDIDATE với CandidateObject |
-| Mapping severity cho một candidate | Cột nullable hiện có phục vụ filter/sort S04; chưa coi đó là mapping đã chốt | Liên kết DriftIssue/analysis với candidate và source SHA; quy tắc khi có nhiều DriftIssue; snapshot theo thời điểm hay cập nhật hiện hành. Không tự mặc định lấy mức cao nhất |
-| Đọc/filter/sort queue | Thuộc API-115, đã triển khai JPA/query và kiểm thử với dữ liệu DB | Chỉ tuyên bố phần đọc đã kiểm chứng; severity end-to-end cần đường dữ liệu thật ở các hàng trên |
+| [LIV-144](https://huutiense25.atlassian.net/browse/LIV-144) | Jira; reporter/assignee HAI NGUYEN XUAN; updated 23/11/2026 14:48:53 UTC+7 | Đọc lại qua Atlassian 01/12; scope/AC hiện hành, In Progress; không chứng minh runtime. |
+| [LD-API-001](https://huutiense25.atlassian.net/wiki/spaces/LPKB/pages/11337744) | Owner TIỀN HUỲNH PHẠM HỮU; Confluence v2, catalog v0.4; 24/10/2026 14:57:37 UTC | Xác minh author/version qua Atlassian 01/12; API-115/path/STAFF_SCOPE. Nội dung là contract candidate, chưa tự thành field-level approval. |
+| [REQ-07 SRS](https://huutiense25.atlassian.net/wiki/spaces/LPKB/pages/3702801) | Cùng Owner; Confluence v3, 19/10/2026 19:10:36 UTC | Xác minh bản Owner 01/12; FR-REV-001/002. Trạng thái FINAL CANDIDATE trong nguồn không đồng nghĩa QA nghiệm thu. |
+| [REQ-02 RBAC](https://huutiense25.atlassian.net/wiki/spaces/LPKB/pages/3670017) | Cùng Owner; Confluence v6, 19/10/2026 18:05:36 UTC | Xác minh bản Owner 01/12; quyền đọc vai trò khác cần chốt với STAFF_SCOPE của catalog. |
+| [Master Decision](../engineering/LivingDocs_Master_Decisions_Technical_Rules_Team_Agent_Handoff_2026-11-13.md) | Repository, snapshot 13/11/2026; chủ sở hữu quyết định Project Owner/Leader | Đối chiếu LD-D02–06, D10–12, D17: layered/JPA/Flyway/RLS, DTO, auth, envelope và phân biệt component/E2E. Tài liệu giữ nguyên; blob `938096139242e80ea5ec3147ab0434fda3bce538`. |
+| S01/S04 source và migration | Git develop `2efd43e`, merge `5f10899`; S01 AccessContextServiceImpl và S04 queue use case/read view | Bằng chứng implementation hiện tại; thiếu binding loại quyền thay vì tự suy ra truy cập. Source không thay runtime cross-service evidence. |
+| [Gitflow](../gitflow.md), [Flow 1](flow1/README.md) | Repository; Flow 1 là tài liệu tổng hợp/mapping công việc | Đối chiếu API-115 ↔ LIV-144 và branch scope; không dùng tài liệu tổng hợp làm bằng chứng runtime. |
 
-SRS FR-DRI-004 quy định các mức LOW/MEDIUM/HIGH/CRITICAL, FR-REV-002 yêu cầu
-filter/sort theo severity; các yêu cầu này không tự quyết định nơi lưu snapshot hoặc
-thuật toán tổng hợp. Drift Severity cũng khác AI Confidence trong chính sách tạo Draft.
-API-115 không tự mở rộng sang triển khai engine phân tích S03 hoặc API tạo candidate.
-
-## Nguồn, tác giả và mức xác thực
-
-| Nguồn | Tác giả / thời gian / nơi đăng | Mức tin cậy và giới hạn |
-| --- | --- | --- |
-| [LIV-144](https://huutiense25.atlassian.net/browse/LIV-144) | Jira của dự án; assignee HAI NGUYEN XUAN; updated 23/11/2026 14:48 UTC+7; đọc lại 27/11 | Nguồn quản lý scope/AC hiện hành, In Progress; trạng thái không chứng minh runtime hoặc owner đã duyệt DTO. |
-| [REQ-07 SRS](https://huutiense25.atlassian.net/wiki/spaces/LPKB/pages/3702801) | Confluence; v4, editor nhan nguyen, 23/10/2026 15:48 UTC; FR-REV-001/002 | Nguồn requirements nội bộ phù hợp cho queue/scope/filter. Metadata phiên bản đã đọc qua Atlassian; không có chứng thư phê duyệt độc lập trong lượt này. |
-| [LD-API-001](https://huutiense25.atlassian.net/wiki/spaces/LPKB/pages/11337744) | Confluence; v2, editor TIỀN HUỲNH PHẠM HỮU, 24/10/2026 14:57 UTC; catalog v0.4 | Nguồn ID/path/STAFF_SCOPE; candidate inventory không phải contract field-level đã nghiệm thu. |
-| [REQ-02 RBAC](https://huutiense25.atlassian.net/wiki/spaces/LPKB/pages/3670017) | Confluence; v6, editor TIỀN HUỲNH PHẠM HỮU, 19/10/2026 18:05 UTC | Nguồn phân quyền nội bộ, còn khác catalog về vai trò đọc; không tự suy ra policy mới. |
-| [LD-ARCH-003 — Service Responsibilities](https://huutiense25.atlassian.net/wiki/spaces/LPKB/pages/10190849) | Confluence; v2, editor nhan nguyen, 23/10/2026 15:51 UTC; đọc lại 27/11 | Nguồn ownership S03 drift/classification/severity và S04 canonical version; không cho cross-schema write. Chưa chốt mapping severity cho queue. |
-| [LD-ARCH-006 — AI Runtime Boundary](https://huutiense25.atlassian.net/wiki/spaces/LPKB/pages/10682549) | Confluence; v3, editor nhan nguyen, 24/11/2026 14:54 UTC; đọc lại 27/11 | Nguồn ranh giới deterministic/AI và confidence; không đồng nhất confidence với drift severity. |
-| [Master Decision](../engineering/LivingDocs_Master_Decisions_Technical_Rules_Team_Agent_Handoff_2026-11-13.md) | Snapshot 13/11/2026, chủ sở hữu quyết định Project Owner; người dùng chỉ định dùng bản trong repo ngày 27/11 | Chuẩn engineering được chọn cho repo: LD-D02–06, D10–12, D17 và layered/transaction rules. Mục đề xuất/chưa chốt vẫn giữ nguyên; không tự cấp quyền Git/Jira/deploy. |
-| [Gitflow](../gitflow.md), [Flow 1](flow1/README.md) | Repository local; Flow 1 do Codex tổng hợp từ nguồn người dùng ngày 22/11 | Quy trình và mapping task; file Flow 1 gốc/screenshot có giới hạn xác thực đã ghi trong README, không là runtime evidence. |
-| Quyết định người dùng | Hội thoại trực tiếp 27/11/2026: triển khai Staff trước, vai trò khác pending; dùng Master Decision trong repo; ghi giới hạn service khác vào report | Căn cứ phạm vi và chuẩn áp dụng trong phiên; không tự suy ra quyền commit/push, sửa Jira hoặc merge develop. |
-
-Tên editor và mốc phiên bản trên Confluence được xác minh qua tài khoản Atlassian
-đang kết nối; không có căn cứ để đánh giá uy tín cá nhân vượt vai trò nguồn nội bộ.
-Runtime evidence do Codex thực hiện local, chưa được QA độc lập hoặc Owner nghiệm thu.
+Chỉ dùng các phiên bản Confluence do Owner nêu trên công bố làm nguồn đối chiếu.
+Các nguồn nội bộ có provenance/metadata kiểm tra được; không có căn cứ tuyên bố mọi
+candidate đã được phê duyệt độc lập. Evidence runtime trong đợt này do Codex chạy local,
+chưa thay QA/Owner review.
