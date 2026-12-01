@@ -107,4 +107,87 @@ class DocumentReadApiIntegrationTest extends PostgresTestSupport {
         problem(get(document(f)+"/versions",readable(),Map.of()),404);
         problem(get("/api/v1/documents/"+UUID.randomUUID()+"/versions",f,Map.of()),404);
     }
+    private String version(Fixture f) { return "/api/v1/document-versions/"+f.version(); }
+    @Test void exactVersionKeepsPersistedProvenanceAndLegacyContentReference() throws Exception {
+        var f=readable(); var response=get(version(f),f,Map.of()); var d=data(response);
+        assertThat(d.path("versionId").asString()).isEqualTo(f.version().toString());
+        assertThat(d.path("sourceSha").asString()).isEqualTo("a".repeat(40));
+        assertThat(d.path("state").asString()).isEqualTo("IN_REVIEW");
+        assertThat(d.path("reviewStage").asString()).isEqualTo("STAFF_REVIEW");
+        assertThat(d.path("creatorActorRef").asString()).isEqualTo("test-creator");
+        assertThat(d.path("content").isNull()).isTrue();
+        assertThat(d.path("contentRef").asString()).isEqualTo("test://original-content");
+        assertThat(response.headers().firstValue("ETag").orElseThrow()).startsWith("\""+f.version()+":revision-0:context-");
+        assertThat(scalar("SELECT revision FROM document.document_versions WHERE document_version_id=?",f.version())).isEqualTo(0L);
+    }
+    @Test void latestContentBelongsToRequestedVersionAndPreservesEmptyText() throws Exception {
+        var f=readable();
+        execute("INSERT INTO document.content_revisions(tenant_id,document_version_id,revision_no,content_ref,editor_identity_id,content_text,content_format) VALUES (?,?,2,'local://revision-2',?,'# Markdown','MARKDOWN')",f.tenant(),f.version(),f.actor());
+        var d=data(get(version(f),f,Map.of()));
+        assertThat(d.path("content").asString()).isEqualTo("# Markdown");
+        assertThat(d.path("contentFormat").asString()).isEqualTo("MARKDOWN");
+        assertThat(d.path("contentRevisionNo").asInt()).isEqualTo(2);
+        assertThat(d.path("editorIdentityId").asString()).isEqualTo(f.actor().toString());
+        execute("INSERT INTO document.content_revisions(tenant_id,document_version_id,revision_no,content_ref,editor_identity_id,content_text,content_format) VALUES (?,?,3,'local://revision-3',?,'','TEXT')",f.tenant(),f.version(),f.actor());
+        var empty=data(get(version(f),f,Map.of()));
+        assertThat(empty.path("content").asString()).isEmpty();assertThat(empty.path("contentFormat").asString()).isEqualTo("TEXT");
+        var id=UUID.randomUUID();
+        execute("INSERT INTO document.document_versions(document_version_id,tenant_id,document_id,version_no,state,creator_actor_ref) VALUES (?,?,?,2,'DRAFT','creator')",id,f.tenant(),f.document());
+        var none=data(get("/api/v1/document-versions/"+id,f,Map.of()));
+        assertThat(none.path("content").isNull()).isTrue();assertThat(none.path("contentRef").isNull()).isTrue();
+        assertThat(data(get(version(f),f,Map.of())).path("contentRevisionNo").asInt()).isEqualTo(3);
+    }
+    @Test void representationEtagsChangeWithContentAndConditionalReadsStillCheckAuthority() throws Exception {
+        var f=readable();var response=get(version(f),f,Map.of());data(response);
+        var etag=response.headers().firstValue("ETag").orElseThrow();
+        assertThat(get(version(f),f,Map.of("If-None-Match",etag)).statusCode()).isEqualTo(304);
+        assertThat(get(version(f),f,Map.of("If-None-Match","*")).statusCode()).isEqualTo(304);
+        execute("INSERT INTO document.content_revisions(tenant_id,document_version_id,revision_no,content_ref,editor_identity_id,content_text,content_format) VALUES (?,?,2,'local://new',?,'changed','TEXT')",f.tenant(),f.version(),f.actor());
+        var changed=get(version(f),f,Map.of("If-None-Match",etag));data(changed);
+        assertThat(changed.headers().firstValue("ETag").orElseThrow()).isNotEqualTo(etag);
+        ReviewAuthorityTestServer.STATUSES.put(f.actor(),503);
+        try { problem(get(version(f),f,Map.of("If-None-Match","*")),503); } finally { ReviewAuthorityTestServer.STATUSES.remove(f.actor()); }
+        grant(f,f.tenant(),f.workspace(),List.of("DEVELOPER"),List.of("WORKSPACE_VIEW"),List.of());
+        problem(get(version(f),f,Map.of("If-None-Match",etag)),403);
+    }
+    @Test void historyAndVersionReadsDenyMissingJwtAndForeignScope() throws Exception {
+        var f=readable();var other=readable();
+        for(String path:List.of(document(f)+"/versions",version(f))) {
+            problem(get(path,null,Map.of()),401);problem(get(path,other,Map.of()),404);
+            ReviewAuthorityTestServer.STATUSES.put(f.actor(),503);
+            try { problem(get(path,f,Map.of()),503); } finally { ReviewAuthorityTestServer.STATUSES.remove(f.actor()); }
+        }
+        problem(get(version(f)+"?source=x",f,Map.of()),400);
+        problem(get("/api/v1/document-versions/"+UUID.randomUUID(),f,Map.of()),404);
+        grant(f,f.tenant(),f.workspace(),List.of("DEVELOPER"),List.of("DOCUMENT_READ","WORKSPACE_VIEW"),List.of(other.repository()));
+        problem(get(version(f),f,Map.of()),404);problem(get(document(f)+"/versions",f,Map.of()),404);
+    }
+    @Test void staticAndRuntimeReadContractsHaveConcreteMatchingDataShapes() throws Exception {
+        var f=readable();var runtime=json.readTree(get("/v3/api-docs",f,Map.of()).body());
+        var options=new org.yaml.snakeyaml.LoaderOptions();options.setMaxAliasesForCollections(1000);
+        var spec=json.readTree(json.writeValueAsString(new org.yaml.snakeyaml.Yaml(options).load(java.nio.file.Files.readString(java.nio.file.Path.of("../../contracts/openapi/s04-document.yaml")))));
+        for(var entry:Map.of("/api/v1/documents/{documentId}","DocumentDetailsView","/api/v1/documents/{documentId}/versions","DocumentVersionPage","/api/v1/document-versions/{versionId}","DocumentVersionDetailsView").entrySet()) {
+            var actual=runtime.path("paths").path(entry.getKey()).path("get");var expected=spec.path("paths").path(entry.getKey()).path("get");
+            assertThat(actual.path("operationId")).isEqualTo(expected.path("operationId"));
+            assertThat(actual.path("responses").propertyNames()).containsExactlyInAnyOrderElementsOf(expected.path("responses").propertyNames());
+            var envelope=resolve(runtime,actual.path("responses").path("200").path("content").path("application/json").path("schema"));
+            assertThat(envelope.path("properties").propertyNames()).containsExactlyInAnyOrder("code","message","data");
+            var view=resolve(runtime,envelope.path("properties").path("data"));
+            shape(runtime,view,spec.path("components").path("schemas").path(entry.getValue()));
+            if(entry.getValue().equals("DocumentVersionPage")) shape(runtime,resolve(runtime,view.path("properties").path("items").path("items")),spec.path("components").path("schemas").path("DocumentVersionSummary"));
+        }
+        assertThat(spec.path("paths").path("/api/v1/documents/{documentId}/versions").has("post")).isTrue();
+    }
+    private JsonNode resolve(JsonNode document,JsonNode schema) {
+        while(schema.has("$ref")) schema=document.at(schema.path("$ref").asString().substring(1));
+        return schema;
+    }
+    private void shape(JsonNode document,JsonNode actual,JsonNode expected) {
+        assertThat(actual.path("properties").propertyNames()).containsExactlyInAnyOrderElementsOf(expected.path("properties").propertyNames());
+        for(var prop:expected.path("properties").properties()) {
+            var field=resolve(document,actual.path("properties").path(prop.getKey()));
+            for(String attr:List.of("type","format","nullable")) if(prop.getValue().has(attr))
+                assertThat(field.path(attr)).as(prop.getKey()+"."+attr).isEqualTo(prop.getValue().path(attr));
+        }
+    }
 }
