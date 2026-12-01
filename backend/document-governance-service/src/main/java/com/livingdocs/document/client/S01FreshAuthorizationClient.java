@@ -53,9 +53,18 @@ public class S01FreshAuthorizationClient {
     @Transactional(propagation = Propagation.NEVER)
     public AuthorizationDecision requireAllowed(DocumentVersion version, String userAccessToken,
                                                        String correlationId, String action) {
+        if (version == null) throw unavailable();
+        return requireAllowed(version.tenantId(), version.workspaceId(), version.repositoryConnectionId(),
+                userAccessToken, correlationId, action);
+    }
+
+    @Transactional(propagation = Propagation.NEVER)
+    public AuthorizationDecision requireAllowed(UUID tenantId, UUID workspaceId, UUID repositoryConnectionId,
+                                                       String userAccessToken, String correlationId, String action) {
         if (!Set.of("DOCUMENT_AUTHOR", "DOCUMENT_STAFF_REVIEW").contains(action)) throw unavailable();
         // PR2 DOCUMENT_* requires a repository. Do not invent one or bypass fresh authorization.
-        if (version.repositoryConnectionId() == null || tokenEndpoint == null || evaluationEndpoint == null
+        if (tenantId == null || workspaceId == null || repositoryConnectionId == null
+                || tokenEndpoint == null || evaluationEndpoint == null
                 || secretPath == null || userAccessToken == null || userAccessToken.isBlank()) throw unavailable();
         try {
             String secret = Files.readString(secretPath, StandardCharsets.UTF_8).strip();
@@ -68,9 +77,9 @@ public class S01FreshAuthorizationClient {
             issuance.put("operation", "authorization:evaluate");
             issuance.put("method", "POST");
             issuance.put("path", EVALUATE_PATH);
-            issuance.put("tenantId", version.tenantId().toString());
-            issuance.put("workspaceId", version.workspaceId().toString());
-            issuance.put("repositoryConnectionId", version.repositoryConnectionId().toString());
+            issuance.put("tenantId", tenantId.toString());
+            issuance.put("workspaceId", workspaceId.toString());
+            issuance.put("repositoryConnectionId", repositoryConnectionId.toString());
             issuance.put("action", action);
             issuance.put("actorTokenSha256", actorHash);
             var issued = post(tokenEndpoint, "Basic " + basic, null, issuance, correlationId);
@@ -81,9 +90,9 @@ public class S01FreshAuthorizationClient {
             String assertion = text(token.path("accessToken"));
             var evaluation = json.createObjectNode();
             evaluation.put("action", action);
-            evaluation.put("tenantId", version.tenantId().toString());
-            evaluation.put("workspaceId", version.workspaceId().toString());
-            evaluation.put("repositoryConnectionId", version.repositoryConnectionId().toString());
+            evaluation.put("tenantId", tenantId.toString());
+            evaluation.put("workspaceId", workspaceId.toString());
+            evaluation.put("repositoryConnectionId", repositoryConnectionId.toString());
             Instant started = Instant.now();
             var response = post(evaluationEndpoint, "Bearer " + userAccessToken, assertion, evaluation, correlationId);
             if (response.statusCode() == 401) {
@@ -93,9 +102,9 @@ public class S01FreshAuthorizationClient {
             }
             var result = data(response, "AUTHORIZATION_EVALUATED");
             if (!action.equals(text(result.path("action")))
-                    || !version.tenantId().equals(uuid(result.path("tenantId")))
-                    || !version.workspaceId().equals(uuid(result.path("workspaceId")))
-                    || !version.repositoryConnectionId().equals(uuid(result.path("repositoryConnectionId")))) throw unavailable();
+                    || !tenantId.equals(uuid(result.path("tenantId")))
+                    || !workspaceId.equals(uuid(result.path("workspaceId")))
+                    || !repositoryConnectionId.equals(uuid(result.path("repositoryConnectionId")))) throw unavailable();
             UUID decisionId = uuid(result.path("decisionId"));
             Instant evaluated = Instant.parse(text(result.path("evaluatedAt")));
             // Allow bounded clock skew, but do not accept a cached decision predating this request.
@@ -105,8 +114,8 @@ public class S01FreshAuthorizationClient {
             if (!"ALLOW".equals(decision) || !result.path("reasonCode").isNull()
                     || !result.path("authzRevision").isIntegralNumber()
                     || !result.path("authzRevision").canConvertToLong() || result.path("authzRevision").asLong() < 0) throw unavailable();
-            return new AuthorizationDecision(decisionId, action, version.tenantId(), version.workspaceId(),
-                    version.repositoryConnectionId(), result.path("authzRevision").asLong(), evaluated);
+            return new AuthorizationDecision(decisionId, action, tenantId, workspaceId,
+                    repositoryConnectionId, result.path("authzRevision").asLong(), evaluated);
         } catch (S01AuthorityException ex) {
             throw ex;
         } catch (InterruptedException ex) {

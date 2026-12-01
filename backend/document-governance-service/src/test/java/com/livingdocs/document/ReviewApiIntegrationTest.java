@@ -816,10 +816,23 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
     void databaseConstraintsRlsAndAppendOnlyPrivileges_shouldHold() throws Exception {
         var versionColumn = com.livingdocs.document.entity.DocumentAuditEntity.class.getDeclaredField("versionId")
                 .getAnnotation(jakarta.persistence.Column.class);
-        assertThat(versionColumn.nullable()).isFalse();
+        var newStateColumn = com.livingdocs.document.entity.DocumentAuditEntity.class.getDeclaredField("newState")
+                .getAnnotation(jakarta.persistence.Column.class);
+        assertThat(versionColumn.nullable()).isTrue();
+        assertThat(newStateColumn.nullable()).isTrue();
         assertThat(scalar("SELECT is_nullable FROM information_schema.columns WHERE table_schema='document' AND table_name='document_audits' AND column_name='document_version_id'"))
-                .isEqualTo("NO");
+                .isEqualTo("YES");
+        assertThat(scalar("SELECT is_nullable FROM information_schema.columns WHERE table_schema='document' AND table_name='document_audits' AND column_name='new_state'"))
+                .isEqualTo("YES");
         var f = fixture();
+        assertThatThrownBy(() -> execute("INSERT INTO document.document_audits(tenant_id,document_id,document_version_id,workspace_id,actor_ref,action,new_state) VALUES (?,?,NULL,?,'actor','STAFF_REVIEW_PASS','APPROVED')",
+                f.tenant, f.document, f.workspace)).isInstanceOf(SQLException.class);
+        assertThatThrownBy(() -> execute("INSERT INTO document.document_audits(tenant_id,document_id,document_version_id,workspace_id,actor_ref,action,new_state) VALUES (?,?,?,?,'actor','STAFF_REVIEW_PASS',NULL)",
+                f.tenant, f.document, f.version, f.workspace)).isInstanceOf(SQLException.class);
+        assertThatThrownBy(() -> execute("INSERT INTO document.document_audits(tenant_id,document_id,document_version_id,workspace_id,actor_ref,action,new_state) VALUES (?,?,?,?,'actor','DOCUMENT_CREATED',NULL)",
+                f.tenant, f.document, f.version, f.workspace)).isInstanceOf(SQLException.class);
+        assertThatThrownBy(() -> execute("INSERT INTO document.document_audits(tenant_id,document_id,document_version_id,workspace_id,actor_ref,action,new_state) VALUES (?,?,NULL,?,'actor','DOCUMENT_CREATED','DRAFT')",
+                f.tenant, f.document, f.workspace)).isInstanceOf(SQLException.class);
         assertThatThrownBy(() -> execute("UPDATE document.document_versions SET review_stage=NULL WHERE document_version_id=?", f.version))
                 .isInstanceOf(SQLException.class);
         assertThatThrownBy(() -> execute("INSERT INTO document.review_decisions(tenant_id,document_version_id,reviewer_identity_id,decision,round_no) VALUES (?,?,?,'RETURN_FOR_REVISION',1)",
@@ -846,9 +859,13 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
                 connection.rollback();
                 assertThatThrownBy(() -> sql.execute("UPDATE document.document_audits SET action='rewrite'")).isInstanceOf(SQLException.class);
                 connection.rollback();
+                assertThatThrownBy(() -> sql.execute("UPDATE document.document_creation_receipts SET normalized_title='rewrite'")).isInstanceOf(SQLException.class);
+                connection.rollback();
+                assertThatThrownBy(() -> sql.execute("DELETE FROM document.document_creation_receipts")).isInstanceOf(SQLException.class);
+                connection.rollback();
             }
         }
-        assertThat(scalar("SELECT count(*) FROM document.flyway_schema_history WHERE success")).isEqualTo(7L);
-        assertThat(scalar("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='document' AND c.relkind='r' AND c.relrowsecurity")).isEqualTo(13L);
+        assertThat(scalar("SELECT count(*) FROM document.flyway_schema_history WHERE success")).isEqualTo(8L);
+        assertThat(scalar("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='document' AND c.relkind='r' AND c.relrowsecurity")).isEqualTo(14L);
     }
 }
