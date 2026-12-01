@@ -4,8 +4,7 @@ Người rà soát và tổng hợp: **Codex**.
 Ngày kiểm chứng: **01/12/2026, Asia/Bangkok (UTC+7)**.
 
 Nhánh: `feature/LIV-146-s04-review-history`.
-Đã đồng bộ `origin/develop` tại `2efd43eeaa35282a57d779f7f5557a8b6129f0fb`
-bằng merge `d57849312809c55e5f10f8b6f3b17bab828cb873`.
+Baseline develop: `2efd43eeaa35282a57d779f7f5557a8b6129f0fb`.
 
 ## Đối chiếu task LIV-146
 
@@ -119,12 +118,6 @@ Compose chuyển tiếp ba biến trên. Page bắt đầu từ 0; offset không
 Integer.MAX_VALUE. Cấu hình phải dương và default page size không vượt max.
 Gateway đã có route GET này.
 
-Trong đợt đồng bộ, PostgresTestSupport pin shared read/fresh transport
-`livingdocs.authorization.*` vào authority test server hiện có, tránh cấu hình
-môi trường phát triển ảnh hưởng component tests. Không thay production authorization,
-không bổ sung S02 fixture để tuyên bố integration live PASS.
-
-
 ## Kiểm chứng ngày 01/12/2026
 
 | Kiểm tra | Kết quả local | Bằng chứng / ranh giới |
@@ -133,36 +126,32 @@ không bổ sung S02 fixture để tuyên bố integration live PASS.
 | History suites | **17 tests**, nằm trong 153: API integration 13, mapper 2, DocumentReadPolicy 1, restart 1 | Surefire và log của lượt verify hiện tại |
 | Canonical OpenAPI | **PASS 6 YAML specifications** | openapi-spec-validator; kiểm schema tĩnh |
 | Gateway routes | **PASS 122 catalogued APIs, 99 exact method/path, 23 groups; no internal exposure** | `scripts/validate_gateway_openapi.py`; kiểm tĩnh |
-| Compose | **PASS** ba history overrides và shared read URI/explicit false tới S04 | Render JSON cấu hình với giá trị khác default, không in secrets hoặc deploy service |
+| Compose | **PASS** ba history overrides và shared read URI/explicit false tới S04 | Kiểm tra giá trị override trong S04 environment qua Compose JSON |
 | Gateway → S01 hiện tại → S02 thật → S04 | **BLOCKED** | Chưa có endpoint/credential reference/repository connection S02 thật được xác minh cho môi trường chạy này |
-| FE / remote CI / Owner acceptance | **NOT RUN / chưa nghiệm thu trong đợt này** | Local component PASS không thay các gate này |
+| FE / remote CI / Owner acceptance | **Chưa có bằng chứng nghiệm thu** | Cần FE acceptance, remote CI và Owner review |
 
 Component tests dùng PostgreSQL/RLS thật, JWT ký bằng test key và authority/source
 test adapters có ghi nhãn. Test bao phủ history rỗng; Submit/Return/resubmit/PASS;
 actor/feedback/review round; decision không lặp; timestamp bằng nhau; nhiều page;
 wrong tenant/workspace/repository, non-Staff có quyền đọc, JWT/context sai;
 timeout/recovery, method/media, RLS pool reuse và history giữ nguyên sau restart.
-Component PASS không chứng minh quyền S01/S02 hoặc mutation/source validation thật.
 
 Collection: [liv146-review-history.postman_collection.json](../../tests/postman/liv146-review-history.postman_collection.json).
 Runner: [test_api121_s01_integration.py](../../scripts/test_api121_s01_integration.py).
-Runner dùng harness queue có SQL setup grant OPERATOR_ATTESTED, chưa đáp ứng
-verified binding lifecycle S01 hiện tại. Không chạy lại để tuyên bố tích hợp thật
-khi chưa có S02. Cần grant qua lifecycle hợp lệ rồi chạy lại collection trên môi trường thật.
+Runner hiện dùng grants SQL OPERATOR_ATTESTED, chưa hỗ trợ verified binding lifecycle.
+Điều kiện chạy toàn tuyến: S02 khả dụng và grant được cấp/xác minh qua lifecycle S01.
 
-### Bằng chứng lịch sử
+### Kết quả baseline cũ
 
 Lượt 28/11/2026 ghi **13 checks, 26 requests, 86 assertions PASS**
 trên Gateway/S01/S04/PostgreSQL/Redis baseline lúc đó:
 `target/api121-s01-integration.json`, `target/liv146-s01-integration.log`.
-Grants/content/legacy audits có SQL fixtures; không chứng minh production onboarding,
-authoring hoặc AI. Các kết quả này không phải integration PASS của baseline S01 hiện tại.
+Setup dùng SQL cho grants/content/legacy audits. Chưa chạy lại trên baseline hiện tại.
 
 Runner lịch sử đã kiểm Return/resubmit, restart S04 process, revoke repository/read permission,
 S01 unavailable và GET không làm đổi revision/số bản ghi.
 Protected PASS khi thiếu source adapter trả `503 SOURCE_VALIDATION_UNAVAILABLE`
 và không thêm history; successful PASS chỉ có component evidence bằng test adapter.
-Không dùng fail-closed hoặc fixture để tuyên bố successful PASS với S02 thật.
 
 Regression hiện tại chạy từ `backend/document-governance-service`:
 
@@ -170,8 +159,7 @@ Regression hiện tại chạy từ `backend/document-governance-service`:
 mvn -B -ntp verify
 ```
 
-Logs/JSON/Surefire trong `backend/document-governance-service/target/` là evidence local;
-không cộng các XML cũ còn lại từ nhánh khác thành số tests của lượt hiện tại.
+Logs/JSON/Surefire: `backend/document-governance-service/target/`.
 
 ## Giới hạn còn lại
 
@@ -189,16 +177,15 @@ không cộng các XML cũ còn lại từ nhánh khác thành số tests của 
 
 ## Nguồn đối chiếu
 
-Confluence chỉ dùng **phiên bản do TIỀN HUỲNH PHẠM HỮU publish**, đã kiểm tra
-version author và nội dung phiên bản đọc lại qua Atlassian ngày 01/12/2026. Publish không tự đồng nghĩa
-contract đã nghiệm thu; giữ đúng trạng thái của từng tài liệu.
+Nguồn Confluence: các phiên bản do **TIỀN HUỲNH PHẠM HỮU** công bố,
+xác minh tác giả và phiên bản qua Atlassian ngày 01/12/2026.
 
 | Nguồn | Phiên bản / người publish / thời gian UTC | Nội dung áp dụng |
 | --- | --- | --- |
 | [Jira LIV-146](https://huutiense25.atlassian.net/browse/LIV-146) | Reporter/assignee HAI NGUYEN XUAN; updated 27/11/2026 07:01:51 UTC+7; đọc lại 01/12; In Progress, 0 comments | Scope và từng AC được đối chiếu ở bảng đầu; trạng thái Jira không phải bằng chứng runtime |
 | [LD-API-001](https://huutiense25.atlassian.net/wiki/pages/viewpage.action?pageId=11337744&pageVersion=2) | v2/catalog v0.4; TIỀN HUỲNH PHẠM HỮU, 24/10/2026 14:57:37 UTC | API-121, ReviewHistoryView, DOCUMENT_SCOPE; catalog còn candidate |
-| [REQ-07 SRS](https://huutiense25.atlassian.net/wiki/pages/viewpage.action?pageId=3702801&pageVersion=3) | v3; TIỀN HUỲNH PHẠM HỮU, 19/10/2026 19:10:36 UTC | FR-REV-004 trace AI/human edits và previous review actions; FR-REV-011 latest normalized status; bản candidate. Không dùng v4 do người khác publish |
-| [LD-ARCH-003](https://huutiense25.atlassian.net/wiki/pages/viewpage.action?pageId=10190849&pageVersion=1) | v1; TIỀN HUỲNH PHẠM HỮU, 22/10/2026 18:11:27 UTC | S04 sở hữu document/review/history; không cross-service SQL; không dùng v2 do người khác publish |
+| [REQ-07 SRS](https://huutiense25.atlassian.net/wiki/pages/viewpage.action?pageId=3702801&pageVersion=3) | v3; TIỀN HUỲNH PHẠM HỮU, 19/10/2026 19:10:36 UTC | FR-REV-004 trace AI/human edits và previous review actions; FR-REV-011 latest normalized status; bản candidate |
+| [LD-ARCH-003](https://huutiense25.atlassian.net/wiki/pages/viewpage.action?pageId=10190849&pageVersion=1) | v1; TIỀN HUỲNH PHẠM HỮU, 22/10/2026 18:11:27 UTC | S04 sở hữu document/review/history; không cross-service SQL |
 | [LD-ARCH-005](https://huutiense25.atlassian.net/wiki/pages/viewpage.action?pageId=10715150&pageVersion=1) | v1; TIỀN HUỲNH PHẠM HỮU, 23/10/2026 15:15:02 UTC | Logical isolation/resource scope; physical isolation design vẫn G2 candidate |
 | [GOV-04 Decision Log](https://huutiense25.atlassian.net/wiki/pages/viewpage.action?pageId=3112962&pageVersion=9) | v9; TIỀN HUỲNH PHẠM HỮU, 18/10/2026 10:02:28 UTC | Document kế thừa repository access; bảo toàn history/audit; quản lý thay đổi phạm vi |
 | [Master Decision](../engineering/LivingDocs_Master_Decisions_Technical_Rules_Team_Agent_Handoff_2026-11-13.md), [Standards v3](../engineering/LivingDocs_Backend_Engineering_Standards_v3.md) | Repository snapshot 13/11/2026; Project Owner/Leader sở hữu quyết định | Layer/service interface, JPA/Flyway/RLS, DTO/mapper, success envelope, RFC 9457; Master giữ nguyên |
@@ -207,5 +194,4 @@ contract đã nghiệm thu; giữ đúng trạng thái của từng tài liệu.
 Đã đối chiếu Master LD-D02–06, D10–12, D17 với layer/JPA/Flyway/RLS,
 auth, DTO/mapper, success envelope, Problem và test boundaries. Master giữ nguyên
 blob `938096139242e80ea5ec3147ab0434fda3bce538`.
-Nguồn Confluence có author/version xác minh được qua Atlassian; publish/candidate
-không tự đồng nghĩa nghiệm thu độc lập. Evidence local do Codex thực hiện, chưa thay QA/Owner acceptance.
+Các tài liệu candidate còn chờ phê duyệt contract; kết quả test được ghi nhận tại môi trường local.
