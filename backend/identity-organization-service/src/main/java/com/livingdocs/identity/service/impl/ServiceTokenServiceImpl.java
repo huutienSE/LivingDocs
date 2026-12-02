@@ -67,14 +67,14 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
 
         // TRƯỜNG HỢP 2: Service muốn xin token để gọi S02 Source APIs.
         // source:validate- Caller: S04.- Mục đích: kiểm tra source SHA của tài liệu qua API-070.
-        // source:resolve: - Caller: S03.- Mục đích: lấy authoritative source snapshot qua API-069.
+        // source:resolve - Caller: S03, S04. Lấy authoritative source snapshot qua API-069.
         // Cả hai:
         // - Phải gọi đúng S02 internal audience/path.
         // - Phải có Workspace và Repository Connection.
         // - Không mang action kiểm quyền người dùng.
         // - Không cần actorTokenSha256 vì đây là service-only operation.
 
-        //*1. Đúng workload: S04 cho validate, S03 cho resolve.
+        //*1. Đúng workload: S04 cho validate, S03 hoặc S04 cho resolve.
         //* 2. Đúng operation và HTTP path.
         //* 3. Audience phải là S02 internal.
         //* 4. Có Workspace ID và Repository Connection ID.
@@ -95,7 +95,8 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
                 || "source:resolve".equals(request.getOperation())) {
             allowed &= ("source:validate".equals(request.getOperation()) && "s04".equals(workload.id())
                     && "/internal/v1/source/validate".equals(request.getPath())
-                    || "source:resolve".equals(request.getOperation()) && "s03".equals(workload.id())
+                    || "source:resolve".equals(request.getOperation())
+                    && ("s03".equals(workload.id()) || "s04".equals(workload.id()))
                     && "/internal/v1/source/resolve".equals(request.getPath()))
                     && "livingdocs-s02-internal".equals(request.getAudience())
                     && request.getWorkspaceId() != null && request.getRepositoryConnectionId() != null
