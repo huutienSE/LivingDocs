@@ -175,8 +175,8 @@ def main():
                 FLYWAY_USERNAME='ld_s02_migrator', FLYWAY_PASSWORD='liv151-fixture-only', SERVER_PORT='18482',
                 LIVINGDOCS_SOURCE_LOOKUP_GITHUBREADYSTATUSES='CONNECTED')
         s02_child = launch('s02', (TARGET/'liv151-e2e-build/classes' if (TARGET/'liv151-e2e-build/classes').exists() else TARGET/'liv151-build/classes'), s02libs, 'com.livingdocs.RepositoryIntegrationServiceApplication', s02env,
-               {'livingdocs.source.s01.enabled':'true', 'livingdocs.source.s01.jwk-set-uri':base_s01+'/.well-known/jwks.json',
-                'livingdocs.source.s01.allow-local-http':'true', 'livingdocs.source.http.allow-insecure-transport':'true',
+               {'livingdocs.source.security.service-issuer':'urn:livingdocs:s01', 'livingdocs.source.security.service-jwks-uri':base_s01+'/.well-known/jwks.json',
+                'livingdocs.source.http.allow-insecure-transport':'true',
                 'livingdocs.github.authorization.allow-local-http':'true', 'livingdocs.github.authorization.s01-base-uri':base_s01,
                 'livingdocs.github.authorization.jwk-set-uri':base_s01+'/.well-known/jwks.json',
                 'livingdocs.github.authorization.cleanup-enabled':'false'} | ({

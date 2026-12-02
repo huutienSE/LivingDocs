@@ -1096,7 +1096,6 @@
     "business": "Accept own invitation",
     "state": "IN_PROGRESS",
     "gatewayEnabled": true
-  }
   },
   {"apiId": "githubAuthorizationContextCreate", "service": "S02", "method": "POST", "path": "/api/v1/integrations/github/authorization-contexts", "business": "Create actor/workspace-bound integration authorization context", "state": "IN_PROGRESS", "gatewayEnabled": true},
   {"apiId": "githubAuthorizationCallback", "service": "S02", "method": "GET", "path": "/api/v1/integrations/github/authorization/callback", "business": "Consume integration OAuth callback; never logs code/state/query", "state": "IN_PROGRESS", "gatewayEnabled": true},
