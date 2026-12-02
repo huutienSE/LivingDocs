@@ -172,9 +172,10 @@ class DocumentReadApiIntegrationTest extends PostgresTestSupport {
                     .method(method,HttpRequest.BodyPublishers.noBody()).build();
                 var response=http.send(request,HttpResponse.BodyHandlers.ofString());
                 boolean versionPath=path.equals(version(f));
-                problem(response,versionPath?405:403);
+                boolean draftPost=method.equals("POST") && path.equals(document(f)+"/versions");
+                problem(response,versionPath?405:draftPost?415:403);
                 assertThat(json.readTree(response.body()).path("code").asString())
-                    .isEqualTo(versionPath?"METHOD_NOT_ALLOWED":"REVIEW_FORBIDDEN");
+                    .isEqualTo(versionPath?"METHOD_NOT_ALLOWED":draftPost?"UNSUPPORTED_MEDIA_TYPE":"REVIEW_FORBIDDEN");
                 if(versionPath) assertThat(response.headers().firstValue("Allow").orElseThrow()).contains("GET");
                 else assertThat(response.headers().firstValue("Allow")).isEmpty();
             }

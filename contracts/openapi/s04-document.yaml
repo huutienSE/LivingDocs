@@ -425,43 +425,91 @@ paths:
                 $ref: '#/components/schemas/DocumentReadProblem'
     post:
       tags:
-        - S04 Public
+      - S04 Public
       operationId: api105_post
-      summary: Tạo version draft
-      description: 'LD-API-001 API-105. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Create a manual document draft
+      description: Creates a Draft, its first content revision and commit-level evidence after source verification.
+        A valid replay returns the original creation result. Live source verification depends on the API-069 adapter
+        and S01/S02 workload authorization.
       x-api-id: API-105
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
-      responses:
-        '201':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DocumentVersionView'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       parameters:
-        - name: documentId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: Scoped to operation, tenant, document and actor.
+        schema:
+          type: string
+          pattern: '^[A-Za-z0-9._:-]{1,128}$'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              $ref: '#/components/schemas/DocumentDraftRequest'
+      responses:
+        '201':
+          description: Draft created or original creation replayed
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri-reference
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            X-Correlation-ID:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentDraftCreatedApiResponse'
+        '400':
+          description: Invalid request
+          content: &draftProblem
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentDraftProblem'
+        '401':
+          description: Authentication required
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum: [Bearer]
+          content: *draftProblem
+        '403':
+          description: Author permission required
+          content: *draftProblem
+        '404':
+          description: Document, template version or source target not found in scope
+          content: *draftProblem
+        '406':
+          description: Not acceptable
+          content: *draftProblem
+        '409':
+          description: Stale source, missing repository binding, or idempotency or concurrency conflict
+          content: *draftProblem
+        '415':
+          description: Unsupported media type
+          content: *draftProblem
+        '500':
+          description: Persistence failure
+          content: *draftProblem
+        '503':
+          description: Authorization or source verification unavailable
+          content: *draftProblem
   /api/v1/document-versions/{versionId}:
     get:
       tags:
@@ -3574,6 +3622,101 @@ components:
         creatorActorRef: {type: string}
         createdAt: {type: string, format: date-time}
 
+    DocumentDraftRequest:
+      type: object
+      additionalProperties: false
+      required: [content, targetKind, targetRef, sourceRelationship]
+      properties:
+        content:
+          type: string
+          description: Non-blank initial content, stored verbatim. Maximum 262144 UTF-8 bytes.
+        contentFormat:
+          type: string
+          enum: [MARKDOWN, TEXT]
+          nullable: true
+          default: MARKDOWN
+        templateVersionId:
+          type: string
+          format: uuid
+          nullable: true
+        targetKind:
+          type: string
+          enum: [TRACKED_BRANCH, PR]
+        targetRef:
+          type: string
+          maxLength: 255
+          description: Full refs/heads/ branch ref or decimal PR number.
+        explicitSha:
+          type: string
+          nullable: true
+          pattern: '^[0-9a-fA-F]{40}$'
+          description: Optional non-zero SHA assertion against the current target head.
+        sourceRelationship:
+          type: string
+          enum: [CODE_RELATED, INDEPENDENT]
+          description: Whether the content describes code or only records repository context.
+    DocumentDraftCreatedApiResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          example: DOCUMENT_DRAFT_CREATED
+        message:
+          type: string
+          example: Document draft created
+        data:
+          $ref: '#/components/schemas/DocumentDraftCreatedResponse'
+    DocumentDraftCreatedResponse:
+      type: object
+      additionalProperties: false
+      required: [versionId, documentId, versionNo, state, revision, sourceSha, createdAt]
+      properties:
+        versionId:
+          type: string
+          format: uuid
+        documentId:
+          type: string
+          format: uuid
+        versionNo:
+          type: integer
+          format: int32
+        state:
+          type: string
+          enum: [DRAFT]
+        revision:
+          type: integer
+          format: int64
+        sourceSha:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    DocumentDraftProblem:
+      type: object
+      required: [type, title, status, detail, instance, code, correlationId]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+        code:
+          type: string
+          enum: [INVALID_REQUEST, UNAUTHENTICATED, REVIEW_FORBIDDEN, DOCUMENT_NOT_FOUND,
+            SOURCE_TARGET_NOT_FOUND, TEMPLATE_VERSION_NOT_FOUND, NOT_ACCEPTABLE, IDEMPOTENCY_CONFLICT,
+            STALE_SHA, DOCUMENT_SOURCE_REQUIRED, CONCURRENT_REVIEW, UNSUPPORTED_MEDIA_TYPE,
+            PERSISTENCE_ERROR, AUTHORIZATION_UNAVAILABLE, SOURCE_RESOLVE_UNAVAILABLE]
+        correlationId:
+          type: string
     DocumentVersionDetailsView:
       type: object
       properties:
