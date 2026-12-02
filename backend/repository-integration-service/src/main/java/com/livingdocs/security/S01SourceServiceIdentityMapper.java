@@ -17,7 +17,8 @@ public final class S01SourceServiceIdentityMapper implements SourceServiceIdenti
         String path;
         if ("workload:s01".equals(workload) && "repository-binding:verify".equals(operation)) {
             path = "/internal/v1/repository-bindings/verify";
-        } else if ("workload:s03".equals(workload) && "source:resolve".equals(operation)) {
+        } else if (("workload:s03".equals(workload) || "workload:s04".equals(workload))
+                && "source:resolve".equals(operation)) {
             path = "/internal/v1/source/resolve";
         } else if ("workload:s04".equals(workload) && "source:validate".equals(operation)) {
             path = "/internal/v1/source/validate";

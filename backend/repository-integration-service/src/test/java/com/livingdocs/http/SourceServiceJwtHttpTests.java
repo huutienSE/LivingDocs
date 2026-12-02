@@ -152,7 +152,7 @@ class SourceServiceJwtHttpTests {
                 case "audience" -> claims.audience("livingdocs-s01-internal");
                 case "issuer" -> claims.issuer("urn:other");
                 case "token-use" -> claims.claim("token_use", "user");
-                case "workload" -> claims.subject("workload:s04");
+                case "workload" -> claims.subject("workload:s02");
                 case "path" -> claims.claim("http_path", VALIDATE);
                 case "method" -> claims.claim("http_method", "GET");
                 case "workspace" -> claims.claim("workspace_id", "1-1-1-1-1");
