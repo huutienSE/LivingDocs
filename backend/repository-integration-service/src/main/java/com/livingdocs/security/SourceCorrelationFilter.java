@@ -40,7 +40,9 @@ public class SourceCorrelationFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
         } catch (RuntimeException | ServletException failure) {
             // Chuyển lỗi ngoài MVC vào GlobalExceptionHandler khi phản hồi chưa được gửi.
-            if (response.isCommitted() || !request.getServletPath().startsWith("/internal/v1/source/")) {
+            String path = request.getServletPath();
+            if (response.isCommitted()
+                    || (!path.startsWith("/internal/v1/source/") && !"/internal/v1/repository-bindings/verify".equals(path))) {
                 throw failure;
             }
             response.resetBuffer();
