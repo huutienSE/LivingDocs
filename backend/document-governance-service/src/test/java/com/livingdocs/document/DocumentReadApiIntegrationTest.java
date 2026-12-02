@@ -181,6 +181,21 @@ class DocumentReadApiIntegrationTest extends PostgresTestSupport {
             }
         }
     }
+    @Test void draftCreationFailsClosedWhenResolveAdapterIsAbsent() throws Exception {
+        var f = readable();
+        grant(f, f.tenant(), f.workspace(), List.of("DEVELOPER"),
+                List.of("WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_AUTHOR"), List.of(f.repository()));
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + document(f) + "/versions"))
+                .header("Authorization", "Bearer " + tokenFor(f)).header("X-Correlation-ID", "liv164-reads")
+                .header("Content-Type", "application/json").header("Idempotency-Key", "unavailable")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"content":"Draft","targetKind":"TRACKED_BRANCH","targetRef":"refs/heads/main","sourceRelationship":"CODE_RELATED"}
+                        """)).build();
+        var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        problem(response, 503);
+        assertThat(json.readTree(response.body()).path("code").asString()).isEqualTo("SOURCE_RESOLVE_UNAVAILABLE");
+        assertThat(scalar("SELECT count(*) FROM document.document_versions WHERE document_id=?", f.document())).isEqualTo(1L);
+    }
     @Test void staticAndRuntimeReadContractsHaveConcreteMatchingDataShapes() throws Exception {
         var f=readable();var runtime=json.readTree(get("/v3/api-docs",f,Map.of()).body());
         var options=new org.yaml.snakeyaml.LoaderOptions();options.setMaxAliasesForCollections(1000);
