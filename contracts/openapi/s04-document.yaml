@@ -429,8 +429,8 @@ paths:
       operationId: api105_post
       summary: Create a manual document draft
       description: Creates a Draft, its first content revision and commit-level evidence after source verification.
-        A valid replay returns the original creation result. Live source verification depends on the API-069 adapter
-        and S01/S02 workload authorization.
+        A valid replay returns the original creation result. Source verification uses S02 API-069
+        with an S01-issued token scoped to the document repository.
       x-api-id: API-105
       x-contract-state: IN_PROGRESS
       x-gateway-exposure: public

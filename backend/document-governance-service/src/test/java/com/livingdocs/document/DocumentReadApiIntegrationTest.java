@@ -14,7 +14,8 @@ import static org.assertj.core.api.Assertions.*;
 
 /** Real PostgreSQL/RLS and HTTP; authority is a controlled test receiver, not live S01/S02. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"spring.config.import=", "springdoc.api-docs.enabled=true", "spring.datasource.hikari.maximum-pool-size=1"})
+        properties = {"spring.config.import=", "springdoc.api-docs.enabled=true", "spring.datasource.hikari.maximum-pool-size=1",
+                "livingdocs.source-resolve.uri="})
 class DocumentReadApiIntegrationTest extends PostgresTestSupport {
     @LocalServerPort int port;
     private final JsonMapper json = new JsonMapper();
@@ -181,7 +182,7 @@ class DocumentReadApiIntegrationTest extends PostgresTestSupport {
             }
         }
     }
-    @Test void draftCreationFailsClosedWhenResolveAdapterIsAbsent() throws Exception {
+    @Test void draftCreationFailsClosedWhenResolveEndpointIsUnconfigured() throws Exception {
         var f = readable();
         grant(f, f.tenant(), f.workspace(), List.of("DEVELOPER"),
                 List.of("WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_AUTHOR"), List.of(f.repository()));

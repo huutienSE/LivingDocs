@@ -3,10 +3,8 @@ package com.livingdocs.document.client;
 import com.livingdocs.document.exception.*;
 import com.livingdocs.document.model.DocumentVersion;
 import com.livingdocs.document.model.AuthorizationDecision;
-import java.io.ByteArrayOutputStream;
 import java.net.URI;
-import java.net.http.*;
-import java.nio.ByteBuffer;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,7 +12,6 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
-import java.util.concurrent.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -26,13 +23,11 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class S01FreshAuthorizationClient {
     private static final String EVALUATE_PATH = "/internal/v1/authorization/evaluate";
-    private static final int MAX_RESPONSE_BYTES = 262144;
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(3);
     private final JsonMapper json;
     private final URI tokenEndpoint;
     private final URI evaluationEndpoint;
     private final Path secretPath;
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
-            .followRedirects(HttpClient.Redirect.NEVER).build();
 
     public S01FreshAuthorizationClient(JsonMapper json,
             @Value("${livingdocs.authorization.service-token-uri:${livingdocs.review.service-token-uri:}}") String tokenUri,
@@ -67,9 +62,6 @@ public class S01FreshAuthorizationClient {
                 || tokenEndpoint == null || evaluationEndpoint == null
                 || secretPath == null || userAccessToken == null || userAccessToken.isBlank()) throw unavailable();
         try {
-            String secret = Files.readString(secretPath, StandardCharsets.UTF_8).strip();
-            if (secret.isEmpty()) throw unavailable();
-            String basic = Base64.getEncoder().encodeToString(("s04:" + secret).getBytes(StandardCharsets.UTF_8));
             String actorHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(userAccessToken.getBytes(StandardCharsets.US_ASCII)));
             var issuance = json.createObjectNode();
@@ -82,12 +74,7 @@ public class S01FreshAuthorizationClient {
             issuance.put("repositoryConnectionId", repositoryConnectionId.toString());
             issuance.put("action", action);
             issuance.put("actorTokenSha256", actorHash);
-            var issued = post(tokenEndpoint, "Basic " + basic, null, issuance, correlationId);
-            var token = data(issued, "SERVICE_TOKEN_ISSUED");
-            if (!"Bearer".equals(text(token.path("tokenType")))
-                    || !token.path("expiresIn").isIntegralNumber() || !token.path("expiresIn").canConvertToLong()
-                    || token.path("expiresIn").asLong() <= 0 || token.path("expiresIn").asLong() > 60) throw unavailable();
-            String assertion = text(token.path("accessToken"));
+            String assertion = issueToken(issuance, correlationId);
             var evaluation = json.createObjectNode();
             evaluation.put("action", action);
             evaluation.put("tenantId", tenantId.toString());
@@ -127,26 +114,44 @@ public class S01FreshAuthorizationClient {
         }
     }
 
-    private HttpResponse<byte[]> post(URI uri, String authorization, String assertion, JsonNode body,
-                                       String correlationId) throws Exception {
-        var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(3))
-                .header("Authorization", authorization).header("Accept", "application/json")
-                .header("Content-Type", "application/json").header("Cache-Control", "no-store")
-                .header("X-Correlation-ID", correlationId)
-                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
-        if (assertion != null) request.header("X-LD-Service-Assertion", "Bearer " + assertion);
-        var pending = http.sendAsync(request.build(), ignored -> new LimitedBodySubscriber());
+    @Transactional(propagation = Propagation.NEVER)
+    public String issueSourceResolveToken(DocumentDraftSourceResolver.Scope scope, String correlationId) {
+        if (tokenEndpoint == null || secretPath == null) throw unavailable();
         try {
-            return pending.get(3, TimeUnit.SECONDS);
-        } catch (InterruptedException | TimeoutException ex) {
-            pending.cancel(true);
-            throw ex;
+            var issuance = json.createObjectNode()
+                    .put("audience", "livingdocs-s02-internal").put("operation", "source:resolve")
+                    .put("method", "POST").put("path", S02DocumentDraftSourceResolver.RESOLVE_PATH)
+                    .put("tenantId", scope.tenantId().toString()).put("workspaceId", scope.workspaceId().toString())
+                    .put("repositoryConnectionId", scope.repositoryConnectionId().toString());
+            return issueToken(issuance, correlationId);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw unavailable();
+        } catch (Exception ex) {
+            throw unavailable();
         }
     }
 
+    private String issueToken(JsonNode issuance, String correlationId) throws Exception {
+        String secret = Files.readString(secretPath, StandardCharsets.UTF_8).strip();
+        if (secret.isEmpty()) throw unavailable();
+        String basic = Base64.getEncoder().encodeToString(("s04:" + secret).getBytes(StandardCharsets.UTF_8));
+        var token = data(post(tokenEndpoint, "Basic " + basic, null, issuance, correlationId),
+                "SERVICE_TOKEN_ISSUED");
+        if (!"Bearer".equals(text(token.path("tokenType")))
+                || !token.path("expiresIn").isIntegralNumber() || !token.path("expiresIn").canConvertToLong()
+                || token.path("expiresIn").asLong() <= 0 || token.path("expiresIn").asLong() > 60) throw unavailable();
+        return text(token.path("accessToken"));
+    }
+
+    private HttpResponse<byte[]> post(URI uri, String authorization, String assertion, JsonNode body,
+                                       String correlationId) throws Exception {
+        return InternalJsonHttp.post(uri, authorization, assertion,
+                json.writeValueAsString(body), correlationId, REQUEST_TIMEOUT);
+    }
+
     private JsonNode data(HttpResponse<byte[]> response, String code) {
-        if (response.statusCode() != 200 || !response.headers().firstValue("Content-Type").orElse("")
-                .split(";", 2)[0].trim().equalsIgnoreCase("application/json")) throw unavailable();
+        if (response.statusCode() != 200 || !InternalJsonHttp.hasMediaType(response, "application/json")) throw unavailable();
         var root = json.readTree(response.body());
         if (!code.equals(text(root.path("code"))) || !root.path("data").isObject()) throw unavailable();
         return root.path("data");
@@ -177,22 +182,4 @@ public class S01FreshAuthorizationClient {
         return S01AuthorityException.unavailable();
     }
 
-    private static final class LimitedBodySubscriber implements HttpResponse.BodySubscriber<byte[]> {
-        private final CompletableFuture<byte[]> body = new CompletableFuture<>();
-        private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        private Flow.Subscription subscription;
-        @Override public CompletionStage<byte[]> getBody() { return body; }
-        @Override public void onSubscribe(Flow.Subscription subscription) { this.subscription = subscription; subscription.request(1); }
-        @Override public void onNext(List<ByteBuffer> buffers) {
-            for (var buffer : buffers) {
-                if (buffer.remaining() > MAX_RESPONSE_BYTES - bytes.size()) {
-                    subscription.cancel(); body.completeExceptionally(unavailable()); return;
-                }
-                byte[] chunk = new byte[buffer.remaining()]; buffer.get(chunk); bytes.writeBytes(chunk);
-            }
-            subscription.request(1);
-        }
-        @Override public void onError(Throwable error) { body.completeExceptionally(error); }
-        @Override public void onComplete() { body.complete(bytes.toByteArray()); }
-    }
 }

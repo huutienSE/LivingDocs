@@ -55,6 +55,10 @@ livingdocs:
     authorization-uri: ${S01_AUTHORIZATION_EVALUATION_URI:${livingdocs.review.authorization-uri:}}
     workload-secret-path: ${S04_AUTHORIZATION_WORKLOAD_SECRET_PATH:${livingdocs.review.workload-secret-path:}}
     allow-insecure-http: ${S04_AUTHORIZATION_ALLOW_INSECURE_HTTP:${livingdocs.review.allow-insecure-http:false}}
+  source-resolve:
+    uri: ${S02_SOURCE_RESOLVE_URI:}
+    allow-insecure-http: ${S04_SOURCE_RESOLVE_ALLOW_INSECURE_HTTP:false}
+    timeout-ms: ${S04_SOURCE_RESOLVE_TIMEOUT_MS:16000}
   review:
     access-context-uri: ${S01_REVIEW_ACCESS_CONTEXT_URI:}
     service-token-uri: ${S01_REVIEW_SERVICE_TOKEN_URI:}
