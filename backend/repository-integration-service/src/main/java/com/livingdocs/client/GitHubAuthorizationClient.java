@@ -28,13 +28,23 @@ public class GitHubAuthorizationClient implements AutoCloseable {
     private final JsonMapper json;
     private final HttpClient transport;
     private final RestClient http;
+    private final Duration callTimeout;
 
     public GitHubAuthorizationClient(GitHubAuthorizationProperties properties, GitHubAuthorizationIo io, JsonMapper json) {
         this.properties = properties; this.io = io; this.json = json;
-        transport = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(500)).followRedirects(HttpClient.Redirect.NEVER).build();
-        var factory = new JdkClientHttpRequestFactory(transport); factory.setReadTimeout(Duration.ofSeconds(2));
+        Duration connectTimeout = clampTimeout(properties.getConnectTimeout(), Duration.ofSeconds(2));
+        this.callTimeout = clampTimeout(properties.getCallTimeout(), Duration.ofSeconds(2));
+        transport = HttpClient.newBuilder().connectTimeout(connectTimeout).followRedirects(HttpClient.Redirect.NEVER).build();
+        var factory = new JdkClientHttpRequestFactory(transport); factory.setReadTimeout(this.callTimeout);
         http = RestClient.builder().requestFactory(factory).defaultHeader("User-Agent", "LivingDocs-S02")
                 .defaultHeader("X-GitHub-Api-Version", "2026-03-10").build();
+    }
+
+    private static Duration clampTimeout(Duration value, Duration fallback) {
+        if (value == null || value.isZero() || value.isNegative()) return fallback;
+        if (value.compareTo(Duration.ofMillis(100)) < 0) return Duration.ofMillis(100);
+        if (value.compareTo(Duration.ofSeconds(6)) > 0) return Duration.ofSeconds(6);
+        return value;
     }
 
     public GitHubUserAuthorization exchange(String code, String verifier, String correlation) {
@@ -78,7 +88,7 @@ public class GitHubAuthorizationClient implements AutoCloseable {
     }
 
     private Response response(RestClient.RequestHeadersSpec<?> request, boolean userToken) {
-        return io.call(Duration.ofSeconds(2), GitHubAuthorizationError.GITHUB_AUTHORIZATION_UNAVAILABLE, () -> {
+        return io.call(callTimeout, GitHubAuthorizationError.GITHUB_AUTHORIZATION_UNAVAILABLE, () -> {
             try {
                 return request.exchange((out, in) -> {
                     int status = in.getStatusCode().value();

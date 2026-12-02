@@ -26,6 +26,8 @@ public class GitHubAuthorizationProperties {
     private String stateKeyVersion = "v1";
     private String credentialKeyVersion = "v1";
     private java.time.Duration contextTtl = java.time.Duration.ofMinutes(15);
+    private java.time.Duration connectTimeout = java.time.Duration.ofSeconds(2);
+    private java.time.Duration callTimeout = java.time.Duration.ofSeconds(2);
     private String apiBaseUri = "https://api.github.com";
     private String oauthBaseUri = "https://github.com";
     private String appKeyReference = "";
