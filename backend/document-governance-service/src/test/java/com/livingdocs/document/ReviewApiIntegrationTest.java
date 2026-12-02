@@ -837,14 +837,25 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
                 .isInstanceOf(SQLException.class);
         assertThatThrownBy(() -> execute("INSERT INTO document.review_decisions(tenant_id,document_version_id,reviewer_identity_id,decision,round_no) VALUES (?,?,?,'RETURN_FOR_REVISION',1)",
                 f.tenant, f.version, f.actor)).isInstanceOf(SQLException.class);
+        execute("""
+                INSERT INTO document.document_draft_receipts
+                    (document_version_id,tenant_id,document_id,actor_identity_id,idempotency_key,request_sha256,response_snapshot,created_at)
+                VALUES (?,?,?,?,'receipt',repeat('a',64),'{}',CURRENT_TIMESTAMP)
+                """, f.version, f.tenant, f.document, f.actor);
         try (var connection = DriverManager.getConnection(databaseUrl(), "ld_s04_app", runtimePassword())) {
             connection.setAutoCommit(false);
             try (var sql = connection.createStatement()) {
                 try (var rows = sql.executeQuery("SELECT count(*) FROM document.document_versions")) {
                     rows.next(); assertThat(rows.getLong(1)).isZero();
                 }
+                try (var rows = sql.executeQuery("SELECT count(*) FROM document.document_draft_receipts")) {
+                    rows.next(); assertThat(rows.getLong(1)).isZero();
+                }
                 sql.execute("SELECT set_config('app.tenant_id', '" + f.tenant + "', true)");
                 try (var rows = sql.executeQuery("SELECT count(*) FROM document.document_versions")) {
+                    rows.next(); assertThat(rows.getLong(1)).isEqualTo(1);
+                }
+                try (var rows = sql.executeQuery("SELECT count(*) FROM document.document_draft_receipts")) {
                     rows.next(); assertThat(rows.getLong(1)).isEqualTo(1);
                 }
                 assertThatThrownBy(() -> sql.execute("INSERT INTO document.document_collections(tenant_id,workspace_id,name) VALUES ('"
@@ -863,9 +874,14 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
                 connection.rollback();
                 assertThatThrownBy(() -> sql.execute("DELETE FROM document.document_creation_receipts")).isInstanceOf(SQLException.class);
                 connection.rollback();
+                assertThatThrownBy(() -> sql.execute("UPDATE document.document_draft_receipts SET idempotency_key='rewrite'"))
+                        .isInstanceOf(SQLException.class);
+                connection.rollback();
+                assertThatThrownBy(() -> sql.execute("DELETE FROM document.document_draft_receipts")).isInstanceOf(SQLException.class);
+                connection.rollback();
             }
         }
-        assertThat(scalar("SELECT count(*) FROM document.flyway_schema_history WHERE success")).isEqualTo(8L);
-        assertThat(scalar("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='document' AND c.relkind='r' AND c.relrowsecurity")).isEqualTo(14L);
+        assertThat(scalar("SELECT count(*) FROM document.flyway_schema_history WHERE success")).isEqualTo(9L);
+        assertThat(scalar("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='document' AND c.relkind='r' AND c.relrowsecurity")).isEqualTo(15L);
     }
 }
