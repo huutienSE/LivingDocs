@@ -29,3 +29,12 @@ Code/test chia riêng: `17d4db0` (101), `d84983f` (104), `283d41d` (fix read err
 GET vẫn phụ thuộc S01 API-038: unavailable →503; S02 binding gián tiếp có thể hạ quyền khiến 403/404. Chưa đạt availability đọc khi S01 down; cần follow-up owner S01/S04. Current Published chờ owner API-127; không suy diễn từ state/versionNo. S03/S05 và source snapshot integration không thuộc nhóm đọc.
 
 Chưa push/PR, chưa ghi nhận Hải/lead approve. Dừng tại gate review nhóm đọc; API-105/107/108 cần chốt quyết định riêng trước khi code. Confluence là source of truth; các refinement/scope user chọn không tự thành owner-approved contract.
+
+## Chuẩn hóa DTO API-100 sau review
+
+Từ HEAD `04ccc23`, đổi `DocumentCreatedResponse` từ record sang class immutable theo backend standards, dùng getter trong controller. Giữ schema OpenAPI, field order/giá trị JSON và constructor Jackson đọc receipt cũ; MapStruct giữ nguyên interface. Không đổi service, migration hoặc các record domain/internal của nền.
+
+- Test mới dùng snapshot JSON theo DTO record cũ: decode bằng class và encode lại khớp nguyên chuỗi.
+- `.\mvnw.cmd -o -B -ntp '-Duser.timezone=UTC' clean verify`: **232 tests, 0 failures/errors/skips; BUILD SUCCESS**, gồm create/replay/restart, contract parity và regression đọc/Submit/Staff. Lượt đầu Docker chưa chạy; đã khởi động Docker Desktop rồi chạy lại thành công.
+- Gateway static validator PASS, `git diff --check` PASS; YAML không đổi. Log local: `backend/document-governance-service/api100-dto-class-verify.log`.
+- Chưa live E2E/Newman, push/PR hoặc owner approval. Bước tiếp theo vẫn là chốt dependency/nghiệp vụ API-105; không tự triển khai105 từ việc đóng đợt chỉnh sửa này.

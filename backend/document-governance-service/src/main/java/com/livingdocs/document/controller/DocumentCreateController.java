@@ -139,7 +139,7 @@ public class DocumentCreateController {
         String correlationId = (String) httpRequest.getAttribute(RequestCorrelationFilter.ATTRIBUTE);
         DocumentCreatedResponse created = documentCreationService.createDocument(
                 workspaceId, idempotencyKey, request, jwt, correlationId);
-        return ResponseEntity.created(URI.create("/api/v1/documents/" + created.documentId()))
+        return ResponseEntity.created(URI.create("/api/v1/documents/" + created.getDocumentId()))
                 .cacheControl(CacheControl.noStore())
                 .body(SuccessResponse.of(SuccessCode.DOCUMENT_CREATED, created));
     }
