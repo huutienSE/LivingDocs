@@ -15,7 +15,50 @@ qua API-038 và fresh API-039 rồi trả response/ETag gốc. Chi tiết, kiể
 [LIV-143 report](../../docs/implementation/LIV-143-submit-implementation.md).
 Collection [LIV-143 Newman](../../tests/postman/liv143-submit.postman_collection.json)
 kiểm Submit/replay/Return/resubmit/revoke/outage qua Gateway thật bằng runner local.
-Lệnh chạy, cách tạo fixture DB tạm và các blocker Gateway/fresh nằm trong report.
+Các folder cũ dùng controlled SQL fixtures; không dùng chúng để kết luận tích hợp live.
+Folder `06 Live Submit` dùng Developer/grant và S01/S02 thật, không seed DB hoặc skip request:
+
+```powershell
+# Chạy từ repository root, không commit environment chứa credential.
+python scripts/run_api113_live_newman.py --environment C:/PRIVATE/LIV-143.environment.json --ca-file C:/PRIVATE/ca.crt --output C:/PRIVATE/LIV-143-summary.json
+```
+
+Environment cần `gatewayUrl`, `liveEmail`, `livePassword`, `liveTenantId`, `liveWorkspaceId`,
+`liveRepositoryId`, `liveVersionId`, `liveHeadSha`, `liveConfigRevision`, `liveSubmitEtag`,
+`liveSubmitKey`. Fresh Submit cần Draft/key chưa dùng; chạy lại key cũ chỉ kiểm replay.
+DB readback, restart và RETURN/resubmit có evidence riêng, không tự suy ra từ Newman.
+Khi S01 chạy HTTPS, cấu hình cả `S01_AUTHORIZATION_SERVICE_TOKEN_URI` và
+`S01_AUTHORIZATION_EVALUATION_URI` sang HTTPS, đặt `S04_AUTHORIZATION_ALLOW_INSECURE_HTTP=false`.
+Namespace chung ưu tiên hơn alias Review; cấu hình alias đúng không sửa được URL chung còn sai.
+`S04_AUTHORIZATION_WORKLOAD_SECRET_PATH` phải là file secret của S04 mà process đọc được.
+
+Folder `07 Live Guards` kiểm request validation, scope và thiếu evidence/binding với
+dữ liệu test riêng; chạy bằng runner Newman thêm `--folder "07 Live Guards"`.
+Environment cần thêm `liveS04Url` và `guardBaseVersionId`, `guardNoEvidenceVersionId`,
+`guardNoBindingVersionId`, `guardForeignTenantVersionId`, `guardForeignWorkspaceVersionId`,
+`guardUngrantedRepositoryVersionId`. Gateway hiện trả 401 không có Problem body;
+folder này kiểm security denial, còn direct S04 phải trả typed Problem. Finding
+Gateway được ghi riêng, không coi toàn bộ error envelope end-to-end là PASS.
+
+Runner có DB readback dùng Docker CLI và private environment chứa `liveGuardCases`
+(map case name → versionId); không tự tạo dữ liệu hoặc đổi grants. Các case và
+credential được chuẩn bị riêng cho môi trường kiểm thử:
+
+```powershell
+python scripts/test_api113_live_guards.py --environment C:/PRIVATE/LIV-143.environment.json --ca-file C:/PRIVATE/ca.crt --phase guards --output C:/PRIVATE/guards.json
+python scripts/test_api113_live_guards.py --environment C:/PRIVATE/LIV-143.environment.json --ca-file C:/PRIVATE/ca.crt --phase concurrency --output C:/PRIVATE/concurrency.json
+# Lệnh sau chủ động dừng rồi khôi phục S01 và S02 local, không chạy trên môi trường dùng chung.
+python scripts/test_api113_live_guards.py --environment C:/PRIVATE/LIV-143.environment.json --ca-file C:/PRIVATE/ca.crt --phase outages --output C:/PRIVATE/outages.json
+```
+
+Case names: `base`, `no-evidence`, `no-binding`, `foreign-tenant`, `foreign-workspace`,
+`ungranted-repository`, `concurrent-same`, `concurrent-different`, `outage-s01`, `outage-s02`.
+Concurrency/recovery cần Draft chưa dùng; runner không reset version đã tiêu thụ.
+Outages cần thêm `liveS01Url`, `liveS02Url`; runtime S01/S02 phải đang chạy trước test.
+Nếu S02 đã health UP nhưng effective author scope chưa phục hồi, runner ghi rõ
+recovery thất bại và không tự retry mutation. Có thể quan sát scope rồi kiểm một
+Submit độc lập trên Draft chưa tiêu thụ bằng cùng lệnh với `--phase recovery`.
+Health UP không được coi là bằng chứng business authorization đã sẵn sàng.
 
 Cấu hình thêm `S01_SUBMIT_ACCESS_CONTEXT_URI` và `S04_SUBMIT_ALLOW_INSECURE_HTTP`
 (HTTP chỉ cho local). API-038 dùng chung transport/parser với Review; policy và mã lỗi vẫn riêng.

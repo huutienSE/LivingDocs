@@ -3034,5 +3034,1107 @@
     "masterDecision": "UNCHANGED",
     "remoteCi": "NOT_VERIFIED",
     "deployment": "NOT_RUN"
+  },
+  "realSubmitIntegration20261203": {
+    "develop": "b39a6f2",
+    "merge": "ef09c2c",
+    "status": "LOCAL_API113_SLICE_PASS_NOT_TASK_DONE",
+    "component": {
+      "tests": 102,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "finishedAt": "2026-12-03T14:00:08+07:00",
+      "log": "backend/document-governance-service/target/liv143-develop-live-verify.log"
+    },
+    "business": {
+      "checkedAt": "2026-12-03T07:07:16.577296+00:00",
+      "checks": [
+        {
+          "name": "Staff/Manager B cannot submit",
+          "passed": true,
+          "detail": {
+            "status": 403,
+            "code": "FORBIDDEN_SCOPE",
+            "db": "DRAFT||0|0|0"
+          }
+        },
+        {
+          "name": "Developer Submit through Gateway",
+          "passed": true,
+          "detail": {
+            "status": 200,
+            "code": "DOCUMENT_SUBMITTED"
+          }
+        },
+        {
+          "name": "Atomic DB state receipt audit",
+          "passed": true,
+          "detail": "IN_REVIEW|STAFF_REVIEW|1|1|1"
+        },
+        {
+          "name": "Exact replay",
+          "passed": true,
+          "detail": {
+            "status": 200,
+            "db": "IN_REVIEW|STAFF_REVIEW|1|1|1"
+          }
+        },
+        {
+          "name": "Idempotency conflict",
+          "passed": true,
+          "detail": {
+            "status": 409,
+            "code": "IDEMPOTENCY_CONFLICT"
+          }
+        },
+        {
+          "name": "Stale ETag",
+          "passed": true,
+          "detail": {
+            "status": 412,
+            "code": "REVISION_CONFLICT"
+          }
+        },
+        {
+          "name": "Non-Draft blocked",
+          "passed": true,
+          "detail": {
+            "status": 409,
+            "code": "STATE_TRANSITION_FORBIDDEN"
+          }
+        },
+        {
+          "name": "Existing RETURN prerequisite",
+          "passed": true,
+          "detail": {
+            "status": 200,
+            "code": "STAFF_REVIEW_RECORDED"
+          }
+        },
+        {
+          "name": "Resubmit same version preserves history",
+          "passed": true,
+          "detail": {
+            "status": 200,
+            "db": "IN_REVIEW|STAFF_REVIEW|3|2|2"
+          }
+        },
+        {
+          "name": "Fresh decision and persisted binding in audit",
+          "passed": true,
+          "detail": {
+            "hasDecisionId": true,
+            "hasSourceBinding": true
+          }
+        }
+      ]
+    },
+    "durability": {
+      "checkedAt": "2026-12-03T07:08:55.746725+00:00",
+      "revokedReplayStatus": 403,
+      "rolesRestored": true,
+      "restartReplayStatus": 200,
+      "originalSnapshotPreserved": true,
+      "businessVersionCounts": "3|2|3",
+      "newmanVersionCounts": "1|1|1",
+      "manualState": "DRAFT|0"
+    },
+    "newman": {
+      "checkedAt": "2026-12-03T07:07:33.746935+00:00",
+      "exitCode": 0,
+      "stats": {
+        "iterations": {
+          "total": 1,
+          "pending": 0,
+          "failed": 0
+        },
+        "items": {
+          "total": 6,
+          "pending": 0,
+          "failed": 0
+        },
+        "scripts": {
+          "total": 6,
+          "pending": 0,
+          "failed": 0
+        },
+        "prerequests": {
+          "total": 6,
+          "pending": 0,
+          "failed": 0
+        },
+        "requests": {
+          "total": 6,
+          "pending": 0,
+          "failed": 0
+        },
+        "tests": {
+          "total": 6,
+          "pending": 0,
+          "failed": 0
+        },
+        "assertions": {
+          "total": 6,
+          "pending": 0,
+          "failed": 0
+        },
+        "testScripts": {
+          "total": 6,
+          "pending": 0,
+          "failed": 0
+        },
+        "prerequestScripts": {
+          "total": 0,
+          "pending": 0,
+          "failed": 0
+        }
+      },
+      "failureCount": 0,
+      "checks": [
+        {
+          "name": "Login real Developer",
+          "status": 200,
+          "assertions": [
+            {
+              "name": "Real S01 login",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "Inspect effective Developer scope",
+          "status": 200,
+          "assertions": [
+            {
+              "name": "Effective author grant",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "Submit Draft with actual persisted binding",
+          "status": 200,
+          "assertions": [
+            {
+              "name": "Submit or exact existing replay",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "Exact replay",
+          "status": 200,
+          "assertions": [
+            {
+              "name": "Original response and ETag",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "Changed payload with same key",
+          "status": 409,
+          "assertions": [
+            {
+              "name": "Idempotency conflict",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "New key with stale ETag",
+          "status": 412,
+          "assertions": [
+            {
+              "name": "Stale revision denied",
+              "passed": true
+            }
+          ]
+        }
+      ],
+      "limits": [
+        "Fresh Submit requires an unused Draft/key; reruns may only prove replay.",
+        "No provisioning, SQL, DB readback, restart or full product flow in this runner."
+      ]
+    },
+    "actorProvisioning": "Dedicated Developer through S01 HTTP; grant requested by separate Owner and verified by B through real S02; A/B/C roles unchanged",
+    "preconditions": "Admin bootstrap of Draft/evidence from actual GitHub/S02 binding; no SQL VERIFIED grant; API-047/producer not exercised",
+    "failedAttempts": [
+      "Two initial grant verifications returned 503 BINDING_UNAVAILABLE; subsequent independent verification succeeded; root cause unconfirmed",
+      "Gateway request before S04 readiness returned 503 UPSTREAM_UNAVAILABLE",
+      "Submit returned 503 AUTHORIZATION_UNAVAILABLE until shared auth HTTPS URL and workload-secret mount configuration were corrected"
+    ],
+    "limits": [
+      "Repository-free DOCUMENT_AUTHOR unsupported by API-039",
+      "No atomic cross-service revocation guarantee",
+      "No new API113-to-API120 fresh PASS proof",
+      "Remote CI/reviewer/QA and production/SLA not verified",
+      "Native .env corrected; runtime evidence uses Docker, not IntelliJ"
+    ],
+    "masterDecision": "UNCHANGED",
+    "hashes": {
+      "scripts/run_api113_live_newman.py": "c5af3233740fcd324a95edbf952f22a956720cc734fd48b1e93b73b5dbe9fabc",
+      "scripts/test_api113_live_guards.py": "c3340f4a73578a23728c06384b69ae9cd239c17a214feb4f3aea4afd79128a78",
+      "tests/postman/liv143-submit.postman_collection.json": "7c8743cff8b4645d9d7b779cdd8b23fa3e34468aeb16c018485b232d4f57d22a"
+    },
+    "finalReplayRegression": {
+      "checkedAt": "2026-12-03T07:10:24.423942+00:00",
+      "exitCode": 0,
+      "stats": {
+        "iterations": {
+          "total": 1,
+          "pending": 0,
+          "failed": 0
+        },
+        "items": {
+          "total": 6,
+          "pending": 0,
+          "failed": 0
+        },
+        "scripts": {
+          "total": 6,
+          "pending": 0,
+          "failed": 0
+        },
+        "prerequests": {
+          "total": 6,
+          "pending": 0,
+          "failed": 0
+        },
+        "requests": {
+          "total": 6,
+          "pending": 0,
+          "failed": 0
+        },
+        "tests": {
+          "total": 6,
+          "pending": 0,
+          "failed": 0
+        },
+        "assertions": {
+          "total": 6,
+          "pending": 0,
+          "failed": 0
+        },
+        "testScripts": {
+          "total": 6,
+          "pending": 0,
+          "failed": 0
+        },
+        "prerequestScripts": {
+          "total": 0,
+          "pending": 0,
+          "failed": 0
+        }
+      },
+      "failureCount": 0,
+      "checks": [
+        {
+          "name": "Login real Developer",
+          "status": 200,
+          "assertions": [
+            {
+              "name": "Real S01 login",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "Inspect effective Developer scope",
+          "status": 200,
+          "assertions": [
+            {
+              "name": "Effective author grant",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "Submit Draft with actual persisted binding",
+          "status": 200,
+          "assertions": [
+            {
+              "name": "Submit or exact existing replay",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "Exact replay",
+          "status": 200,
+          "assertions": [
+            {
+              "name": "Original response and ETag",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "Changed payload with same key",
+          "status": 409,
+          "assertions": [
+            {
+              "name": "Idempotency conflict",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "New key with stale ETag",
+          "status": 412,
+          "assertions": [
+            {
+              "name": "Stale revision denied",
+              "passed": true
+            }
+          ]
+        }
+      ],
+      "limits": [
+        "Fresh Submit requires an unused Draft/key; reruns may only prove replay.",
+        "No provisioning, SQL, DB readback, restart or full product flow in this runner."
+      ]
+    },
+    "staticGateway": {
+      "status": "PASS",
+      "catalogApis": 128,
+      "publicMethodPaths": 104,
+      "routeGroups": 26,
+      "internalExposure": false,
+      "dependency": "PyYAML installed only in ignored target/liv143-check-deps; initial invocation without it was not run"
+    },
+    "runtimeLimits": {
+      "cpu": 0.5,
+      "memoryMiB": 512
+    },
+    "nativeEnv": "Shared auth HTTPS / insecure false / existing own secret path validated; native JVM launch not tested",
+    "repositoryBindingStatus": "IMPLEMENTED_AND_LOCAL_FUNCTIONALLY_VERIFIED; operational lookup instability tracked separately",
+    "bindingOperationalObservation": {
+      "date": "2026-12-03",
+      "environment": "Local S01/S02, each 0.5 CPU / 512 MiB",
+      "bindingClientTimeoutMs": 1500,
+      "probe": "Six read-only API-038 calls for the same B account, no authority mutation",
+      "results": [
+        {
+          "totalRequestMs": 2623,
+          "httpStatus": 200,
+          "repositoryEffective": false
+        },
+        {
+          "totalRequestMs": 1048,
+          "httpStatus": 200,
+          "repositoryEffective": true
+        },
+        {
+          "totalRequestMs": 426,
+          "httpStatus": 200,
+          "repositoryEffective": true
+        },
+        {
+          "totalRequestMs": 1295,
+          "httpStatus": 200,
+          "repositoryEffective": true
+        },
+        {
+          "totalRequestMs": 520,
+          "httpStatus": 200,
+          "repositoryEffective": true
+        },
+        {
+          "totalRequestMs": 369,
+          "httpStatus": 200,
+          "repositoryEffective": true
+        }
+      ],
+      "impact": "A legitimate caller can temporarily lose effective repository scope in the access snapshot when binding lookup fails",
+      "attribution": "Observed on S01-to-S02 lookup; not proof of account/DB fault or a confirmed timeout root cause",
+      "followUp": "S01 safe client failure classification/timing, correlated with S02 latency and local resource load; preserve fail-closed behavior"
+    },
+    "extendedLiveChecks": {
+      "guards": {
+        "checkedAt": "2026-12-03T07:38:55.634196+00:00",
+        "phase": "guards",
+        "checks": [
+          {
+            "name": "Missing JWT",
+            "passed": true,
+            "status": 401,
+            "code": null,
+            "dbUnchanged": true,
+            "problemContractValid": false
+          },
+          {
+            "name": "Malformed JWT",
+            "passed": true,
+            "status": 401,
+            "code": null,
+            "dbUnchanged": true,
+            "problemContractValid": false
+          },
+          {
+            "name": "Tampered actual JWT signature",
+            "passed": true,
+            "status": 401,
+            "code": null,
+            "dbUnchanged": true,
+            "problemContractValid": false
+          },
+          {
+            "name": "S04 direct missing JWT",
+            "passed": true,
+            "status": 401,
+            "code": "UNAUTHENTICATED",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "S04 direct malformed JWT",
+            "passed": true,
+            "status": 401,
+            "code": "UNAUTHENTICATED",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "S04 direct tampered JWT",
+            "passed": true,
+            "status": 401,
+            "code": "UNAUTHENTICATED",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Missing If-Match",
+            "passed": true,
+            "status": 428,
+            "code": "PRECONDITION_REQUIRED",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Malformed If-Match",
+            "passed": true,
+            "status": 400,
+            "code": "INVALID_IF_MATCH",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Weak If-Match",
+            "passed": true,
+            "status": 400,
+            "code": "INVALID_IF_MATCH",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Wildcard If-Match",
+            "passed": true,
+            "status": 400,
+            "code": "INVALID_IF_MATCH",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "ETag of a different version",
+            "passed": true,
+            "status": 412,
+            "code": "REVISION_CONFLICT",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Stale revision",
+            "passed": true,
+            "status": 412,
+            "code": "REVISION_CONFLICT",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Missing idempotency key",
+            "passed": true,
+            "status": 400,
+            "code": "INVALID_REQUEST",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Invalid idempotency key",
+            "passed": true,
+            "status": 400,
+            "code": "INVALID_REQUEST",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Oversized idempotency key",
+            "passed": true,
+            "status": 400,
+            "code": "INVALID_REQUEST",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Missing body",
+            "passed": true,
+            "status": 400,
+            "code": "INVALID_REQUEST",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Malformed JSON",
+            "passed": true,
+            "status": 400,
+            "code": "INVALID_REQUEST",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Unknown body field",
+            "passed": true,
+            "status": 400,
+            "code": "INVALID_REQUEST",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Invalid note type",
+            "passed": true,
+            "status": 400,
+            "code": "INVALID_REQUEST",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Oversized note",
+            "passed": true,
+            "status": 400,
+            "code": "INVALID_REQUEST",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Unsupported Content-Type",
+            "passed": true,
+            "status": 415,
+            "code": "UNSUPPORTED_MEDIA_TYPE",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Foreign tenant",
+            "passed": true,
+            "status": 404,
+            "code": "DOCUMENT_VERSION_NOT_FOUND",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Foreign workspace",
+            "passed": true,
+            "status": 403,
+            "code": "FORBIDDEN_SCOPE",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Ungranted repository scope",
+            "passed": true,
+            "status": 403,
+            "code": "FORBIDDEN_SCOPE",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Missing usable evidence",
+            "passed": true,
+            "status": 422,
+            "code": "SUBMIT_EVIDENCE_REQUIRED",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          },
+          {
+            "name": "Missing source config binding",
+            "passed": true,
+            "status": 422,
+            "code": "SOURCE_EVIDENCE_INSUFFICIENT",
+            "dbUnchanged": true,
+            "problemContractValid": true
+          }
+        ],
+        "externalContractFindings": [
+          {
+            "owner": "Gateway",
+            "case": "Missing JWT",
+            "finding": "401 authentication denial lacks RFC9457 Problem body; domain endpoint is not reached."
+          },
+          {
+            "owner": "Gateway",
+            "case": "Malformed JWT",
+            "finding": "401 authentication denial lacks RFC9457 Problem body; domain endpoint is not reached."
+          },
+          {
+            "owner": "Gateway",
+            "case": "Tampered actual JWT signature",
+            "finding": "401 authentication denial lacks RFC9457 Problem body; domain endpoint is not reached."
+          }
+        ]
+      },
+      "concurrency": {
+        "checkedAt": "2026-12-03T07:38:14.144966+00:00",
+        "phase": "concurrency",
+        "checks": [
+          {
+            "name": "concurrent-same",
+            "passed": true,
+            "statuses": [
+              200,
+              200
+            ],
+            "identicalReplay": true,
+            "db": {
+              "state": "IN_REVIEW",
+              "stage": "STAFF_REVIEW",
+              "revision": 1,
+              "receipts": 1,
+              "audits": 1
+            }
+          },
+          {
+            "name": "concurrent-different",
+            "passed": true,
+            "statuses": [
+              200,
+              412
+            ],
+            "identicalReplay": null,
+            "db": {
+              "state": "IN_REVIEW",
+              "stage": "STAFF_REVIEW",
+              "revision": 1,
+              "receipts": 1,
+              "audits": 1
+            }
+          }
+        ],
+        "externalContractFindings": []
+      },
+      "outages": {
+        "checkedAt": "2026-12-03T07:41:09.669065+00:00",
+        "phase": "outages",
+        "checks": [
+          {
+            "name": "outage-s01 denies mutation",
+            "passed": true,
+            "status": 503,
+            "code": "AUTHORIZATION_UNAVAILABLE",
+            "dbUnchanged": true
+          },
+          {
+            "name": "outage-s01 recovery",
+            "passed": true,
+            "status": 200,
+            "code": "DOCUMENT_SUBMITTED",
+            "db": {
+              "state": "IN_REVIEW",
+              "stage": "STAFF_REVIEW",
+              "revision": 1,
+              "receipts": 1,
+              "audits": 1
+            }
+          },
+          {
+            "name": "outage-s02 denies mutation",
+            "passed": true,
+            "status": 403,
+            "code": "FORBIDDEN_SCOPE",
+            "dbUnchanged": true
+          },
+          {
+            "name": "outage-s02 recovery",
+            "passed": false,
+            "status": 403,
+            "code": "FORBIDDEN_SCOPE",
+            "db": {
+              "state": "DRAFT",
+              "stage": null,
+              "revision": 0,
+              "receipts": 0,
+              "audits": 0
+            }
+          }
+        ],
+        "externalContractFindings": []
+      },
+      "recovery": {
+        "checkedAt": "2026-12-03T07:41:46.515753+00:00",
+        "phase": "recovery",
+        "checks": [
+          {
+            "name": "Effective authority after dependency recovery",
+            "passed": true,
+            "probes": [
+              {
+                "status": 200,
+                "effectiveAuthorScope": true
+              }
+            ]
+          },
+          {
+            "name": "S02 recovery after effective scope restored",
+            "passed": true,
+            "status": 200,
+            "code": "DOCUMENT_SUBMITTED",
+            "db": {
+              "state": "IN_REVIEW",
+              "stage": "STAFF_REVIEW",
+              "revision": 1,
+              "receipts": 1,
+              "audits": 1
+            }
+          }
+        ],
+        "externalContractFindings": [],
+        "gatewayAuthenticationProblemContract": "NOT_EVALUATED"
+      },
+      "newmanGuards": {
+        "checkedAt": "2026-12-03T07:42:08.973048+00:00",
+        "exitCode": 0,
+        "folder": "07 Live Guards",
+        "stats": {
+          "iterations": {
+            "total": 1,
+            "pending": 0,
+            "failed": 0
+          },
+          "items": {
+            "total": 27,
+            "pending": 0,
+            "failed": 0
+          },
+          "scripts": {
+            "total": 27,
+            "pending": 0,
+            "failed": 0
+          },
+          "prerequests": {
+            "total": 27,
+            "pending": 0,
+            "failed": 0
+          },
+          "requests": {
+            "total": 27,
+            "pending": 0,
+            "failed": 0
+          },
+          "tests": {
+            "total": 27,
+            "pending": 0,
+            "failed": 0
+          },
+          "assertions": {
+            "total": 27,
+            "pending": 0,
+            "failed": 0
+          },
+          "testScripts": {
+            "total": 27,
+            "pending": 0,
+            "failed": 0
+          },
+          "prerequestScripts": {
+            "total": 0,
+            "pending": 0,
+            "failed": 0
+          }
+        },
+        "failureCount": 0,
+        "checks": [
+          {
+            "name": "Login real Developer",
+            "status": 200,
+            "assertions": [
+              {
+                "name": "Real S01 login",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Missing JWT",
+            "status": 401,
+            "assertions": [
+              {
+                "name": "Authentication denied; Gateway Problem envelope tracked separately",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Malformed JWT",
+            "status": 401,
+            "assertions": [
+              {
+                "name": "Authentication denied; Gateway Problem envelope tracked separately",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Invalid JWT signature",
+            "status": 401,
+            "assertions": [
+              {
+                "name": "Authentication denied; Gateway Problem envelope tracked separately",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "S04 direct missing JWT",
+            "status": 401,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "S04 direct malformed JWT",
+            "status": 401,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "S04 direct invalid JWT",
+            "status": 401,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Missing If-Match",
+            "status": 428,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Malformed If-Match",
+            "status": 400,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Weak If-Match",
+            "status": 400,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Wildcard If-Match",
+            "status": 400,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "ETag from another version",
+            "status": 412,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Stale revision",
+            "status": 412,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Missing idempotency key",
+            "status": 400,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Invalid idempotency key",
+            "status": 400,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Oversized idempotency key",
+            "status": 400,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Missing body",
+            "status": 400,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Malformed JSON",
+            "status": 400,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Unknown field",
+            "status": 400,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Invalid note type",
+            "status": 400,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Oversized note",
+            "status": 400,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Unsupported content type",
+            "status": 415,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Foreign tenant",
+            "status": 404,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Foreign workspace",
+            "status": 403,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Ungranted repository",
+            "status": 403,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Missing evidence",
+            "status": 422,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Missing source binding config",
+            "status": 422,
+            "assertions": [
+              {
+                "name": "Typed denial",
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "limits": [
+          "Fresh Submit requires an unused Draft/key; reruns may only prove replay.",
+          "No provisioning, SQL, DB readback, restart or full product flow in this runner."
+        ]
+      },
+      "status": "SECURITY_PERSISTENCE_GUARDS_PASS; GATEWAY_401_PROBLEM_GAP; INITIAL_S02_RECOVERY_FAILED_THEN_SEPARATE_RECOVERY_PASS",
+      "priorAttempts": [
+        "guards-first-attempt.json: detected Gateway empty 401 and runner Unicode stdout error; runner corrected",
+        "guards-binding-interruption.json: missing binding test blocked earlier by 403 effective scope; DB unchanged; later full guard run reached expected 422"
+      ],
+      "preconditions": "Ten isolated test versions; backup custom dump and TOC checked; negative metadata/reference inputs intentional; real S01/S02 runtime and grants retained."
+    }
   }
 }
