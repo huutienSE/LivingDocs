@@ -36,7 +36,19 @@ Import `liv164-developer-document-e2e.postman_collection.json` vào Postman Desk
 
 Collection tự sinh `Idempotency-Key` và lưu `e2eDocumentId`, `e2eVersionId`, `resolvedSha`, `resolvedConfigRevision`, ETag và `e2eEvidenceRef` từ response. Mỗi lần chạy đầy đủ tạo một Document mới và submit một Draft test. Giữ token và secret trong environment local.
 
-Các script `setup-*-env.sh` trong `tests/postman` tạo file `*.postman_environment.json` cho từng suite. LIV-164 dùng environment tạo trong Postman hoặc dùng lại environment Resolve Binding theo bảng trên. File `.env` trong `infrastructure/docker` cấu hình các service khi chạy Compose.
+### Tạo environment bằng script
+
+Từ thư mục gốc repo, chạy lệnh sau trong Git Bash trên Windows hoặc Bash trên Linux/macOS. Script dùng Python 3.
+
+```bash
+bash tests/postman/setup-liv164-env.sh
+```
+
+Import file `PRIVATE.postman_environment.json` theo đường dẫn script in ra. File nằm dưới `backend/document-governance-service/target/liv164-postman-*/`. Điền UUID, chọn target và điền ba trường nhạy cảm trong Postman theo bảng trên. Mỗi lần gọi tạo một file riêng, sẵn các URL và giá trị mẫu từ collection.
+
+Nếu đã có thông tin fixture, đặt các biến shell `LIV164_TENANT_ID`, `LIV164_WORKSPACE_ID`, `LIV164_REPOSITORY_CONNECTION_ID`, `LIV164_COLLECTION_ID` trước khi chạy để điền sẵn UUID. Tùy chọn `LIV164_S01_BASE_URL`, `LIV164_S02_BASE_URL`, `LIV164_GATEWAY_BASE_URL` dùng khi đổi cổng. File `.env` trong `infrastructure/docker` vẫn dùng cho cấu hình service khi chạy Compose.
+
+Kiểm script bằng `python -m unittest discover -s tests/postman -p 'test_setup_liv164_env.py'` từ gốc repo.
 
 ## 3. Chạy A → B → C → D
 
@@ -56,7 +68,7 @@ Nếu thiếu JWT thứ hai, chạy A–C và ghi Folder D đang chờ. Staff PA
 
 ## 4. Chạy Newman và lưu kết quả
 
-Từ thư mục gốc repo, dùng file environment riêng có giá trị test của bạn:
+Từ thư mục gốc repo, dùng file environment riêng đã điền đủ biến test. Nếu bạn điền biến trong Postman, kiểm file dùng với Newman cũng có các giá trị local cần thiết:
 
 ```powershell
 $reportDir = 'backend/document-governance-service/target/liv164-e2e'
