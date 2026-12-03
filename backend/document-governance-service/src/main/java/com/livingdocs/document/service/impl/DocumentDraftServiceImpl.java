@@ -44,7 +44,6 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -58,7 +57,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class DocumentDraftServiceImpl implements DocumentDraftService {
     private final S01DocumentCreationAuthorizationClient authority;
-    private final ObjectProvider<DocumentDraftSourceResolver> sourceResolvers;
+    private final DocumentDraftSourceResolver sourceResolver;
     private final PlatformTransactionManager transactions;
     private final DocumentVersionRepository tenantContext;
     private final DocumentJpaRepository documents;
@@ -106,12 +105,8 @@ public class DocumentDraftServiceImpl implements DocumentDraftService {
             return replay;
         }
 
-        var resolver = sourceResolvers.getIfAvailable();
-        if (resolver == null) {
-            throw DocumentDraftException.sourceUnavailable();
-        }
         var selection = new Selection(scope, request.getTargetKind(), request.getTargetRef(), request.getExplicitSha());
-        Snapshot source = verifiedSnapshot(selection, resolver.resolve(selection, correlationId));
+        Snapshot source = verifiedSnapshot(selection, sourceResolver.resolve(selection, correlationId));
         Instant capturedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         return write.execute(tx -> {
             // A concurrent create may have committed while this request was waiting on the resolver.
