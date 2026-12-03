@@ -2709,7 +2709,7 @@ paths:
       - S02 Internal
       operationId: api069_post
       summary: Resolve authoritative source head
-      description: 'LD-API-001 API-069. Requires an S01 Service JWT for workload:s03, audience livingdocs-s02-internal
+      description: 'LD-API-001 API-069. Requires an S01 Service JWT for workload:s03 or workload:s04, audience livingdocs-s02-internal
         and operation source:resolve. The token binds the method, path, tenant, workspace and repository connection.
         Missing JWKS trust denies requests. Maximum request body 16 KiB; unknown/duplicate JSON fields are rejected.'
       x-api-id: API-069
