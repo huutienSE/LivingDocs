@@ -31,7 +31,8 @@ public class SourceController {
     private final SourceHttpMapper mapper;
 
     @PostMapping(value = "/resolve", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(operationId = "api069_post", summary = "Resolve authoritative source head")
+    @Operation(operationId = "api069_post", summary = "Resolve authoritative source head",
+            description = "Accepts scoped S01 Service JWTs from workload:s03 or workload:s04 with source:resolve.")
     public ResponseEntity<SuccessResponse<SourceSnapshotView>> resolve(@Valid @RequestBody SourceResolveHttpRequest body,
                                                                      SourceServiceAuthentication identity) {
         checkTarget(body.getTargetKind(), body.getTargetRef());
