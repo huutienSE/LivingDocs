@@ -30,7 +30,7 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-036 | S01 | `PUT` | `/api/v1/workspaces/{workspaceId}/memberships/{membershipId}/roles` | CANDIDATE | Allowlist (JWT) |
 | API-037 | S01 | `GET` | `/api/v1/workspaces/{workspaceId}/roles` | CANDIDATE | Allowlist (JWT) |
 | API-038 | S01 | `GET` | `/api/v1/users/me/access-context` | IN_PROGRESS | Allowlist (JWT); LIV-138 PR 1 |
-| API-046 | S02 | `GET` | `/api/v1/integrations/github/authorization` | CANDIDATE | Allowlist (JWT) |
+| API-046 | S02 | `GET` | `/api/v1/integrations/github/authorization` | IN_PROGRESS | Allowlist (JWT) |
 | API-047 | S02 | `POST` | `/api/v1/workspaces/{workspaceId}/repository-connections` | CANDIDATE | Allowlist (JWT) |
 | API-048 | S02 | `GET` | `/api/v1/workspaces/{workspaceId}/repository-connections` | CANDIDATE | Allowlist (JWT) |
 | API-049 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/connection` | CANDIDATE | Allowlist (JWT) |
@@ -152,3 +152,15 @@ Kiểm thử cục bộ: chạy Maven bằng JDK 21 trong `backend/identity-orga
 | Password Reset/Change | Identity proof, email delivery và credential lifecycle | S01 owner |
 | Email Verification | Mail delivery và verification state | S01 owner |
 | Domain JWT + 403 E2E | Protected S04 endpoint và quyền LIV-138/PR #26 | S04 owner cùng S01 owner |
+
+## LIV-151 onboarding helpers
+
+Catalog keys reuse the five approved operationIds; no new numeric API IDs are assigned. Gateway remains disabled for these helpers until the integration slice.
+
+| Catalog key | Method | Path | State | Gateway |
+| --- | --- | --- | --- | --- |
+| githubAuthorizationContextCreate | POST | `/api/v1/integrations/github/authorization-contexts` | IN_PROGRESS | Allowlist (JWT; callback GET uses state + cookie) |
+| githubAuthorizationCallback | GET | `/api/v1/integrations/github/authorization/callback` | IN_PROGRESS | Allowlist (JWT; callback GET uses state + cookie) |
+| githubAuthorizationInstallationsList | GET | `/api/v1/integrations/github/authorization-contexts/{contextId}/installations` | IN_PROGRESS | Allowlist (JWT; callback GET uses state + cookie) |
+| githubAuthorizationRepositoriesList | GET | `/api/v1/integrations/github/authorization-contexts/{contextId}/installations/{installationId}/repositories` | IN_PROGRESS | Allowlist (JWT; callback GET uses state + cookie) |
+| githubAuthorizationContextCancel | DELETE | `/api/v1/integrations/github/authorization-contexts/{contextId}` | IN_PROGRESS | Allowlist (JWT; callback GET uses state + cookie) |

@@ -15,7 +15,10 @@ public final class S01SourceServiceIdentityMapper implements SourceServiceIdenti
         String workload = jwt.getSubject();
         Object operation = jwt.getClaims().get("operation");
         String path;
-        if ("workload:s03".equals(workload) && "source:resolve".equals(operation)) {
+        if ("workload:s01".equals(workload) && "repository-binding:verify".equals(operation)) {
+            path = "/internal/v1/repository-bindings/verify";
+        } else if (("workload:s03".equals(workload) || "workload:s04".equals(workload))
+                && "source:resolve".equals(operation)) {
             path = "/internal/v1/source/resolve";
         } else if ("workload:s04".equals(workload) && "source:validate".equals(operation)) {
             path = "/internal/v1/source/validate";
@@ -39,7 +42,7 @@ public final class S01SourceServiceIdentityMapper implements SourceServiceIdenti
         }
         try {
             UUID id = UUID.fromString(value);
-            if (id.toString().equalsIgnoreCase(value)) {
+            if (id.toString().equalsIgnoreCase(value) && !id.equals(new UUID(0, 0))) {
                 return id;
             }
         } catch (IllegalArgumentException invalid) {

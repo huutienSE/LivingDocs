@@ -10,9 +10,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.livingdocs.config.SourceSecurityConfiguration;
 import com.livingdocs.config.SourceServiceJwtConfiguration;
+import com.livingdocs.controller.RepositoryBindingController;
 import com.livingdocs.controller.SourceController;
 import com.livingdocs.exception.SourceProblems;
+import com.livingdocs.mapper.RepositoryBindingMapperImpl;
 import com.livingdocs.mapper.SourceHttpMapperImpl;
+import com.livingdocs.model.RepositoryBindingEvidence;
 import com.livingdocs.model.SourceResolveResult;
 import com.livingdocs.model.SourceScope;
 import com.livingdocs.model.SourceValidationResult;
@@ -20,6 +23,7 @@ import com.livingdocs.model.TargetKind;
 import com.livingdocs.model.ValidationReason;
 import com.livingdocs.model.ValidationStatus;
 import com.livingdocs.security.S01SourceServiceIdentityMapper;
+import com.livingdocs.service.RepositoryBindingService;
 import com.livingdocs.service.SourceResolveService;
 import com.livingdocs.service.SourceValidationService;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -55,9 +59,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-@WebMvcTest(SourceController.class)
+@WebMvcTest({SourceController.class, RepositoryBindingController.class})
 @Import({SourceSecurityConfiguration.class, SourceServiceJwtConfiguration.class, S01SourceServiceIdentityMapper.class,
-        SourceProblems.class, SourceHttpMapperImpl.class,
+        SourceProblems.class, SourceHttpMapperImpl.class, RepositoryBindingMapperImpl.class,
         SourceServiceJwtHttpTests.SecuritySetup.class})
 class SourceServiceJwtHttpTests {
     @TestConfiguration(proxyBeanMethods = false)
@@ -66,6 +70,7 @@ class SourceServiceJwtHttpTests {
 
     private static final String RESOLVE = "/internal/v1/source/resolve";
     private static final String VALIDATE = "/internal/v1/source/validate";
+    private static final String BINDING_VERIFY = "/internal/v1/repository-bindings/verify";
     private static final String ISSUER = "urn:livingdocs:s01";
     private static final String AUDIENCE = "livingdocs-s02-internal";
     private static final String SHA = "a".repeat(40);
@@ -79,6 +84,7 @@ class SourceServiceJwtHttpTests {
     @Autowired private MockMvc mvc;
     @MockitoBean private SourceResolveService resolver;
     @MockitoBean private SourceValidationService validator;
+    @MockitoBean private RepositoryBindingService bindings;
 
     @DynamicPropertySource
     static void trust(DynamicPropertyRegistry properties) {
@@ -92,16 +98,23 @@ class SourceServiceJwtHttpTests {
         JWKS.stop(0);
     }
 
-    @Test
-    void s03CanResolveItsBoundRepository() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"workload:s03", "workload:s04"})
+    void canResolveItsBoundRepository(String workload) throws Exception {
         var scope = new SourceScope(TENANT, WORKSPACE);
         when(resolver.resolve(eq(scope), any())).thenReturn(new SourceResolveResult(
                 scope, REPOSITORY, TargetKind.BRANCH, REF, ValidationReason.CURRENT, SHA, "v1:1:1", "1"));
 
-        request(RESOLVE, token("workload:s03", "source:resolve", RESOLVE, claims -> {}), REPOSITORY)
+        request(RESOLVE, token(workload, "source:resolve", RESOLVE, claims -> {}), REPOSITORY)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("SOURCE_RESOLVED"))
-                .andExpect(jsonPath("$.data.resolvedSha").value(SHA));
+                .andExpect(jsonPath("$.data.tenantId").value(TENANT.toString()))
+                .andExpect(jsonPath("$.data.workspaceId").value(WORKSPACE.toString()))
+                .andExpect(jsonPath("$.data.repositoryConnectionId").value(REPOSITORY.toString()))
+                .andExpect(jsonPath("$.data.targetKind").value("TRACKED_BRANCH"))
+                .andExpect(jsonPath("$.data.targetRef").value(REF))
+                .andExpect(jsonPath("$.data.resolvedSha").value(SHA))
+                .andExpect(jsonPath("$.data.configRevision").value("v1:1:1"));
     }
 
     @Test
@@ -128,14 +141,17 @@ class SourceServiceJwtHttpTests {
         verifyNoInteractions(resolver, validator);
     }
 
-    @Test
-    void s03ResolveTokenCannotAccessValidateOrAnotherConnection() throws Exception {
-        String bearer = token("workload:s03", "source:resolve", RESOLVE, claims -> {});
+    @ParameterizedTest
+    @ValueSource(strings = {"workload:s03", "workload:s04"})
+    void resolveTokenCannotAccessOtherOperationsOrAnotherConnection(String workload) throws Exception {
+        String bearer = token(workload, "source:resolve", RESOLVE, claims -> {});
         request(VALIDATE, bearer, REPOSITORY).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN_SCOPE"));
+        bindingRequest(bearer, TENANT, WORKSPACE, REPOSITORY).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN_SCOPE"));
         request(RESOLVE, bearer, UUID.randomUUID()).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN_SCOPE"));
-        verifyNoInteractions(resolver, validator);
+        verifyNoInteractions(resolver, validator, bindings);
     }
 
     @ParameterizedTest
@@ -146,7 +162,7 @@ class SourceServiceJwtHttpTests {
                 case "audience" -> claims.audience("livingdocs-s01-internal");
                 case "issuer" -> claims.issuer("urn:other");
                 case "token-use" -> claims.claim("token_use", "user");
-                case "workload" -> claims.subject("workload:s04");
+                case "workload" -> claims.subject("workload:s02");
                 case "path" -> claims.claim("http_path", VALIDATE);
                 case "method" -> claims.claim("http_method", "GET");
                 case "workspace" -> claims.claim("workspace_id", "1-1-1-1-1");
@@ -156,7 +172,51 @@ class SourceServiceJwtHttpTests {
         });
         request(RESOLVE, bearer, REPOSITORY).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("INVALID_SERVICE_IDENTITY"));
-        verifyNoInteractions(resolver, validator);
+        verifyNoInteractions(resolver, validator, bindings);
+    }
+
+    @Test
+    void s01CanVerifyRepositoryBindingThroughHttpSecurity() throws Exception {
+        var scope = new SourceScope(TENANT, WORKSPACE);
+        when(bindings.verify(eq(scope), eq(REPOSITORY)))
+                .thenReturn(new RepositoryBindingEvidence(TENANT, WORKSPACE, REPOSITORY, "ACTIVE", 7L, Instant.now()));
+
+        String bearer = token("workload:s01", "repository-binding:verify", BINDING_VERIFY, claims -> {});
+        bindingRequest(bearer, TENANT, WORKSPACE, REPOSITORY)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("REPOSITORY_BINDING_VERIFIED"))
+                .andExpect(jsonPath("$.data.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.data.bindingRevision").value(7));
+    }
+
+    @Test
+    void s01BindingTokenCannotAccessSourceResolveOrValidateOrWrongScope() throws Exception {
+        String s01Token = token("workload:s01", "repository-binding:verify", BINDING_VERIFY, claims -> {});
+        request(RESOLVE, s01Token, REPOSITORY).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN_SCOPE"));
+        request(VALIDATE, s01Token, REPOSITORY).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN_SCOPE"));
+
+        String s03Token = token("workload:s03", "source:resolve", RESOLVE, claims -> {});
+        bindingRequest(s03Token, TENANT, WORKSPACE, REPOSITORY).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN_SCOPE"));
+
+        bindingRequest(s01Token, UUID.randomUUID(), WORKSPACE, REPOSITORY).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN_SCOPE"));
+        bindingRequest(s01Token, TENANT, UUID.randomUUID(), REPOSITORY).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN_SCOPE"));
+        bindingRequest(s01Token, TENANT, WORKSPACE, UUID.randomUUID()).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN_SCOPE"));
+        verifyNoInteractions(resolver, validator, bindings);
+    }
+
+    private ResultActions bindingRequest(String bearer, UUID tenant, UUID workspace, UUID connection) throws Exception {
+        return mvc.perform(post(BINDING_VERIFY).servletPath(BINDING_VERIFY)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"tenantId":"%s","workspaceId":"%s","repositoryConnectionId":"%s"}
+                        """.formatted(tenant, workspace, connection)));
     }
 
     private ResultActions request(String path, String bearer, UUID connection) throws Exception {
