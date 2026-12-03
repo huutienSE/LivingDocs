@@ -3,6 +3,16 @@
 Spring Boot 4.1.1 / Java 21 / PostgreSQL 17. Phạm vi: Staff PASS/RETURN,
 DocumentVersion, ReviewDecision, DocumentAudit và Flyway persistence.
 
+API-120 có adapter production `S02SourceReviewValidator` cho API-070. Bật bằng
+`S04_SOURCE_VALIDATION_ENABLED=true`, cấu hình `S01_SOURCE_SERVICE_TOKEN_URI`,
+`S02_SOURCE_VALIDATION_URI` (đúng internal paths, HTTPS),
+`S04_SOURCE_WORKLOAD_SECRET_PATH` ngoài Git và JVM truststore phù hợp. Adapter lấy
+target/ref/SHA/config từ version đã lưu, xin Service JWT `source:validate`, kiểm
+receipt còn hạn và fail closed khi thiếu binding/config/dependency. Không giữ
+transaction/row lock trong HTTP; khóa và kiểm lại snapshot trước khi ghi state/audit.
+Xem [report LIV-118](../../docs/implementation/LIV-118-implementation-report.md)
+để biết error mapping, timeout và điều kiện nghiệm thu live.
+
 LIV-143 bổ sung `POST /api/v1/document-versions/{versionId}/submit` (API-113):
 Developer có `DOCUMENT_AUTHOR` + `WORKSPACE_VIEW` và repository grant khi áp dụng,
 submit/resubmit `DRAFT → IN_REVIEW / STAFF_REVIEW`. Body nhận `note` nullable tối đa
@@ -143,17 +153,32 @@ không tự tạo repository ID hoặc bỏ fresh check. Hành vi này được 
 PASS mới của repository-bound document vẫn cần SourceReviewValidator đáng tin cậy.
 Thiếu adapter, unknown/expired/wrong-scope validation trả 503 SOURCE_VALIDATION_UNAVAILABLE;
 SHA khác trả 409 SOURCE_CHANGED_REVALIDATION_REQUIRED. RETURN và exact replay không gọi source check mới.
-Chưa có adapter S02 production; positive source tests dùng provider chỉ import trong test.
-LIV-143/V4 bổ sung persisted target kind/ref, config revision và capturedAt cho Submit.
-Review vẫn dùng model repositoryConnectionId/headSha; chưa có mapping/request và trust contract tới S02.
+Adapter production API-070 đã có; positive component tests dùng provider chỉ import trong test,
+không thay thế nghiệm thu live S02. Review đọc target kind/ref/config revision đã lưu trong V4
+và ánh xạ request/receipt theo API-070; HTTP diễn ra ngoài transaction, kiểm lại snapshot khi ghi.
 Legacy provenance không được tự backfill. Grant production/trusted binding thuộc LIV-162/S02,
-không được S04 tự xác nhận VERIFIED. Queue/detail/context, Manager, Publish và S02 provider ngoài slice này.
+không được S04 tự xác nhận VERIFIED. Queue/detail/context, Manager, Publish và triển khai S02 server ngoài slice này.
 
-### Kiểm chứng tích hợp S01
+### Kiểm chứng live S01/S02/GitHub
+
+Folder `06 Live source validation` trong collection API-120 đã chạy qua Gateway/S01/S02/GitHub
+thật: PASS hiện hành, replay và source stale; DB readback/restart/outage được kiểm riêng.
+Connection/version đầu vào dùng admin bootstrap bằng IDs/SHA/config thực, chưa nghiệm thu API-047/producer.
+Xem [report LIV-118](../../docs/implementation/LIV-118-implementation-report.md) và chạy:
+
+```powershell
+python scripts/run_api120_live_newman.py --environment C:/PRIVATE/LIV-118.environment.json --ca-file C:/PRIVATE/ca.crt
+```
+
+Runner không tạo fixtures/grants, không tắt certificate verification, không xuất password/JWT.
+Environment và keys giữ ngoài Git. Fresh PASS cần version STAFF_REVIEW chưa dùng key;
+chạy lại key cũ kiểm exact replay.
+
+### Harness S01 lịch sử (controlled authority, không dùng nghiệm thu hiện tại)
 
 ```powershell
 mvn -B -ntp -f backend/identity-organization-service/pom.xml package
-mvn -B -ntp -f backend/document-governance-service/pom.xml clean verify
+mvn -B -ntp -f backend/document-governance-service/pom.xml verify
 python -X utf8 scripts/test_api120_s01_integration.py
 ```
 
@@ -167,7 +192,8 @@ python -X utf8 scripts/test_api120_s01_integration.py --newman --newman-cli "$en
 
 Năm phase kiểm review, workload lỗi, revoke Staff, revoke tenant và S01 outage.
 Runner sinh environment tạm, đổi authority/credential giữa các phase, kiểm DB không ghi thêm khi deny/replay,
-rồi dọn dữ liệu nhạy cảm. Collection hiện kiểm source guard trả 503; không chứng minh positive PASS với S02 thật.
+rồi dọn dữ liệu nhạy cảm. Các folder 01–05 lịch sử kiểm source guard thiếu adapter trả 503;
+folder 06 live kiểm positive PASS và stale SHA với S02 thật bằng environment riêng.
 
 Runner dùng Java 21, Docker, Python 3.12; tạo PostgreSQL 17/Redis và chạy hai JVM riêng.
 JWT/JWKS/API-038, Service JWT issuance và API-039 gọi S01 thật.

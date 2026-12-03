@@ -739,6 +739,47 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
+    void sourceHttpRunsOutsideTransactionAndBindingRaceRollsBackDecision() throws Exception {
+        var f = fixture();
+        sourceValidator.overrides.put(f.version, version -> {
+            assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            try {
+                // This independent write must complete while validation is in flight (no S04 row locks held).
+                execute("UPDATE document.document_versions SET source_target_kind='PR', source_target_ref='42', source_config_revision='new-config' WHERE document_version_id=?", f.version);
+            } catch (Exception failure) { throw new IllegalStateException(failure); }
+            var now = Instant.now();
+            return new SourceReviewValidation("race-validation", version.tenantId(), version.workspaceId(), version.id(),
+                    version.revision(), version.repositoryConnectionId(), version.sourceSha(), now, now.plusSeconds(30));
+        });
+        problem(review(f, token(f), passBody(f), "source-binding-race", VersionEtags.format(f.version, 0)), 412, "REVISION_CONFLICT");
+        assertThat(scalar("SELECT count(*) FROM document.review_decisions WHERE document_version_id=?", f.version)).isEqualTo(0L);
+        assertThat(scalar("SELECT count(*) FROM document.document_audits WHERE document_version_id=?", f.version)).isEqualTo(0L);
+        assertThat(scalar("SELECT revision FROM document.document_versions WHERE document_version_id=?", f.version)).isEqualTo(0L);
+    }
+
+    @Test
+    void persistedSourceProvenanceFlowsIntoReceiptAuditAndResponse() throws Exception {
+        var f = fixture();
+        execute("UPDATE document.document_versions SET source_target_kind='TRACKED_BRANCH', source_target_ref='refs/heads/main', source_config_revision='config-7' WHERE document_version_id=?", f.version);
+        sourceValidator.overrides.put(f.version, version -> {
+            assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            assertThat(version.sourceTargetKind()).isEqualTo("TRACKED_BRANCH");
+            assertThat(version.sourceTargetRef()).isEqualTo("refs/heads/main");
+            assertThat(version.sourceConfigRevision()).isEqualTo("config-7");
+            var now = Instant.now();
+            return new SourceReviewValidation("persisted-receipt", version.tenantId(), version.workspaceId(), version.id(),
+                    version.revision(), version.repositoryConnectionId(), version.sourceSha(), now, now.plusSeconds(30),
+                    version.sourceTargetKind(), version.sourceTargetRef(), version.sourceConfigRevision(), "17");
+        });
+        var result = review(f, token(f), passBody(f), "persisted-source", VersionEtags.format(f.version, 0));
+        assertThat(result.statusCode()).as(result.body()).isEqualTo(200);
+        assertThat(data(result).path("sourceBinding").path("targetRef").asString()).isEqualTo("refs/heads/main");
+        assertThat(data(result).path("sourceBinding").path("configRevision").asString()).isEqualTo("config-7");
+        assertThat(scalar("SELECT metadata->'sourceValidation'->>'configRevision' FROM document.document_audits WHERE document_version_id=?", f.version)).isEqualTo("config-7");
+        assertThat(scalar("SELECT metadata->'sourceValidation'->>'sourceRevision' FROM document.document_audits WHERE document_version_id=?", f.version)).isEqualTo("17");
+    }
+
+    @Test
     void eachRequestIncludingReplayMustReloadAuthorityAndFailClosedWithoutWrites() throws Exception {
         var f = fixture();
         String jwt = token(f), etag = VersionEtags.format(f.version, 0);

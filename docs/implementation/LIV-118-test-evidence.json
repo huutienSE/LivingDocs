@@ -1941,7 +1941,7 @@
     "remoteCi": "NOT RUN",
     "deployment": "NOT RUN"
   },
-  "latestVerificationSection": "s01DevelopIntegration",
+  "latestVerificationSection": "s02SourceIntegration",
   "s01DevelopIntegration": {
     "branch": "feature/LIV-118-s04-review-state-persistence",
     "mergeCommit": "bdd09c0b0568cb33c7a0520c6655d77146115a96",
@@ -1988,6 +1988,538 @@
       "masterDecision": "UNCHANGED",
       "liveIntegration": "BLOCKED",
       "componentEvidence": "S04 mvn verify 91 tests PASS at 2026-11-30T21:54:16+07:00; runtime source unchanged since this run"
+    },
+    "supersededBy": "s02SourceIntegration; historical snapshot retained"
+  },
+  "s02SourceIntegration": {
+    "checkedAt": "2026-12-03T00:18:36+07:00",
+    "branch": "feature/LIV-118-s04-review-state-persistence",
+    "mergeCommit": "c75976f",
+    "developCommit": "b39a6f2",
+    "implementation": "PRODUCTION_HTTP_ADAPTER_IMPLEMENTED",
+    "liveIntegration": "PASS_LOCAL_API120_SLICE_WITH_BOOTSTRAPPED_PRECONDITIONS",
+    "configuration": {
+      "enabledByDefault": false,
+      "transport": "HTTPS required, JVM CA trust; no insecure runtime switch",
+      "tokenOperation": "source:validate",
+      "tokenAudience": "livingdocs-s02-internal",
+      "endpoint": "POST /internal/v1/source/validate",
+      "tokenTimeoutSeconds": 3,
+      "sourceTimeoutDefaultSeconds": 17,
+      "maxResponseBytes": 262144,
+      "cacheOrRetry": false
+    },
+    "transactionBoundary": "S01/S02 HTTP outside S04 transaction; preflight checks replay/state/revision/evidence; final locked snapshot and receipt expiry checks before atomic state/decision/snapshot/audit write",
+    "sourceBinding": "Read persisted V4 target/ref/config; incomplete legacy binding fails closed without inferred data",
+    "mavenVerify": {
+      "command": "mvn -B -ntp verify",
+      "tests": 101,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "finishedAt": "2026-12-03T00:18:36+07:00",
+      "log": "backend/document-governance-service/target/liv118-s02-adapter-verify.log",
+      "scope": "Component/regression with real PostgreSQL and controlled authority/HTTP tests; not live S02/GitHub"
+    },
+    "postman": {
+      "collection": "tests/postman/liv118-review.postman_collection.json",
+      "folder": "06 Live source validation",
+      "requests": 4,
+      "structure": "VALID",
+      "newmanLive": "PASS_LOCAL_REAL_SERVICES",
+      "provisioning": "None; requires existing real scoped actors, grants, versions, evidence, source binding and trusted endpoints",
+      "assertions": 4
+    },
+    "composeConfig": "VALID with example configuration and non-secret operator placeholders; no services deployed",
+    "liveBlockers": [
+      "API-047 connection creation and document producer not tested; real IDs/source snapshot used in explicit admin bootstrap",
+      "Source-only read App does not implement full API-046 write/checks/webhook profile",
+      "Repository-free fresh authorization contract unsupported",
+      "Manager/Publish/FE/production rollout and performance SLA not covered",
+      "Reviewer/Owner acceptance pending"
+    ],
+    "sourceAuthority": {
+      "jira": [
+        "LIV-118",
+        "LIV-122"
+      ],
+      "jiraReadAt": "2026-12-03",
+      "confluenceMaster": {
+        "pageId": "18841604",
+        "version": 1,
+        "versionAuthorAccountId": "712020:c84284bc-065c-4152-a73f-2363e6dd2ded",
+        "versionCreatedAt": "2026-11-12T18:18:11.328Z",
+        "ownerVerified": true
+      },
+      "s02ContractStatus": "INTERNAL_CANDIDATE; implemented DTO/controller/security verified at merged develop"
+    },
+    "masterDecisionFile": "UNCHANGED",
+    "hashes": {
+      "backend/document-governance-service/src/main/java/com/livingdocs/document/client/S02SourceReviewValidator.java": "86871379e5e15fa5bf2c5a01d0ebb7c72ce8110c03bf02fb15e9341cebde7c63",
+      "backend/document-governance-service/src/main/java/com/livingdocs/document/service/impl/DocumentReviewServiceImpl.java": "4c22212ec8dfac262f4701902cef41663a03e580c04e72faeb927147862cbb34",
+      "tests/postman/liv118-review.postman_collection.json": "b3ef01f5d0a7484445d7e819419b3c5ee314cefa0e7dcd0484a97acee5e6aace"
+    },
+    "developSyncVerification": {
+      "checkedAt": "2026-12-03T12:05:41+07:00",
+      "bindingReceiver": "IMPLEMENTED; exact path, scope, ACTIVE status, bindingRevision and observedAt inspected",
+      "s04ResolveToken": "IMPLEMENTED in S01 issuer and S02 receiver; not automatically used to infer missing historical binding",
+      "s04Verify": {
+        "tests": 101,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "log": "backend/document-governance-service/target/liv118-develop-b39a6f2-verify.log"
+      },
+      "s02SelectedTests": {
+        "tests": 30,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "classes": [
+          "S01WorkloadTrustTests",
+          "SourceServiceJwtHttpTests"
+        ],
+        "log": "backend/repository-integration-service/target/liv118-binding-contract-check.log"
+      },
+      "liveE2E": "NOT_RUN",
+      "s02BindingDbTests": "NOT_RUN in this check"
+    },
+    "localRuntime": {
+      "date": "2026-12-03",
+      "bundle": "C:/Users/TP/LivingDocs-local-setup/liv118-live-20261203",
+      "transport": "HTTPS and hostname validation for S01/S02/S04; trusted JVM CA store; Gateway local HTTP ingress",
+      "resourceLimitPerApplication": {
+        "cpus": 0.5,
+        "memoryMiB": 512,
+        "heapMiB": 256,
+        "hikariPool": 3
+      },
+      "database": {
+        "backup": "CUSTOM_DUMP_AND_TOC_VALIDATED",
+        "identityVersion": 9,
+        "repositoryVersion": 5,
+        "documentVersion": 7,
+        "pendingGrants": 7,
+        "grantVerificationChanged": false,
+        "pendingGrantsScope": "Other synthetic-data tenants; not account B tenant",
+        "accountBTenantRepositoryConnections": 1,
+        "accountBTenantRepositoryGrants": 1,
+        "accountBTenantRepositoryBoundVersions": 6,
+        "existingRepositoryConnections": "3 LOCAL_SYNTHETIC connections in other tenants",
+        "grantBVerification": "VERIFIED_FROM_S02_THROUGH_S01_HTTP"
+      },
+      "checks": [
+        {
+          "name": "S01 TLS health",
+          "status": 200,
+          "code": "UP"
+        },
+        {
+          "name": "S02 TLS health",
+          "status": 200,
+          "code": "UP"
+        },
+        {
+          "name": "S04 TLS health",
+          "status": 200,
+          "code": "UP"
+        },
+        {
+          "name": "S01 trusted JWKS",
+          "status": 200,
+          "code": "keys=1"
+        },
+        {
+          "name": "Existing account B login",
+          "status": 200,
+          "code": "LOGIN_SUCCEEDED"
+        },
+        {
+          "name": "Existing account B API-038",
+          "status": 200,
+          "code": "ACCESS_CONTEXT_LOADED"
+        },
+        {
+          "name": "Real S01 scoped workload token issuance",
+          "status": 200,
+          "code": "SERVICE_TOKEN_ISSUED"
+        },
+        {
+          "name": "S02 rejects existing connection outside B scope (negative probe)",
+          "status": 404,
+          "code": "UNKNOWN_CONNECTION"
+        },
+        {
+          "name": "Gateway to HTTPS S01 login",
+          "status": 200,
+          "code": "LOGIN_SUCCEEDED"
+        },
+        {
+          "name": "Gateway to HTTPS S01 API-038",
+          "status": 200,
+          "code": "ACCESS_CONTEXT_LOADED"
+        },
+        {
+          "name": "Gateway to HTTPS S04 missing-version negative probe; no resource created",
+          "status": 404,
+          "code": "DOCUMENT_VERSION_NOT_FOUND"
+        }
+      ],
+      "postmanEnvironment": "C:/Users/TP/LivingDocs-local-setup/liv118-live-20261203/LIV-118-Live-TLS.postman_environment.json",
+      "livePass": "PASS_LOCAL_REAL_GITHUB",
+      "evidenceScope": "Real services and existing credentials; negative probes do not establish current source or business PASS"
+    },
+    "realBusinessFlow": {
+      "checkedAt": "2026-12-03T05:56:25.404143+00:00",
+      "scope": "Local API-120 integration slice; real services/GitHub and administratively prepared preconditions",
+      "github": {
+        "appId": 6036734,
+        "slug": "livingdocs-s02-hai-demo-20261203",
+        "installationId": 188510746,
+        "repositoryId": 1481691923,
+        "repository": "nguyenxuanhai-arch/livingdocs-s02-demo",
+        "private": true,
+        "repositorySelection": "selected",
+        "sourcePermissions": {
+          "contents": "read",
+          "metadata": "read",
+          "pull_requests": "read"
+        }
+      },
+      "sourceTransition": {
+        "oldHead": "785f11528ca95cb2897ce7dc7c68ad461c6398d8",
+        "newHead": "50b81213ed069570f6011e4a2b78bc26111a4845"
+      },
+      "checks": [
+        {
+          "name": "Account B effective repository access",
+          "pass": true,
+          "details": {
+            "status": 200,
+            "code": "ACCESS_CONTEXT_LOADED"
+          }
+        },
+        {
+          "name": "Requester cannot self-verify grant",
+          "pass": true,
+          "details": {
+            "status": 403,
+            "code": "SELF_VERIFICATION_DENIED"
+          }
+        },
+        {
+          "name": "Staff PASS uses real API-070",
+          "pass": true,
+          "details": {
+            "status": 200,
+            "code": "STAFF_REVIEW_RECORDED"
+          }
+        },
+        {
+          "name": "PASS DB commit is atomic",
+          "pass": true,
+          "details": {
+            "state": "IN_REVIEW",
+            "stage": "MANAGER_APPROVAL",
+            "revision": 1,
+            "decisions": 1,
+            "audits": 1
+          }
+        },
+        {
+          "name": "Audit contains real S02 receipt",
+          "pass": true,
+          "details": {
+            "validationId": "8c54fbf9-a19b-43c5-bc77-85425f95abbb",
+            "sourceRevision": "1"
+          }
+        },
+        {
+          "name": "Exact replay preserves body/ETag and append counts",
+          "pass": true,
+          "details": {
+            "status": 200
+          }
+        },
+        {
+          "name": "Idempotency conflict fails closed",
+          "pass": true,
+          "details": {
+            "status": 409,
+            "code": "IDEMPOTENCY_CONFLICT"
+          }
+        },
+        {
+          "name": "RETURN commits Draft atomically",
+          "pass": true,
+          "details": {
+            "status": 200,
+            "state": {
+              "state": "DRAFT",
+              "stage": null,
+              "revision": 1,
+              "decisions": 1,
+              "audits": 1
+            }
+          }
+        },
+        {
+          "name": "Real GitHub head changed: stale PASS blocked without mutation",
+          "pass": true,
+          "details": {
+            "status": 409,
+            "code": "SOURCE_CHANGED_REVALIDATION_REQUIRED",
+            "state": {
+              "state": "IN_REVIEW",
+              "stage": "STAFF_REVIEW",
+              "revision": 0,
+              "decisions": 0,
+              "audits": 0
+            },
+            "previousHead": "785f11528ca95cb2897ce7dc7c68ad461c6398d8",
+            "newHead": "50b81213ed069570f6011e4a2b78bc26111a4845"
+          }
+        },
+        {
+          "name": "S04 restart preserves committed state and exact replay after GitHub source change",
+          "pass": true,
+          "details": {
+            "status": 200,
+            "state": "IN_REVIEW/MANAGER_APPROVAL/1"
+          }
+        },
+        {
+          "name": "Real S02 outage blocks API-120 without partial mutation",
+          "pass": true,
+          "details": {
+            "status": 403,
+            "code": "REVIEW_FORBIDDEN",
+            "state": {
+              "revision": 0,
+              "state": "IN_REVIEW",
+              "stage": "STAFF_REVIEW",
+              "decisions": 0,
+              "audits": 0
+            },
+            "boundary": "S01 effective grants/fresh binding can fail before source validation"
+          }
+        },
+        {
+          "name": "S02 recovery restores fresh authorization; RETURN succeeds with same unused key",
+          "pass": true,
+          "details": {
+            "status": 200,
+            "state": {
+              "revision": 1,
+              "state": "DRAFT",
+              "stage": null,
+              "decisions": 1,
+              "audits": 1
+            }
+          }
+        }
+      ],
+      "liveCheckCount": 12,
+      "newman": {
+        "version": "6.2.3",
+        "requests": {
+          "total": 4,
+          "pending": 0,
+          "failed": 0
+        },
+        "assertions": {
+          "total": 4,
+          "pending": 0,
+          "failed": 0
+        },
+        "failures": 0,
+        "folder": "06 Live source validation",
+        "path": "tests/postman/liv118-review.postman_collection.json",
+        "rawReport": "Private outside Git"
+      },
+      "dbReadback": {
+        "pass": {
+          "versionId": "95bac1b7-48e8-54ca-99ad-2ddf86400244",
+          "state": "IN_REVIEW",
+          "stage": "MANAGER_APPROVAL",
+          "revision": 1,
+          "decisions": 1,
+          "audits": 1
+        },
+        "return": {
+          "versionId": "88cdf63c-60b7-5604-9030-afaa28e2a4ee",
+          "state": "DRAFT",
+          "stage": null,
+          "revision": 1,
+          "decisions": 1,
+          "audits": 1
+        },
+        "stale": {
+          "versionId": "129251eb-2415-5125-ac53-451288b97f78",
+          "state": "IN_REVIEW",
+          "stage": "STAFF_REVIEW",
+          "revision": 0,
+          "decisions": 0,
+          "audits": 0
+        },
+        "outage": {
+          "versionId": "f85028cc-73c5-5930-b8d4-51924af43670",
+          "state": "DRAFT",
+          "stage": null,
+          "revision": 1,
+          "decisions": 1,
+          "audits": 1
+        },
+        "newman": {
+          "versionId": "7a2cb2f9-3ba4-5714-9ad9-14826e317f5c",
+          "state": "IN_REVIEW",
+          "stage": "MANAGER_APPROVAL",
+          "revision": 1,
+          "decisions": 1,
+          "audits": 1
+        },
+        "manual": {
+          "versionId": "712b81d9-dc79-587c-a6ac-b14211db2b14",
+          "state": "IN_REVIEW",
+          "stage": "STAFF_REVIEW",
+          "revision": 0,
+          "decisions": 0,
+          "audits": 0
+        }
+      },
+      "grantB": {
+        "verificationStatus": "VERIFIED",
+        "verificationSource": "S02",
+        "verifiedBindingRevision": 13
+      },
+      "preparation": "Explicit local admin bootstrap: API-047 and document producer were not exercised. GitHub IDs/head/content and source config were obtained from real GitHub/S02. Grants verified only through S01/S02 APIs.",
+      "initialTransient": {
+        "operation": "First grant verify",
+        "status": 503,
+        "code": "BINDING_UNAVAILABLE",
+        "subsequentIndependentRetry": 200,
+        "rootCause": "NOT_ESTABLISHED"
+      },
+      "remainingLimits": [
+        "API-047 connection creation and document producer not tested; real IDs/source snapshot used in explicit admin bootstrap",
+        "Source-only read App does not implement full API-046 write/checks/webhook profile",
+        "Repository-free fresh authorization contract unsupported",
+        "Manager/Publish/FE/production rollout and performance SLA not covered",
+        "Reviewer/Owner acceptance pending"
+      ]
+    },
+    "finalPrePushReview": {
+      "scope": "API-120 adapter/binding projection/transaction guards/tests/configuration/live collection and runner/report only",
+      "masterDecision": "UNCHANGED; checked applicable LD-D01-07, LD-D10-12, LD-D17-18",
+      "excludedFromImplementation": [
+        "API-047",
+        "document producer",
+        "S01/S02 policy changes",
+        "Manager/Publish",
+        "platform observability"
+      ],
+      "mavenVerify": {
+        "tests": 101,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "finishedAt": "2026-12-03T13:05:23+07:00",
+        "log": "backend/document-governance-service/target/liv118-final-prepush-verify.log",
+        "migrationCountAssertion": "HEAD assertion V4 retained; isolated DB tests, not existing local V7 database"
+      },
+      "reusableLiveRunner": {
+        "script": "scripts/run_api120_live_newman.py",
+        "result": {
+          "scope": "Live API-120 folder using supplied real resources; no fixture provisioning or direct SQL",
+          "newmanVersion": "6.2.3",
+          "requests": {
+            "total": 4,
+            "pending": 0,
+            "failed": 0
+          },
+          "assertions": {
+            "total": 4,
+            "pending": 0,
+            "failed": 0
+          },
+          "failureCount": 0,
+          "exitCode": 0,
+          "checks": [
+            {
+              "name": "Login with real S01 credentials",
+              "status": 200,
+              "assertions": [
+                {
+                  "name": "S01 issues actual User JWT",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "PASS with current source - real API-070",
+              "status": 200,
+              "assertions": [
+                {
+                  "name": "Current-source PASS commits Manager Approval",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Exact replay - original If-Match and key",
+              "status": 200,
+              "assertions": [
+                {
+                  "name": "Replay preserves response and ETag",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Stale source - separate version with stale persisted SHA",
+              "status": 409,
+              "assertions": [
+                {
+                  "name": "Stale source is blocked",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "limits": [
+            "PASS may be an exact replay if the provided idempotency key was already used.",
+            "Fresh PASS requires an unconsumed STAFF_REVIEW version bound to current GitHub head.",
+            "Setup/API-047/producer, database readback and restart/outage require separate evidence."
+          ]
+        },
+        "mode": "Existing used idempotency key: replay/stale regression; initial fresh live PASS recorded separately"
+      },
+      "remoteCI": "NOT_CHECKED",
+      "paths": [
+        "backend/document-governance-service/.env.example",
+        "backend/document-governance-service/README.md",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/client/S02SourceReviewValidator.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/client/SourceReviewValidator.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/dto/request/SourceValidationRequest.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/dto/response/SourceValidationReceipt.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/mapper/SourceValidationMapper.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/model/DocumentVersion.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/model/SourceReviewValidation.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/model/StaffReviewResult.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/repository/DocumentVersionRepository.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/service/SourceReviewGuard.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/service/impl/DocumentReviewServiceImpl.java",
+        "backend/document-governance-service/src/main/resources/application.yaml",
+        "backend/document-governance-service/src/test/java/com/livingdocs/document/PostgresTestSupport.java",
+        "backend/document-governance-service/src/test/java/com/livingdocs/document/ReviewApiIntegrationTest.java",
+        "backend/document-governance-service/src/test/java/com/livingdocs/document/client/S02SourceReviewValidatorTest.java",
+        "docs/implementation/LIV-118-implementation-report.md",
+        "docs/implementation/LIV-118-test-evidence.json",
+        "infrastructure/docker/.env.example",
+        "infrastructure/docker/compose.yaml",
+        "scripts/run_api120_live_newman.py",
+        "tests/postman/liv118-review.postman_collection.json"
+      ]
     }
   }
 }

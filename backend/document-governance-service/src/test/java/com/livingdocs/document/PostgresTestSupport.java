@@ -42,6 +42,7 @@ public abstract class PostgresTestSupport {
 
     static Map<String, Object> properties() {
         return Map.ofEntries(
+                Map.entry("livingdocs.source.enabled", false),
                 Map.entry("spring.datasource.url", databaseUrl()),
                 Map.entry("spring.datasource.username", "ld_s04_app"),
                 Map.entry("spring.datasource.password", runtimePassword()),

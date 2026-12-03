@@ -47,20 +47,57 @@ public class DocumentReviewServiceImpl implements DocumentReviewService {
         });
         // The read transaction is closed before either S01 internal HTTP request.
         var authorization = freshAuthorization.requireAllowed(scope, userAccessToken, correlationId);
+        // A short transaction checks replay/preconditions before any S02 network I/O.
+        var prepared = new TransactionTemplate(transactions).execute(status -> {
+            versions.setTenant(actor.tenantId());
+            var before = versions.find(versionId, actor.tenantId(), true).orElseThrow(DocumentVersionNotFoundException::new);
+            if (!authorization.appliesTo(before)) throw new ReviewRevisionConflictException();
+            actor.requireStaffReview(before);
+            var replay = replay(before, request, expectedRevision, key, actor);
+            if (replay != null) return new PreparedReview(before, replay);
+            requireNewDecision(before, request, expectedRevision);
+            return new PreparedReview(before, null);
+        });
+        if (prepared.replay() != null) return prepared.replay();
+        var validation = request.decision() == ReviewAction.PASS
+                ? sourceGuard.requireCurrent(prepared.version(), correlationId) : null;
         return new TransactionTemplate(transactions).execute(status ->
-                record(versionId, request, expectedRevision, key, actor, correlationId, authorization));
+                record(versionId, request, expectedRevision, key, actor, correlationId, authorization,
+                        prepared.version(), validation));
     }
 
     private StaffReviewResult record(UUID versionId, StaffDecisionCommand request, long expectedRevision,
                                      String key, ActorContext actor, String correlationId,
-                                     ReviewAuthorizationDecision authorization) {
+                                     ReviewAuthorizationDecision authorization, DocumentVersion prepared,
+                                     SourceReviewValidation validation) {
         versions.setTenant(actor.tenantId());
         // Serialize decisions for the same version, including retries and review-round allocation.
         // Scope rows stay share-locked so a concurrent move cannot invalidate authorization.
         var before = versions.find(versionId, actor.tenantId(), true).orElseThrow(DocumentVersionNotFoundException::new);
         if (!authorization.appliesTo(before)) throw new ReviewRevisionConflictException();
         actor.requireStaffReview(before);
-        var previous = decisions.findRequest(actor.tenantId(), versionId, actor.identityId(), key);
+        var replay = replay(before, request, expectedRevision, key, actor);
+        if (replay != null) return replay;
+        // A move or binding/state/revision change during HTTP invalidates the entire observation.
+        if (!before.equals(prepared)) throw new ReviewRevisionConflictException();
+        requireNewDecision(before, request, expectedRevision);
+        var after = before.reviewed(request.decision());
+        var now = Instant.now();
+        var decision = new ReviewDecision(UUID.randomUUID(), actor.tenantId(), versionId, actor.identityId(),
+                request.decision(), request.feedback(), decisions.nextRound(actor.tenantId(), versionId), key,
+                expectedRevision, after.revision(), after.state(), after.reviewStage(), request.evidenceRefs(), now);
+        if (validation != null) validation.requireMatches(before, Instant.now());
+        versions.update(before, after);
+        var result = StaffReviewResult.recorded(decision, before);
+        var snapshot = snapshots.encode(result);
+        decisions.insert(decision, snapshot);
+        audits.insert(new DocumentAudit(UUID.randomUUID(), before, after, actor.identityId(), decision, correlationId, now, validation, authorization));
+        return result;
+    }
+
+    private StaffReviewResult replay(DocumentVersion version, StaffDecisionCommand request, long expectedRevision,
+                                     String key, ActorContext actor) {
+        var previous = decisions.findRequest(actor.tenantId(), version.id(), actor.identityId(), key);
         if (previous.isPresent()) {
             var d = previous.get();
             if (d.expectedRevision() != expectedRevision || d.decision() != request.decision()
@@ -71,25 +108,16 @@ public class DocumentReviewServiceImpl implements DocumentReviewService {
                     .orElseThrow(ReviewReplaySnapshotUnavailableException::new);
             return snapshots.decode(snapshot);
         }
+        return null;
+    }
+
+    private void requireNewDecision(DocumentVersion before, StaffDecisionCommand request, long expectedRevision) {
         if (before.revision() != expectedRevision) throw new ReviewRevisionConflictException();
         policy.requireStaffReview(before, request.decision(), request.feedback(), request.evidenceRefs());
-        if (!versions.hasEvidence(actor.tenantId(), versionId, request.evidenceRefs())) {
+        if (!versions.hasEvidence(before.tenantId(), before.id(), request.evidenceRefs())) {
             throw new ReviewEvidenceInvalidException();
         }
-        var validation = request.decision() == ReviewAction.PASS ? sourceGuard.requireCurrent(before) : null;
-        var after = before.reviewed(request.decision());
-        var now = Instant.now();
-        var decision = new ReviewDecision(UUID.randomUUID(), actor.tenantId(), versionId, actor.identityId(),
-                request.decision(), request.feedback(), decisions.nextRound(actor.tenantId(), versionId), key,
-                expectedRevision, after.revision(), after.state(), after.reviewStage(), request.evidenceRefs(), now);
-        // Recheck expiry immediately before the conditional write; the version/scope rows remain locked.
-        if (validation != null) validation.requireMatches(before, Instant.now());
-        versions.update(before, after);
-        var result = StaffReviewResult.recorded(decision, before);
-        var snapshot = snapshots.encode(result);
-        decisions.insert(decision, snapshot);
-        audits.insert(new DocumentAudit(UUID.randomUUID(), before, after, actor.identityId(), decision, correlationId, now, validation, authorization));
-        // Repository flushes surface failures before returning; all three writes share one transaction.
-        return result;
     }
+
+    private record PreparedReview(DocumentVersion version, StaffReviewResult replay) {}
 }

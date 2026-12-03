@@ -30,6 +30,12 @@ springdoc:
   override-with-generic-response: false
 
 livingdocs:
+  source:
+    enabled: ${S04_SOURCE_VALIDATION_ENABLED:false}
+    service-token-uri: ${S01_SOURCE_SERVICE_TOKEN_URI:}
+    validation-uri: ${S02_SOURCE_VALIDATION_URI:}
+    workload-secret-path: ${S04_SOURCE_WORKLOAD_SECRET_PATH:}
+    timeout-seconds: ${S04_SOURCE_TIMEOUT_SECONDS:17}
   review:
     access-context-uri: ${S01_REVIEW_ACCESS_CONTEXT_URI:}
     service-token-uri: ${S01_REVIEW_SERVICE_TOKEN_URI:}

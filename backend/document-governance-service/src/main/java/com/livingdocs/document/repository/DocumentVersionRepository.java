@@ -41,7 +41,8 @@ public class DocumentVersionRepository {
         Object[] scope = (Object[]) scopes.getFirst();
         return Optional.of(new DocumentVersion(version.getId(), version.getTenantId(), version.getDocumentId(),
                 (UUID) scope[0], (UUID) scope[1], version.getSourceSha(), version.getState(),
-                version.getReviewStage(), version.getRevision()));
+                version.getReviewStage(), version.getRevision(), version.getSourceTargetKind(),
+                version.getSourceTargetRef(), version.getSourceConfigRevision()));
     }
 
     public void update(DocumentVersion before, DocumentVersion after) {

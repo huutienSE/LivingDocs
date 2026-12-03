@@ -27,7 +27,8 @@ public record StaffReviewResult(UUID documentId, UUID versionId, DocumentState s
 
     public static StaffReviewResult recorded(ReviewDecision decision, DocumentVersion version) {
         var binding = version.repositoryConnectionId() == null ? null
-                : new SourceBinding(version.repositoryConnectionId(), null, null, version.sourceSha(), null, null, null);
+                : new SourceBinding(version.repositoryConnectionId(), version.sourceTargetKind(), version.sourceTargetRef(),
+                        version.sourceSha(), null, version.sourceConfigRevision(), null);
         return new StaffReviewResult(version.documentId(), decision.versionId(), decision.resultingState(),
                 decision.resultingStage(), decision.resultingRevision(), binding, Receipt.recorded());
     }
