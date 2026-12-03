@@ -3448,7 +3448,7 @@
         }
       ],
       "impact": "A legitimate caller can temporarily lose effective repository scope in the access snapshot when binding lookup fails",
-      "attribution": "Observed on S01-to-S02 lookup; not proof of account/DB fault or a confirmed timeout root cause",
+      "attribution": "Superseded by bindingTimeoutRetest: diagnostic confirmed HttpTimeoutException in S02RepositoryBindingClient.lookup; not a missing grant or connection ID.",
       "followUp": "S01 safe client failure classification/timing, correlated with S02 latency and local resource load; preserve fail-closed behavior"
     },
     "extendedLiveChecks": {
@@ -4135,6 +4135,543 @@
         "guards-binding-interruption.json: missing binding test blocked earlier by 403 effective scope; DB unchanged; later full guard run reached expected 422"
       ],
       "preconditions": "Ten isolated test versions; backup custom dump and TOC checked; negative metadata/reference inputs intentional; real S01/S02 runtime and grants retained."
+    },
+    "bindingTimeoutRetest": {
+      "startedAt": "2026-12-03T11:44:11.122321+00:00",
+      "finishedAt": "2026-12-03T11:52:10.820433+00:00",
+      "summary": [
+        {
+          "name": "steady",
+          "requests": 20,
+          "scopePresent": 19,
+          "scopeOmitted": 1,
+          "minTotalRequestMs": 202,
+          "maxTotalRequestMs": 2920
+        },
+        {
+          "name": "after-s02-health-1",
+          "requests": 10,
+          "scopePresent": 8,
+          "scopeOmitted": 2,
+          "minTotalRequestMs": 84,
+          "maxTotalRequestMs": 1711
+        },
+        {
+          "name": "after-s02-health-2",
+          "requests": 10,
+          "scopePresent": 8,
+          "scopeOmitted": 2,
+          "minTotalRequestMs": 99,
+          "maxTotalRequestMs": 1895
+        },
+        {
+          "name": "normal-without-diagnostic",
+          "requests": 10,
+          "scopePresent": 10,
+          "scopeOmitted": 0,
+          "minTotalRequestMs": 204,
+          "maxTotalRequestMs": 2650
+        },
+        {
+          "name": "after-s02-health-without-diagnostic",
+          "requests": 10,
+          "scopePresent": 7,
+          "scopeOmitted": 3,
+          "minTotalRequestMs": 488,
+          "maxTotalRequestMs": 2393
+        }
+      ],
+      "confirmedFailureWindows": {
+        "events": [
+          {
+            "time": "2026-12-03T11:47:13.682+0000",
+            "exceptionClass": "java.net.http.HttpTimeoutException",
+            "method": "S02RepositoryBindingClient.lookup",
+            "message": "request timed out"
+          },
+          {
+            "time": "2026-12-03T11:47:15.386+0000",
+            "exceptionClass": "java.net.http.HttpTimeoutException",
+            "method": "S02RepositoryBindingClient.lookup",
+            "message": "request timed out"
+          },
+          {
+            "time": "2026-12-03T11:48:28.261+0000",
+            "exceptionClass": "java.net.http.HttpTimeoutException",
+            "method": "S02RepositoryBindingClient.lookup",
+            "message": "request timed out"
+          },
+          {
+            "time": "2026-12-03T11:48:29.880+0000",
+            "exceptionClass": "java.net.http.HttpTimeoutException",
+            "method": "S02RepositoryBindingClient.lookup",
+            "message": "request timed out"
+          },
+          {
+            "time": "2026-12-03T11:45:57.173+0000",
+            "exceptionClass": "java.net.http.HttpTimeoutException",
+            "method": "S02RepositoryBindingClient.lookup",
+            "message": "request timed out"
+          }
+        ],
+        "diagnosticProbeCount": 40,
+        "scopeOmissions": 5,
+        "matchedFailureWindows": 5,
+        "grantDataUnchanged": true
+      },
+      "grantDataUnchanged": true,
+      "originalRuntimeRestored": true,
+      "jvmDiagnosticDisabledAfterTest": true,
+      "requestEvidence": [
+        {
+          "name": "steady",
+          "probes": [
+            {
+              "index": 1,
+              "startedAt": "2026-12-03T11:45:54.280351+00:00",
+              "elapsedMs": 2920,
+              "status": 200,
+              "repositoryEffective": false
+            },
+            {
+              "index": 2,
+              "startedAt": "2026-12-03T11:45:57.203785+00:00",
+              "elapsedMs": 1788,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 3,
+              "startedAt": "2026-12-03T11:45:58.992672+00:00",
+              "elapsedMs": 481,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 4,
+              "startedAt": "2026-12-03T11:45:59.476128+00:00",
+              "elapsedMs": 621,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 5,
+              "startedAt": "2026-12-03T11:46:00.097865+00:00",
+              "elapsedMs": 274,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 6,
+              "startedAt": "2026-12-03T11:46:00.373830+00:00",
+              "elapsedMs": 297,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 7,
+              "startedAt": "2026-12-03T11:46:00.673411+00:00",
+              "elapsedMs": 688,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 8,
+              "startedAt": "2026-12-03T11:46:01.362771+00:00",
+              "elapsedMs": 232,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 9,
+              "startedAt": "2026-12-03T11:46:01.596899+00:00",
+              "elapsedMs": 202,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 10,
+              "startedAt": "2026-12-03T11:46:01.800070+00:00",
+              "elapsedMs": 302,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 11,
+              "startedAt": "2026-12-03T11:46:02.104056+00:00",
+              "elapsedMs": 202,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 12,
+              "startedAt": "2026-12-03T11:46:02.307489+00:00",
+              "elapsedMs": 663,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 13,
+              "startedAt": "2026-12-03T11:46:02.972990+00:00",
+              "elapsedMs": 298,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 14,
+              "startedAt": "2026-12-03T11:46:03.274197+00:00",
+              "elapsedMs": 425,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 15,
+              "startedAt": "2026-12-03T11:46:03.701415+00:00",
+              "elapsedMs": 303,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 16,
+              "startedAt": "2026-12-03T11:46:04.006094+00:00",
+              "elapsedMs": 465,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 17,
+              "startedAt": "2026-12-03T11:46:04.473368+00:00",
+              "elapsedMs": 605,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 18,
+              "startedAt": "2026-12-03T11:46:05.081040+00:00",
+              "elapsedMs": 587,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 19,
+              "startedAt": "2026-12-03T11:46:05.670213+00:00",
+              "elapsedMs": 415,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 20,
+              "startedAt": "2026-12-03T11:46:06.088003+00:00",
+              "elapsedMs": 385,
+              "status": 200,
+              "repositoryEffective": true
+            }
+          ]
+        },
+        {
+          "name": "after-s02-health-1",
+          "probes": [
+            {
+              "index": 1,
+              "startedAt": "2026-12-03T11:47:12.089212+00:00",
+              "elapsedMs": 1599,
+              "status": 200,
+              "repositoryEffective": false
+            },
+            {
+              "index": 2,
+              "startedAt": "2026-12-03T11:47:13.690508+00:00",
+              "elapsedMs": 1711,
+              "status": 200,
+              "repositoryEffective": false
+            },
+            {
+              "index": 3,
+              "startedAt": "2026-12-03T11:47:15.405546+00:00",
+              "elapsedMs": 305,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 4,
+              "startedAt": "2026-12-03T11:47:15.711747+00:00",
+              "elapsedMs": 309,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 5,
+              "startedAt": "2026-12-03T11:47:16.022780+00:00",
+              "elapsedMs": 439,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 6,
+              "startedAt": "2026-12-03T11:47:16.464373+00:00",
+              "elapsedMs": 630,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 7,
+              "startedAt": "2026-12-03T11:47:17.097571+00:00",
+              "elapsedMs": 310,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 8,
+              "startedAt": "2026-12-03T11:47:17.409697+00:00",
+              "elapsedMs": 84,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 9,
+              "startedAt": "2026-12-03T11:47:17.495272+00:00",
+              "elapsedMs": 167,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 10,
+              "startedAt": "2026-12-03T11:47:17.664631+00:00",
+              "elapsedMs": 195,
+              "status": 200,
+              "repositoryEffective": true
+            }
+          ]
+        },
+        {
+          "name": "after-s02-health-2",
+          "probes": [
+            {
+              "index": 1,
+              "startedAt": "2026-12-03T11:48:26.387524+00:00",
+              "elapsedMs": 1895,
+              "status": 200,
+              "repositoryEffective": false
+            },
+            {
+              "index": 2,
+              "startedAt": "2026-12-03T11:48:28.285827+00:00",
+              "elapsedMs": 1612,
+              "status": 200,
+              "repositoryEffective": false
+            },
+            {
+              "index": 3,
+              "startedAt": "2026-12-03T11:48:29.901900+00:00",
+              "elapsedMs": 1206,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 4,
+              "startedAt": "2026-12-03T11:48:31.109986+00:00",
+              "elapsedMs": 99,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 5,
+              "startedAt": "2026-12-03T11:48:31.210852+00:00",
+              "elapsedMs": 138,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 6,
+              "startedAt": "2026-12-03T11:48:31.350466+00:00",
+              "elapsedMs": 128,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 7,
+              "startedAt": "2026-12-03T11:48:31.480731+00:00",
+              "elapsedMs": 267,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 8,
+              "startedAt": "2026-12-03T11:48:31.749469+00:00",
+              "elapsedMs": 125,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 9,
+              "startedAt": "2026-12-03T11:48:31.876005+00:00",
+              "elapsedMs": 110,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 10,
+              "startedAt": "2026-12-03T11:48:31.987840+00:00",
+              "elapsedMs": 164,
+              "status": 200,
+              "repositoryEffective": true
+            }
+          ]
+        },
+        {
+          "name": "normal-without-diagnostic",
+          "probes": [
+            {
+              "index": 1,
+              "startedAt": "2026-12-03T11:50:24.064932+00:00",
+              "elapsedMs": 2650,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 2,
+              "startedAt": "2026-12-03T11:50:26.715676+00:00",
+              "elapsedMs": 414,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 3,
+              "startedAt": "2026-12-03T11:50:27.129942+00:00",
+              "elapsedMs": 388,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 4,
+              "startedAt": "2026-12-03T11:50:27.518599+00:00",
+              "elapsedMs": 304,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 5,
+              "startedAt": "2026-12-03T11:50:27.823148+00:00",
+              "elapsedMs": 272,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 6,
+              "startedAt": "2026-12-03T11:50:28.095715+00:00",
+              "elapsedMs": 301,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 7,
+              "startedAt": "2026-12-03T11:50:28.397431+00:00",
+              "elapsedMs": 700,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 8,
+              "startedAt": "2026-12-03T11:50:29.098414+00:00",
+              "elapsedMs": 395,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 9,
+              "startedAt": "2026-12-03T11:50:29.494163+00:00",
+              "elapsedMs": 228,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 10,
+              "startedAt": "2026-12-03T11:50:29.722013+00:00",
+              "elapsedMs": 204,
+              "status": 200,
+              "repositoryEffective": true
+            }
+          ]
+        },
+        {
+          "name": "after-s02-health-without-diagnostic",
+          "probes": [
+            {
+              "index": 1,
+              "startedAt": "2026-12-03T11:51:59.792642+00:00",
+              "elapsedMs": 1722,
+              "status": 200,
+              "repositoryEffective": false
+            },
+            {
+              "index": 2,
+              "startedAt": "2026-12-03T11:52:01.515160+00:00",
+              "elapsedMs": 1778,
+              "status": 200,
+              "repositoryEffective": false
+            },
+            {
+              "index": 3,
+              "startedAt": "2026-12-03T11:52:03.293894+00:00",
+              "elapsedMs": 2393,
+              "status": 200,
+              "repositoryEffective": false
+            },
+            {
+              "index": 4,
+              "startedAt": "2026-12-03T11:52:05.687091+00:00",
+              "elapsedMs": 1641,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 5,
+              "startedAt": "2026-12-03T11:52:07.328825+00:00",
+              "elapsedMs": 898,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 6,
+              "startedAt": "2026-12-03T11:52:08.227567+00:00",
+              "elapsedMs": 488,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 7,
+              "startedAt": "2026-12-03T11:52:08.716357+00:00",
+              "elapsedMs": 509,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 8,
+              "startedAt": "2026-12-03T11:52:09.225442+00:00",
+              "elapsedMs": 588,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 9,
+              "startedAt": "2026-12-03T11:52:09.814030+00:00",
+              "elapsedMs": 490,
+              "status": 200,
+              "repositoryEffective": true
+            },
+            {
+              "index": 10,
+              "startedAt": "2026-12-03T11:52:10.304746+00:00",
+              "elapsedMs": 515,
+              "status": 200,
+              "repositoryEffective": true
+            }
+          ],
+          "healthUpAt": "2026-12-03T11:51:59.792642+00:00"
+        }
+      ],
+      "conclusion": "Confirmed HttpTimeoutException at S01 S02RepositoryBindingClient.lookup under 1500ms budget; effective repository omitted fail-closed; scope recovers without grant changes. Local reproduction only, not proof of every environment or of a fix.",
+      "privateRawLog": "Outside Git: PRIVATE.binding-jvm-exceptions.log; only class/method/time and sanitized probes recorded here."
     }
   }
 }

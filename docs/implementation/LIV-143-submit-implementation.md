@@ -56,11 +56,11 @@ Bằng chứng chi tiết nằm trong [manifest LIV-143](LIV-143-test-evidence.j
 | Repository binding | Đã tích hợp và kiểm chứng S01 → S02. Document có repositoryConnectionId và grant hợp lệ đã Submit thành công; không chờ thêm field trong API-039 |
 | Document không gắn repository | API-039 hiện bắt buộc repositoryConnectionId cho DOCUMENT_AUTHOR; S04 chặn trường hợp null. Đây là phạm vi chưa hỗ trợ, không phải lỗi thiếu ID của bộ test đã chạy |
 | Gateway 401 | Thiếu/sai JWT bị chặn đúng nhưng Gateway không trả RFC 9457 Problem body/stable code. Direct S04 trả đúng. Finding thuộc Gateway; không kết luận error envelope toàn chặng đã đạt chuẩn |
-| Lookup binding local | Có lỗi gián đoạn: verify từng trả 503; API-038 từng tạm bỏ effective repository scope; sau S02 restart, health UP chưa bảo đảm Submit được ngay. DB không mutate trong các lần bị chặn; request độc lập sau phục hồi thành công |
+| Lookup binding local | Đã tái hiện timeout S01 → S02 với budget 1.500 ms: 5/40 lookup có diagnostic bị bỏ repository scope, cả 5 khớp HttpTimeoutException tại client lookup. Đối chứng không diagnostic: 10/10 request khi đã ổn định có scope; 3/10 request ngay sau restart S02 bị bỏ scope. Grant không đổi |
 | Thời điểm kiểm quyền | Fresh check chạy trước write transaction; không bảo đảm thu hồi quyền atomic xuyên S01 và commit S04 |
 | Review/CI | Chưa xác minh CI/reviewer/QA tại commit cuối; local tests không thay các gate này |
 
-Lookup local dùng timeout S01 mặc định 1.500 ms, S01/S02 giới hạn 0,5 CPU / 512 MiB. Evidence hiện tại chưa phân biệt được nguyên nhân transport/timeout/HTTP; không quy lỗi cho tài khoản hoặc DB và không coi lượt sau thành công là đã xử lý độ ổn định. Cần diagnostic chặng S01 → S02 khi đánh giá môi trường.
+Kiểm chứng lại ngày 03/12: JVM ghi `java.net.http.HttpTimeoutException: request timed out` tại `S02RepositoryBindingClient.lookup`, khớp timestamp cả 5 request mất scope trong lượt diagnostic. Sau mỗi vòng restart S02 có diagnostic, hai request đầu sau health UP timeout; tám request sau có scope đúng. Đã chạy đối chứng không diagnostic như bảng trên và khôi phục cấu hình gốc. Fingerprint toàn bộ repository grants trước/sau giống nhau. Đây là timeout của lookup dưới cấu hình local 0,5 CPU / 512 MiB và budget 1.500 ms; không phải grant bị mất hoặc thiếu repository ID. Kết quả không suy thành lỗi trên mọi máy, cũng không phải bằng chứng timeout đã được sửa. Tổng thời gian API-038 không được dùng làm latency riêng của S02 hoặc SLA.
 
 ## Cấu hình và chạy lại
 
