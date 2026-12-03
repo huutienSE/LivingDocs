@@ -61,17 +61,21 @@ public final class DocumentDraftRequest {
         this.explicitSha = sha == null ? null : sha.toLowerCase(Locale.ROOT);
         this.sourceRelationship = parseEnum(DraftSourceRelationship.class, text(sourceRelationship, "sourceRelationship"));
 
-        if (this.content == null || this.content.codePoints().allMatch(cp ->
-                Character.isWhitespace(cp) || Character.isSpaceChar(cp))
-                || this.content.indexOf(0) >= 0 || !StandardCharsets.UTF_8.newEncoder().canEncode(this.content)
-                || this.content.getBytes(StandardCharsets.UTF_8).length > MAX_CONTENT_BYTES) {
-            throw invalid("Content must be non-blank valid UTF-8 text of at most 262144 bytes.");
-        }
+        validateContent(this.content);
         if (!this.targetKind.accepts(this.targetRef) || !StandardCharsets.UTF_8.newEncoder().canEncode(this.targetRef)) {
             throw invalid("Target reference is invalid for the selected target kind.");
         }
         if (sha != null && !isCommitSha(sha)) {
             throw invalid("Explicit SHA must be a non-zero 40-digit hexadecimal commit SHA.");
+        }
+    }
+
+    static void validateContent(String content) {
+        if (content == null || content.codePoints().allMatch(cp ->
+                Character.isWhitespace(cp) || Character.isSpaceChar(cp))
+                || content.indexOf(0) >= 0 || !StandardCharsets.UTF_8.newEncoder().canEncode(content)
+                || content.getBytes(StandardCharsets.UTF_8).length > MAX_CONTENT_BYTES) {
+            throw invalid("Content must be non-blank valid UTF-8 text of at most 262144 bytes.");
         }
     }
 
@@ -84,7 +88,7 @@ public final class DocumentDraftRequest {
         throw invalid("Unknown request field is not allowed.");
     }
 
-    private static String text(JsonNode node, String field) {
+    static String text(JsonNode node, String field) {
         if (node == null || node.isNull()) return null;
         if (!node.isString()) throw invalid("Request field '" + field + "' must be a string.");
         return node.asString();

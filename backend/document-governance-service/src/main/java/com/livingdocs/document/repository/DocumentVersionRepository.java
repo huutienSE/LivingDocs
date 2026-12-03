@@ -74,11 +74,19 @@ public class DocumentVersionRepository {
         return ((Number) query.getSingleResult()).longValue() == evidenceIds.size();
     }
 
-    /** Content edits keep workflow unchanged but must advance the optimistic-lock revision. */
     public DocumentVersion contentEdited(DocumentVersion before) {
+        return incrementContentRevision(before, DocumentState.IN_REVIEW, ReviewStage.STAFF_REVIEW);
+    }
+
+    public DocumentVersion draftContentEdited(DocumentVersion before) {
+        return incrementContentRevision(before, DocumentState.DRAFT, null);
+    }
+
+    /** Content edits keep workflow unchanged but must advance the optimistic-lock revision. */
+    private DocumentVersion incrementContentRevision(DocumentVersion before, DocumentState state, ReviewStage stage) {
         var row = versions.findById(before.id()).orElseThrow(DocumentVersionNotFoundException::new);
         if (!row.getTenantId().equals(before.tenantId()) || row.getRevision() != before.revision()
-                || row.getState() != DocumentState.IN_REVIEW || row.getReviewStage() != ReviewStage.STAFF_REVIEW)
+                || row.getState() != state || row.getReviewStage() != stage)
             throw new ReviewRevisionConflictException();
         // The caller already holds the version/scope locks. Hibernate owns the @Version increment.
         entities.lock(row, jakarta.persistence.LockModeType.PESSIMISTIC_FORCE_INCREMENT);

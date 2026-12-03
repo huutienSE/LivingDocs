@@ -612,27 +612,78 @@ paths:
       tags:
         - S04 Public
       operationId: api107_patch
-      summary: Sửa nội dung Draft
-      description: 'LD-API-001 API-107. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Replace the content of a document draft
+      description: Replaces the complete content on the same Draft version after current author authorization.
+        An identical replacement with a current If-Match returns the current revision without appending history.
       x-api-id: API-107
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Draft content updated or unchanged
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            X-Correlation-ID:
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '412': *id001
-        '422': *id001
-        '428': *id001
+                $ref: '#/components/schemas/DocumentDraftContentApiResponse'
+        '400':
+          description: Invalid request or If-Match
+          content: &draftContentProblem
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentDraftContentProblem'
+        '401':
+          description: Authentication required
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum: [Bearer]
+          content: *draftContentProblem
+        '403':
+          description: Author permission required
+          content: *draftContentProblem
+        '404':
+          description: Version missing or inaccessible
+          content: *draftContentProblem
+        '405':
+          description: Method not allowed
+          headers:
+            Allow:
+              schema:
+                type: string
+          content: *draftContentProblem
+        '406':
+          description: Not acceptable
+          content: *draftContentProblem
+        '409':
+          description: Draft state, content snapshot or concurrency conflict
+          content: *draftContentProblem
+        '412':
+          description: If-Match version or revision mismatch
+          content: *draftContentProblem
+        '415':
+          description: Unsupported media type
+          content: *draftContentProblem
+        '428':
+          description: If-Match required
+          content: *draftContentProblem
+        '500':
+          description: Persistence failure
+          content: *draftContentProblem
+        '503':
+          description: Authorization unavailable
+          content: *draftContentProblem
       security:
         - bearerAuth: []
       parameters:
@@ -642,19 +693,18 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
         - name: If-Match
           in: header
           required: true
           schema:
             type: string
-          description: 'Strong version ETag or complete API-116 context ETag. Checks embedded version revision, not context digest. Missing: 428; stale revision: 412.'
+          description: Strong version ETag for this version. Checks the embedded revision.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              $ref: '#/components/schemas/VersionContentPatch'
   /api/v1/document-versions/{versionId}/evidence:
     get:
       tags:
@@ -3715,6 +3765,51 @@ components:
             SOURCE_TARGET_NOT_FOUND, TEMPLATE_VERSION_NOT_FOUND, NOT_ACCEPTABLE, IDEMPOTENCY_CONFLICT,
             STALE_SHA, DOCUMENT_SOURCE_REQUIRED, CONCURRENT_REVIEW, UNSUPPORTED_MEDIA_TYPE,
             PERSISTENCE_ERROR, AUTHORIZATION_UNAVAILABLE, SOURCE_RESOLVE_UNAVAILABLE]
+        correlationId:
+          type: string
+    VersionContentPatch:
+      type: object
+      additionalProperties: false
+      required: [content]
+      properties:
+        content:
+          type: string
+          description: Complete non-blank replacement, stored verbatim in the existing format. Maximum 262144 UTF-8 bytes. NUL is forbidden.
+    DocumentDraftContentApiResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          description: DOCUMENT_DRAFT_CONTENT_UPDATED for a saved edit or DOCUMENT_DRAFT_CONTENT_UNCHANGED for unchanged content.
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DocumentVersionView'
+    DocumentDraftContentProblem:
+      type: object
+      required: [type, title, status, detail, instance, code, correlationId]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+        code:
+          type: string
+          enum: [INVALID_REQUEST, INVALID_IF_MATCH, UNAUTHENTICATED, REVIEW_FORBIDDEN, DOCUMENT_VERSION_NOT_FOUND,
+            METHOD_NOT_ALLOWED, NOT_ACCEPTABLE, STATE_TRANSITION_FORBIDDEN, EDIT_SNAPSHOT_UNAVAILABLE,
+            CONCURRENT_REVIEW, REVISION_CONFLICT, UNSUPPORTED_MEDIA_TYPE, PRECONDITION_REQUIRED, PERSISTENCE_ERROR,
+            AUTHORIZATION_UNAVAILABLE]
         correlationId:
           type: string
     DocumentVersionDetailsView:

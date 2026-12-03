@@ -18,6 +18,8 @@ public enum SuccessCode {
     DOCUMENT_LOADED("DOCUMENT_LOADED", "Document loaded"),
     DOCUMENT_CREATED("DOCUMENT_CREATED", "Document created"),
     DOCUMENT_DRAFT_CREATED("DOCUMENT_DRAFT_CREATED", "Document draft created"),
+    DOCUMENT_DRAFT_CONTENT_UPDATED("DOCUMENT_DRAFT_CONTENT_UPDATED", "Document draft content updated"),
+    DOCUMENT_DRAFT_CONTENT_UNCHANGED("DOCUMENT_DRAFT_CONTENT_UNCHANGED", "Document draft content unchanged"),
     STAFF_MINOR_EDITED("STAFF_MINOR_EDITED", "Staff correction recorded");
 
     private final String wireCode;
