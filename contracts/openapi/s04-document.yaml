@@ -710,25 +710,60 @@ paths:
       tags:
         - S04 Public
       operationId: api108_get
-      summary: Đọc version evidence
-      description: 'LD-API-001 API-108. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Persisted evidence for the exact document version
+      description: Reads the pinned Source Binding and evidence attached to this version after S01 API-038
+        document-scope authorization. Newest attachments are first with UUID as a tie-breaker.
+        Stored source and artifact references are identifiers. Manual drafts provide commit-level
+        or repository context evidence.
       x-api-id: API-108
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Paged version evidence
+          headers:
+            Cache-Control: *api106_id001
+            X-Correlation-ID: *api106_id002
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DocumentEvidenceView'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
+                $ref: '#/components/schemas/DocumentEvidenceViewApiResponse'
+        '400':
+          description: Invalid ID or query
+          content: &documentEvidenceProblem
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '401':
+          description: Authentication required
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum: [Bearer]
+          content: *documentEvidenceProblem
+        '403':
+          description: Document read permission required
+          content: *documentEvidenceProblem
+        '404':
+          description: Resource absent or outside scope
+          content: *documentEvidenceProblem
+        '405':
+          description: Method not allowed
+          headers:
+            Allow:
+              schema:
+                type: string
+          content: *documentEvidenceProblem
+        '406':
+          description: Not acceptable
+          content: *documentEvidenceProblem
+        '500':
+          description: Persistence failure
+          content: *documentEvidenceProblem
+        '503':
+          description: Authorization unavailable
+          content: *documentEvidenceProblem
       security:
         - bearerAuth: []
       parameters:
@@ -738,7 +773,21 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 20
   /api/v1/document-versions/{versionId}/changes:
     get:
       tags:
@@ -2861,19 +2910,6 @@ components:
           type: string
         data:
           $ref: '#/components/schemas/ReviewQueueView'
-    EvidenceView:
-      type: object
-      required:
-        - ref
-      properties:
-        ref:
-          type: string
-          format: uuid
-          description: S04 document_evidence_id, không phải source ref/string tự do
-        label:
-          type: string
-        kind:
-          type: string
     ReviewContextView:
       type: object
       additionalProperties: false
@@ -3220,10 +3256,20 @@ components:
         totalElements:
           type: integer
           minimum: 0
+    DocumentEvidenceViewApiResponse:
+      type: object
+      properties:
+        code:
+          type: string
+          example: DOCUMENT_EVIDENCE_LOADED
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DocumentEvidenceView'
     DocumentEvidenceView:
       type: object
-      description: CANDIDATE S04 evidence refs must be UUID backed by tenant/version; source binding is immutable
-        evidence.
+      additionalProperties: false
+      required: [versionId, sourceBinding, evidence, page, size, totalElements]
       properties:
         versionId:
           type: string
@@ -3233,7 +3279,20 @@ components:
         evidence:
           type: array
           items:
-            $ref: '#/components/schemas/EvidenceView'
+            $ref: '#/components/schemas/ReviewContextEvidence'
+        page:
+          type: integer
+          format: int32
+          minimum: 0
+        size:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
     SubmitReviewRequest:
       type: object
       description: 'LIV-143: action transition is server-determined; client cannot choose target state.'

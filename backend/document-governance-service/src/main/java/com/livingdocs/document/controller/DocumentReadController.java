@@ -65,11 +65,29 @@ public class DocumentReadController {
             @Valid @ParameterObject @ModelAttribute
             DocumentVersionsQuery query,
             @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
-        if (request.getParameterMap().entrySet().stream().anyMatch(e -> !java.util.Set.of("page", "size").contains(e.getKey())
-                || e.getValue().length != 1 || e.getValue()[0].isBlank()))
-            throw new ReviewRequestException(ReviewErrorCode.INVALID_REQUEST, "Only single page/size parameters are accepted.");
+        requirePageParameters(request);
         var view = service.versions(documentId, authority.resolve(jwt, (String) request.getAttribute(RequestCorrelationFilter.ATTRIBUTE)), query);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(SuccessResponse.of(SuccessCode.DOCUMENT_VERSIONS_LOADED, view));
+    }
+
+    @GetMapping(value = "/api/v1/document-versions/{versionId}/evidence", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(operationId = "api108_get", summary = "Persisted evidence for the exact document version")
+    @ApiResponse(responseCode = "200", description = "Paged version evidence", useReturnTypeSchema = true,
+            headers = {@Header(name = "Cache-Control", schema = @Schema(type = "string", allowableValues = "no-store")),
+                       @Header(name = "X-Correlation-ID", schema = @Schema(type = "string"))})
+    @ApiResponse(responseCode = "401", description = "Authentication required",
+            headers = @Header(name = "WWW-Authenticate", schema = @Schema(type = "string", allowableValues = "Bearer")),
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class)))
+    @ApiResponse(responseCode = "405", description = "Method not allowed",
+            headers = @Header(name = "Allow", schema = @Schema(type = "string")),
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class)))
+    public ResponseEntity<SuccessResponse<DocumentEvidenceView>> evidence(@PathVariable UUID versionId,
+            @Valid @ParameterObject @ModelAttribute DocumentVersionsQuery query,
+            @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        requirePageParameters(request);
+        var view = service.evidence(versionId, authority.resolve(jwt, (String) request.getAttribute(RequestCorrelationFilter.ATTRIBUTE)), query);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(SuccessResponse.of(SuccessCode.DOCUMENT_EVIDENCE_LOADED, view));
     }
 
     @GetMapping(value = "/api/v1/documents/{documentId}", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -80,5 +98,10 @@ public class DocumentReadController {
         if (!request.getParameterMap().isEmpty()) throw new ReviewRequestException(ReviewErrorCode.INVALID_REQUEST, "No query parameters accepted.");
         var view = service.document(documentId, authority.resolve(jwt, (String) request.getAttribute(RequestCorrelationFilter.ATTRIBUTE)));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(SuccessResponse.of(SuccessCode.DOCUMENT_LOADED, view));
+    }
+    private static void requirePageParameters(HttpServletRequest request) {
+        if (request.getParameterMap().entrySet().stream().anyMatch(e -> !java.util.Set.of("page", "size").contains(e.getKey())
+                || e.getValue().length != 1 || e.getValue()[0].isBlank()))
+            throw new ReviewRequestException(ReviewErrorCode.INVALID_REQUEST, "Only single page/size parameters are accepted.");
     }
 }

@@ -6,9 +6,12 @@ import com.livingdocs.document.dto.request.DocumentVersionsQuery;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import com.livingdocs.document.dto.response.DocumentDetailsView;
+import com.livingdocs.document.dto.response.DocumentEvidenceView;
 import com.livingdocs.document.entity.DocumentEntity;
 import com.livingdocs.document.exception.*;
 import com.livingdocs.document.mapper.DocumentReadMapper;
+import com.livingdocs.document.mapper.ReviewContextMapper;
+import com.livingdocs.document.model.DocumentVersion;
 import com.livingdocs.document.model.S01AccessContext;
 import com.livingdocs.document.repository.*;
 import com.livingdocs.document.security.DocumentReadPolicy;
@@ -27,6 +30,8 @@ public class DocumentReadServiceImpl implements DocumentReadService {
     private final DocumentVersionJpaRepository versions;
     private final DocumentReadMapper mapper;
     private final DocumentContentRevisionJpaRepository contents;
+    private final DocumentEvidenceJpaRepository evidence;
+    private final ReviewContextMapper reviewContextMapper;
 
     @Override
     public DocumentDetailsView document(UUID documentId, S01AccessContext actor) {
@@ -40,27 +45,46 @@ public class DocumentReadServiceImpl implements DocumentReadService {
     public DocumentVersionPage versions(UUID documentId, S01AccessContext actor,
             DocumentVersionsQuery query) {
         scopedDocument(documentId, actor);
-        if (query.getPage() < 0 || query.getSize() < 1 || query.getSize() > 100
-                || (long) query.getPage() * query.getSize() > Integer.MAX_VALUE)
-            throw new ReviewRequestException(ReviewErrorCode.INVALID_REQUEST, "Invalid version page or size.");
         var page = versions.findByTenantIdAndDocumentId(actor.tenantId(), documentId,
-                PageRequest.of(query.getPage(), query.getSize(),
-                        Sort.by("versionNo").descending()));
+                versionPage(query, Sort.by("versionNo").descending()));
         return new DocumentVersionPage(documentId,
                 page.getContent().stream().map(mapper::summary).toList(), page.getNumber(), page.getSize(), page.getTotalElements());
     }
 
     @Override
     public DocumentVersionDetailsView version(UUID versionId, S01AccessContext actor) {
+        scopedVersion(versionId, actor);
+        var version = versions.findById(versionId).orElseThrow(DocumentVersionNotFoundException::new);
+        var content = contents.findFirstByTenantIdAndVersionIdOrderByRevisionNoDesc(actor.tenantId(), versionId).orElse(null);
+        return mapper.version(version, content);
+    }
+
+    @Override
+    public DocumentEvidenceView evidence(UUID versionId, S01AccessContext actor, DocumentVersionsQuery query) {
+        var scope = scopedVersion(versionId, actor);
+        var version = versions.findById(versionId).orElseThrow(DocumentVersionNotFoundException::new);
+        var page = evidence.findByTenantIdAndVersionId(actor.tenantId(), versionId,
+                versionPage(query, Sort.by(Sort.Order.desc("attachedAt"), Sort.Order.asc("id"))));
+        return new DocumentEvidenceView(versionId, reviewContextMapper.binding(scope, version),
+                page.map(reviewContextMapper::evidence).getContent(), page.getNumber(), page.getSize(),
+                page.getTotalElements());
+    }
+
+    private DocumentVersion scopedVersion(UUID versionId, S01AccessContext actor) {
         var grants = DocumentReadPolicy.grants(actor);
         if (grants.isEmpty()) throw new DocumentReadException(ReviewErrorCode.REVIEW_FORBIDDEN, "Document read permission is required.");
         scopes.setTenant(actor.tenantId());
         scopes.setQueryTimeout(2000);
         var scope = scopes.find(versionId, actor.tenantId(), false).orElseThrow(DocumentVersionNotFoundException::new);
         if (!DocumentReadPolicy.permits(grants, scope.workspaceId(), scope.repositoryConnectionId())) throw new DocumentVersionNotFoundException();
-        var version = versions.findById(versionId).orElseThrow(DocumentVersionNotFoundException::new);
-        var content = contents.findFirstByTenantIdAndVersionIdOrderByRevisionNoDesc(actor.tenantId(), versionId).orElse(null);
-        return mapper.version(version, content);
+        return scope;
+    }
+
+    private static PageRequest versionPage(DocumentVersionsQuery query, Sort order) {
+        if (query.getPage() < 0 || query.getSize() < 1 || query.getSize() > 100
+                || (long) query.getPage() * query.getSize() > Integer.MAX_VALUE)
+            throw new ReviewRequestException(ReviewErrorCode.INVALID_REQUEST, "Invalid version page or size.");
+        return PageRequest.of(query.getPage(), query.getSize(), order);
     }
 
     private DocumentEntity scopedDocument(UUID documentId, S01AccessContext actor) {
