@@ -27,7 +27,6 @@ import org.springframework.web.bind.annotation.*;
 
 @ApiResponses({
     @ApiResponse(responseCode = "400", description = "Invalid ID or query", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class))),
-    @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class))),
     @ApiResponse(responseCode = "403", description = "Document read permission required", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class))),
     @ApiResponse(responseCode = "404", description = "Resource absent or outside scope", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class))),
     @ApiResponse(responseCode = "406", description = "Not acceptable", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class))),
@@ -42,6 +41,7 @@ public class DocumentReadController {
 
     @GetMapping(value = "/api/v1/document-versions/{versionId}", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "api106_get", summary = "Exact document version and its latest persisted content")
+    @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class)))
     @Parameter(name = "If-None-Match", in = ParameterIn.HEADER,
             schema = @Schema(type = "string"), description = "Complete representation ETag; authorization is checked before 304")
     @ApiResponse(responseCode = "200", description = "Scoped version content", useReturnTypeSchema = true, headers = {@Header(name = "Cache-Control", schema = @Schema(type = "string", allowableValues = "no-store")), @Header(name = "X-Correlation-ID", schema = @Schema(type = "string")), @Header(name = "ETag", schema = @Schema(type = "string"))})
@@ -60,6 +60,7 @@ public class DocumentReadController {
 
     @GetMapping(value = "/api/v1/documents/{documentId}/versions", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "api104_get", summary = "Document version summaries, newest first")
+    @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class)))
     @ApiResponse(responseCode = "200", description = "Paged version history", useReturnTypeSchema = true, headers = {@Header(name = "Cache-Control", schema = @Schema(type = "string", allowableValues = "no-store")), @Header(name = "X-Correlation-ID", schema = @Schema(type = "string"))})
     public ResponseEntity<SuccessResponse<DocumentVersionPage>> versions(@PathVariable UUID documentId,
             @Valid @ParameterObject @ModelAttribute
@@ -92,6 +93,7 @@ public class DocumentReadController {
 
     @GetMapping(value = "/api/v1/documents/{documentId}", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "api101_get", summary = "Document metadata and latest version; current Published is deferred")
+    @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class)))
     @ApiResponse(responseCode = "200", description = "Scoped document metadata", useReturnTypeSchema = true, headers = {@Header(name = "Cache-Control", schema = @Schema(type = "string", allowableValues = "no-store")), @Header(name = "X-Correlation-ID", schema = @Schema(type = "string"))})
     public ResponseEntity<SuccessResponse<DocumentDetailsView>> document(@PathVariable UUID documentId,
             @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
