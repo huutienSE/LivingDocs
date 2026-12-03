@@ -21,15 +21,62 @@ lấy từ canonical S04 DB, không nhận actor/scope/target state từ client.
 Submit đọc evidence bằng JPA/JPQL có tenant/version scope và provenance qua field
 read-only của Entity; không còn native SQL trong `DocumentSubmitRepository`.
 State, submit receipt và audit commit cùng transaction; exact replay kiểm quyền lại
-qua API-038 và trả response/ETag gốc. Chi tiết, kiểm chứng và giới hạn:
+qua API-038 và fresh API-039 rồi trả response/ETag gốc. Chi tiết, kiểm chứng và giới hạn:
 [LIV-143 report](../../docs/implementation/LIV-143-submit-implementation.md).
 Collection [LIV-143 Newman](../../tests/postman/liv143-submit.postman_collection.json)
 kiểm Submit/replay/Return/resubmit/revoke/outage qua Gateway thật bằng runner local.
-Lệnh chạy, cách tạo fixture DB tạm và các blocker Gateway/fresh nằm trong report.
+Các folder cũ dùng controlled SQL fixtures; không dùng chúng để kết luận tích hợp live.
+Folder `06 Live Submit` dùng Developer/grant và S01/S02 thật, không seed DB hoặc skip request:
+
+```powershell
+# Chạy từ repository root, không commit environment chứa credential.
+python scripts/run_api113_live_newman.py --environment C:/PRIVATE/LIV-143.environment.json --ca-file C:/PRIVATE/ca.crt --output C:/PRIVATE/LIV-143-summary.json
+```
+
+Environment cần `gatewayUrl`, `liveEmail`, `livePassword`, `liveTenantId`, `liveWorkspaceId`,
+`liveRepositoryId`, `liveVersionId`, `liveHeadSha`, `liveConfigRevision`, `liveSubmitEtag`,
+`liveSubmitKey`. Fresh Submit cần Draft/key chưa dùng; chạy lại key cũ chỉ kiểm replay.
+DB readback, restart và RETURN/resubmit có evidence riêng, không tự suy ra từ Newman.
+Khi S01 chạy HTTPS, cấu hình cả `S01_AUTHORIZATION_SERVICE_TOKEN_URI` và
+`S01_AUTHORIZATION_EVALUATION_URI` sang HTTPS, đặt `S04_AUTHORIZATION_ALLOW_INSECURE_HTTP=false`.
+Namespace chung ưu tiên hơn alias Review; cấu hình alias đúng không sửa được URL chung còn sai.
+`S04_AUTHORIZATION_WORKLOAD_SECRET_PATH` phải là file secret của S04 mà process đọc được.
+
+Folder `07 Live Guards` kiểm request validation, scope và thiếu evidence/binding với
+dữ liệu test riêng; chạy bằng runner Newman thêm `--folder "07 Live Guards"`.
+Environment cần thêm `liveS04Url` và `guardBaseVersionId`, `guardNoEvidenceVersionId`,
+`guardNoBindingVersionId`, `guardForeignTenantVersionId`, `guardForeignWorkspaceVersionId`,
+`guardUngrantedRepositoryVersionId`. Gateway hiện trả 401 không có Problem body;
+folder này kiểm security denial, còn direct S04 phải trả typed Problem. Finding
+Gateway được ghi riêng, không coi toàn bộ error envelope end-to-end là PASS.
+
+Runner có DB readback dùng Docker CLI và private environment chứa `liveGuardCases`
+(map case name → versionId); không tự tạo dữ liệu hoặc đổi grants. Các case và
+credential được chuẩn bị riêng cho môi trường kiểm thử:
+
+```powershell
+python scripts/test_api113_live_guards.py --environment C:/PRIVATE/LIV-143.environment.json --ca-file C:/PRIVATE/ca.crt --phase guards --output C:/PRIVATE/guards.json
+python scripts/test_api113_live_guards.py --environment C:/PRIVATE/LIV-143.environment.json --ca-file C:/PRIVATE/ca.crt --phase concurrency --output C:/PRIVATE/concurrency.json
+# Lệnh sau chủ động dừng rồi khôi phục S01 và S02 local, không chạy trên môi trường dùng chung.
+python scripts/test_api113_live_guards.py --environment C:/PRIVATE/LIV-143.environment.json --ca-file C:/PRIVATE/ca.crt --phase outages --output C:/PRIVATE/outages.json
+```
+
+Case names: `base`, `no-evidence`, `no-binding`, `foreign-tenant`, `foreign-workspace`,
+`ungranted-repository`, `concurrent-same`, `concurrent-different`, `outage-s01`, `outage-s02`.
+Concurrency/recovery cần Draft chưa dùng; runner không reset version đã tiêu thụ.
+Outages cần thêm `liveS01Url`, `liveS02Url`; runtime S01/S02 phải đang chạy trước test.
+Nếu S02 đã health UP nhưng effective author scope chưa phục hồi, runner ghi rõ
+recovery thất bại và không tự retry mutation. Có thể quan sát scope rồi kiểm một
+Submit độc lập trên Draft chưa tiêu thụ bằng cùng lệnh với `--phase recovery`.
+Health UP không được coi là bằng chứng business authorization đã sẵn sàng.
 
 Cấu hình thêm `S01_SUBMIT_ACCESS_CONTEXT_URI` và `S04_SUBMIT_ALLOW_INSECURE_HTTP`
-(HTTP chỉ cho local). API-038 là snapshot, chưa thay cho evaluator API-039;
-Submit chưa gọi current-SHA API-070. Không suy ra fresh/source guards chỉ cần trước Publish.
+(HTTP chỉ cho local). API-038 dùng chung transport/parser với Review; policy và mã lỗi vẫn riêng.
+Submit bắt buộc Service JWT/API-039 action DOCUMENT_AUTHOR, kể cả replay. Shared fresh client dùng
+`livingdocs.authorization.*` cho cả hai action của cùng workload s04, có fallback cấu hình Review cũ.
+Repository-free Submit trả 503 AUTHORIZATION_UNAVAILABLE vì S01 yêu cầu repository scope.
+Read transaction đóng trước HTTP; write transaction khóa/kiểm lại scope/revision/state, lưu audit authorization.
+Không có atomic revocation xuyên service. Submit chưa gọi current-SHA API-070.
 
 ## API và transaction
 
@@ -133,12 +180,14 @@ Audit metadata ghi authorization decisionId/action/scope/authzRevision/evaluated
 S01 ALLOW không tạo atomic transaction với S04; chưa bảo đảm instant revocation xuyên service.
 
 Cấu hình issuer/JWKS/audience: S01_ISSUER_URI, S01_JWK_SET_URI, S04_TOKEN_AUDIENCE.
-Cấu hình client: S01_REVIEW_ACCESS_CONTEXT_URI, S01_REVIEW_SERVICE_TOKEN_URI,
-S01_REVIEW_AUTHORIZATION_URI và S04_REVIEW_WORKLOAD_SECRET_PATH. Workload ID là s04;
+Cấu hình API-038 Review: S01_REVIEW_ACCESS_CONTEXT_URI. Fresh authorization dùng chung:
+S01_AUTHORIZATION_SERVICE_TOKEN_URI, S01_AUTHORIZATION_EVALUATION_URI,
+S04_AUTHORIZATION_WORKLOAD_SECRET_PATH và S04_AUTHORIZATION_ALLOW_INSECURE_HTTP. Workload ID là s04;
 S01 giữ BCrypt hash và issuance policy, caller đọc secret riêng ngoài Git. Không mount private key S01.
 Compose dùng S04_WORKLOAD_SECRETS_DIR chứa s04.secret và mount read-only vào /run/secrets/s04.
 
-Mặc định HTTPS; HTTP local phải bật S04_REVIEW_ALLOW_INSECURE_HTTP=true.
+Mặc định HTTPS; fresh HTTP local phải bật S04_AUTHORIZATION_ALLOW_INSECURE_HTTP=true.
+API-038 Review vẫn dùng S04_REVIEW_ALLOW_INSECURE_HTTP; cấu hình Review cũ là fallback cho fresh khi chưa đặt cấu hình chung.
 Hai internal URI cùng trusted origin; không follow redirect. Mỗi response tối đa 256 KiB,
 connect timeout 2 giây, deadline toàn response 3 giây; decision timestamp có tolerance clock skew 5 giây.
 API-039 200 DENY trả 403 REVIEW_FORBIDDEN. Workload credential/assertion lỗi, thiếu config,

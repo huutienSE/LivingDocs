@@ -68,7 +68,7 @@ public class DocumentReviewServiceImpl implements DocumentReviewService {
 
     private StaffReviewResult record(UUID versionId, StaffDecisionCommand request, long expectedRevision,
                                      String key, ActorContext actor, String correlationId,
-                                     ReviewAuthorizationDecision authorization, DocumentVersion prepared,
+                                     AuthorizationDecision authorization, DocumentVersion prepared,
                                      SourceReviewValidation validation) {
         versions.setTenant(actor.tenantId());
         // Serialize decisions for the same version, including retries and review-round allocation.
