@@ -109,6 +109,116 @@ class DocumentReadApiIntegrationTest extends PostgresTestSupport {
         problem(get("/api/v1/documents/"+UUID.randomUUID()+"/versions",f,Map.of()),404);
     }
     private String version(Fixture f) { return "/api/v1/document-versions/"+f.version(); }
+
+    @Test void evidencePagesUseExactVersionAndDeterministicOrder() throws Exception {
+        var f = readable();
+        var ids = List.of(UUID.randomUUID(), UUID.randomUUID()).stream()
+                .sorted(Comparator.comparing(UUID::toString)).toList();
+        for (var id : ids.reversed()) {
+            execute("""
+                    INSERT INTO document.document_evidence_refs
+                           (document_evidence_id,tenant_id,document_version_id,evidence_type,artifact_ref,attached_at)
+                    VALUES (?,?,?,'DIFF','artifact://stored-diff', TIMESTAMPTZ '2099-01-01 00:00:00+00')
+                    """, id, f.tenant(), f.version());
+        }
+        String path = version(f) + "/evidence";
+        var response = get(path + "?size=1", f, Map.of());
+        var first = data(response);
+        assertThat(json.readTree(response.body()).path("code").asString()).isEqualTo("DOCUMENT_EVIDENCE_LOADED");
+        assertThat(response.headers().firstValue("X-Correlation-ID")).contains("liv164-reads");
+        assertThat(first.path("totalElements").asLong()).isEqualTo(3);
+        assertThat(first.path("sourceBinding").path("headSha").asString()).isEqualTo("a".repeat(40));
+        assertThat(first.path("sourceBinding").path("targetRef").isNull()).isTrue();
+        var row = first.path("evidence").get(0);
+        assertThat(row.path("ref").asString()).isEqualTo(ids.getFirst().toString());
+        assertThat(row.path("artifactRef").asString()).isEqualTo("artifact://stored-diff");
+        assertThat(row.path("sourceRef").isNull()).isTrue();
+        assertThat(data(get(path + "?page=1&size=1", f, Map.of())).path("evidence").get(0).path("ref").asString())
+                .isEqualTo(ids.getLast().toString());
+        assertThat(data(get(path + "?page=3&size=1", f, Map.of())).path("evidence").size()).isZero();
+
+        UUID empty = UUID.randomUUID();
+        execute("""
+                INSERT INTO document.document_versions
+                       (document_version_id,tenant_id,document_id,version_no,state,creator_actor_ref)
+                VALUES (?,?,?,2,'DRAFT','creator')
+                """, empty, f.tenant(), f.document());
+        var emptyPage = data(get("/api/v1/document-versions/" + empty + "/evidence", f, Map.of()));
+        assertThat(emptyPage.path("evidence").isArray()).isTrue();
+        assertThat(emptyPage.path("evidence").size()).isZero();
+        assertThat(emptyPage.path("totalElements").asLong()).isZero();
+        assertThat(emptyPage.path("page").asInt(-1)).isZero();
+        assertThat(emptyPage.path("size").asInt()).isEqualTo(20);
+        assertThat(scalar("SELECT revision FROM document.document_versions WHERE document_version_id=?", f.version()))
+                .isEqualTo(0L);
+
+        var legacyDocument = UUID.randomUUID();
+        var legacyVersion = UUID.randomUUID();
+        execute("""
+                INSERT INTO document.documents(document_id,tenant_id,collection_id,title,ownership_ref)
+                SELECT ?,tenant_id,collection_id,'Unbound legacy document','creator'
+                FROM document.documents WHERE document_id=?
+                """, legacyDocument, f.document());
+        execute("""
+                INSERT INTO document.document_versions
+                       (document_version_id,tenant_id,document_id,version_no,state,creator_actor_ref)
+                VALUES (?,?,?,1,'DRAFT','creator')
+                """, legacyVersion, f.tenant(), legacyDocument);
+        var legacy = data(get("/api/v1/document-versions/" + legacyVersion + "/evidence", f, Map.of()));
+        assertThat(legacy.path("sourceBinding").isNull()).isTrue();
+        assertThat(legacy.path("evidence").size()).isZero();
+    }
+
+    @Test void evidenceUsesReadGrantsAndFailsClosedWithoutAuthority() throws Exception {
+        var f = readable();
+        var outsider = readable();
+        String path = version(f) + "/evidence";
+        var unauthenticated = get(path, null, Map.of());
+        problem(unauthenticated, 401);
+        assertThat(unauthenticated.headers().firstValue("WWW-Authenticate")).contains("Bearer");
+        problem(get(path, outsider, Map.of()), 404);
+        problem(get("/api/v1/document-versions/" + UUID.randomUUID() + "/evidence", f, Map.of()), 404);
+        for (String role : List.of("DEVELOPER", "STAFF", "MANAGER", "TECHNICAL_LEAD")) {
+            grant(f, f.tenant(), f.workspace(), List.of(role),
+                    List.of("DOCUMENT_READ", "WORKSPACE_VIEW"), List.of(f.repository()));
+            assertThat(data(get(path, f, Map.of())).path("evidence").get(0).path("ref").asString())
+                    .isEqualTo(f.evidence().toString());
+        }
+        ReviewAuthorityTestServer.STATUSES.put(f.actor(), 503);
+        try {
+            problem(get(path, f, Map.of()), 503);
+        } finally {
+            ReviewAuthorityTestServer.STATUSES.remove(f.actor());
+        }
+        grant(f, f.tenant(), outsider.workspace(), List.of("DEVELOPER"),
+                List.of("DOCUMENT_READ", "WORKSPACE_VIEW"), List.of(f.repository()));
+        problem(get(path, f, Map.of()), 404);
+        grant(f, f.tenant(), f.workspace(), List.of("DEVELOPER"),
+                List.of("DOCUMENT_READ", "WORKSPACE_VIEW"), List.of(outsider.repository()));
+        problem(get(path, f, Map.of()), 404);
+        grant(f, f.tenant(), f.workspace(), List.of("DEVELOPER"), List.of("WORKSPACE_VIEW"), List.of(f.repository()));
+        problem(get(path, f, Map.of()), 403);
+        data(get(version(outsider) + "/evidence", outsider, Map.of()));
+        assertThat(ReviewAuthorityTestServer.FRESH_CALLS.getOrDefault(f.actor(), 0)).isZero();
+    }
+
+    @Test void evidenceRejectsInvalidTransportAndPaging() throws Exception {
+        var f = readable();
+        String path = version(f) + "/evidence";
+        for (String query : List.of("page=-1", "size=0", "size=101", "size=", "page=x",
+                "page=0&page=1", "sort=desc", "page=2147483647&size=100")) {
+            problem(get(path + "?" + query, f, Map.of()), 400);
+        }
+        problem(get("/api/v1/document-versions/not-a-uuid/evidence", f, Map.of()), 400);
+        problem(get(path, f, Map.of("Accept", "application/xml")), 406);
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .header("Authorization", "Bearer " + tokenFor(f)).header("X-Correlation-ID", "liv164-reads")
+                .POST(HttpRequest.BodyPublishers.noBody()).build();
+        var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        problem(response, 405);
+        assertThat(response.headers().firstValue("Allow").orElseThrow()).contains("GET");
+    }
+
     @Test void exactVersionKeepsPersistedProvenanceAndLegacyContentReference() throws Exception {
         var f=readable(); var response=get(version(f),f,Map.of()); var d=data(response);
         assertThat(d.path("versionId").asString()).isEqualTo(f.version().toString());
@@ -201,7 +311,8 @@ class DocumentReadApiIntegrationTest extends PostgresTestSupport {
         var f=readable();var runtime=json.readTree(get("/v3/api-docs",f,Map.of()).body());
         var options=new org.yaml.snakeyaml.LoaderOptions();options.setMaxAliasesForCollections(1000);
         var spec=json.readTree(json.writeValueAsString(new org.yaml.snakeyaml.Yaml(options).load(java.nio.file.Files.readString(java.nio.file.Path.of("../../contracts/openapi/s04-document.yaml")))));
-        for(var entry:Map.of("/api/v1/documents/{documentId}","DocumentDetailsView","/api/v1/documents/{documentId}/versions","DocumentVersionPage","/api/v1/document-versions/{versionId}","DocumentVersionDetailsView").entrySet()) {
+        for(var entry:Map.of("/api/v1/documents/{documentId}","DocumentDetailsView","/api/v1/documents/{documentId}/versions","DocumentVersionPage","/api/v1/document-versions/{versionId}","DocumentVersionDetailsView",
+                "/api/v1/document-versions/{versionId}/evidence","DocumentEvidenceView").entrySet()) {
             var actual=runtime.path("paths").path(entry.getKey()).path("get");var expected=spec.path("paths").path(entry.getKey()).path("get");
             assertThat(actual.path("operationId")).isEqualTo(expected.path("operationId"));
             assertThat(actual.path("responses").propertyNames()).containsExactlyInAnyOrderElementsOf(expected.path("responses").propertyNames());
@@ -217,6 +328,25 @@ class DocumentReadApiIntegrationTest extends PostgresTestSupport {
             var view=resolve(runtime,envelope.path("properties").path("data"));
             shape(runtime,view,spec.path("components").path("schemas").path(entry.getValue()));
             if(entry.getValue().equals("DocumentVersionPage")) shape(runtime,resolve(runtime,view.path("properties").path("items").path("items")),spec.path("components").path("schemas").path("DocumentVersionSummary"));
+            if (entry.getValue().equals("DocumentEvidenceView")) {
+                var schemas = spec.path("components").path("schemas");
+                shape(runtime, resolve(runtime, view.path("properties").path("evidence").path("items")),
+                        schemas.path("ReviewContextEvidence"));
+                shape(runtime, resolve(runtime, view.path("properties").path("sourceBinding")),
+                        schemas.path("SourceBinding"));
+                assertThat(view.path("required").values()).containsExactlyInAnyOrderElementsOf(
+                        schemas.path("DocumentEvidenceView").path("required").values());
+                for (String status : List.of("401", "405")) {
+                    assertThat(actual.path("responses").path(status).path("headers").propertyNames())
+                            .containsExactlyInAnyOrderElementsOf(expected.path("responses").path(status).path("headers").propertyNames());
+                }
+                for (var parameter : expected.path("parameters")) {
+                    String name = parameter.path("name").asString();
+                    var runtimeParameter = actual.path("parameters").values().stream()
+                            .filter(p -> name.equals(p.path("name").asString())).findFirst().orElseThrow();
+                    assertThat(runtimeParameter.path("schema")).isEqualTo(parameter.path("schema"));
+                }
+            }
         }
         assertThat(spec.path("paths").path("/api/v1/documents/{documentId}/versions").has("post")).isTrue();
     }

@@ -205,7 +205,8 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
                 "/api/v1/documents/{documentId}",
                 "/api/v1/documents/{documentId}/versions",
                 "/api/v1/document-versions/{versionId}",
-                "/api/v1/document-versions/{versionId}/content");
+                "/api/v1/document-versions/{versionId}/content",
+                "/api/v1/document-versions/{versionId}/evidence");
         var actual = runtime.path("paths").path(path).path("post");
         var expected = reviewed.path("paths").path(path).path("post");
         assertThat(actual.path("operationId").asString()).isEqualTo(expected.path("operationId").asString());
@@ -409,7 +410,18 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
     @Test
     void pass_shouldPersistDecisionAuditAndNewEtag() throws Exception {
         var f = fixture();
-        var result = review(f, token(f), passBody(f), "pass", VersionEtags.format(f.version, 0));
+        ReviewCommentsApiIntegrationTest.grant(f, f.tenant, f.workspace, List.of("STAFF"),
+                List.of("WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_STAFF_REVIEW"), List.of(f.repository));
+        String jwt = token(f);
+        var evidenceRequest = HttpRequest.newBuilder(URI.create(
+                "http://127.0.0.1:" + port + "/api/v1/document-versions/" + f.version + "/evidence"))
+                .header("Authorization", "Bearer " + jwt).GET().build();
+        var evidence = http.send(evidenceRequest, HttpResponse.BodyHandlers.ofString());
+        assertThat(evidence.statusCode()).as(evidence.body()).isEqualTo(200);
+        String ref = body(evidence).path("data").path("evidence").get(0).path("ref").asString();
+        assertThat(ref).isEqualTo(f.evidence.toString());
+        String pass = json.writeValueAsString(Map.of("decision", "PASS", "evidenceRefs", List.of(ref)));
+        var result = review(f, jwt, pass, "pass", VersionEtags.format(f.version, 0));
         assertThat(result.statusCode()).as(result.body()).isEqualTo(200);
         assertThat(data(result).path("documentId").asString()).isEqualTo(f.document.toString());
         assertThat(data(result).path("sourceBinding").path("repositoryConnectionId").asString()).isEqualTo(f.repository.toString());

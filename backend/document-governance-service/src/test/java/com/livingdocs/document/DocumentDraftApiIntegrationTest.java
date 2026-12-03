@@ -123,6 +123,17 @@ class DocumentDraftApiIntegrationTest extends PostgresTestSupport {
                 .isEqualTo("DOCUMENT_DRAFT_CREATED");
 
         head.set(NEW_SHA);
+        var evidence = data(send("GET", canonicalPath + "/evidence", token, null, Map.of()), 200);
+        assertThat(evidence.path("sourceBinding").path("headSha").asString()).isEqualTo(ORIGINAL_SHA);
+        assertThat(evidence.path("sourceBinding").path("repositoryConnectionId").asString())
+                .isEqualTo(author.repository().toString());
+        assertThat(evidence.path("sourceBinding").path("comparisonSha").isNull()).isTrue();
+        assertThat(evidence.path("evidence").size()).isEqualTo(1);
+        var entry = evidence.path("evidence").get(0);
+        assertThat(entry.path("kind").asString()).isEqualTo("MANUAL_DRAFT_CODE_COMMIT");
+        assertThat(entry.path("sourceRef").asString()).endsWith(":commit:" + ORIGINAL_SHA);
+        assertThat(entry.path("artifactRef").isNull()).isTrue();
+        assertThat(entry.propertyNames()).containsExactlyInAnyOrder("ref", "kind", "sourceRef", "artifactRef", "attachedAt");
         String etag = detailResponse.headers().firstValue("ETag").orElseThrow();
         var submitted = data(send("POST", canonicalPath + "/submit", token, "{}",
                 Map.of("Idempotency-Key", "submit", "If-Match", etag)), 200);
@@ -149,6 +160,11 @@ class DocumentDraftApiIntegrationTest extends PostgresTestSupport {
         assertThat(detail.path("contentFormat").asString()).isEqualTo("TEXT");
         assertThat(detail.path("templateVersionId").asString()).isEqualTo(template.toString());
         assertThat(detail.path("sourceTargetKind").asString()).isEqualTo("PR");
+        var evidence = data(send("GET", "/api/v1/document-versions/" + versionId + "/evidence",
+                tokenFor(author), null, Map.of()), 200);
+        assertThat(evidence.path("sourceBinding").path("targetRef").asString()).isEqualTo("17");
+        assertThat(evidence.path("evidence").get(0).path("kind").asString())
+                .isEqualTo("MANUAL_DRAFT_REPOSITORY_CONTEXT");
         assertThat(data(create(author, "pr", request.put("explicitSha", ORIGINAL_SHA)), 201)).isEqualTo(result);
         problem(create(author, "pr", request.put("content", "Changed")), 409, "IDEMPOTENCY_CONFLICT");
         verify(source, times(1)).resolve(any(), anyString());
