@@ -1,8 +1,28 @@
-# LIV-164 — Document read APIs
+# LIV-164 — Luồng Developer soạn tài liệu và gửi Staff Review
 
-Cập nhật 02/12/2026. Code đã triển khai và kiểm chứng tại `a509d53c14358ab037b9f7b821793fae86ca850f` trên branch `feature/LIV-164-s04-developer-document-apis-v2`; bắt đầu từ `3477592`, nền tích hợp S04 `841864d`.
+Cập nhật 04/12/2026 cho [LIV-164](https://huutiense25.atlassian.net/browse/LIV-164) và [Draft PR #48](https://github.com/huutienSE/LivingDocs/pull/48).
 
-## Phạm vi
+## Nghiệp vụ MVP
+
+Developer có quyền trong workspace và repository tạo một **Document** trong collection đang hoạt động. Document giữ metadata và có thể có nhiều **Document Version**. Mỗi lần tạo Draft, S04 ghim commit SHA mà S02 trả về vào version, lưu bản nội dung đầu tiên và gắn evidence tham chiếu nguồn. Mỗi lần chỉnh sửa thực sự tạo một **content revision** trên cùng Draft, ghi người sửa và giữ binding cùng evidence của version đó. Khi Submit, API-113 của LIV-143 kiểm dữ liệu đã lưu và chuyển version sang `IN_REVIEW / STAFF_REVIEW`.
+
+| API | Nghiệp vụ |
+| --- | --- |
+| **100** | Tạo Document với title, collection và repository connection. |
+| **101** | Đọc metadata và version mới nhất của Document. |
+| **104** | Đọc lịch sử version theo trang, mới nhất trước. |
+| **105** | Tạo Manual Draft từ branch hoặc PR. S04 gọi S02 API-069, ghim SHA và lưu version, nội dung, evidence, audit cùng biên nhận trong một giao dịch. |
+| **106** | Đọc một version cụ thể, nội dung mới nhất của version đó, source binding và ETag. |
+| **107** | Thay nội dung Draft bằng `If-Match`. Sửa thật tăng revision và ghi người sửa. Lưu nội dung giống hệt giữ revision hiện tại. |
+| **108** | Đọc source binding đã lưu và danh sách evidence của đúng version theo trang. |
+
+S01 cấp access context qua API-038 và kiểm quyền ghi hiện hành qua API-039. S04 xin riêng Service JWT `source:resolve` để gọi S02 API-069 khi tạo Draft. Evidence MVP ở mức commit cho `CODE_RELATED` và ngữ cảnh repository/commit cho `INDEPENDENT`. Chi tiết file, symbol, artifact và mở snippet/diff sẽ có đợt tích hợp riêng khi nguồn dữ liệu sẵn sàng. Staff PASS qua API-120 và kiểm nguồn API-070 thuộc luồng sau Submit. [OpenAPI S04](../../contracts/openapi/s04-document.yaml) · [Bàn giao Submit LIV-143](LIV-143-submit-implementation.md)
+
+V8 bổ sung audit cấp Document và biên nhận tạo Document. V9 thêm biên nhận tạo Draft. Kết quả local trên `140f7e5` đạt 255 test, và job S04 của PR #48 đã PASS trên `0c76041`. Collection nghiệm thu gồm 16 request, kết thúc ở Staff Review và có các ca SHA khác HEAD, ETag cũ, Developer ngoài scope. Lượt chạy Resolve Binding đã được báo cáo riêng. Kết quả live của toàn collection vẫn cần lưu. [Job CI S04](https://github.com/huutienSE/LivingDocs/actions/runs/47162372069/job/144453100240) · [Hướng dẫn E2E Postman](S04/LIV-164-E2E-API-100-105-113-Postman-Guide.md)
+
+## Phạm vi đợt triển khai nhóm đọc
+
+Mốc 02/12/2026 tại `a509d53`, bắt đầu từ `3477592` trên nền tích hợp S04 `841864d`. Các kết quả dưới đây mô tả đợt triển khai API-101/104/106 và chuẩn hóa DTO API-100.
 
 | API | Hành vi |
 | --- | --- |
@@ -28,7 +48,7 @@ Code/test chia riêng: `17d4db0` (101), `d84983f` (104), `283d41d` (fix read err
 
 GET vẫn phụ thuộc S01 API-038: unavailable →503; S02 binding gián tiếp có thể hạ quyền khiến 403/404. Chưa đạt availability đọc khi S01 down; cần follow-up owner S01/S04. Current Published chờ owner API-127; không suy diễn từ state/versionNo. S03/S05 và source snapshot integration không thuộc nhóm đọc.
 
-Chưa push/PR, chưa ghi nhận Hải/lead approve. Dừng tại gate review nhóm đọc; API-105/107/108 cần chốt quyết định riêng trước khi code. Confluence là source of truth; các refinement/scope user chọn không tự thành owner-approved contract.
+Tại mốc kiểm thử nhóm đọc, review và nghiệm thu liên service còn mở. Trạng thái của toàn bộ MVP được cập nhật ở phần đầu tài liệu.
 
 ## Chuẩn hóa DTO API-100 sau review
 
@@ -37,4 +57,4 @@ Từ HEAD `04ccc23`, đổi `DocumentCreatedResponse` từ record sang class imm
 - Test mới dùng snapshot JSON theo DTO record cũ: decode bằng class và encode lại khớp nguyên chuỗi.
 - `.\mvnw.cmd -o -B -ntp '-Duser.timezone=UTC' clean verify`: **232 tests, 0 failures/errors/skips; BUILD SUCCESS**, gồm create/replay/restart, contract parity và regression đọc/Submit/Staff. Lượt đầu Docker chưa chạy; đã khởi động Docker Desktop rồi chạy lại thành công.
 - Gateway static validator PASS, `git diff --check` PASS; YAML không đổi. Log local: `backend/document-governance-service/api100-dto-class-verify.log`.
-- Chưa live E2E/Newman, push/PR hoặc owner approval. Bước tiếp theo vẫn là chốt dependency/nghiệp vụ API-105; không tự triển khai105 từ việc đóng đợt chỉnh sửa này.
+- Bằng chứng của đợt chuẩn hóa DTO gồm các kiểm thử component và kiểm tra tĩnh nêu trên.
