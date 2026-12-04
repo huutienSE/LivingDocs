@@ -1,3 +1,5 @@
+import { clearSelfRequestedGrants } from "@/api/client/selfRequestedGrants";
+
 export type SessionExpiredListener = () => void;
 
 let accessToken: string | null = null;
@@ -18,10 +20,11 @@ export function setAccessToken(token: string | null): void {
 }
 
 /**
- * Clears the in-memory Access JWT.
+ * Clears the in-memory Access JWT and session-scoped grant flags.
  */
 export function clearSession(): void {
   accessToken = null;
+  clearSelfRequestedGrants();
 }
 
 /**

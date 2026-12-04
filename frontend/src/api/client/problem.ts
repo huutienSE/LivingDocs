@@ -136,10 +136,15 @@ const USER_ERROR_MESSAGES: Record<string, string> = {
   UNAUTHORIZED: "Your session has expired. Sign in again to continue.",
   IDENTITY_ALREADY_EXISTS: "An account with this email already exists.",
   TENANT_OWNER_REQUIRED: "Only an organization owner can perform this action.",
+  TENANT_MEMBERSHIP_REQUIRED: "Your account is not an active member of this organization.",
   GRANT_SCOPE_DENIED: "You do not have permission to manage repository access here.",
   SELF_VERIFICATION_DENIED: "You cannot verify your own repository access request. Ask another owner.",
   INVITATION_NOT_AVAILABLE: "This invitation is no longer active or has expired.",
   MEMBERSHIP_NOT_AVAILABLE: "This membership record is no longer active.",
+  ROLE_SET_CHANGED: "Roles for this member were updated elsewhere. Reload the latest roles and try again.",
+  ADMIN_CONFLICT: "This change conflicts with the current organization or membership state. Refresh and try again.",
+  GRANT_CONFLICT: "This repository access request conflicts with the current grant or repository status.",
+  BINDING_UNAVAILABLE: "Repository verification service is temporarily unavailable. Please try again shortly.",
   REVIEW_FORBIDDEN: "You do not have reviewer permissions in this workspace.",
   APPROVAL_FORBIDDEN: "You do not have final approval permissions in this workspace.",
   DOCUMENT_VERSION_NOT_FOUND: "The requested document version could not be found.",
@@ -150,9 +155,23 @@ const USER_ERROR_MESSAGES: Record<string, string> = {
   IDEMPOTENCY_CONFLICT: "A matching request is already being processed with different data.",
   SOURCE_CHANGED_REVALIDATION_REQUIRED: "The repository changed since last review. Revalidate before continuing.",
   AUTHORIZATION_UNAVAILABLE: "Access verification is temporarily unavailable. Please try again shortly.",
+  AUTHORITY_UNAVAILABLE: "Access service is temporarily unavailable. Please try again shortly.",
   RATE_LIMITED: "Too many attempts. Please wait a moment and try again.",
   INVALID_REQUEST: "Please check your input and try again.",
   NETWORK_ERROR: "Unable to connect to the server. Please try again.",
+};
+
+const GRANT_CONFLICT_DETAIL_MESSAGES: Record<string, string> = {
+  "Active grant already exists":
+    "An active repository access request already exists for this member and repository.",
+  "Repository binding is not active":
+    "This repository connection is not active yet and cannot be verified.",
+  "Binding revision changed; request a new grant":
+    "The repository connection changed. Submit a new access request.",
+  "Grant changed during binding lookup":
+    "This request changed while verifying. Refresh and try again.",
+  "Grant cannot be verified":
+    "This request can no longer be verified in its current state.",
 };
 
 /**
@@ -168,6 +187,13 @@ export function describeError(input: ApiProblem | ApiProblemError | unknown): st
 
   if (problem.code === "RATE_LIMITED" && problem.retryAfterSeconds !== undefined) {
     return `Too many attempts. Please wait ${problem.retryAfterSeconds}s and try again.`;
+  }
+
+  if (problem.code === "GRANT_CONFLICT" && problem.detail) {
+    const specific = GRANT_CONFLICT_DETAIL_MESSAGES[problem.detail];
+    if (specific) {
+      return specific;
+    }
   }
 
   const mapped = USER_ERROR_MESSAGES[problem.code];
