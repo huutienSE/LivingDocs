@@ -33,7 +33,9 @@ ROOT = Path(__file__).resolve().parents[1]
 S01 = ROOT / "backend/identity-organization-service"
 S04 = ROOT / "backend/document-governance-service"
 GATEWAY = ROOT / "infrastructure/api-gateway"
+S02 = ROOT / "backend/repository-integration-service"
 COLLECTION = ROOT / "tests/postman/liv98-approval-read.postman_collection.json"
+LIVE_COLLECTION = ROOT / "tests/postman/liv98-approval-live.postman_collection.json"
 
 
 def java_executable():
@@ -75,18 +77,19 @@ def request(base, path, token=None, payload=None, headers=None):
         return response.status, dict(response.headers), json.loads(body) if body else None
 
 
-def run_newman(folder, variables, cli, temporary):
+def run_newman(folder, variables, cli, temporary, collection_path=COLLECTION):
     """Keep credentials and raw Newman response data only in the temporary directory."""
-    collection = json.loads(COLLECTION.read_text(encoding="utf-8"))
-    expected = len(next(group for group in collection["item"] if group["name"] == folder)["item"])
+    collection = json.loads(collection_path.read_text(encoding="utf-8"))
+    expected = (len(collection["item"]) if folder is None
+                else len(next(group for group in collection["item"] if group["name"] == folder)["item"]))
     environment = temporary / "newman-environment.json"
     raw_report = temporary / "newman-report.json"
     environment.write_text(json.dumps({"name": "disposable-liv98", "values": [
         {"key": key, "value": value, "enabled": True, "type": "secret"}
         for key, value in variables.items()]}), encoding="utf-8")
     environment.chmod(0o600)
-    result = subprocess.run([shutil.which("node"), str(cli), "run", str(COLLECTION),
-                             "--folder", folder, "--environment", str(environment),
+    result = subprocess.run([shutil.which("node"), str(cli), "run", str(collection_path),
+                             *(["--folder", folder] if folder else []), "--environment", str(environment),
                              "--export-environment", str(environment),
                              "--timeout-request", "10000", "--timeout", "120000",
                              "--reporters", "json", "--reporter-json-export", str(raw_report)],
@@ -97,7 +100,7 @@ def run_newman(folder, variables, cli, temporary):
     stats = raw["stats"]
     skipped = sum(bool(assertion.get("skipped")) for execution in raw["executions"]
                   for assertion in execution.get("assertions", []))
-    summary = {"folder": folder, "requests": stats["requests"]["total"],
+    summary = {"folder": folder or collection_path.name, "requests": stats["requests"]["total"],
                "assertions": stats["assertions"]["total"], "failedAssertions": stats["assertions"]["failed"],
                "skippedAssertions": skipped, "result": "FAIL"}
     if (result.returncode or summary["requests"] != expected or summary["assertions"] < expected
@@ -210,6 +213,15 @@ class Infrastructure:
             subprocess.run(["docker", "rm", "-f", name], capture_output=True)
 
 
+def ci_expected_counts():
+    """Read the S04 migration/RLS expectations from backend CI so this runner follows develop."""
+    workflow = (ROOT / ".github/workflows/backend-ci.yaml").read_text(encoding="utf-8")
+    block = workflow.split("db_schema: document", 1)[1]
+    migrations = re.search(r"expected_migrations:\s*(\d+)", block).group(1)
+    rls = re.search(r"expected_rls_tables:\s*(\d+)", block).group(1)
+    return f"{migrations}:{rls}"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--output", type=Path, default=S04 / "target/api122-123-integration.json")
@@ -220,18 +232,22 @@ def main():
     args = parser.parse_args()
     jars = [S01 / "target/identity-organization-service-0.0.1-SNAPSHOT.jar",
             S04 / "target/document-governance-service-0.0.1-SNAPSHOT.jar",
-            GATEWAY / "target/api-gateway-0.0.1-SNAPSHOT.jar"]
+            GATEWAY / "target/api-gateway-0.0.1-SNAPSHOT.jar",
+            S02 / "target/repository-integration-service-0.0.1-SNAPSHOT.jar"]
     if not all(path.is_file() for path in jars):
-        raise SystemExit("Build S01, S04 and Gateway with mvn -B -ntp -DskipTests package first.")
+        raise SystemExit("Build S01, S02, S04 and Gateway with mvn -B -ntp -DskipTests package first.")
     if args.newman and (args.newman_cli is None or not args.newman_cli.is_file() or shutil.which("node") is None):
         raise SystemExit("--newman requires Node and --newman-cli pointing to Newman 6.2.3 bin/newman.js")
     report = {"startedAt": datetime.now(timezone.utc).isoformat(),
-              "scope": "Real S01 Identity JWT + API-038, real Gateway, S04 API-122/123 on disposable PostgreSQL/Redis.",
-              "fixtureMode": "CONTROLLED SQL fixtures for identity/tenant/role/VERIFIED-grant rows and for versions at "
-                             "MANAGER_APPROVAL (real API-120 PASS needs the missing S02 adapter). Not production provisioning.",
+              "scope": "Real S01 Identity JWT + API-038 (with S01 -> S02 binding verification), real S02, real Gateway, "
+                       "S04 API-122/123 on disposable PostgreSQL/Redis.",
+              "fixtureMode": "CONTROLLED SQL fixtures for identity/tenant/role/S02-verified grant rows, the S02 GitHub/"
+                             "repository connection binding (no GitHub App or OAuth consent) and versions at "
+                             "MANAGER_APPROVAL (no real Submit/API-120 PASS). Not production provisioning; the live "
+                             "LIV-98 runner covers the real flow.",
               "infrastructure": "local" if args.local_pg_bin else "docker",
               "artifactsSha256": {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
-                                  for path in [*jars, Path(__file__).resolve(), COLLECTION]},
+                                  for path in [*jars, Path(__file__).resolve(), COLLECTION, LIVE_COLLECTION]},
               "checks": [], "newman": []}
     processes, logs = [], []
     run_id = uuid4().hex[:12]
@@ -253,6 +269,9 @@ def main():
         sql = infra.sql
         sql((S01 / "src/test/resources/s01-test-schema.sql").read_text(encoding="utf-8"))
         sql((S04 / "src/test/resources/db/bootstrap.sql").read_text(encoding="utf-8"))
+        sql("CREATE ROLE ld_s02_migrator LOGIN PASSWORD 'test-only'; CREATE ROLE ld_s02_app LOGIN PASSWORD 'test-only';"
+            "GRANT CONNECT ON DATABASE livingdocs TO ld_s02_migrator, ld_s02_app;"
+            "CREATE SCHEMA repository AUTHORIZATION ld_s02_migrator; GRANT USAGE ON SCHEMA repository TO ld_s02_app;")
         # Private key owned only by this isolated S01 process.
         source = temp / "TestKeys.java"
         source.write_text('''import java.nio.file.*; import java.security.*; import java.util.*;
@@ -265,8 +284,8 @@ Files.writeString(Path.of(a[1]), "-----BEGIN PUBLIC KEY-----\\n"+Base64.getMimeE
         pepper.write_text(secrets.token_hex(32), encoding="ascii")
         registry = temp / "workloads.json"
         registry.write_text("[]", encoding="utf-8")
-        s01_port, s04_port, gateway_port, gateway_management_port = [free_port() for _ in range(4)]
-        s01, s04, gateway = (f"http://127.0.0.1:{p}" for p in (s01_port, s04_port, gateway_port))
+        s01_port, s04_port, gateway_port, gateway_management_port, s02_port = [free_port() for _ in range(5)]
+        s01, s04, gateway, s02 = (f"http://127.0.0.1:{p}" for p in (s01_port, s04_port, gateway_port, s02_port))
         common = {"spring.profiles.active": "db", "server.address": "127.0.0.1",
                   "DB_URL": f"jdbc:postgresql://127.0.0.1:{infra.pg_port}/livingdocs",
                   "spring.config.import": "", "spring.jpa.hibernate.ddl-auto": "validate", "user.timezone": "UTC"}
@@ -276,12 +295,12 @@ Files.writeString(Path.of(a[1]), "-----BEGIN PUBLIC KEY-----\\n"+Base64.getMimeE
             stream = logfile.open("w", encoding="utf-8")
             logs.append(stream)
             environment = {key: value for key, value in os.environ.items()
-                           if not key.startswith(("DB_", "FLYWAY_", "SPRING_", "S01_", "S04_", "JWT_", "REDIS_", "LOGIN_RATE_"))}
+                           if not key.startswith(("DB_", "FLYWAY_", "SPRING_", "S01_", "S02_", "S04_", "JWT_", "REDIS_", "LOGIN_RATE_", "LIVINGDOCS_"))}
             proc = subprocess.Popen([java, "-Duser.timezone=UTC", "-jar", str(jars[index]),
                                      *[f"--{key}={value}" for key, value in {**common, **options}.items()]],
                                     cwd=temp, env=environment, stdout=stream, stderr=subprocess.STDOUT)
             processes.append(proc)
-            base = [s01, s04, gateway][index]
+            base = [s01, s04, gateway, s02][index]
             health_path = "/api/v1/users/me/access-context" if index == 2 else "/actuator/health"
             ready_status = 401 if index == 2 else 200
             for _ in range(180):
@@ -301,7 +320,17 @@ Files.writeString(Path.of(a[1]), "-----BEGIN PUBLIC KEY-----\\n"+Base64.getMimeE
                                 "JWT_PRIVATE_KEY_PATH": private, "JWT_PUBLIC_KEY_PATH": public,
                                 "LOGIN_RATE_LIMIT_PEPPER_PATH": pepper, "REDIS_HOST": "127.0.0.1", "REDIS_PORT": infra.redis_port,
                                 "livingdocs.security.workloads.registry-path": registry,
-                                "livingdocs.security.workloads.allow-insecure-transport": "true"})
+                                "livingdocs.security.workloads.allow-insecure-transport": "true",
+                                # API-038 asks S02 whether each repository grant's binding is still ACTIVE.
+                                "S02_BINDING_BASE_URL": s02, "S02_BINDING_ALLOW_HTTP": "true",
+                                # The first lookup warms S02's JPA/JWKS; 5000 ms is S01's own upper bound.
+                                "S02_BINDING_TIMEOUT_MS": "5000"})
+        start(3, {"server.port": s02_port, "DB_SCHEMA": "repository", "DB_USERNAME": "ld_s02_app", "DB_PASSWORD": "test-only",
+                  "FLYWAY_USERNAME": "ld_s02_migrator", "FLYWAY_PASSWORD": "test-only",
+                  "LIVINGDOCS_SOURCE_SERVICE_ISSUER": "urn:livingdocs:s01",
+                  "LIVINGDOCS_SOURCE_SERVICE_JWKS_URI": s01 + "/.well-known/jwks.json",
+                  "livingdocs.source.http.allow-insecure-transport": "true",
+                  "LIVINGDOCS_SOURCE_LOOKUP_GITHUBREADYSTATUSES": "ACTIVE"})
         start(1, {"server.port": s04_port, "DB_SCHEMA": "document", "DB_USERNAME": "ld_s04_app", "DB_PASSWORD": "test-only",
                   "FLYWAY_USERNAME": "ld_s04_migrator", "FLYWAY_PASSWORD": "test-only",
                   "S01_ISSUER_URI": "urn:livingdocs:s01", "S01_JWK_SET_URI": s01 + "/.well-known/jwks.json",
@@ -311,7 +340,10 @@ Files.writeString(Path.of(a[1]), "-----BEGIN PUBLIC KEY-----\\n"+Base64.getMimeE
                   "S04_REVIEW_ALLOW_INSECURE_HTTP": "true",
                   "S01_SUBMIT_ACCESS_CONTEXT_URI": s01 + "/api/v1/users/me/access-context",
                   "S04_SUBMIT_ALLOW_INSECURE_HTTP": "true"})
-        check("S04 Flyway and RLS counts agree with CI", sql("SELECT (SELECT count(*) FROM document.flyway_schema_history WHERE success) || ':' || (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='document' AND c.relkind='r' AND c.relrowsecurity);") == "4:13")
+        expected = ci_expected_counts()
+        actual = sql("SELECT (SELECT count(*) FROM document.flyway_schema_history WHERE success) || ':' || (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='document' AND c.relkind='r' AND c.relrowsecurity);")
+        report["s04Schema"] = {"expectedByCi": expected, "actual": actual}
+        check("S04 Flyway and RLS counts agree with CI", actual == expected)
         start(2, {"server.port": gateway_port, "management.server.port": gateway_management_port,
                   "spring.profiles.active": "", "JWT_ISSUER_URI": "urn:livingdocs:s01",
                   "JWT_JWK_SET_URI": s01 + "/.well-known/jwks.json", "JWT_AUDIENCE": "livingdocs-api",
@@ -338,6 +370,14 @@ Files.writeString(Path.of(a[1]), "-----BEGIN PUBLIC KEY-----\\n"+Base64.getMimeE
         membership = {}
         sql(f"INSERT INTO identity.tenants(tenant_id,name) VALUES ('{tenant}','API-122 isolated test');"
             f"INSERT INTO identity.workspaces(workspace_id,tenant_id,name) VALUES ('{workspace}','{tenant}','Approval workspace');")
+        # S02 side of the binding that S01 verifies on every API-038 call (no GitHub App involved).
+        github_connection = str(uuid4())
+        sql(f"""INSERT INTO repository.github_connections(github_connection_id,tenant_id,external_installation_ref,credential_ref,status,config_revision) VALUES ('{github_connection}','{tenant}','fixture-installation','fixture-credential','ACTIVE',1);
+INSERT INTO repository.repository_connections(repository_connection_id,tenant_id,workspace_id,github_connection_id,external_repo_id,status,config_revision,binding_revision,binding_parent_revision) VALUES ('{repository}','{tenant}','{workspace}','{github_connection}','fixture/approval-repo','ACTIVE',1,1,1);""")
+        # S02 triggers own the revisions; the S01 grant must record the binding revision S02 actually serves.
+        binding_revision = sql(f"SELECT CASE WHEN r.binding_parent_revision=g.config_revision THEN r.binding_revision ELSE 0 END FROM repository.repository_connections r JOIN repository.github_connections g ON g.tenant_id=r.tenant_id AND g.github_connection_id=r.github_connection_id WHERE r.repository_connection_id='{repository}';")
+        check("S02 serves a positive binding revision for the fixture repository", binding_revision.isdigit() and int(binding_revision) > 0)
+        report["s02BindingRevision"] = int(binding_revision)
         for role, code in (("manager", "MANAGER"), ("staff", "STAFF")):
             member, workspace_member = str(uuid4()), str(uuid4())
             membership[role] = workspace_member
@@ -345,9 +385,11 @@ Files.writeString(Path.of(a[1]), "-----BEGIN PUBLIC KEY-----\\n"+Base64.getMimeE
             sql(f"""INSERT INTO identity.tenant_memberships(membership_id,tenant_id,identity_id) VALUES ('{member}','{tenant}','{actor}');
 INSERT INTO identity.workspace_memberships(workspace_membership_id,tenant_id,workspace_id,tenant_membership_id,identity_id) VALUES ('{workspace_member}','{tenant}','{workspace}','{member}','{actor}');
 INSERT INTO identity.workspace_role_assignments(tenant_id,workspace_id,workspace_membership_id,role_code) VALUES ('{tenant}','{workspace}','{workspace_member}','{code}');
-INSERT INTO identity.repository_grants(tenant_id,workspace_id,workspace_membership_id,repository_connection_id,provenance,operator_identity_id,verification_status,verification_source,verified_at) VALUES ('{tenant}','{workspace}','{workspace_member}','{repository}','CONTROLLED SQL TEST FIXTURE: no operator or S02 binding workflow executed','{actor}','VERIFIED','OPERATOR_ATTESTED',now());""")
+INSERT INTO identity.repository_grants(tenant_id,workspace_id,workspace_membership_id,repository_connection_id,provenance,operator_identity_id,verification_status,verification_source,verified_at,verified_binding_revision) VALUES ('{tenant}','{workspace}','{workspace_member}','{repository}','CONTROLLED SQL TEST FIXTURE: S02-verified shape only, no real S02 binding call','{actor}','VERIFIED','S02',now(),{binding_revision});""")
+        request(s01, "/api/v1/users/me/access-context", token)  # warm S01 -> S02 binding lookup once
         context = request(s01, "/api/v1/users/me/access-context", token)[2]["data"]
-        grant = next(g for g in context["workspaceGrants"] if g["workspaceId"] == workspace)
+        report["managerAccessContext"] = context
+        grant = next((g for g in context.get("workspaceGrants", []) if g["workspaceId"] == workspace), {"permissions": [], "repositoryIds": []})
         check("API-038 returns real DB Manager permission and VERIFIED repository",
               context["tenantId"] == tenant and "DOCUMENT_FINAL_APPROVE" in grant["permissions"] and repository in grant["repositoryIds"])
 
@@ -408,6 +450,11 @@ INSERT INTO document.approval_decisions(tenant_id,document_version_id,approver_i
                      "evidenceId": evidence}
         if args.newman:
             report["newman"].append(run_newman("01 Manager reads", variables, args.newman_cli, temp))
+            # The live collection (normally fed by test_api122_123_live_flow.py) checked against these fixtures.
+            live = {"gatewayUrl": gateway, "managerToken": variables["managerToken"], "staffToken": variables["staffToken"],
+                    "workspaceId": workspace, "repositoryConnectionId": repository, "versionId": older,
+                    "waitingVersionId": staff_stage, "unknownVersionId": str(uuid4())}
+            report["newman"].append(run_newman(None, live, args.newman_cli, temp, LIVE_COLLECTION))
         check("Reads leave versions, decisions and audit unchanged", snapshot() == before)
 
         sql(f"UPDATE identity.workspace_role_assignments SET status='REVOKED', ended_at=now() WHERE workspace_membership_id='{membership['manager']}';")
@@ -418,6 +465,23 @@ INSERT INTO document.approval_decisions(tenant_id,document_version_id,approver_i
         sql(f"UPDATE identity.workspace_role_assignments SET status='ACTIVE', ended_at=NULL WHERE workspace_membership_id='{membership['manager']}';")
         check("Restored MANAGER role is accepted again", request(s04, "/api/v1/approval-queue", token)[0] == 200)
 
+        # S02 now reports the binding inactive: S01 must withhold DOCUMENT_* and S04 must deny with the same JWT.
+        sql(f"UPDATE repository.repository_connections SET status='DISCONNECTED' WHERE repository_connection_id='{repository}';")
+        unbound = request(s04, "/api/v1/approval-queue", token)
+        check("Same JWT denied once S02 reports the repository binding inactive", unbound[0] == 403 and unbound[2]["code"] == "APPROVAL_FORBIDDEN")
+        if args.newman:
+            report["newman"].append(run_newman("04 S02 binding inactive", variables, args.newman_cli, temp))
+        sql(f"UPDATE repository.repository_connections SET status='ACTIVE' WHERE repository_connection_id='{repository}';")
+        rebound = sql(f"SELECT CASE WHEN r.binding_parent_revision=g.config_revision THEN r.binding_revision ELSE 0 END FROM repository.repository_connections r JOIN repository.github_connections g ON g.tenant_id=r.tenant_id AND g.github_connection_id=r.github_connection_id WHERE r.repository_connection_id='{repository}';")
+        report["s02BindingRevisionAfterReactivation"] = int(rebound)
+        restored = request(s04, "/api/v1/approval-queue", token)
+        # A status change may bump the S02 binding revision; S01 then needs a re-verified grant before access returns.
+        if rebound != binding_revision:
+            check("Re-activated binding with a new revision is not trusted until the grant is re-verified", restored[0] == 403)
+            sql(f"UPDATE identity.repository_grants SET verified_binding_revision={rebound} WHERE repository_connection_id='{repository}';")
+            restored = request(s04, "/api/v1/approval-queue", token)
+        check("Re-verified binding restores Manager access", restored[0] == 200)
+
         s01_process.terminate()
         s01_process.wait(timeout=20)
         down = request(s04, "/api/v1/approval-queue", token)
@@ -426,13 +490,18 @@ INSERT INTO document.approval_decisions(tenant_id,document_version_id,approver_i
             report["newman"].append(run_newman("03 S01 unavailable", variables, args.newman_cli, temp))
         check("Denied and failed reads still leave state unchanged", snapshot() == before)
         report["dependencies"] = [
-            {"id": "API-120 real PASS", "status": "BLOCKED", "scope": "Needs the S02 source adapter; MANAGER_APPROVAL versions are SQL fixtures"},
-            {"id": "Production repository grants", "status": "NOT_VERIFIED", "scope": "Controlled SQL VERIFIED grant, not Request/Verify/Activate or S02 binding"},
+            {"id": "Real Submit + API-120 PASS to MANAGER_APPROVAL", "status": "NOT_RUN_HERE", "scope": "Needs real accounts and a GitHub-backed S02 binding; covered by scripts/test_api122_123_live_flow.py on a prepared environment. Here MANAGER_APPROVAL versions are SQL fixtures"},
+            {"id": "Production repository grants", "status": "NOT_VERIFIED", "scope": "Controlled SQL grant in the S02-verified shape (verification_source=S02, revision taken from the S02 fixture). S01 really calls S02 binding verify; no Request/Verify/Activate workflow or GitHub App"},
             {"id": "API-124 eligibility", "status": "OUT_OF_SCOPE", "scope": "No Self Final Approval and API-039 fresh authorization belong to API-124"}]
         report["result"] = "PASS"
     except Exception as error:
         report["result"] = "FAIL"
         report["error"] = str(error)
+        hold = int(os.environ.get("LIV98_HOLD_ON_FAILURE_SECONDS", "0") or 0)
+        if hold > 0:
+            # Local debugging only: keep the disposable stack up so it can be inspected.
+            print(f"HOLD pg={infra.pg_port} temp={temp} for {hold}s", flush=True)
+            time.sleep(hold)
         raise
     finally:
         for process in reversed(processes):

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "LIV-98 API-122/123 Manager approval reads",
-    "description": "Run all folders through scripts/test_api122_123_integration.py --newman. Real S01 login/API-038, real Gateway and S04 on disposable PostgreSQL/Redis. Versions are placed at MANAGER_APPROVAL with CONTROLLED SQL fixtures because a real Staff PASS needs the S02 source adapter that does not exist yet (see LIV-118 report). The runner owns role/outage phase changes and DB readback; running folders without those phase changes is invalid. Credentials and raw reports stay temporary.",
+    "description": "Run all folders through scripts/test_api122_123_integration.py --newman. Real S01 login and API-038 (S01 verifies the repository binding with a real S02), real Gateway and S04 on disposable PostgreSQL/Redis. Identity, the S02 binding and versions at MANAGER_APPROVAL are CONTROLLED SQL fixtures (no GitHub App, no real Submit/Staff PASS). The runner owns the role revoke, S02 binding and S01 outage phase changes and the DB readback; running folders without them is invalid. Credentials and raw reports stay temporary.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -306,6 +306,141 @@
           ]
         },
         {
+          "name": "API-122 page=abc rejected",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/approval-queue?page=abc",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv98-newman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 INVALID_REQUEST as RFC 9457 problem', () => { pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  const p = pm.response.json(); pm.expect(p.code).to.eql('INVALID_REQUEST'); pm.expect(p.status).to.eql(400);",
+                  "  pm.expect(p.correlationId).to.eql('liv98-newman');",
+                  "  pm.expect(pm.response.text()).to.not.include('document_versions'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-122 BVA size=1 accepted (lower bound)",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/approval-queue?size=1",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv98-newman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('One item per page, totals unchanged', () => { pm.response.to.have.status(200); const d = pm.response.json().data;",
+                  "  pm.expect(d.items.map(i => i.versionId)).to.eql([pm.environment.get('olderVersionId')]);",
+                  "  pm.expect(d.totalElements).to.eql(3); pm.expect(d.totalPages).to.eql(3); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-122 page beyond the last page is empty, not an error",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/approval-queue?page=5&size=2",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv98-newman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 with no items and real totals', () => { pm.response.to.have.status(200); const d = pm.response.json().data;",
+                  "  pm.expect(d.items).to.eql([]); pm.expect(d.page).to.eql(5); pm.expect(d.totalElements).to.eql(3); pm.expect(d.totalPages).to.eql(2); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-122 unsupported Accept rejected",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/approval-queue",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/html"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv98-newman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('406 and no queue data', () => { pm.response.to.have.status(406); pm.expect(pm.response.text()).to.not.include('APPROVAL_QUEUE_LOADED'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "API-123 context returns history, evidence and ETag",
           "request": {
             "method": "GET",
@@ -331,13 +466,48 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('200 APPROVAL_CONTEXT_LOADED', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().code).to.eql('APPROVAL_CONTEXT_LOADED'); });",
+                  "pm.test('200 APPROVAL_CONTEXT_LOADED with no-store', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().code).to.eql('APPROVAL_CONTEXT_LOADED');",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'); });",
                   "pm.test('Strong ETag bound to version and revision', () => pm.expect(pm.response.headers.get('ETag')).to.eql('\"' + pm.environment.get('olderVersionId') + ':revision-2\"'));",
                   "pm.test('Context body', () => { const d = pm.response.json().data;",
                   "  pm.expect(d.awaitingManagerDecision).to.eql(true); pm.expect(d.version.versionId).to.eql(pm.environment.get('olderVersionId'));",
                   "  pm.expect(d.version.reviewStage).to.eql('MANAGER_APPROVAL'); pm.expect(d.version.sourceBinding.repositoryConnectionId).to.eql(pm.environment.get('repositoryId'));",
                   "  pm.expect(d.currentContent.revisionNo).to.eql(2); pm.expect(d.staffDecisions[0].decision).to.eql('PASS');",
                   "  pm.expect(d.approvalDecisions[0].decision).to.eql('RETURN_TO_STAFF'); pm.expect(d.evidence[0].evidenceId).to.eql(pm.environment.get('evidenceId')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-123 repository-free version in the granted workspace is readable",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{repositoryFreeVersionId}}/approval-context",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv98-newman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 awaiting, no source binding invented', () => { pm.response.to.have.status(200); const d = pm.response.json().data;",
+                  "  pm.expect(d.awaitingManagerDecision).to.eql(true); pm.expect(d.version.versionId).to.eql(pm.environment.get('repositoryFreeVersionId'));",
+                  "  pm.expect(d.workspaceId).to.eql(pm.environment.get('workspaceId')); pm.expect(d.version.sourceBinding).to.eql(null); });"
                 ]
               }
             }
@@ -443,6 +613,74 @@
                   "  const p = pm.response.json(); pm.expect(p.code).to.eql('DOCUMENT_VERSION_NOT_FOUND'); pm.expect(p.status).to.eql(404);",
                   "  pm.expect(p.correlationId).to.eql('liv98-newman');",
                   "  pm.expect(pm.response.text()).to.not.include('document_versions'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-123 malformed versionId rejected",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/not-a-uuid/approval-context",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv98-newman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 INVALID_REQUEST as RFC 9457 problem', () => { pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  const p = pm.response.json(); pm.expect(p.code).to.eql('INVALID_REQUEST'); pm.expect(p.status).to.eql(400);",
+                  "  pm.expect(p.correlationId).to.eql('liv98-newman');",
+                  "  pm.expect(pm.response.text()).to.not.include('document_versions'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-123 unsupported Accept rejected",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{olderVersionId}}/approval-context",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/html"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv98-newman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('406 and no context data', () => { pm.response.to.have.status(406); pm.expect(pm.response.text()).to.not.include('APPROVAL_CONTEXT_LOADED'); });"
                 ]
               }
             }
@@ -837,6 +1075,83 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Never returns approval data without S01 authority', () => { pm.expect(pm.response.code).to.be.oneOf([502, 503, 504]); pm.expect(pm.response.text()).to.not.include('APPROVAL_CONTEXT_LOADED'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 S02 binding inactive",
+      "item": [
+        {
+          "name": "API-122 denied when S02 reports the repository binding inactive (same JWT)",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/approval-queue",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv98-newman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 APPROVAL_FORBIDDEN as RFC 9457 problem', () => { pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  const p = pm.response.json(); pm.expect(p.code).to.eql('APPROVAL_FORBIDDEN'); pm.expect(p.status).to.eql(403);",
+                  "  pm.expect(p.correlationId).to.eql('liv98-newman');",
+                  "  pm.expect(pm.response.text()).to.not.include('document_versions'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-123 denied when S02 reports the repository binding inactive (same JWT)",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{olderVersionId}}/approval-context",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv98-newman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 APPROVAL_FORBIDDEN as RFC 9457 problem', () => { pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  const p = pm.response.json(); pm.expect(p.code).to.eql('APPROVAL_FORBIDDEN'); pm.expect(p.status).to.eql(403);",
+                  "  pm.expect(p.correlationId).to.eql('liv98-newman');",
+                  "  pm.expect(pm.response.text()).to.not.include('document_versions'); });"
                 ]
               }
             }
