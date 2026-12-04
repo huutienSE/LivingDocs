@@ -1,14 +1,16 @@
 {
-  "startedAt": "2026-11-27T11:27:20.010566+00:00",
-  "scope": "Real S01 Identity JWT + API-038, real Gateway, S04 API-122/123 on disposable PostgreSQL/Redis.",
-  "fixtureMode": "CONTROLLED SQL fixtures for identity/tenant/role/VERIFIED-grant rows and for versions at MANAGER_APPROVAL (real API-120 PASS needs the missing S02 adapter). Not production provisioning.",
+  "startedAt": "2026-12-04T09:09:29.462631+00:00",
+  "scope": "Real S01 Identity JWT + API-038 (with S01 -> S02 binding verification), real S02, real Gateway, S04 API-122/123 on disposable PostgreSQL/Redis.",
+  "fixtureMode": "CONTROLLED SQL fixtures for identity/tenant/role/S02-verified grant rows, the S02 GitHub/repository connection binding (no GitHub App or OAuth consent) and versions at MANAGER_APPROVAL (no real Submit/API-120 PASS). Not production provisioning; the live LIV-98 runner covers the real flow.",
   "infrastructure": "local",
   "artifactsSha256": {
-    "backend/identity-organization-service/target/identity-organization-service-0.0.1-SNAPSHOT.jar": "43f9b64675a9d5985ec4b8c26326fff83d34d3e4b833bac3e713366a96de03e9",
-    "backend/document-governance-service/target/document-governance-service-0.0.1-SNAPSHOT.jar": "7cc7c6eed3bec266f86bce9be1cf4a51fe6679622a02f6770993079efa3dcf1b",
-    "infrastructure/api-gateway/target/api-gateway-0.0.1-SNAPSHOT.jar": "704ce6462c4d53a0f05fe17599430c0abc3e8a6bd2186a6bd0439e0f0a12bdc6",
-    "scripts/test_api122_123_integration.py": "4705a9037611e3948a67695618a5e9aef2d73f6280ab9a0e373e6e460c74eb5a",
-    "tests/postman/liv98-approval-read.postman_collection.json": "a9f9032c48b23238c258f906f8192c081ca2b6618d7939b2559e3273431f43b0"
+    "backend/identity-organization-service/target/identity-organization-service-0.0.1-SNAPSHOT.jar": "cf61044a0d7243c070e837ac12089091087297d95f47c2eb32e34ddf82cf0ff2",
+    "backend/document-governance-service/target/document-governance-service-0.0.1-SNAPSHOT.jar": "564122bf9fb8ffd57a0df288eff2343980684138c5798779b9f759e9c2a31f64",
+    "infrastructure/api-gateway/target/api-gateway-0.0.1-SNAPSHOT.jar": "98e3c088bffa38da50b84717fe1dbe612929b773da732318ff3cabe133079c78",
+    "backend/repository-integration-service/target/repository-integration-service-0.0.1-SNAPSHOT.jar": "32304a12aa22f8846e810ff530d57c8707e90713aa758f128001bc82a7822703",
+    "scripts/test_api122_123_integration.py": "ee7237add5bc1f3b4c03c58d500c4665c34a08d0954e6c9ac8d85380e8322ba6",
+    "tests/postman/liv98-approval-read.postman_collection.json": "d893740315c03ce6d80573e5ad2e58997f38da53f6eeccac22c21e46bb187a08",
+    "tests/postman/liv98-approval-live.postman_collection.json": "aa9094640974fb82b5171e23dcdf6466156a738cf1f2c0198b0494d179c0d94e"
   },
   "checks": [
     {
@@ -33,6 +35,10 @@
     },
     {
       "name": "Unprovisioned Identity has no Manager scope (HTTP 403)",
+      "result": "PASS"
+    },
+    {
+      "name": "S02 serves a positive binding revision for the fixture repository",
       "result": "PASS"
     },
     {
@@ -72,6 +78,18 @@
       "result": "PASS"
     },
     {
+      "name": "Same JWT denied once S02 reports the repository binding inactive",
+      "result": "PASS"
+    },
+    {
+      "name": "Re-activated binding with a new revision is not trusted until the grant is re-verified",
+      "result": "PASS"
+    },
+    {
+      "name": "Re-verified binding restores Manager access",
+      "result": "PASS"
+    },
+    {
       "name": "S01 down fails closed (503 AUTHORIZATION_UNAVAILABLE)",
       "result": "PASS"
     },
@@ -83,14 +101,30 @@
   "newman": [
     {
       "folder": "01 Manager reads",
-      "requests": 19,
-      "assertions": 24,
+      "requests": 26,
+      "assertions": 31,
+      "failedAssertions": 0,
+      "skippedAssertions": 0,
+      "result": "PASS"
+    },
+    {
+      "folder": "liv98-approval-live.postman_collection.json",
+      "requests": 11,
+      "assertions": 22,
       "failedAssertions": 0,
       "skippedAssertions": 0,
       "result": "PASS"
     },
     {
       "folder": "02 Revoked Manager",
+      "requests": 2,
+      "assertions": 2,
+      "failedAssertions": 0,
+      "skippedAssertions": 0,
+      "result": "PASS"
+    },
+    {
+      "folder": "04 S02 binding inactive",
       "requests": 2,
       "assertions": 2,
       "failedAssertions": 0,
@@ -106,16 +140,57 @@
       "result": "PASS"
     }
   ],
+  "s04Schema": {
+    "expectedByCi": "9:15",
+    "actual": "9:15"
+  },
+  "s02BindingRevision": 3,
+  "managerAccessContext": {
+    "identityId": "697b4963-65b1-4aee-a866-99a4371aa774",
+    "tenantId": "0f0d00a1-6920-45c2-a6a0-12c573cedf31",
+    "authzRevision": 13,
+    "evaluatedAt": "2026-12-04T09:10:12.413031427Z",
+    "tenantRoles": [],
+    "tenantPermissions": [],
+    "workspaceGrants": [
+      {
+        "permissions": [
+          "DOCUMENT_FINAL_APPROVE",
+          "DOCUMENT_PUBLISH",
+          "DOCUMENT_READ",
+          "WORKSPACE_VIEW"
+        ],
+        "repositoryGrantStatuses": [
+          {
+            "grantId": "1b889995-2e30-45d0-b573-e2609315a135",
+            "repositoryConnectionId": "9407a580-4e06-49b3-a8de-84ab99439d54",
+            "status": "ACTIVE",
+            "verificationStatus": "VERIFIED",
+            "effective": true,
+            "effectiveReason": null
+          }
+        ],
+        "repositoryIds": [
+          "9407a580-4e06-49b3-a8de-84ab99439d54"
+        ],
+        "roles": [
+          "MANAGER"
+        ],
+        "workspaceId": "d382dec1-5608-4e5a-a179-0dda94e1ff47"
+      }
+    ]
+  },
+  "s02BindingRevisionAfterReactivation": 7,
   "dependencies": [
     {
-      "id": "API-120 real PASS",
-      "status": "BLOCKED",
-      "scope": "Needs the S02 source adapter; MANAGER_APPROVAL versions are SQL fixtures"
+      "id": "Real Submit + API-120 PASS to MANAGER_APPROVAL",
+      "status": "NOT_RUN_HERE",
+      "scope": "Needs real accounts and a GitHub-backed S02 binding; covered by scripts/test_api122_123_live_flow.py on a prepared environment. Here MANAGER_APPROVAL versions are SQL fixtures"
     },
     {
       "id": "Production repository grants",
       "status": "NOT_VERIFIED",
-      "scope": "Controlled SQL VERIFIED grant, not Request/Verify/Activate or S02 binding"
+      "scope": "Controlled SQL grant in the S02-verified shape (verification_source=S02, revision taken from the S02 fixture). S01 really calls S02 binding verify; no Request/Verify/Activate workflow or GitHub App"
     },
     {
       "id": "API-124 eligibility",
@@ -124,5 +199,5 @@
     }
   ],
   "result": "PASS",
-  "finishedAt": "2026-11-27T11:28:05.408077+00:00"
+  "finishedAt": "2026-12-04T09:10:28.653063+00:00"
 }
