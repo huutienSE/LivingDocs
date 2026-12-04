@@ -1,6 +1,5 @@
 {
   "issue": "LIV-118",
-  "preparedBy": "Codex",
   "sourceSnapshot": {
     "baselineCommit": "ef0f9ec9fa7c641594a30c8b4aeb4e88fd9e239e",
     "worktreeBaseCommit": "ef0f9ec9fa7c641594a30c8b4aeb4e88fd9e239e",
@@ -1940,5 +1939,3645 @@
     "codeChanges": "Collection/runner/docs only in this update; production Java and service JARs unchanged; no Maven rerun",
     "remoteCi": "NOT RUN",
     "deployment": "NOT RUN"
+  },
+  "latestVerificationSection": "s02SourceIntegration",
+  "s01DevelopIntegration": {
+    "branch": "feature/LIV-118-s04-review-state-persistence",
+    "mergeCommit": "bdd09c0b0568cb33c7a0520c6655d77146115a96",
+    "developCommit": "2efd43eeaa35282a57d779f7f5557a8b6129f0fb",
+    "scope": "API-120 production dependency integration only; no substitute S02 receiver",
+    "codeSync": "COMPLETE_LOCAL",
+    "liveIntegration": "BLOCKED",
+    "reason": "Real S02 binding runtime/configuration and test connection are unavailable in the current environment; production API-070 adapter is not implemented in S04.",
+    "runtimeBehavior": {
+      "api038": "When S02 binding is unavailable, repositories do not contribute effective Document permissions.",
+      "api039": "S02 binding lookup unavailable fails closed; no local grant fallback.",
+      "staffPass": "S04 production SourceReviewValidator adapter is absent; repository-bound PASS cannot be declared integrated."
+    },
+    "s04Verify": {
+      "result": "PASS_COMPONENT_REGRESSION_ONLY",
+      "tests": 91,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "finishedAt": "2026-11-30T21:54:16+07:00",
+      "log": "backend/document-governance-service/target/liv118-s01-v9-verify.log"
+    },
+    "requiredForLiveVerification": [
+      "Real S02 binding/source runtime and trusted S01 Service JWT configuration",
+      "Existing GitHub App credential references loaded by S02",
+      "Real test repository connection, effective actor scope and persisted source binding",
+      "S04 production API-070 adapter and end-to-end API-120 verification"
+    ],
+    "evidencePolicy": "Component/static tests and historical Newman evidence do not establish live S01/S02/S04 integration.",
+    "prePushReview": {
+      "checkedAt": "2026-11-30T15:24:41.375057+00:00",
+      "runtimeDiffFromMerge": "NONE",
+      "openApiSchemas": {
+        "result": "PASS",
+        "count": 6
+      },
+      "gatewayInventory": {
+        "result": "PASS",
+        "catalogApis": 122,
+        "publicMethodPaths": 99,
+        "routeGroups": 23
+      },
+      "reportLinks": "PASS",
+      "masterDecision": "UNCHANGED",
+      "liveIntegration": "BLOCKED",
+      "componentEvidence": "S04 mvn verify 91 tests PASS at 2026-11-30T21:54:16+07:00; runtime source unchanged since this run"
+    },
+    "supersededBy": "s02SourceIntegration; historical snapshot retained"
+  },
+  "s02SourceIntegration": {
+    "checkedAt": "2026-12-03T00:18:36+07:00",
+    "branch": "feature/LIV-118-s04-review-state-persistence",
+    "mergeCommit": "c75976f",
+    "developCommit": "b39a6f2",
+    "implementation": "PRODUCTION_HTTP_ADAPTER_IMPLEMENTED",
+    "liveIntegration": "PASS_LOCAL_API120_SLICE_WITH_BOOTSTRAPPED_PRECONDITIONS",
+    "configuration": {
+      "enabledByDefault": false,
+      "transport": "HTTPS required, JVM CA trust; no insecure runtime switch",
+      "tokenOperation": "source:validate",
+      "tokenAudience": "livingdocs-s02-internal",
+      "endpoint": "POST /internal/v1/source/validate",
+      "tokenTimeoutSeconds": 3,
+      "sourceTimeoutDefaultSeconds": 17,
+      "maxResponseBytes": 262144,
+      "cacheOrRetry": false
+    },
+    "transactionBoundary": "S01/S02 HTTP outside S04 transaction; preflight checks replay/state/revision/evidence; final locked snapshot and receipt expiry checks before atomic state/decision/snapshot/audit write",
+    "sourceBinding": "Read persisted V4 target/ref/config; incomplete legacy binding fails closed without inferred data",
+    "mavenVerify": {
+      "command": "mvn -B -ntp verify",
+      "tests": 101,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "finishedAt": "2026-12-03T00:18:36+07:00",
+      "log": "backend/document-governance-service/target/liv118-s02-adapter-verify.log",
+      "scope": "Component/regression with real PostgreSQL and controlled authority/HTTP tests; not live S02/GitHub"
+    },
+    "postman": {
+      "collection": "tests/postman/liv118-review.postman_collection.json",
+      "folder": "06 Live source validation",
+      "requests": 4,
+      "structure": "VALID",
+      "newmanLive": "PASS_LOCAL_REAL_SERVICES",
+      "provisioning": "None; requires existing real scoped actors, grants, versions, evidence, source binding and trusted endpoints",
+      "assertions": 4
+    },
+    "composeConfig": "VALID with example configuration and non-secret operator placeholders; no services deployed",
+    "liveBlockers": [
+      "API-047 connection creation and document producer not tested; real IDs/source snapshot used in explicit admin bootstrap",
+      "Source-only read App does not implement full API-046 write/checks/webhook profile",
+      "Repository-free fresh authorization contract unsupported",
+      "Manager/Publish/FE/production rollout and performance SLA not covered",
+      "Reviewer/Owner acceptance pending"
+    ],
+    "sourceAuthority": {
+      "jira": [
+        "LIV-118",
+        "LIV-122"
+      ],
+      "jiraReadAt": "2026-12-03",
+      "confluenceMaster": {
+        "pageId": "18841604",
+        "version": 1,
+        "versionAuthorAccountId": "712020:c84284bc-065c-4152-a73f-2363e6dd2ded",
+        "versionCreatedAt": "2026-11-12T18:18:11.328Z",
+        "ownerVerified": true
+      },
+      "s02ContractStatus": "INTERNAL_CANDIDATE; implemented DTO/controller/security verified at merged develop"
+    },
+    "masterDecisionFile": "UNCHANGED",
+    "hashes": {
+      "backend/document-governance-service/src/main/java/com/livingdocs/document/client/S02SourceReviewValidator.java": "86871379e5e15fa5bf2c5a01d0ebb7c72ce8110c03bf02fb15e9341cebde7c63",
+      "backend/document-governance-service/src/main/java/com/livingdocs/document/service/impl/DocumentReviewServiceImpl.java": "4c22212ec8dfac262f4701902cef41663a03e580c04e72faeb927147862cbb34",
+      "tests/postman/liv118-review.postman_collection.json": "b3ef01f5d0a7484445d7e819419b3c5ee314cefa0e7dcd0484a97acee5e6aace"
+    },
+    "developSyncVerification": {
+      "checkedAt": "2026-12-03T12:05:41+07:00",
+      "bindingReceiver": "IMPLEMENTED; exact path, scope, ACTIVE status, bindingRevision and observedAt inspected",
+      "s04ResolveToken": "IMPLEMENTED in S01 issuer and S02 receiver; not automatically used to infer missing historical binding",
+      "s04Verify": {
+        "tests": 101,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "log": "backend/document-governance-service/target/liv118-develop-b39a6f2-verify.log"
+      },
+      "s02SelectedTests": {
+        "tests": 30,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "classes": [
+          "S01WorkloadTrustTests",
+          "SourceServiceJwtHttpTests"
+        ],
+        "log": "backend/repository-integration-service/target/liv118-binding-contract-check.log"
+      },
+      "liveE2E": "NOT_RUN",
+      "s02BindingDbTests": "NOT_RUN in this check"
+    },
+    "localRuntime": {
+      "date": "2026-12-03",
+      "bundle": "C:/Users/TP/LivingDocs-local-setup/liv118-live-20261203",
+      "transport": "HTTPS and hostname validation for S01/S02/S04; trusted JVM CA store; Gateway local HTTP ingress",
+      "resourceLimitPerApplication": {
+        "cpus": 0.5,
+        "memoryMiB": 512,
+        "heapMiB": 256,
+        "hikariPool": 3
+      },
+      "database": {
+        "backup": "CUSTOM_DUMP_AND_TOC_VALIDATED",
+        "identityVersion": 9,
+        "repositoryVersion": 5,
+        "documentVersion": 7,
+        "pendingGrants": 7,
+        "grantVerificationChanged": false,
+        "pendingGrantsScope": "Other synthetic-data tenants; not account B tenant",
+        "accountBTenantRepositoryConnections": 1,
+        "accountBTenantRepositoryGrants": 1,
+        "accountBTenantRepositoryBoundVersions": 6,
+        "existingRepositoryConnections": "3 LOCAL_SYNTHETIC connections in other tenants",
+        "grantBVerification": "VERIFIED_FROM_S02_THROUGH_S01_HTTP"
+      },
+      "checks": [
+        {
+          "name": "S01 TLS health",
+          "status": 200,
+          "code": "UP"
+        },
+        {
+          "name": "S02 TLS health",
+          "status": 200,
+          "code": "UP"
+        },
+        {
+          "name": "S04 TLS health",
+          "status": 200,
+          "code": "UP"
+        },
+        {
+          "name": "S01 trusted JWKS",
+          "status": 200,
+          "code": "keys=1"
+        },
+        {
+          "name": "Existing account B login",
+          "status": 200,
+          "code": "LOGIN_SUCCEEDED"
+        },
+        {
+          "name": "Existing account B API-038",
+          "status": 200,
+          "code": "ACCESS_CONTEXT_LOADED"
+        },
+        {
+          "name": "Real S01 scoped workload token issuance",
+          "status": 200,
+          "code": "SERVICE_TOKEN_ISSUED"
+        },
+        {
+          "name": "S02 rejects existing connection outside B scope (negative probe)",
+          "status": 404,
+          "code": "UNKNOWN_CONNECTION"
+        },
+        {
+          "name": "Gateway to HTTPS S01 login",
+          "status": 200,
+          "code": "LOGIN_SUCCEEDED"
+        },
+        {
+          "name": "Gateway to HTTPS S01 API-038",
+          "status": 200,
+          "code": "ACCESS_CONTEXT_LOADED"
+        },
+        {
+          "name": "Gateway to HTTPS S04 missing-version negative probe; no resource created",
+          "status": 404,
+          "code": "DOCUMENT_VERSION_NOT_FOUND"
+        }
+      ],
+      "postmanEnvironment": "C:/Users/TP/LivingDocs-local-setup/liv118-live-20261203/LIV-118-Live-TLS.postman_environment.json",
+      "livePass": "PASS_LOCAL_REAL_GITHUB",
+      "evidenceScope": "Real services and existing credentials; negative probes do not establish current source or business PASS"
+    },
+    "realBusinessFlow": {
+      "checkedAt": "2026-12-03T05:56:25.404143+00:00",
+      "scope": "Local API-120 integration slice; real services/GitHub and administratively prepared preconditions",
+      "github": {
+        "appId": 6036734,
+        "slug": "livingdocs-s02-hai-demo-20261203",
+        "installationId": 188510746,
+        "repositoryId": 1481691923,
+        "repository": "nguyenxuanhai-arch/livingdocs-s02-demo",
+        "private": true,
+        "repositorySelection": "selected",
+        "sourcePermissions": {
+          "contents": "read",
+          "metadata": "read",
+          "pull_requests": "read"
+        }
+      },
+      "sourceTransition": {
+        "oldHead": "785f11528ca95cb2897ce7dc7c68ad461c6398d8",
+        "newHead": "50b81213ed069570f6011e4a2b78bc26111a4845"
+      },
+      "checks": [
+        {
+          "name": "Account B effective repository access",
+          "pass": true,
+          "details": {
+            "status": 200,
+            "code": "ACCESS_CONTEXT_LOADED"
+          }
+        },
+        {
+          "name": "Requester cannot self-verify grant",
+          "pass": true,
+          "details": {
+            "status": 403,
+            "code": "SELF_VERIFICATION_DENIED"
+          }
+        },
+        {
+          "name": "Staff PASS uses real API-070",
+          "pass": true,
+          "details": {
+            "status": 200,
+            "code": "STAFF_REVIEW_RECORDED"
+          }
+        },
+        {
+          "name": "PASS DB commit is atomic",
+          "pass": true,
+          "details": {
+            "state": "IN_REVIEW",
+            "stage": "MANAGER_APPROVAL",
+            "revision": 1,
+            "decisions": 1,
+            "audits": 1
+          }
+        },
+        {
+          "name": "Audit contains real S02 receipt",
+          "pass": true,
+          "details": {
+            "validationId": "8c54fbf9-a19b-43c5-bc77-85425f95abbb",
+            "sourceRevision": "1"
+          }
+        },
+        {
+          "name": "Exact replay preserves body/ETag and append counts",
+          "pass": true,
+          "details": {
+            "status": 200
+          }
+        },
+        {
+          "name": "Idempotency conflict fails closed",
+          "pass": true,
+          "details": {
+            "status": 409,
+            "code": "IDEMPOTENCY_CONFLICT"
+          }
+        },
+        {
+          "name": "RETURN commits Draft atomically",
+          "pass": true,
+          "details": {
+            "status": 200,
+            "state": {
+              "state": "DRAFT",
+              "stage": null,
+              "revision": 1,
+              "decisions": 1,
+              "audits": 1
+            }
+          }
+        },
+        {
+          "name": "Real GitHub head changed: stale PASS blocked without mutation",
+          "pass": true,
+          "details": {
+            "status": 409,
+            "code": "SOURCE_CHANGED_REVALIDATION_REQUIRED",
+            "state": {
+              "state": "IN_REVIEW",
+              "stage": "STAFF_REVIEW",
+              "revision": 0,
+              "decisions": 0,
+              "audits": 0
+            },
+            "previousHead": "785f11528ca95cb2897ce7dc7c68ad461c6398d8",
+            "newHead": "50b81213ed069570f6011e4a2b78bc26111a4845"
+          }
+        },
+        {
+          "name": "S04 restart preserves committed state and exact replay after GitHub source change",
+          "pass": true,
+          "details": {
+            "status": 200,
+            "state": "IN_REVIEW/MANAGER_APPROVAL/1"
+          }
+        },
+        {
+          "name": "Real S02 outage blocks API-120 without partial mutation",
+          "pass": true,
+          "details": {
+            "status": 403,
+            "code": "REVIEW_FORBIDDEN",
+            "state": {
+              "revision": 0,
+              "state": "IN_REVIEW",
+              "stage": "STAFF_REVIEW",
+              "decisions": 0,
+              "audits": 0
+            },
+            "boundary": "S01 effective grants/fresh binding can fail before source validation"
+          }
+        },
+        {
+          "name": "S02 recovery restores fresh authorization; RETURN succeeds with same unused key",
+          "pass": true,
+          "details": {
+            "status": 200,
+            "state": {
+              "revision": 1,
+              "state": "DRAFT",
+              "stage": null,
+              "decisions": 1,
+              "audits": 1
+            }
+          }
+        }
+      ],
+      "liveCheckCount": 12,
+      "newman": {
+        "version": "6.2.3",
+        "requests": {
+          "total": 4,
+          "pending": 0,
+          "failed": 0
+        },
+        "assertions": {
+          "total": 4,
+          "pending": 0,
+          "failed": 0
+        },
+        "failures": 0,
+        "folder": "06 Live source validation",
+        "path": "tests/postman/liv118-review.postman_collection.json",
+        "rawReport": "Private outside Git"
+      },
+      "dbReadback": {
+        "pass": {
+          "versionId": "95bac1b7-48e8-54ca-99ad-2ddf86400244",
+          "state": "IN_REVIEW",
+          "stage": "MANAGER_APPROVAL",
+          "revision": 1,
+          "decisions": 1,
+          "audits": 1
+        },
+        "return": {
+          "versionId": "88cdf63c-60b7-5604-9030-afaa28e2a4ee",
+          "state": "DRAFT",
+          "stage": null,
+          "revision": 1,
+          "decisions": 1,
+          "audits": 1
+        },
+        "stale": {
+          "versionId": "129251eb-2415-5125-ac53-451288b97f78",
+          "state": "IN_REVIEW",
+          "stage": "STAFF_REVIEW",
+          "revision": 0,
+          "decisions": 0,
+          "audits": 0
+        },
+        "outage": {
+          "versionId": "f85028cc-73c5-5930-b8d4-51924af43670",
+          "state": "DRAFT",
+          "stage": null,
+          "revision": 1,
+          "decisions": 1,
+          "audits": 1
+        },
+        "newman": {
+          "versionId": "7a2cb2f9-3ba4-5714-9ad9-14826e317f5c",
+          "state": "IN_REVIEW",
+          "stage": "MANAGER_APPROVAL",
+          "revision": 1,
+          "decisions": 1,
+          "audits": 1
+        },
+        "manual": {
+          "versionId": "712b81d9-dc79-587c-a6ac-b14211db2b14",
+          "state": "IN_REVIEW",
+          "stage": "STAFF_REVIEW",
+          "revision": 0,
+          "decisions": 0,
+          "audits": 0
+        }
+      },
+      "grantB": {
+        "verificationStatus": "VERIFIED",
+        "verificationSource": "S02",
+        "verifiedBindingRevision": 13
+      },
+      "preparation": "Explicit local admin bootstrap: API-047 and document producer were not exercised. GitHub IDs/head/content and source config were obtained from real GitHub/S02. Grants verified only through S01/S02 APIs.",
+      "initialTransient": {
+        "operation": "First grant verify",
+        "status": 503,
+        "code": "BINDING_UNAVAILABLE",
+        "subsequentIndependentRetry": 200,
+        "rootCause": "NOT_ESTABLISHED",
+        "laterDiagnostic": "Subsequent 03/12 probes identified java.net.http.HttpTimeoutException in S01 S02RepositoryBindingClient.lookup (default 1.5s); this does not retrospectively prove the cause of each original grant-verify failure."
+      },
+      "remainingLimits": [
+        "API-047 connection creation and document producer not tested; real IDs/source snapshot used in explicit admin bootstrap",
+        "Source-only read App does not implement full API-046 write/checks/webhook profile",
+        "Repository-free fresh authorization contract unsupported",
+        "Manager/Publish/FE/production rollout and performance SLA not covered",
+        "Reviewer/Owner acceptance pending"
+      ]
+    },
+    "finalPrePushReview": {
+      "scope": "API-120 adapter/binding projection/transaction guards/tests/configuration/live collection and runner/report only",
+      "masterDecision": "UNCHANGED; checked applicable LD-D01-07, LD-D10-12, LD-D17-18",
+      "excludedFromImplementation": [
+        "API-047",
+        "document producer",
+        "S01/S02 policy changes",
+        "Manager/Publish",
+        "platform observability"
+      ],
+      "mavenVerify": {
+        "tests": 101,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "finishedAt": "2026-12-03T13:05:23+07:00",
+        "log": "backend/document-governance-service/target/liv118-final-prepush-verify.log",
+        "migrationCountAssertion": "HEAD assertion V4 retained; isolated DB tests, not existing local V7 database"
+      },
+      "reusableLiveRunner": {
+        "script": "scripts/run_api120_live_newman.py",
+        "result": {
+          "scope": "Live API-120 folder using supplied real resources; no fixture provisioning or direct SQL",
+          "newmanVersion": "6.2.3",
+          "requests": {
+            "total": 4,
+            "pending": 0,
+            "failed": 0
+          },
+          "assertions": {
+            "total": 4,
+            "pending": 0,
+            "failed": 0
+          },
+          "failureCount": 0,
+          "exitCode": 0,
+          "checks": [
+            {
+              "name": "Login with real S01 credentials",
+              "status": 200,
+              "assertions": [
+                {
+                  "name": "S01 issues actual User JWT",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "PASS with current source - real API-070",
+              "status": 200,
+              "assertions": [
+                {
+                  "name": "Current-source PASS commits Manager Approval",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Exact replay - original If-Match and key",
+              "status": 200,
+              "assertions": [
+                {
+                  "name": "Replay preserves response and ETag",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Stale source - separate version with stale persisted SHA",
+              "status": 409,
+              "assertions": [
+                {
+                  "name": "Stale source is blocked",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "limits": [
+            "PASS may be an exact replay if the provided idempotency key was already used.",
+            "Fresh PASS requires an unconsumed STAFF_REVIEW version bound to current GitHub head.",
+            "Setup/API-047/producer, database readback and restart/outage require separate evidence."
+          ]
+        },
+        "mode": "Existing used idempotency key: replay/stale regression; initial fresh live PASS recorded separately"
+      },
+      "remoteCI": "NOT_CHECKED",
+      "paths": [
+        "backend/document-governance-service/.env.example",
+        "backend/document-governance-service/README.md",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/client/S02SourceReviewValidator.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/client/SourceReviewValidator.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/dto/request/SourceValidationRequest.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/dto/response/SourceValidationReceipt.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/mapper/SourceValidationMapper.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/model/DocumentVersion.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/model/SourceReviewValidation.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/model/StaffReviewResult.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/repository/DocumentVersionRepository.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/service/SourceReviewGuard.java",
+        "backend/document-governance-service/src/main/java/com/livingdocs/document/service/impl/DocumentReviewServiceImpl.java",
+        "backend/document-governance-service/src/main/resources/application.yaml",
+        "backend/document-governance-service/src/test/java/com/livingdocs/document/PostgresTestSupport.java",
+        "backend/document-governance-service/src/test/java/com/livingdocs/document/ReviewApiIntegrationTest.java",
+        "backend/document-governance-service/src/test/java/com/livingdocs/document/client/S02SourceReviewValidatorTest.java",
+        "docs/implementation/LIV-118-implementation-report.md",
+        "docs/implementation/LIV-118-test-evidence.json",
+        "infrastructure/docker/.env.example",
+        "infrastructure/docker/compose.yaml",
+        "scripts/run_api120_live_newman.py",
+        "tests/postman/liv118-review.postman_collection.json"
+      ]
+    },
+    "supersededForCurrentStateBy": "postDevelopIntegration20261204; earlier entries retain their original execution dates"
+  },
+  "postDevelopIntegration20261204": {
+    "checkedAt": "2026-12-03T17:34:57.192489+00:00",
+    "baseCommit": "fbead5e",
+    "developCommit": "51b6502",
+    "scope": "API-120 post-merge real-service integration; no production policy or upstream service changes",
+    "mavenVerify": {
+      "tests": 112,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "result": "BUILD SUCCESS",
+      "finishedAt": "2026-12-04T00:08:00+07:00",
+      "log": "backend/document-governance-service/target/liv118-develop-51b6502-verify.log"
+    },
+    "results": {
+      "flow": {
+        "checkedAt": "2026-12-03T17:23:58.800512+00:00",
+        "checks": [
+          {
+            "name": "Dedicated Draft or explicit recovery after lost Submit response",
+            "passed": true,
+            "db": {
+              "state": "IN_REVIEW",
+              "stage": "STAFF_REVIEW",
+              "revision": 1,
+              "submissions": 1,
+              "decisions": 0,
+              "audits": 1
+            },
+            "resumedSubmit": true
+          },
+          {
+            "name": "Submit to Staff Review",
+            "passed": true,
+            "status": 200,
+            "db": {
+              "state": "IN_REVIEW",
+              "stage": "STAFF_REVIEW",
+              "revision": 1,
+              "submissions": 1,
+              "decisions": 0,
+              "audits": 1
+            }
+          },
+          {
+            "name": "Staff RETURN to same Draft",
+            "passed": true,
+            "status": 200
+          },
+          {
+            "name": "Resubmit to Staff Review",
+            "passed": true,
+            "status": 200
+          },
+          {
+            "name": "Fresh PASS uses real source validation and atomic DB commit",
+            "passed": true,
+            "status": 200,
+            "db": {
+              "state": "IN_REVIEW",
+              "stage": "MANAGER_APPROVAL",
+              "revision": 4,
+              "submissions": 2,
+              "decisions": 2,
+              "audits": 4
+            }
+          },
+          {
+            "name": "Audit contains real S02 receipt",
+            "passed": true,
+            "validationId": "4a193b0b-9835-45ee-8fb4-e78e9810de07",
+            "sourceRevision": "2"
+          },
+          {
+            "name": "PASS exact replay",
+            "passed": true,
+            "status": 200
+          },
+          {
+            "name": "Conflicting decision cannot reuse key",
+            "passed": true,
+            "status": 409
+          },
+          {
+            "name": "New request with stale ETag rejected",
+            "passed": true,
+            "status": 412
+          },
+          {
+            "name": "Submit prerequisite source-unavailable",
+            "passed": true,
+            "status": 200
+          },
+          {
+            "name": "Submit prerequisite stale",
+            "passed": true,
+            "status": 200
+          },
+          {
+            "name": "Actual stale source rejected after Submit",
+            "passed": true,
+            "status": 409,
+            "code": "SOURCE_CHANGED_REVALIDATION_REQUIRED"
+          }
+        ],
+        "artifactSha256": "dce50f17fad93a4cad0c535cfd6d2fd871f1789ec2a80b44ebe965556cb9bf48"
+      },
+      "source_failure": {
+        "checkedAt": "2026-12-03T17:31:19.987826+00:00",
+        "checks": [
+          {
+            "name": "Unconsumed Staff Review source-failure prerequisite",
+            "passed": true,
+            "db": {
+              "state": "IN_REVIEW",
+              "stage": "STAFF_REVIEW",
+              "revision": 1,
+              "submissions": 1,
+              "decisions": 0,
+              "audits": 1
+            }
+          },
+          {
+            "name": "Real effective Staff scope remains available",
+            "passed": true,
+            "status": 200
+          },
+          {
+            "name": "Direct S04 source endpoint unreachable after fresh authorization fails closed",
+            "passed": true,
+            "status": 503,
+            "code": "SOURCE_VALIDATION_UNAVAILABLE",
+            "db": {
+              "state": "IN_REVIEW",
+              "stage": "STAFF_REVIEW",
+              "revision": 1,
+              "submissions": 1,
+              "decisions": 0,
+              "audits": 1
+            }
+          }
+        ],
+        "artifactSha256": "675aa5813f5e5e397612c0b3ceaf10a13f2752f781d11845f66c535e7d770de6"
+      },
+      "recovery": {
+        "checkedAt": "2026-12-03T17:32:47.004245+00:00",
+        "checks": [
+          {
+            "name": "Restored real source permits same previously failed key",
+            "passed": true,
+            "status": 200,
+            "db": {
+              "state": "IN_REVIEW",
+              "stage": "MANAGER_APPROVAL",
+              "revision": 2,
+              "submissions": 1,
+              "decisions": 1,
+              "audits": 2
+            }
+          }
+        ],
+        "artifactSha256": "d894cea76c7c47a2722bbb66e832c4a104e2c2c2cf9275d7fabc6943a988ce1a"
+      },
+      "restart": {
+        "checkedAt": "2026-12-03T17:34:31.824035+00:00",
+        "checks": [
+          {
+            "name": "Direct HTTPS S04 state/history and original replay survive restart",
+            "passed": true,
+            "status": 200,
+            "db": {
+              "state": "IN_REVIEW",
+              "stage": "MANAGER_APPROVAL",
+              "revision": 4,
+              "submissions": 2,
+              "decisions": 2,
+              "audits": 4
+            }
+          }
+        ],
+        "artifactSha256": "0ec8bd06797a300492ccfb242ed12a1d89347936fa508432ab303c1d5bfd4030"
+      },
+      "newman": {
+        "scope": "Live API-120 folder using supplied real resources; no fixture provisioning or direct SQL",
+        "folder": "07 Live Submit to Staff PASS",
+        "newmanVersion": "6.2.3",
+        "requests": {
+          "total": 7,
+          "pending": 0,
+          "failed": 0
+        },
+        "assertions": {
+          "total": 7,
+          "pending": 0,
+          "failed": 0
+        },
+        "failureCount": 0,
+        "exitCode": 0,
+        "checks": [
+          {
+            "name": "Login real Developer",
+            "status": 200,
+            "assertions": [
+              {
+                "name": "Actual Developer JWT",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Submit Draft to Staff Review",
+            "status": 200,
+            "assertions": [
+              {
+                "name": "Submit enters Staff Review",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Login real Staff",
+            "status": 200,
+            "assertions": [
+              {
+                "name": "Actual Staff JWT",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "PASS newly submitted version through real API-070",
+            "status": 200,
+            "assertions": [
+              {
+                "name": "Staff PASS commits Manager Approval",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Exact PASS replay",
+            "status": 200,
+            "assertions": [
+              {
+                "name": "Replay body and ETag preserved",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "New key with stale review ETag",
+            "status": 412,
+            "assertions": [
+              {
+                "name": "Stale revision rejected",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Conflicting decision with old key",
+            "status": 409,
+            "assertions": [
+              {
+                "name": "Idempotency conflict rejected",
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "limits": [
+          "Fresh Submit/PASS needs an unused Draft and keys for folder 07; use separate fresh data for a rerun.",
+          "PASS may be an exact replay if the provided idempotency key was already used in folder 06.",
+          "Fresh PASS requires an unconsumed STAFF_REVIEW version bound to current GitHub head.",
+          "Setup/API-047/producer, database readback and restart/outage require separate evidence."
+        ]
+      }
+    },
+    "dbReadback": {
+      "flow": {
+        "state": "IN_REVIEW",
+        "stage": "MANAGER_APPROVAL",
+        "revision": 4,
+        "submissions": 2,
+        "decisions": 2,
+        "audits": 4
+      },
+      "newman": {
+        "state": "IN_REVIEW",
+        "stage": "MANAGER_APPROVAL",
+        "revision": 2,
+        "submissions": 1,
+        "decisions": 1,
+        "audits": 2
+      },
+      "source-unavailable": {
+        "state": "IN_REVIEW",
+        "stage": "MANAGER_APPROVAL",
+        "revision": 2,
+        "submissions": 1,
+        "decisions": 1,
+        "audits": 2
+      },
+      "stale": {
+        "state": "IN_REVIEW",
+        "stage": "STAFF_REVIEW",
+        "revision": 1,
+        "submissions": 1,
+        "decisions": 0,
+        "audits": 1
+      },
+      "manual": {
+        "state": "DRAFT",
+        "stage": null,
+        "revision": 0,
+        "submissions": 0,
+        "decisions": 0,
+        "audits": 0
+      },
+      "source-direct": {
+        "state": "IN_REVIEW",
+        "stage": "MANAGER_APPROVAL",
+        "revision": 2,
+        "submissions": 1,
+        "decisions": 1,
+        "audits": 2
+      }
+    },
+    "sourceFault": {
+      "method": "Only S04 S02_SOURCE_VALIDATION_URI pointed to unreachable HTTPS port 1; original endpoint restored in finally",
+      "route": "Direct HTTPS S04; real S01 fresh evaluation and real S02 binding remain available",
+      "expected": "503 SOURCE_VALIDATION_UNAVAILABLE without mutation; same failed key succeeds after restoration",
+      "notClaimed": "Not a whole-S02 outage, fake receiver, malformed receipt live test or production SLA measurement"
+    },
+    "preliminaryFindings": {
+      "coldStartupSeconds": 137,
+      "originalRunnerReadinessSeconds": 120,
+      "currentRunnerReadinessSeconds": 240,
+      "gatewayColdRequests": "Initial Submit and first source fault/recovery requests returned 504 UPSTREAM_TIMEOUT. Submit subsequently committed; same-key replay recovered it. Final fault/recovery isolated directly at S04.",
+      "initialGatewayFaultRun": {
+        "checkedAt": "2026-12-03T17:26:42.533513+00:00",
+        "phase": "source_failure",
+        "checks": [
+          {
+            "name": "Real effective Staff scope remains available",
+            "passed": true,
+            "status": 200
+          },
+          {
+            "name": "Source endpoint unreachable after fresh authorization fails closed",
+            "passed": false,
+            "status": 504,
+            "code": "UPSTREAM_TIMEOUT",
+            "db": {
+              "state": "IN_REVIEW",
+              "stage": "STAFF_REVIEW",
+              "revision": 1,
+              "submissions": 1,
+              "decisions": 0,
+              "audits": 1
+            }
+          }
+        ],
+        "receipt": null
+      },
+      "initialGatewayRecoveryRun": {
+        "checkedAt": "2026-12-03T17:28:09.753883+00:00",
+        "phase": "recovery",
+        "checks": [
+          {
+            "name": "Restored real source permits same previously failed key",
+            "passed": false,
+            "status": 504,
+            "db": {
+              "state": "IN_REVIEW",
+              "stage": "STAFF_REVIEW",
+              "revision": 1,
+              "submissions": 1,
+              "decisions": 0,
+              "audits": 1
+            }
+          }
+        ],
+        "receipt": null
+      }
+    },
+    "preconditions": "Additive isolated version/evidence prepared with DB backup using real API-069 source snapshot; no SQL VERIFIED grants; no producer acceptance claim",
+    "runtime": {
+      "sourceEndpointRestored": true,
+      "imageId": "sha256:986c570444f2fdcfed21f5bfdd65e96c79325260ab8971c66e0f4f7dca337a63",
+      "memoryBytes": 536870912,
+      "nanoCpus": 500000000
+    },
+    "remainingLimits": [
+      "Repository-free DOCUMENT_* unsupported by current S01 API-039 policy",
+      "No cross-service atomic revocation guarantee",
+      "Gateway 401 Problem envelope and cold-request timeout need upstream assessment",
+      "S01 binding lookup 1.5s timeout can remove effective scope under tested cold local conditions; no timeout fix in API-120",
+      "Producer/onboarding, production SLA, remote CI and QA/Owner acceptance not established by this slice"
+    ],
+    "masterDecisionFile": "UNCHANGED",
+    "fileSha256NormalizedLf": {
+      "scripts/test_api120_live_flow.py": "8c96a022f7dc759119314452807cbb4524acf3d9cd20418d38b57d2148af233d",
+      "scripts/run_api120_live_newman.py": "9505e73c286ff76509df0c97a289aebee8288e3c80f96c40fc9e57cfa56e5e55",
+      "tests/postman/liv118-review.postman_collection.json": "258ea9d93e63113a5b0260b5ff478d8d6d2286b3fdee8c8e04fe1741e1253cda",
+      "backend/document-governance-service/README.md": "42fa2723694ab3e070d3f26b2d9f89e6fd367711e7355f7efa1438829bfd2cc2"
+    }
+  },
+  "authoringToStaffIntegration20261204": {
+    "checkedAt": "2026-12-04T02:43:11.310321+00:00",
+    "baseCommit": "faf5383",
+    "developCommit": "0624260",
+    "scope": "Local API-created Document/Draft to Staff PASS over real Gateway/S01/S02/GitHub/PostgreSQL",
+    "mavenVerify": {
+      "tests": 265,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "finishedAt": "2026-12-04T08:54:03+07:00",
+      "log": "backend/document-governance-service/target/liv118-develop-0624260-verify.log"
+    },
+    "newman": {
+      "checkedAt": "2026-12-04T02:41:47.706094+00:00",
+      "scope": "Local real authoring API-100/105/107/108/113 to Staff API-120; no SQL-created Document/Version/Evidence",
+      "newmanVersion": "6.2.3",
+      "expectedRequests": 19,
+      "requests": {
+        "total": 19,
+        "pending": 0,
+        "failed": 0
+      },
+      "assertions": {
+        "total": 21,
+        "pending": 0,
+        "failed": 0
+      },
+      "failureCount": 0,
+      "exitCode": 0,
+      "complete": true,
+      "checks": [
+        {
+          "name": "01 · Xin Service JWT source:resolve",
+          "status": 200,
+          "code": "SERVICE_TOKEN_ISSUED",
+          "responseTimeMs": 313,
+          "assertions": [
+            {
+              "name": "200 SERVICE_TOKEN_ISSUED",
+              "passed": true
+            },
+            {
+              "name": "Bearer token hợp lệ trong tối đa 60 giây",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "02 · API-069 resolve target bằng JWT của S04",
+          "status": 200,
+          "code": "SOURCE_RESOLVED",
+          "responseTimeMs": 1763,
+          "assertions": [
+            {
+              "name": "200 SOURCE_RESOLVED",
+              "passed": true
+            },
+            {
+              "name": "Snapshot có đúng scope, target, SHA và config revision",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "03 · API-100 Tạo Document test",
+          "status": 201,
+          "code": "DOCUMENT_CREATED",
+          "responseTimeMs": 690,
+          "assertions": [
+            {
+              "name": "201 DOCUMENT_CREATED",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "04 · API-101 Đọc Document mới",
+          "status": 200,
+          "code": "DOCUMENT_LOADED",
+          "responseTimeMs": 83,
+          "assertions": [
+            {
+              "name": "200 DOCUMENT_LOADED",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "05 · API-105 Tạo Draft và ghim SHA",
+          "status": 201,
+          "code": "DOCUMENT_DRAFT_CREATED",
+          "responseTimeMs": 1753,
+          "assertions": [
+            {
+              "name": "201 DOCUMENT_DRAFT_CREATED",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "06 · API-105 Từ chối explicitSha khác HEAD",
+          "status": 409,
+          "code": "STALE_SHA",
+          "responseTimeMs": 1804,
+          "assertions": [
+            {
+              "name": "409 STALE_SHA",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "07 · API-101 Kiểm latestVersionId",
+          "status": 200,
+          "code": "DOCUMENT_LOADED",
+          "responseTimeMs": 87,
+          "assertions": [
+            {
+              "name": "200 DOCUMENT_LOADED",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "08 · API-104 Kiểm lịch sử chỉ có Draft đã tạo",
+          "status": 200,
+          "code": "DOCUMENT_VERSIONS_LOADED",
+          "responseTimeMs": 330,
+          "assertions": [
+            {
+              "name": "200 DOCUMENT_VERSIONS_LOADED",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "09 · API-106 Đọc nội dung và lấy ETag gốc",
+          "status": 200,
+          "code": "DOCUMENT_VERSION_LOADED",
+          "responseTimeMs": 82,
+          "assertions": [
+            {
+              "name": "200 DOCUMENT_VERSION_LOADED",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "10 · API-107 Sửa nội dung Draft",
+          "status": 200,
+          "code": "DOCUMENT_DRAFT_CONTENT_UPDATED",
+          "responseTimeMs": 456,
+          "assertions": [
+            {
+              "name": "200 DOCUMENT_DRAFT_CONTENT_UPDATED",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "11 · API-107 Từ chối ETag cũ",
+          "status": 412,
+          "code": "REVISION_CONFLICT",
+          "responseTimeMs": 429,
+          "assertions": [
+            {
+              "name": "412 REVISION_CONFLICT",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "12 · API-106 Kiểm nội dung mới và lấy ETag hiện tại",
+          "status": 200,
+          "code": "DOCUMENT_VERSION_LOADED",
+          "responseTimeMs": 77,
+          "assertions": [
+            {
+              "name": "200 DOCUMENT_VERSION_LOADED",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "13 · API-108 Đọc binding và evidence của Draft",
+          "status": 200,
+          "code": "DOCUMENT_EVIDENCE_LOADED",
+          "responseTimeMs": 73,
+          "assertions": [
+            {
+              "name": "200 DOCUMENT_EVIDENCE_LOADED",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "14 · API-113 Submit sang Staff Review",
+          "status": 200,
+          "code": "DOCUMENT_SUBMITTED",
+          "responseTimeMs": 662,
+          "assertions": [
+            {
+              "name": "200 DOCUMENT_SUBMITTED",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "15 · API-106 Xác nhận trạng thái sau Submit",
+          "status": 200,
+          "code": "DOCUMENT_VERSION_LOADED",
+          "responseTimeMs": 83,
+          "assertions": [
+            {
+              "name": "200 DOCUMENT_VERSION_LOADED",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "Login real Staff for authored version",
+          "status": 200,
+          "code": "LOGIN_SUCCEEDED",
+          "responseTimeMs": 211,
+          "assertions": [
+            {
+              "name": "Actual Staff JWT",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "Staff PASS the API-105 authored and submitted version",
+          "status": 200,
+          "code": "STAFF_REVIEW_RECORDED",
+          "responseTimeMs": 1934,
+          "assertions": [
+            {
+              "name": "Real authored Draft reaches Manager Approval",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "Exact Staff PASS replay on authored version",
+          "status": 200,
+          "code": "STAFF_REVIEW_RECORDED",
+          "responseTimeMs": 993,
+          "assertions": [
+            {
+              "name": "Authored version PASS replay preserves original receipt",
+              "passed": true
+            }
+          ]
+        },
+        {
+          "name": "Read authored content and final state after Staff PASS",
+          "status": 200,
+          "code": "DOCUMENT_VERSION_LOADED",
+          "responseTimeMs": 142,
+          "assertions": [
+            {
+              "name": "Canonical authored content and Manager Approval agree",
+              "passed": true
+            }
+          ]
+        }
+      ],
+      "resources": {
+        "authoringStaffPassKey": "liv118-authoring-pass-98695973264c4cbaaa48ab127fe46c1f",
+        "resolvedSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+        "resolvedConfigRevision": "v1:12:9",
+        "e2eDocumentId": "4894a584-8a36-40f2-bcd6-0582da6ff92e",
+        "e2eVersionId": "e2fa1508-a7b9-4656-b32e-7dcaf66e0815",
+        "e2eEvidenceRef": "c0c7b7eb-765b-43b6-8ad3-be64fdc6596c"
+      },
+      "limits": [
+        "Existing collection/repository/grants/GitHub App are prerequisites.",
+        "No FE, Manager/Publish, atomic cross-service revocation or production SLA acceptance.",
+        "Gateway local response budget must cover the downstream chain; record its actual value separately."
+      ]
+    },
+    "dbReadback": {
+      "state": "IN_REVIEW",
+      "stage": "MANAGER_APPROVAL",
+      "revision": 3,
+      "sourceSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+      "configRevision": "v1:12:9",
+      "contentRevisions": 2,
+      "draftReceipts": 1,
+      "createReceipts": 1,
+      "submissions": 1,
+      "decisions": 1,
+      "evidence": 1,
+      "versionAudits": 4,
+      "documentAudits": 5
+    },
+    "sourceReceipt": {
+      "tenantId": "1fc4fa4a-a614-4480-885a-c1b215dbffaf",
+      "checkedAt": "2026-12-04T02:41:45.195046306Z",
+      "expiresAt": "2026-12-04T02:42:15.195046306Z",
+      "targetRef": "refs/heads/main",
+      "versionId": "e2fa1508-a7b9-4656-b32e-7dcaf66e0815",
+      "targetKind": "TRACKED_BRANCH",
+      "workspaceId": "d3de8461-207e-46a2-b952-d383ad1235f7",
+      "validationId": "d8a382b5-b8dc-4c40-9b2e-28e976398631",
+      "configRevision": "v1:12:9",
+      "sourceRevision": "2",
+      "versionRevision": 2,
+      "validatedHeadSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+      "repositoryConnectionId": "06d6e4a7-4c0d-5c22-85e9-66af16d7b50b"
+    },
+    "runtime": {
+      "document-governance-service": {
+        "imageId": "sha256:83ecac8ed5976778b08439e96c5f65d928c13fc1d2333c8b08717e562261aaad",
+        "memoryBytes": 536870912,
+        "nanoCpus": 500000000,
+        "S01_READ_ACCESS_CONTEXT_URI": "https://identity-organization-service:8081/api/v1/users/me/access-context",
+        "S02_SOURCE_RESOLVE_URI": "https://repository-integration-service:8082/internal/v1/source/resolve",
+        "S02_SOURCE_VALIDATION_URI": "https://repository-integration-service:8082/internal/v1/source/validate"
+      },
+      "api-gateway": {
+        "imageId": "sha256:ea2e3d3b9142c9ae511195993bd11414bf9010984fdcc975233d6b3cc42cc4d9",
+        "memoryBytes": 536870912,
+        "nanoCpus": 500000000,
+        "responseTimeout": "30s"
+      },
+      "repository-integration-service": {
+        "imageId": "sha256:047bb7a97aa207d6aedcf2f5bf0f488c1a6b9e495c9d6c2c63a8fa1b8879b8b9",
+        "memoryBytes": 536870912,
+        "nanoCpus": 500000000,
+        "existingGitHubSecretsMountReadOnly": true
+      }
+    },
+    "preparation": {
+      "preparedAt": "2026-12-04T02:30:59.101400+00:00",
+      "backupSha256": "441567dd5dced21af425ba0935e44baad7ee8a1fb924c93034ea5cc3c54afc15",
+      "beforeDocumentMigration": "7",
+      "sourceResolve": "HTTPS exact API-069 endpoint; certificate validation retained",
+      "gatewayLocalResponseTimeout": "30s (previous default 5s); local runtime mitigation, not production SLA acceptance",
+      "branchComparisons": [
+        {
+          "ref": "origin/develop",
+          "commit": "0624260106ed8d18616254d6eb769c27b297a49b",
+          "path": "contracts/openapi/s04-document.yaml",
+          "sha256": "d4a75cff4a718bf59fedeb8503673a0eb0cfb15f33220a02a8135f0e9def7ec8",
+          "contractLines": [
+            {
+              "line": 3737,
+              "text": "required: [content, targetKind, targetRef, sourceRelationship]"
+            },
+            {
+              "line": 3765,
+              "text": "enum: [CODE_RELATED, INDEPENDENT]"
+            },
+            {
+              "line": 3766,
+              "text": "description: Whether the content describes code or only records repository context."
+            }
+          ]
+        },
+        {
+          "ref": "origin/feature/LIV-164-s04-developer-document-apis-v2",
+          "commit": "a382ed6944c7b3286264043e6f5e2113e37ace87",
+          "path": "contracts/openapi/s04-document.yaml",
+          "sha256": "d4a75cff4a718bf59fedeb8503673a0eb0cfb15f33220a02a8135f0e9def7ec8",
+          "contractLines": [
+            {
+              "line": 3737,
+              "text": "required: [content, targetKind, targetRef, sourceRelationship]"
+            },
+            {
+              "line": 3765,
+              "text": "enum: [CODE_RELATED, INDEPENDENT]"
+            },
+            {
+              "line": 3766,
+              "text": "description: Whether the content describes code or only records repository context."
+            }
+          ]
+        },
+        {
+          "ref": "origin/feature/LIV-164-s04-developer-document-apis",
+          "commit": "e801e68c43ed4705d6110cee96ca41db989af7ea",
+          "path": "contracts/openapi/s04-document.yaml",
+          "sha256": "9398755330f3d11db3060150d9511913c5edc7adb3cc1ced74ba50b080c3322e",
+          "contractLines": []
+        },
+        {
+          "ref": "origin/feature/LIV-164-s01-source-resolve",
+          "commit": "cc928b2c2e14eaa023a0e1da4445e1e138e7a8ea",
+          "path": "contracts/openapi/s01-identity.yaml",
+          "sha256": "8eefb0310c0821aec1c507d1ed01852607e113db90b204735d818eacb7a56bfb",
+          "contractLines": [
+            {
+              "line": 984,
+              "text": "Every DOCUMENT_* action requires repositoryConnectionId and an active VERIFIED grant"
+            }
+          ]
+        },
+        {
+          "ref": "origin/feature/LIV-138-s01-service-jwt-fresh-authz",
+          "commit": "412bdee651846b34b8aea25ac83de781753236cb",
+          "path": "contracts/openapi/s01-identity.yaml",
+          "sha256": "c23e4e163e73072ea27b36bf50a9beda86221292f10ca5282efa59abdaeaa371",
+          "contractLines": [
+            {
+              "line": 1127,
+              "text": "Every DOCUMENT_* action requires repositoryConnectionId and an active VERIFIED grant"
+            }
+          ]
+        }
+      ]
+    },
+    "contractClassification": {
+      "repositoryBound": "Existing API-100/105/069/039/113/070/120 contracts sufficient; local runtime dependency configured and verified",
+      "repositoryFree": "Outside current API-100/105 and S01 DOCUMENT_* supported contract; not a blocker for repository-bound acceptance",
+      "independent": "INDEPENDENT keeps repository context; not repositoryConnectionId=null and no automatic source-guard exemption",
+      "revocationRace": "S01 ALLOW followed by revoke before S04 commit is TOCTOU risk, not an additional atomic cross-service requirement found in LD-D10; fresh denial before request is a separate scenario",
+      "timeout": "Operational risk; Gateway default 5s may expire before downstream completion; local 30s mitigation only. S01 binding 1.5s remains unchanged."
+    },
+    "earlierIncompleteRuns": {
+      "newman-initial-source-unavailable.json": {
+        "checkedAt": "2026-12-04T02:36:32.452979+00:00",
+        "scope": "Local real authoring API-100/105/107/108/113 to Staff API-120; no SQL-created Document/Version/Evidence",
+        "newmanVersion": "6.2.3",
+        "expectedRequests": 19,
+        "requests": {
+          "total": 2,
+          "pending": 0,
+          "failed": 0
+        },
+        "assertions": {
+          "total": 3,
+          "pending": 0,
+          "failed": 1
+        },
+        "failureCount": 2,
+        "exitCode": 1,
+        "complete": false,
+        "checks": [
+          {
+            "name": "01 · Xin Service JWT source:resolve",
+            "status": 200,
+            "assertions": [
+              {
+                "name": "200 SERVICE_TOKEN_ISSUED",
+                "passed": true
+              },
+              {
+                "name": "Bearer token hợp lệ trong tối đa 60 giây",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "02 · API-069 resolve target bằng JWT của S04",
+            "status": 503,
+            "assertions": [
+              {
+                "name": "200 SOURCE_RESOLVED",
+                "passed": false
+              }
+            ]
+          }
+        ],
+        "resources": {
+          "authoringStaffPassKey": "liv118-authoring-pass-dc6497ba45204e0a88a56989b241ec3f"
+        },
+        "limits": [
+          "Existing collection/repository/grants/GitHub App are prerequisites.",
+          "No FE, Manager/Publish, atomic cross-service revocation or production SLA acceptance.",
+          "Gateway local response budget must cover the downstream chain; record its actual value separately."
+        ]
+      },
+      "newman-api100-read-context-misconfigured.json": {
+        "checkedAt": "2026-12-04T02:37:49.629320+00:00",
+        "scope": "Local real authoring API-100/105/107/108/113 to Staff API-120; no SQL-created Document/Version/Evidence",
+        "newmanVersion": "6.2.3",
+        "expectedRequests": 19,
+        "requests": {
+          "total": 3,
+          "pending": 0,
+          "failed": 0
+        },
+        "assertions": {
+          "total": 5,
+          "pending": 0,
+          "failed": 1
+        },
+        "failureCount": 2,
+        "exitCode": 1,
+        "complete": false,
+        "checks": [
+          {
+            "name": "01 · Xin Service JWT source:resolve",
+            "status": 200,
+            "assertions": [
+              {
+                "name": "200 SERVICE_TOKEN_ISSUED",
+                "passed": true
+              },
+              {
+                "name": "Bearer token hợp lệ trong tối đa 60 giây",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "02 · API-069 resolve target bằng JWT của S04",
+            "status": 200,
+            "assertions": [
+              {
+                "name": "200 SOURCE_RESOLVED",
+                "passed": true
+              },
+              {
+                "name": "Snapshot có đúng scope, target, SHA và config revision",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "03 · API-100 Tạo Document test",
+            "status": 503,
+            "assertions": [
+              {
+                "name": "201 DOCUMENT_CREATED",
+                "passed": false
+              }
+            ]
+          }
+        ],
+        "resources": {
+          "authoringStaffPassKey": "liv118-authoring-pass-e8fabdeb0e494a03b3373168e0a799e3",
+          "resolvedSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+          "resolvedConfigRevision": "v1:12:9"
+        },
+        "limits": [
+          "Existing collection/repository/grants/GitHub App are prerequisites.",
+          "No FE, Manager/Publish, atomic cross-service revocation or production SLA acceptance.",
+          "Gateway local response budget must cover the downstream chain; record its actual value separately."
+        ]
+      },
+      "newman-partial-runner-login-url.json": {
+        "checkedAt": "2026-12-04T02:40:50.039433+00:00",
+        "scope": "Local real authoring API-100/105/107/108/113 to Staff API-120; no SQL-created Document/Version/Evidence",
+        "newmanVersion": "6.2.3",
+        "expectedRequests": 19,
+        "requests": {
+          "total": 16,
+          "pending": 0,
+          "failed": 1
+        },
+        "assertions": {
+          "total": 17,
+          "pending": 0,
+          "failed": 0
+        },
+        "failureCount": 1,
+        "exitCode": 1,
+        "complete": false,
+        "checks": [
+          {
+            "name": "01 · Xin Service JWT source:resolve",
+            "status": 200,
+            "code": "SERVICE_TOKEN_ISSUED",
+            "responseTimeMs": 499,
+            "assertions": [
+              {
+                "name": "200 SERVICE_TOKEN_ISSUED",
+                "passed": true
+              },
+              {
+                "name": "Bearer token hợp lệ trong tối đa 60 giây",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "02 · API-069 resolve target bằng JWT của S04",
+            "status": 200,
+            "code": "SOURCE_RESOLVED",
+            "responseTimeMs": 1431,
+            "assertions": [
+              {
+                "name": "200 SOURCE_RESOLVED",
+                "passed": true
+              },
+              {
+                "name": "Snapshot có đúng scope, target, SHA và config revision",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "03 · API-100 Tạo Document test",
+            "status": 201,
+            "code": "DOCUMENT_CREATED",
+            "responseTimeMs": 5904,
+            "assertions": [
+              {
+                "name": "201 DOCUMENT_CREATED",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "04 · API-101 Đọc Document mới",
+            "status": 200,
+            "code": "DOCUMENT_LOADED",
+            "responseTimeMs": 692,
+            "assertions": [
+              {
+                "name": "200 DOCUMENT_LOADED",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "05 · API-105 Tạo Draft và ghim SHA",
+            "status": 201,
+            "code": "DOCUMENT_DRAFT_CREATED",
+            "responseTimeMs": 2211,
+            "assertions": [
+              {
+                "name": "201 DOCUMENT_DRAFT_CREATED",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "06 · API-105 Từ chối explicitSha khác HEAD",
+            "status": 409,
+            "code": "STALE_SHA",
+            "responseTimeMs": 1782,
+            "assertions": [
+              {
+                "name": "409 STALE_SHA",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "07 · API-101 Kiểm latestVersionId",
+            "status": 200,
+            "code": "DOCUMENT_LOADED",
+            "responseTimeMs": 93,
+            "assertions": [
+              {
+                "name": "200 DOCUMENT_LOADED",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "08 · API-104 Kiểm lịch sử chỉ có Draft đã tạo",
+            "status": 200,
+            "code": "DOCUMENT_VERSIONS_LOADED",
+            "responseTimeMs": 188,
+            "assertions": [
+              {
+                "name": "200 DOCUMENT_VERSIONS_LOADED",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "09 · API-106 Đọc nội dung và lấy ETag gốc",
+            "status": 200,
+            "code": "DOCUMENT_VERSION_LOADED",
+            "responseTimeMs": 407,
+            "assertions": [
+              {
+                "name": "200 DOCUMENT_VERSION_LOADED",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "10 · API-107 Sửa nội dung Draft",
+            "status": 200,
+            "code": "DOCUMENT_DRAFT_CONTENT_UPDATED",
+            "responseTimeMs": 802,
+            "assertions": [
+              {
+                "name": "200 DOCUMENT_DRAFT_CONTENT_UPDATED",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "11 · API-107 Từ chối ETag cũ",
+            "status": 412,
+            "code": "REVISION_CONFLICT",
+            "responseTimeMs": 559,
+            "assertions": [
+              {
+                "name": "412 REVISION_CONFLICT",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "12 · API-106 Kiểm nội dung mới và lấy ETag hiện tại",
+            "status": 200,
+            "code": "DOCUMENT_VERSION_LOADED",
+            "responseTimeMs": 100,
+            "assertions": [
+              {
+                "name": "200 DOCUMENT_VERSION_LOADED",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "13 · API-108 Đọc binding và evidence của Draft",
+            "status": 200,
+            "code": "DOCUMENT_EVIDENCE_LOADED",
+            "responseTimeMs": 89,
+            "assertions": [
+              {
+                "name": "200 DOCUMENT_EVIDENCE_LOADED",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "14 · API-113 Submit sang Staff Review",
+            "status": 200,
+            "code": "DOCUMENT_SUBMITTED",
+            "responseTimeMs": 728,
+            "assertions": [
+              {
+                "name": "200 DOCUMENT_SUBMITTED",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "15 · API-106 Xác nhận trạng thái sau Submit",
+            "status": 200,
+            "code": "DOCUMENT_VERSION_LOADED",
+            "responseTimeMs": 476,
+            "assertions": [
+              {
+                "name": "200 DOCUMENT_VERSION_LOADED",
+                "passed": true
+              }
+            ]
+          },
+          {
+            "name": "Login real Staff for authored version",
+            "status": null,
+            "code": null,
+            "responseTimeMs": null,
+            "assertions": []
+          }
+        ],
+        "resources": {
+          "authoringStaffPassKey": "liv118-authoring-pass-920cdc0f45cc445aa445e11f819cde5c",
+          "resolvedSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+          "resolvedConfigRevision": "v1:12:9",
+          "e2eDocumentId": "245b47ef-19d2-4770-85b8-c5e7a060f752",
+          "e2eVersionId": "141cc706-fc92-477d-ba72-42a9bd5fb303",
+          "e2eEvidenceRef": "0878949b-6bb5-41d1-891e-392cb2a29318"
+        },
+        "limits": [
+          "Existing collection/repository/grants/GitHub App are prerequisites.",
+          "No FE, Manager/Publish, atomic cross-service revocation or production SLA acceptance.",
+          "Gateway local response budget must cover the downstream chain; record its actual value separately."
+        ]
+      }
+    },
+    "failureResolution": {
+      "initialSource503": "First API-069 after dependency cold start returned 503; independent real source probe then returned 200. Not counted as full-flow PASS; no retrospective root-cause assertion.",
+      "api100503": "New compose S01_READ_ACCESS_CONTEXT_URI default HTTP overrode HTTPS Review fallback; fixed local override to HTTPS, source/grant contract unchanged.",
+      "continuationLogin": "New continuation referenced absent s04Url variable; corrected to s01Url. Partial authoring run retained, full fresh run then passed."
+    },
+    "inputOrigin": "Existing collection/connection/grants/App are prerequisites. Final Document, Version, Content and Evidence created through APIs, not SQL.",
+    "privateBundle": "C:\\Users\\TP\\LivingDocs-local-setup\\liv118-authoring-live-20261204",
+    "masterDecisionFile": "UNCHANGED",
+    "prAction": "None; user requested no PR opening",
+    "fileSha256NormalizedLf": {
+      "scripts/run_api120_authoring_newman.py": "0244fe4a3654b4fe810bf37944bfa5139ec2026fe05ee6004615e124caeb32b2",
+      "tests/postman/liv118-review.postman_collection.json": "816b04f5012fdf4b6dcd4eafb28eb09790d34599037e9b074294bedf1b7fc38d",
+      "tests/postman/liv164-developer-document-e2e.postman_collection.json": "80b8c99646bd7ad29c145004a713e6beb0ac1b3ac532ac9a538b614b7c2c2acf",
+      "backend/document-governance-service/README.md": "8fa2eb97fa794a214a8a60d0172244ccb5b0b8c3c7594eb5a322cf147c6358d9"
+    }
+  },
+  "currentEvidenceSection": "authoringToStaffIntegration20261204",
+  "staffDecisionGuardReview20261204": {
+    "checkedAt": "2026-12-04T03:19:03.153146+00:00",
+    "baseCommit": "faf5383",
+    "developCommit": "0624260",
+    "scope": "API-120 Staff Decision report/docs/coverage audit; no business policy or upstream service changes",
+    "componentReviewRegression": {
+      "tests": 75,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "finishedAt": "2026-12-04T10:16:03+07:00",
+      "log": "backend\\document-governance-service\\target\\liv118-review-coverage-20261204.log",
+      "logSha256": "effd38786b6706c7864362439df081351dfcd04d3991c7c4be9085cb0e2bb145",
+      "suites": [
+        {
+          "suite": "com.livingdocs.document.client.S01FreshReviewAuthorizationClientTest",
+          "tests": 5,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "cases": [
+            "responseBudgetAndWholeBodyDeadlineAreEnforced",
+            "bindsServiceAssertionToExactUserActionAndResourceWithoutCaching",
+            "denialAndCredentialFailuresFailClosedWithCorrectBoundary",
+            "unsupportedScopeMissingSecretsOrInsecureOriginCannotBypassFreshEvaluation",
+            "mismatchedMalformedOrCachedDecisionsCannotAuthorize"
+          ],
+          "reportSha256": "45a197f02789c2c5c19b9c4d4b4f6216da8660b66736993b948c61f6aebe8105"
+        },
+        {
+          "suite": "com.livingdocs.document.client.S01ReviewAuthorizationClientTest",
+          "tests": 7,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "cases": [
+            "malformedMismatchedAndAmbiguousAuthorityFailsClosed",
+            "missingConfigOrPrincipalFailsClosedAndHttpRequiresExplicitLocalException",
+            "absentMembershipAndUpstreamAuthenticationOrDenialAreMapped",
+            "redirectServerErrorsAndWrongContentTypeAreUnavailableWithoutFollowingRedirects",
+            "stalledBodyHasBoundedDeadlineAndConnectionFailureIsUnavailable",
+            "staffRoleAndPermissionMustBelongToTheSameGrant",
+            "identityOnlyTokenForwardsBearerAndLoadsScopedAuthorityOnEveryCall"
+          ],
+          "reportSha256": "12120e8e68dd2a2b080b0fc02ca92d8a62928b5c65d2cf707e744fa4a179450f"
+        },
+        {
+          "suite": "com.livingdocs.document.client.S02SourceReviewValidatorTest",
+          "tests": 8,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "cases": [
+            "rejectsWrongEnvelopeMediaMalformedAndOversizedBody",
+            "stalledResponseBodyIsBoundedAndDoesNotRetry",
+            "rejectsWrongScopeBindingShaAndInvalidEvidence",
+            "bindsTokenAndBodyToCanonicalScopeAndNeverCachesEvidence",
+            "missingCanonicalProvenanceAndCredentialsNeverCallAuthority",
+            "tokenRejectionStopsBeforeS02",
+            "rejectsInsecureOrNonCanonicalProductionEndpoints",
+            "mapsOnlyExplicitBindingChangesToConflict"
+          ],
+          "reportSha256": "bf9834a40561fb0c9dbb45dfaa3b06fce0b40bb54e302ad4a4205ddd173f0caa"
+        },
+        {
+          "suite": "com.livingdocs.document.ReviewApiIntegrationTest",
+          "tests": 33,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "cases": [
+            "resourceScopeAndRevisionAreRecheckedAfterFreshAllow",
+            "correlationId_shouldSurviveInSuccessAndAuditOrBeSafelyReplaced",
+            "snapshotEncodingFailure_shouldRollbackVersionAndLeaveKeyRetryable",
+            "concurrentReviews_shouldAllowOnlyOneTransition",
+            "orm_shouldRejectStaleManagedVersionAtFlushWithoutAppendingHistory",
+            "eachRequestIncludingReplayMustReloadAuthorityAndFailClosedWithoutWrites",
+            "duplicateRequest_shouldReplayOriginalResponseAndRejectChangedPayload",
+            "runtimeOpenApi_shouldMatchReviewedContractAndRequireAuthentication",
+            "persistedSourceProvenanceFlowsIntoReceiptAuditAndResponse",
+            "concurrentIdenticalRequests_shouldReplayOnePersistedDecision",
+            "unknownExpiredAndWrongScopeValidation_shouldNotWriteStateDecisionOrAudit",
+            "sourceHttpRunsOutsideTransactionAndBindingRaceRollsBackDecision",
+            "return_shouldMoveToDraftAndPreserveHistory",
+            "successEnvelope_shouldPersistAndReplayOriginalMessageWithoutNesting",
+            "pass_shouldPersistDecisionAuditAndNewEtag",
+            "freshDenialOrUnavailableBlocksBothDecisionsWithoutMutation",
+            "replay_shouldPreserveDocumentAndSourceSnapshot",
+            "evidenceBudgetAndDuplicates_shouldRejectBeforeVersionLookup",
+            "wrongTenantWorkspaceRoleRepositoryOrInactiveMembership_shouldReject",
+            "transportFailures_shouldKeepHttpStatusAndProblemContractWithoutMutation",
+            "changedSourceWithExistingEvidence_shouldBlockPassWithoutConsumingKey",
+            "freshAuthorizationRunsOutsideTransactionsAndIsRecordedInAudit",
+            "databaseConstraintsRlsAndAppendOnlyPrivileges_shouldHold",
+            "unsignedWrongSignatureIssuerAudienceExpiredTokens_shouldReject",
+            "jwtAuthorityClaimsCannotOverrideS01OrCombineRolesAcrossWorkspaces",
+            "invalidStateAndForeignEvidence_shouldReject",
+            "requestConstraints_shouldValidateBeforeMappingToBusinessCommand",
+            "legacyResponseSnapshot_shouldReplayWithClassDtoAndNoNewSourceCheck",
+            "replayRequiresNewFreshAllowEvenWhenApi038StillAllows",
+            "invalidRequests_shouldNeverMutate",
+            "repositoryFreeDocument_failsClosedUntilS01SupportsFreshEvaluationWithoutRepository",
+            "orm_shouldShareTransactionLocalRlsAndClearTenantAfterCompletion",
+            "auditInsertFailure_shouldRollbackEntireReview"
+          ],
+          "reportSha256": "d658bb842428cc808e59462330ae0afb79ab528120854b7b91fd313a59beea4a"
+        },
+        {
+          "suite": "com.livingdocs.document.ReviewMigrationIntegrationTest",
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "cases": [
+            "upgradingExistingV1_shouldPreserveHistoryAndDefaultRevision"
+          ],
+          "reportSha256": "645f1a5a7caea658729803d2d652f7cffd222b789cbf366e5c899a49fe240810"
+        },
+        {
+          "suite": "com.livingdocs.document.ReviewRestartIntegrationTest",
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "cases": [
+            "httpDecision_shouldSurviveApplicationRestartWithSameDatabase"
+          ],
+          "reportSha256": "d2179f7ac3e59c25e1a70d6e973a5d991e9b65566b5722ddf58f84d36a41de4f"
+        },
+        {
+          "suite": "com.livingdocs.document.ReviewTransitionPolicyTest",
+          "tests": 15,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "cases": [
+            "return_shouldMoveToDraft",
+            "managerStage_shouldRejectStaffDecision",
+            "pass_withoutEvidenceOrSourceBinding_shouldReject",
+            "return_withoutReason_shouldReject(String)[1]",
+            "return_withoutReason_shouldReject(String)[2]",
+            "return_withoutReason_shouldReject(String)[3]",
+            "return_withoutReason_shouldReject(String)[4]",
+            "etag_mustBeStrongAndBoundToVersion",
+            "pass_shouldMoveToManagerApproval",
+            "review_fromOtherState_shouldReject(DocumentState)[1]",
+            "review_fromOtherState_shouldReject(DocumentState)[2]",
+            "review_fromOtherState_shouldReject(DocumentState)[3]",
+            "review_fromOtherState_shouldReject(DocumentState)[4]",
+            "review_fromOtherState_shouldReject(DocumentState)[5]",
+            "review_fromOtherState_shouldReject(DocumentState)[6]"
+          ],
+          "reportSha256": "0228165012800650e482a8c5629d906d8dded5d7db78ffdec9742a0b11f3af97"
+        },
+        {
+          "suite": "com.livingdocs.document.SourceReviewGuardTest",
+          "tests": 5,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "cases": [
+            "matchingValidation_isAccepted",
+            "unknownExpiredAndFutureValidation_areRejected",
+            "foreignScopeVersionAndRevision_areRejected",
+            "repositoryFreeVersion_doesNotRequireSourceAuthority",
+            "changedAuthoritativeSha_requiresRevalidation"
+          ],
+          "reportSha256": "e1bf618c412e6669526e66049886fb17f532161968fe751779fa04696281d3eb"
+        }
+      ],
+      "authority": "Controlled JWT/S01/S02 HTTP test receivers with real isolated PostgreSQL; not live dependency proof"
+    },
+    "liveGuardChecks": {
+      "checkedAt": "2026-12-04T03:13:24.951645+00:00",
+      "phase": "guards",
+      "checks": [
+        {
+          "name": "Unused Staff Review prerequisite guards",
+          "passed": true
+        },
+        {
+          "name": "Unused Staff Review prerequisite same-key",
+          "passed": true
+        },
+        {
+          "name": "Unused Staff Review prerequisite different-key",
+          "passed": true
+        },
+        {
+          "name": "Anonymous direct S04",
+          "passed": true,
+          "status": 401,
+          "code": "UNAUTHENTICATED",
+          "problemEnvelope": true,
+          "route": "direct HTTPS S04",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Invalid JWT direct S04",
+          "passed": true,
+          "status": 401,
+          "code": "UNAUTHENTICATED",
+          "problemEnvelope": true,
+          "route": "direct HTTPS S04",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Anonymous Gateway authentication boundary",
+          "passed": true,
+          "status": 401,
+          "code": null,
+          "problemEnvelope": false,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Invalid JWT Gateway authentication boundary",
+          "passed": true,
+          "status": 401,
+          "code": null,
+          "problemEnvelope": false,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Developer cannot forge Staff headers",
+          "passed": true,
+          "status": 403,
+          "code": "REVIEW_FORBIDDEN",
+          "problemEnvelope": true,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Unknown version",
+          "passed": true,
+          "status": 404,
+          "code": "DOCUMENT_VERSION_NOT_FOUND",
+          "problemEnvelope": true,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Missing If-Match",
+          "passed": true,
+          "status": 428,
+          "code": "PRECONDITION_REQUIRED",
+          "problemEnvelope": true,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Weak If-Match",
+          "passed": true,
+          "status": 400,
+          "code": "INVALID_IF_MATCH",
+          "problemEnvelope": true,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "If-Match of another version",
+          "passed": true,
+          "status": 412,
+          "code": "REVISION_CONFLICT",
+          "problemEnvelope": true,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Stale revision",
+          "passed": true,
+          "status": 412,
+          "code": "REVISION_CONFLICT",
+          "problemEnvelope": true,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Missing idempotency key",
+          "passed": true,
+          "status": 400,
+          "code": "INVALID_REQUEST",
+          "problemEnvelope": true,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Invalid idempotency key",
+          "passed": true,
+          "status": 400,
+          "code": "INVALID_REQUEST",
+          "problemEnvelope": true,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Malformed JSON",
+          "passed": true,
+          "status": 400,
+          "code": "INVALID_REQUEST",
+          "problemEnvelope": true,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Unsupported decision",
+          "passed": true,
+          "status": 400,
+          "code": "INVALID_REQUEST",
+          "problemEnvelope": true,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Client cannot supply target state",
+          "passed": true,
+          "status": 400,
+          "code": "INVALID_REQUEST",
+          "problemEnvelope": true,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Invalid evidence UUID",
+          "passed": true,
+          "status": 400,
+          "code": "INVALID_REQUEST",
+          "problemEnvelope": true,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "PASS without evidence",
+          "passed": true,
+          "status": 422,
+          "code": "REVIEW_EVIDENCE_REQUIRED",
+          "problemEnvelope": true,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "RETURN without meaningful feedback",
+          "passed": true,
+          "status": 422,
+          "code": "RETURN_REASON_REQUIRED",
+          "problemEnvelope": true,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Evidence from another real version",
+          "passed": true,
+          "status": 422,
+          "code": "REVIEW_EVIDENCE_INVALID",
+          "problemEnvelope": true,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Duplicate evidence",
+          "passed": true,
+          "status": 422,
+          "code": "DUPLICATE_EVIDENCE",
+          "problemEnvelope": true,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Evidence budget exceeded",
+          "passed": true,
+          "status": 422,
+          "code": "EVIDENCE_LIMIT_EXCEEDED",
+          "problemEnvelope": true,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Unsupported request media",
+          "passed": true,
+          "status": 415,
+          "code": "UNSUPPORTED_MEDIA_TYPE",
+          "problemEnvelope": true,
+          "route": "direct HTTPS S04",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Unacceptable response media",
+          "passed": true,
+          "status": 406,
+          "code": "NOT_ACCEPTABLE",
+          "problemEnvelope": true,
+          "route": "direct HTTPS S04",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Wrong HTTP method",
+          "passed": true,
+          "status": 405,
+          "code": "METHOD_NOT_ALLOWED",
+          "problemEnvelope": true,
+          "route": "direct HTTPS S04",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Fresh RETURN commits once",
+          "passed": true,
+          "status": 200
+        },
+        {
+          "name": "RETURN exact replay preserves response and DB",
+          "passed": true,
+          "status": 200
+        },
+        {
+          "name": "Draft cannot receive new Staff decision",
+          "passed": true,
+          "status": 409,
+          "code": "STATE_TRANSITION_FORBIDDEN",
+          "problemEnvelope": true,
+          "route": "Gateway",
+          "databaseUnchanged": true
+        },
+        {
+          "name": "Concurrent RETURN same-key",
+          "passed": true,
+          "statuses": [
+            200,
+            200
+          ],
+          "db": {
+            "state": "DRAFT",
+            "stage": null,
+            "revision": 2,
+            "submissions": 1,
+            "decisions": 1,
+            "audits": 3
+          }
+        },
+        {
+          "name": "Concurrent RETURN different-key",
+          "passed": true,
+          "statuses": [
+            200,
+            412
+          ],
+          "db": {
+            "state": "DRAFT",
+            "stage": null,
+            "revision": 2,
+            "submissions": 1,
+            "decisions": 1,
+            "audits": 3
+          }
+        }
+      ],
+      "receipt": null
+    },
+    "liveDataPreparation": "Three independent Document/Draft/Evidence sets created by API-100/105/108/113; no SQL data writes or grant changes",
+    "databaseSnapshot": "State/stage/revision and submission/decision/audit counts of the target version; other service tables not asserted immutable",
+    "concurrency": {
+      "sameKey": [
+        200,
+        200
+      ],
+      "differentKeys": [
+        200,
+        412
+      ],
+      "operation": "RETURN_FOR_REVISION",
+      "perVersion": {
+        "revision": 2,
+        "decisions": 1,
+        "versionAudits": 3
+      }
+    },
+    "externalContractFindings": [
+      {
+        "case": "Anonymous Gateway authentication boundary",
+        "securityBoundary": "PASS",
+        "rfc9457Envelope": "FAIL",
+        "status": 401
+      },
+      {
+        "case": "Invalid JWT Gateway authentication boundary",
+        "securityBoundary": "PASS",
+        "rfc9457Envelope": "FAIL",
+        "status": 401
+      }
+    ],
+    "overallHttpEnvelopeConformance": "GAP_GATEWAY_401",
+    "remainingLiveNotRun": [
+      "Cross-tenant/workspace/repository and inactive membership on this latest runtime; component tested",
+      "Actual grant revocation/fresh API-039 DENY or outage on latest runtime; component tested",
+      "Malformed/expired/foreign receipt injected into production hop; controlled component tests only",
+      "Forced database/audit/snapshot failure and binding move during HTTP on shared live runtime; isolated component proof only",
+      "Cross-service revoke-after-ALLOW race; no atomic guarantee claimed"
+    ],
+    "priorRunExpectationCorrection": {
+      "artifact": "guards-initial-expectation-mismatch.json",
+      "finding": "A syntactically valid ETag for another version returns 412 REVISION_CONFLICT. Initial runner expected 400; corrected to match VersionEtags and full clean guard run passed.",
+      "businessCodeChanged": false
+    },
+    "documentationChanges": [
+      "Coverage matrix distinguishes 265 whole-service vs 75 review tests, current vs historical live baselines and NOT RUN cases",
+      "Document exact guards prerequisites and resource consumption; expose Gateway envelope finding separately",
+      "Clarify existing If-Match 400/412 semantics without changing wire behavior",
+      "Correct README migration baseline to V1-V9 and current report link"
+    ],
+    "masterDecisionFile": "UNCHANGED",
+    "remoteCi": "NOT_CHECKED_FOR_UNCOMMITTED_CHANGES",
+    "fileSha256NormalizedLf": {
+      "scripts/test_api120_live_flow.py": "d6bc427734f92636e6dfdb19afbed8ed59410f9c39860aab228471828a0e1bba",
+      "scripts/run_api120_live_newman.py": "9505e73c286ff76509df0c97a289aebee8288e3c80f96c40fc9e57cfa56e5e55",
+      "scripts/run_api120_authoring_newman.py": "0244fe4a3654b4fe810bf37944bfa5139ec2026fe05ee6004615e124caeb32b2",
+      "contracts/openapi/s04-document-review.yaml": "98a090b08e476f26e112a50c8086d3e9c824d41d4e6999d65a914f6c5dacadb9",
+      "tests/postman/liv118-review.postman_collection.json": "816b04f5012fdf4b6dcd4eafb28eb09790d34599037e9b074294bedf1b7fc38d",
+      "docs/implementation/authorization/LIV-118-api120-s01-integration.md": "58229c01c2c6778f2db01c7d51a6db9bf22f166414150f74f7086ac1a7816808",
+      "backend/document-governance-service/README.md": "db8a8bd907909aceeb3ebb6d41183840cb3f50e1f2a671bd816ac0a73f631671",
+      "docs/implementation/LIV-118-staff-decision-implementation.md": "961ba13ac2c52d4f8dbd3530c40285e749b1647a99ead22503c5613f511a9e9d"
+    },
+    "reportPath": "docs/implementation/LIV-118-staff-decision-implementation.md"
+  },
+  "currentEvidenceSections": [
+    "authoringToStaffIntegration20261204",
+    "staffDecisionGuardReview20261204"
+  ],
+  "postPr50Acceptance": {
+    "checkedAt": "2026-12-04T08:59:09.659204+00:00",
+    "baselineCommit": "8a35aef",
+    "scope": "API-120 Staff acceptance after PR50 foundation merge; real API-created inputs, S01/S02/GitHub; no SQL fixtures",
+    "regression": {
+      "tests": 265,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "build": "SUCCESS",
+      "completedAt": "2026-12-04T15:52:11+07:00",
+      "log": "target/liv118-pr50-acceptance-verify.log"
+    },
+    "runtime": {
+      "image": "sha256:c6d896af617ea3feb684ce45dbf7477e0233e040b23cf9551a1c3e372ac78330",
+      "jarSha256": "1d46c47d98d295c75ccfcb06d6524ee91552166687c8697b1e763f3b65c23a1f",
+      "cpu": 0.5,
+      "memoryBytes": 536870912
+    },
+    "evidence": {
+      "liveGuardsAndQueueFlow": {
+        "source": "backend/document-governance-service/target/liv118-pr50-acceptance-final.json",
+        "sha256Lf": "3766c232192d5a8c18b86f19ea627d0520fccc4a43d1332b2d6ca367bb889859",
+        "result": {
+          "checkedAt": "2026-12-04T08:56:52.070783+00:00",
+          "phase": "guards",
+          "checks": [
+            {
+              "name": "Unused Staff Review prerequisite guards",
+              "passed": true
+            },
+            {
+              "name": "Unused Staff Review prerequisite same-key",
+              "passed": true
+            },
+            {
+              "name": "Unused Staff Review prerequisite different-key",
+              "passed": true
+            },
+            {
+              "name": "Anonymous direct S04",
+              "passed": true,
+              "status": 401,
+              "code": "UNAUTHENTICATED",
+              "problemEnvelope": true,
+              "route": "direct HTTPS S04",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Invalid JWT direct S04",
+              "passed": true,
+              "status": 401,
+              "code": "UNAUTHENTICATED",
+              "problemEnvelope": true,
+              "route": "direct HTTPS S04",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Anonymous Gateway authentication boundary",
+              "passed": true,
+              "status": 401,
+              "code": null,
+              "problemEnvelope": false,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Invalid JWT Gateway authentication boundary",
+              "passed": true,
+              "status": 401,
+              "code": null,
+              "problemEnvelope": false,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Developer cannot forge Staff headers",
+              "passed": true,
+              "status": 403,
+              "code": "REVIEW_FORBIDDEN",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Unknown version",
+              "passed": true,
+              "status": 404,
+              "code": "DOCUMENT_VERSION_NOT_FOUND",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Missing If-Match",
+              "passed": true,
+              "status": 428,
+              "code": "PRECONDITION_REQUIRED",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Weak If-Match",
+              "passed": true,
+              "status": 400,
+              "code": "INVALID_IF_MATCH",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "If-Match of another version",
+              "passed": true,
+              "status": 412,
+              "code": "REVISION_CONFLICT",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Stale revision",
+              "passed": true,
+              "status": 412,
+              "code": "REVISION_CONFLICT",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Missing idempotency key",
+              "passed": true,
+              "status": 400,
+              "code": "INVALID_REQUEST",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Invalid idempotency key",
+              "passed": true,
+              "status": 400,
+              "code": "INVALID_REQUEST",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Malformed JSON",
+              "passed": true,
+              "status": 400,
+              "code": "INVALID_REQUEST",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Unsupported decision",
+              "passed": true,
+              "status": 400,
+              "code": "INVALID_REQUEST",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Client cannot supply target state",
+              "passed": true,
+              "status": 400,
+              "code": "INVALID_REQUEST",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Invalid evidence UUID",
+              "passed": true,
+              "status": 400,
+              "code": "INVALID_REQUEST",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "PASS without evidence",
+              "passed": true,
+              "status": 422,
+              "code": "REVIEW_EVIDENCE_REQUIRED",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "RETURN without meaningful feedback",
+              "passed": true,
+              "status": 422,
+              "code": "RETURN_REASON_REQUIRED",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Evidence from another real version",
+              "passed": true,
+              "status": 422,
+              "code": "REVIEW_EVIDENCE_INVALID",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Duplicate evidence",
+              "passed": true,
+              "status": 422,
+              "code": "DUPLICATE_EVIDENCE",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Evidence budget exceeded",
+              "passed": true,
+              "status": 422,
+              "code": "EVIDENCE_LIMIT_EXCEEDED",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Unsupported request media",
+              "passed": true,
+              "status": 415,
+              "code": "UNSUPPORTED_MEDIA_TYPE",
+              "problemEnvelope": true,
+              "route": "direct HTTPS S04",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Unacceptable response media",
+              "passed": true,
+              "status": 406,
+              "code": "NOT_ACCEPTABLE",
+              "problemEnvelope": true,
+              "route": "direct HTTPS S04",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Wrong HTTP method",
+              "passed": true,
+              "status": 405,
+              "code": "METHOD_NOT_ALLOWED",
+              "problemEnvelope": true,
+              "route": "direct HTTPS S04",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Fresh RETURN commits once",
+              "passed": true,
+              "status": 200
+            },
+            {
+              "name": "RETURN exact replay preserves response and DB",
+              "passed": true,
+              "status": 200
+            },
+            {
+              "name": "Draft cannot receive new Staff decision",
+              "passed": true,
+              "status": 409,
+              "code": "STATE_TRANSITION_FORBIDDEN",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Concurrent RETURN same-key",
+              "passed": true,
+              "statuses": [
+                200,
+                200
+              ],
+              "db": {
+                "state": "DRAFT",
+                "stage": null,
+                "revision": 2,
+                "submissions": 1,
+                "decisions": 1,
+                "audits": 3
+              }
+            },
+            {
+              "name": "Concurrent RETURN different-key",
+              "passed": true,
+              "statuses": [
+                200,
+                412
+              ],
+              "db": {
+                "state": "DRAFT",
+                "stage": null,
+                "revision": 2,
+                "submissions": 1,
+                "decisions": 1,
+                "audits": 3
+              }
+            },
+            {
+              "name": "Submitted version appears in real Staff queue",
+              "passed": true
+            },
+            {
+              "name": "Real Staff context available before decision",
+              "passed": true,
+              "status": 200
+            },
+            {
+              "name": "RETURN removes version from queue",
+              "passed": true,
+              "status": 200
+            },
+            {
+              "name": "Resubmit reappears in queue",
+              "passed": true,
+              "status": 200
+            },
+            {
+              "name": "Fresh PASS reaches Manager Approval and leaves queue",
+              "passed": true,
+              "status": 200
+            },
+            {
+              "name": "PASS exact replay preserves JSON ETag and DB",
+              "passed": true,
+              "status": 200
+            },
+            {
+              "name": "Review history readable after PASS",
+              "passed": true,
+              "status": 200
+            }
+          ],
+          "receipt": null,
+          "externalContractFindings": [
+            {
+              "owner": "Gateway",
+              "case": "Anonymous Gateway authentication boundary",
+              "securityBoundary": "PASS",
+              "problemEnvelope": "FAIL",
+              "finding": "401 denial lacks RFC 9457 Problem body; direct S04 checked separately."
+            },
+            {
+              "owner": "Gateway",
+              "case": "Invalid JWT Gateway authentication boundary",
+              "securityBoundary": "PASS",
+              "problemEnvelope": "FAIL",
+              "finding": "401 denial lacks RFC 9457 Problem body; direct S04 checked separately."
+            }
+          ]
+        }
+      },
+      "preparationAndReadback": {
+        "source": "backend/document-governance-service/target/liv118-pr50-acceptance-final.preparation.json",
+        "sha256Lf": "7fd89158df1efd0cd727dc5155a3225898e0b47e37fe546fc5203bd10b1b6654",
+        "result": {
+          "startedAt": "2026-12-04T08:56:17.715290+00:00",
+          "scope": "LIV-144 API-115 real services; no SQL authority or candidate fixtures",
+          "checks": [
+            {
+              "name": "developer real S01 login",
+              "result": "PASS"
+            },
+            {
+              "name": "documents HTTP 201",
+              "result": "PASS"
+            },
+            {
+              "name": "versions HTTP 201",
+              "result": "PASS"
+            },
+            {
+              "name": "Real authored evidence guards",
+              "result": "PASS"
+            },
+            {
+              "name": "submit HTTP 200",
+              "result": "PASS"
+            },
+            {
+              "name": "documents HTTP 201",
+              "result": "PASS"
+            },
+            {
+              "name": "versions HTTP 201",
+              "result": "PASS"
+            },
+            {
+              "name": "Real authored evidence same-key",
+              "result": "PASS"
+            },
+            {
+              "name": "submit HTTP 200",
+              "result": "PASS"
+            },
+            {
+              "name": "documents HTTP 201",
+              "result": "PASS"
+            },
+            {
+              "name": "versions HTTP 201",
+              "result": "PASS"
+            },
+            {
+              "name": "Real authored evidence different-key",
+              "result": "PASS"
+            },
+            {
+              "name": "submit HTTP 200",
+              "result": "PASS"
+            },
+            {
+              "name": "documents HTTP 201",
+              "result": "PASS"
+            },
+            {
+              "name": "versions HTTP 201",
+              "result": "PASS"
+            },
+            {
+              "name": "Real authored evidence happy",
+              "result": "PASS"
+            },
+            {
+              "name": "submit HTTP 200",
+              "result": "PASS"
+            },
+            {
+              "name": "scoped queue page 0",
+              "result": "PASS"
+            },
+            {
+              "name": "queue count and canonical scope",
+              "result": "PASS"
+            },
+            {
+              "name": "scoped queue page 0",
+              "result": "PASS"
+            },
+            {
+              "name": "queue count and canonical scope",
+              "result": "PASS"
+            },
+            {
+              "name": "scoped queue page 0",
+              "result": "PASS"
+            },
+            {
+              "name": "queue count and canonical scope",
+              "result": "PASS"
+            },
+            {
+              "name": "scoped queue page 0",
+              "result": "PASS"
+            },
+            {
+              "name": "queue count and canonical scope",
+              "result": "PASS"
+            }
+          ],
+          "resources": [
+            {
+              "createdAt": "2026-12-04T08:56:19.751766Z",
+              "documentId": "e5a8160a-b0ec-4f77-87c6-1c31dacc7acf",
+              "revision": 0,
+              "sourceSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+              "state": "DRAFT",
+              "versionId": "78672371-6910-4a81-9b00-b4c8b3600546",
+              "versionNo": 1
+            },
+            {
+              "createdAt": "2026-12-04T08:56:21.657329Z",
+              "documentId": "64f64c59-0e49-4492-9354-594aa7591d29",
+              "revision": 0,
+              "sourceSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+              "state": "DRAFT",
+              "versionId": "a39b47dc-ad3b-4148-8e30-5ca4c8bb9cdb",
+              "versionNo": 1
+            },
+            {
+              "createdAt": "2026-12-04T08:56:24.118471Z",
+              "documentId": "9d8ea52a-5ef8-489d-b100-dc01f1d563d7",
+              "revision": 0,
+              "sourceSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+              "state": "DRAFT",
+              "versionId": "fe98100a-8f4b-42ea-9a16-71f40eddb663",
+              "versionNo": 1
+            },
+            {
+              "createdAt": "2026-12-04T08:56:26.117711Z",
+              "documentId": "6bc7c4ac-3010-4082-b388-4ef9f6a8f087",
+              "revision": 0,
+              "sourceSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+              "state": "DRAFT",
+              "versionId": "1a031afd-c6cd-4af3-a048-54dfd82abcc5",
+              "versionNo": 1
+            }
+          ],
+          "externalFindings": [],
+          "limits": [
+            "No FE, load/SLA, live severity producer or grant revocation test."
+          ],
+          "mutations": [
+            {
+              "operation": "documents",
+              "status": 201,
+              "code": "DOCUMENT_CREATED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-guards"
+            },
+            {
+              "operation": "versions",
+              "status": 201,
+              "code": "DOCUMENT_DRAFT_CREATED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-guards-draft"
+            },
+            {
+              "operation": "submit",
+              "status": 200,
+              "code": "DOCUMENT_SUBMITTED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-guards-submit"
+            },
+            {
+              "operation": "documents",
+              "status": 201,
+              "code": "DOCUMENT_CREATED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-same-key"
+            },
+            {
+              "operation": "versions",
+              "status": 201,
+              "code": "DOCUMENT_DRAFT_CREATED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-same-key-draft"
+            },
+            {
+              "operation": "submit",
+              "status": 200,
+              "code": "DOCUMENT_SUBMITTED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-same-key-submit"
+            },
+            {
+              "operation": "documents",
+              "status": 201,
+              "code": "DOCUMENT_CREATED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-different-key"
+            },
+            {
+              "operation": "versions",
+              "status": 201,
+              "code": "DOCUMENT_DRAFT_CREATED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-different-key-draft"
+            },
+            {
+              "operation": "submit",
+              "status": 200,
+              "code": "DOCUMENT_SUBMITTED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-different-key-submit"
+            },
+            {
+              "operation": "documents",
+              "status": 201,
+              "code": "DOCUMENT_CREATED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-happy"
+            },
+            {
+              "operation": "versions",
+              "status": 201,
+              "code": "DOCUMENT_DRAFT_CREATED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-happy-draft"
+            },
+            {
+              "operation": "submit",
+              "status": 200,
+              "code": "DOCUMENT_SUBMITTED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-happy-submit"
+            }
+          ],
+          "happyDecision": {
+            "requestBody": {
+              "decision": "PASS",
+              "evidenceRefs": [
+                "ee5a15fa-6b1b-40b8-bc77-33a2aaeabd74"
+              ]
+            },
+            "responseBody": {
+              "code": "STAFF_REVIEW_RECORDED",
+              "message": "Staff review decision recorded",
+              "data": {
+                "documentId": "6bc7c4ac-3010-4082-b388-4ef9f6a8f087",
+                "versionId": "1a031afd-c6cd-4af3-a048-54dfd82abcc5",
+                "state": "IN_REVIEW",
+                "reviewStage": "MANAGER_APPROVAL",
+                "revision": 4,
+                "sourceBinding": {
+                  "repositoryConnectionId": "06d6e4a7-4c0d-5c22-85e9-66af16d7b50b",
+                  "targetKind": "TRACKED_BRANCH",
+                  "targetRef": "refs/heads/main",
+                  "headSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+                  "comparisonSha": null,
+                  "configRevision": "v1:12:9",
+                  "capturedAt": null
+                }
+              }
+            },
+            "etag": "\"1a031afd-c6cd-4af3-a048-54dfd82abcc5:revision-4\"",
+            "database": {
+              "state": "IN_REVIEW",
+              "stage": "MANAGER_APPROVAL",
+              "revision": 4,
+              "submissions": 2,
+              "decisions": 2,
+              "audits": 5
+            }
+          },
+          "dbReadback": [
+            {
+              "version_id": "1a031afd-c6cd-4af3-a048-54dfd82abcc5",
+              "state": "IN_REVIEW",
+              "review_stage": "MANAGER_APPROVAL",
+              "revision": 4,
+              "submissions": 2,
+              "decisions": 2,
+              "audits": 6,
+              "content_revisions": 1
+            },
+            {
+              "version_id": "78672371-6910-4a81-9b00-b4c8b3600546",
+              "state": "DRAFT",
+              "review_stage": null,
+              "revision": 2,
+              "submissions": 1,
+              "decisions": 1,
+              "audits": 4,
+              "content_revisions": 1
+            },
+            {
+              "version_id": "a39b47dc-ad3b-4148-8e30-5ca4c8bb9cdb",
+              "state": "DRAFT",
+              "review_stage": null,
+              "revision": 2,
+              "submissions": 1,
+              "decisions": 1,
+              "audits": 4,
+              "content_revisions": 1
+            },
+            {
+              "version_id": "fe98100a-8f4b-42ea-9a16-71f40eddb663",
+              "state": "DRAFT",
+              "review_stage": null,
+              "revision": 2,
+              "submissions": 1,
+              "decisions": 1,
+              "audits": 4,
+              "content_revisions": 1
+            }
+          ]
+        }
+      },
+      "negativeNewman": {
+        "source": "backend/document-governance-service/target/liv118-pr50-acceptance-final.newman.json",
+        "sha256Lf": "c7ff20eeb64dd3a57c967264589bea0be97e43c8f7e314c026753e0270e65201",
+        "result": {
+          "requests": {
+            "total": 9,
+            "pending": 0,
+            "failed": 0
+          },
+          "assertions": {
+            "total": 27,
+            "pending": 0,
+            "failed": 0
+          },
+          "failureCount": 0,
+          "checks": [
+            {
+              "name": "Missing JWT",
+              "status": 401,
+              "requestBody": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Acceptance guard check\"}",
+              "responseBody": {
+                "detail": "A valid access token is required.",
+                "instance": "urn:uuid:8c30875e-3bd4-47a2-902d-c744d8f2030c",
+                "status": 401,
+                "title": "Unauthorized",
+                "type": "urn:livingdocs:problem:unauthenticated",
+                "code": "UNAUTHENTICATED",
+                "correlationId": "api120-newman-negative"
+              },
+              "assertions": [
+                {
+                  "name": "HTTP 401",
+                  "passed": true
+                },
+                {
+                  "name": "Problem JSON",
+                  "passed": true
+                },
+                {
+                  "name": "Problem media",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Developer denied",
+              "status": 403,
+              "requestBody": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Acceptance guard check\"}",
+              "responseBody": {
+                "detail": "Staff access to this resource is required.",
+                "instance": "urn:uuid:5a842b70-bf4e-4a5a-addc-878d62ced6c4",
+                "status": 403,
+                "title": "Forbidden",
+                "type": "urn:livingdocs:problem:review-forbidden",
+                "code": "REVIEW_FORBIDDEN",
+                "correlationId": "api120-newman-negative"
+              },
+              "assertions": [
+                {
+                  "name": "HTTP 403",
+                  "passed": true
+                },
+                {
+                  "name": "Problem JSON",
+                  "passed": true
+                },
+                {
+                  "name": "Problem media",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Missing If-Match",
+              "status": 428,
+              "requestBody": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Acceptance guard check\"}",
+              "responseBody": {
+                "detail": "If-Match is required.",
+                "instance": "urn:uuid:b30d50e7-4f75-4183-9752-e8ee189f6659",
+                "status": 428,
+                "title": "Precondition Required",
+                "type": "urn:livingdocs:problem:precondition-required",
+                "code": "PRECONDITION_REQUIRED",
+                "correlationId": "api120-newman-negative"
+              },
+              "assertions": [
+                {
+                  "name": "HTTP 428",
+                  "passed": true
+                },
+                {
+                  "name": "Problem JSON",
+                  "passed": true
+                },
+                {
+                  "name": "Problem media",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Weak If-Match",
+              "status": 400,
+              "requestBody": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Acceptance guard check\"}",
+              "responseBody": {
+                "detail": "Use the exact strong ETag returned for this version.",
+                "instance": "urn:uuid:30f86810-6d56-4cd9-acde-d6955c2fb1ee",
+                "status": 400,
+                "title": "Bad Request",
+                "type": "urn:livingdocs:problem:invalid-if-match",
+                "code": "INVALID_IF_MATCH",
+                "correlationId": "api120-newman-negative"
+              },
+              "assertions": [
+                {
+                  "name": "HTTP 400",
+                  "passed": true
+                },
+                {
+                  "name": "Problem JSON",
+                  "passed": true
+                },
+                {
+                  "name": "Problem media",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Stale If-Match",
+              "status": 412,
+              "requestBody": "{\"decision\":\"RETURN_FOR_REVISION\",\"feedback\":\"test\"}",
+              "responseBody": {
+                "detail": "Reload the version before reviewing it.",
+                "instance": "urn:uuid:5e82a42e-ad0a-4c44-b46f-548edca9c92b",
+                "status": 412,
+                "title": "Precondition Failed",
+                "type": "urn:livingdocs:problem:revision-conflict",
+                "code": "REVISION_CONFLICT",
+                "correlationId": "api120-newman-negative"
+              },
+              "assertions": [
+                {
+                  "name": "HTTP 412",
+                  "passed": true
+                },
+                {
+                  "name": "Problem JSON",
+                  "passed": true
+                },
+                {
+                  "name": "Problem media",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Missing key",
+              "status": 400,
+              "requestBody": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Acceptance guard check\"}",
+              "responseBody": {
+                "detail": "Request fields or parameters are invalid.",
+                "instance": "urn:uuid:8b4d7153-841b-4654-83b2-bafc34c0ee04",
+                "status": 400,
+                "title": "Bad Request",
+                "type": "urn:livingdocs:problem:invalid-request",
+                "code": "INVALID_REQUEST",
+                "correlationId": "api120-newman-negative"
+              },
+              "assertions": [
+                {
+                  "name": "HTTP 400",
+                  "passed": true
+                },
+                {
+                  "name": "Problem JSON",
+                  "passed": true
+                },
+                {
+                  "name": "Problem media",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Malformed JSON",
+              "status": 400,
+              "requestBody": "{",
+              "responseBody": {
+                "detail": "Request fields or parameters are invalid.",
+                "instance": "urn:uuid:e1161aec-efcb-4e07-9dde-9515c452b27e",
+                "status": 400,
+                "title": "Bad Request",
+                "type": "urn:livingdocs:problem:invalid-request",
+                "code": "INVALID_REQUEST",
+                "correlationId": "api120-newman-negative"
+              },
+              "assertions": [
+                {
+                  "name": "HTTP 400",
+                  "passed": true
+                },
+                {
+                  "name": "Problem JSON",
+                  "passed": true
+                },
+                {
+                  "name": "Problem media",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Missing PASS evidence",
+              "status": 422,
+              "requestBody": "{\"decision\":\"PASS\"}",
+              "responseBody": {
+                "detail": "PASS requires stored review evidence.",
+                "instance": "urn:uuid:86cd72a3-f1cb-4fc8-8a96-311f9f506277",
+                "status": 422,
+                "title": "Unprocessable Content",
+                "type": "urn:livingdocs:problem:review-evidence-required",
+                "code": "REVIEW_EVIDENCE_REQUIRED",
+                "correlationId": "api120-newman-negative"
+              },
+              "assertions": [
+                {
+                  "name": "HTTP 422",
+                  "passed": true
+                },
+                {
+                  "name": "Problem JSON",
+                  "passed": true
+                },
+                {
+                  "name": "Problem media",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Missing RETURN reason",
+              "status": 422,
+              "requestBody": "{\"decision\":\"RETURN_FOR_REVISION\"}",
+              "responseBody": {
+                "detail": "Return for revision requires feedback.",
+                "instance": "urn:uuid:29fb7717-be7d-4a3a-b7b3-ea8c99a4e1b1",
+                "status": 422,
+                "title": "Unprocessable Content",
+                "type": "urn:livingdocs:problem:return-reason-required",
+                "code": "RETURN_REASON_REQUIRED",
+                "correlationId": "api120-newman-negative"
+              },
+              "assertions": [
+                {
+                  "name": "HTTP 422",
+                  "passed": true
+                },
+                {
+                  "name": "Problem JSON",
+                  "passed": true
+                },
+                {
+                  "name": "Problem media",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "databaseUnchanged": true
+        }
+      },
+      "authoringNewman": {
+        "source": "backend/document-governance-service/target/liv118-pr50-authoring-final.json",
+        "sha256Lf": "b6be89c66fb31684d07ced00915588f6eb909c9570232494a5cbb0a039579b46",
+        "result": {
+          "checkedAt": "2026-12-04T08:58:13.518585+00:00",
+          "scope": "Local real authoring API-100/105/107/108/113 to Staff API-120; no SQL-created Document/Version/Evidence",
+          "newmanVersion": "6.2.3",
+          "expectedRequests": 19,
+          "requests": {
+            "total": 19,
+            "pending": 0,
+            "failed": 0
+          },
+          "assertions": {
+            "total": 21,
+            "pending": 0,
+            "failed": 0
+          },
+          "failureCount": 0,
+          "exitCode": 0,
+          "complete": true,
+          "checks": [
+            {
+              "name": "01 · Xin Service JWT source:resolve",
+              "status": 200,
+              "code": "SERVICE_TOKEN_ISSUED",
+              "responseTimeMs": 220,
+              "assertions": [
+                {
+                  "name": "200 SERVICE_TOKEN_ISSUED",
+                  "passed": true
+                },
+                {
+                  "name": "Bearer token hợp lệ trong tối đa 60 giây",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "02 · API-069 resolve target bằng JWT của S04",
+              "status": 200,
+              "code": "SOURCE_RESOLVED",
+              "responseTimeMs": 1196,
+              "assertions": [
+                {
+                  "name": "200 SOURCE_RESOLVED",
+                  "passed": true
+                },
+                {
+                  "name": "Snapshot có đúng scope, target, SHA và config revision",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "03 · API-100 Tạo Document test",
+              "status": 201,
+              "code": "DOCUMENT_CREATED",
+              "responseTimeMs": 506,
+              "assertions": [
+                {
+                  "name": "201 DOCUMENT_CREATED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "04 · API-101 Đọc Document mới",
+              "status": 200,
+              "code": "DOCUMENT_LOADED",
+              "responseTimeMs": 191,
+              "assertions": [
+                {
+                  "name": "200 DOCUMENT_LOADED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "05 · API-105 Tạo Draft và ghim SHA",
+              "status": 201,
+              "code": "DOCUMENT_DRAFT_CREATED",
+              "responseTimeMs": 1511,
+              "assertions": [
+                {
+                  "name": "201 DOCUMENT_DRAFT_CREATED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "06 · API-105 Từ chối explicitSha khác HEAD",
+              "status": 409,
+              "code": "STALE_SHA",
+              "responseTimeMs": 1410,
+              "assertions": [
+                {
+                  "name": "409 STALE_SHA",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "07 · API-101 Kiểm latestVersionId",
+              "status": 200,
+              "code": "DOCUMENT_LOADED",
+              "responseTimeMs": 50,
+              "assertions": [
+                {
+                  "name": "200 DOCUMENT_LOADED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "08 · API-104 Kiểm lịch sử chỉ có Draft đã tạo",
+              "status": 200,
+              "code": "DOCUMENT_VERSIONS_LOADED",
+              "responseTimeMs": 112,
+              "assertions": [
+                {
+                  "name": "200 DOCUMENT_VERSIONS_LOADED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "09 · API-106 Đọc nội dung và lấy ETag gốc",
+              "status": 200,
+              "code": "DOCUMENT_VERSION_LOADED",
+              "responseTimeMs": 221,
+              "assertions": [
+                {
+                  "name": "200 DOCUMENT_VERSION_LOADED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "10 · API-107 Sửa nội dung Draft",
+              "status": 200,
+              "code": "DOCUMENT_DRAFT_CONTENT_UPDATED",
+              "responseTimeMs": 445,
+              "assertions": [
+                {
+                  "name": "200 DOCUMENT_DRAFT_CONTENT_UPDATED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "11 · API-107 Từ chối ETag cũ",
+              "status": 412,
+              "code": "REVISION_CONFLICT",
+              "responseTimeMs": 331,
+              "assertions": [
+                {
+                  "name": "412 REVISION_CONFLICT",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "12 · API-106 Kiểm nội dung mới và lấy ETag hiện tại",
+              "status": 200,
+              "code": "DOCUMENT_VERSION_LOADED",
+              "responseTimeMs": 52,
+              "assertions": [
+                {
+                  "name": "200 DOCUMENT_VERSION_LOADED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "13 · API-108 Đọc binding và evidence của Draft",
+              "status": 200,
+              "code": "DOCUMENT_EVIDENCE_LOADED",
+              "responseTimeMs": 81,
+              "assertions": [
+                {
+                  "name": "200 DOCUMENT_EVIDENCE_LOADED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "14 · API-113 Submit sang Staff Review",
+              "status": 200,
+              "code": "DOCUMENT_SUBMITTED",
+              "responseTimeMs": 438,
+              "assertions": [
+                {
+                  "name": "200 DOCUMENT_SUBMITTED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "15 · API-106 Xác nhận trạng thái sau Submit",
+              "status": 200,
+              "code": "DOCUMENT_VERSION_LOADED",
+              "responseTimeMs": 353,
+              "assertions": [
+                {
+                  "name": "200 DOCUMENT_VERSION_LOADED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Login real Staff for authored version",
+              "status": 200,
+              "code": "LOGIN_SUCCEEDED",
+              "responseTimeMs": 131,
+              "assertions": [
+                {
+                  "name": "Actual Staff JWT",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Staff PASS the API-105 authored and submitted version",
+              "status": 200,
+              "code": "STAFF_REVIEW_RECORDED",
+              "responseTimeMs": 1362,
+              "assertions": [
+                {
+                  "name": "Real authored Draft reaches Manager Approval",
+                  "passed": true
+                }
+              ],
+              "requestBody": "{\"decision\": \"PASS\", \"evidenceRefs\": [\"cf584cee-3730-4048-8bf1-9ac81f5891b5\"]}",
+              "responseBody": {
+                "code": "STAFF_REVIEW_RECORDED",
+                "message": "Staff review decision recorded",
+                "data": {
+                  "documentId": "f0159499-ed99-4da5-a7f3-2b6297bb1ab0",
+                  "versionId": "3be0164a-647b-44a1-b2c6-371c3dccff41",
+                  "state": "IN_REVIEW",
+                  "reviewStage": "MANAGER_APPROVAL",
+                  "revision": 3,
+                  "sourceBinding": {
+                    "repositoryConnectionId": "06d6e4a7-4c0d-5c22-85e9-66af16d7b50b",
+                    "targetKind": "TRACKED_BRANCH",
+                    "targetRef": "refs/heads/main",
+                    "headSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+                    "comparisonSha": null,
+                    "configRevision": "v1:12:9",
+                    "capturedAt": null
+                  }
+                }
+              }
+            },
+            {
+              "name": "Exact Staff PASS replay on authored version",
+              "status": 200,
+              "code": "STAFF_REVIEW_RECORDED",
+              "responseTimeMs": 289,
+              "assertions": [
+                {
+                  "name": "Authored version PASS replay preserves original receipt",
+                  "passed": true
+                }
+              ],
+              "requestBody": "{\"decision\": \"PASS\", \"evidenceRefs\": [\"cf584cee-3730-4048-8bf1-9ac81f5891b5\"]}",
+              "responseBody": {
+                "code": "STAFF_REVIEW_RECORDED",
+                "message": "Staff review decision recorded",
+                "data": {
+                  "documentId": "f0159499-ed99-4da5-a7f3-2b6297bb1ab0",
+                  "versionId": "3be0164a-647b-44a1-b2c6-371c3dccff41",
+                  "state": "IN_REVIEW",
+                  "reviewStage": "MANAGER_APPROVAL",
+                  "revision": 3,
+                  "sourceBinding": {
+                    "repositoryConnectionId": "06d6e4a7-4c0d-5c22-85e9-66af16d7b50b",
+                    "targetKind": "TRACKED_BRANCH",
+                    "targetRef": "refs/heads/main",
+                    "headSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+                    "comparisonSha": null,
+                    "configRevision": "v1:12:9",
+                    "capturedAt": null
+                  }
+                }
+              }
+            },
+            {
+              "name": "Read authored content and final state after Staff PASS",
+              "status": 200,
+              "code": "DOCUMENT_VERSION_LOADED",
+              "responseTimeMs": 266,
+              "assertions": [
+                {
+                  "name": "Canonical authored content and Manager Approval agree",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "resources": {
+            "authoringStaffPassKey": "liv118-authoring-pass-6b4ad265e5a642f3a2e809aad5fae665",
+            "resolvedSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+            "resolvedConfigRevision": "v1:12:9",
+            "e2eDocumentId": "f0159499-ed99-4da5-a7f3-2b6297bb1ab0",
+            "e2eVersionId": "3be0164a-647b-44a1-b2c6-371c3dccff41",
+            "e2eEvidenceRef": "cf584cee-3730-4048-8bf1-9ac81f5891b5"
+          },
+          "limits": [
+            "Existing collection/repository/grants/GitHub App are prerequisites.",
+            "No FE, Manager/Publish, atomic cross-service revocation or production SLA acceptance.",
+            "Gateway local response budget must cover the downstream chain; record its actual value separately."
+          ]
+        }
+      },
+      "restart": {
+        "source": "backend/document-governance-service/target/liv118-pr50-restart.json",
+        "sha256Lf": "ecf2032fbcd03713254b5fddd82d0d4c5bf61098ce74d8217cef61857dc4c00e",
+        "result": {
+          "checkedAt": "2026-12-04T08:57:59.719877+00:00",
+          "phase": "restart",
+          "checks": [
+            {
+              "name": "Restart preserves exact PASS JSON ETag and state decision audit counts",
+              "passed": true,
+              "status": 200,
+              "database": {
+                "state": "IN_REVIEW",
+                "stage": "MANAGER_APPROVAL",
+                "revision": 4,
+                "submissions": 2,
+                "decisions": 2,
+                "audits": 5
+              }
+            },
+            {
+              "name": "Resource limit retained",
+              "passed": true
+            }
+          ],
+          "receipt": null,
+          "externalContractFindings": []
+        }
+      }
+    },
+    "excludedAttempts": [
+      {
+        "source": "liv118-pr50-authoring-newman.json",
+        "failures": 2,
+        "reason": "Initial runtime returned SOURCE_VALIDATION_UNAVAILABLE",
+        "includedInPassTotals": false
+      },
+      {
+        "source": "liv118-pr50-final-guards.newman.json",
+        "failures": 5,
+        "reason": "Test input empty object hit body validation before intended authorization/header guard",
+        "includedInPassTotals": false
+      }
+    ],
+    "limits": [
+      "Gateway 401 lacks Problem body; direct S04 contract passes",
+      "Cross-service revoke after fresh ALLOW before commit is not atomic",
+      "No new live source stale/outage or role/grant revocation injection in this acceptance run; controlled tests and prior live slices remain separately attributed",
+      "No Manager/Publish/FE or production SLA acceptance"
+    ],
+    "reviewRegressionAfterTestUpdate": {
+      "suite": "ReviewApiIntegrationTest",
+      "tests": 33,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "build": "SUCCESS",
+      "completedAt": "2026-12-04T15:59:07+07:00",
+      "log": "target/liv118-pr50-review-final.log"
+    },
+    "reviewedSources": {
+      "jira": {
+        "key": "LIV-118",
+        "reporter": "TIEN HUYNH PHAM HUU",
+        "updated": "2026-11-08T15:55+0700",
+        "readDate": "2026-12-04",
+        "location": "https://huutiense25.atlassian.net/browse/LIV-118",
+        "trust": "Task acceptance from project reporter; does not prove runtime result"
+      },
+      "masterDecision": {
+        "location": "docs/engineering/LivingDocs_Master_Decisions_Technical_Rules_Team_Agent_Handoff_2026-11-13.md",
+        "gitBlob": "938096139242e80ea5ec3147ab0434fda3bce538",
+        "unchanged": true
+      },
+      "runtimeEvidence": "Actual local HTTP and read-only DB observations; not production SLA or Owner acceptance"
+    }
   }
 }

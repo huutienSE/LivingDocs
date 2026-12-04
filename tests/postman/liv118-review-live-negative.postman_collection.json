@@ -1,0 +1,447 @@
+{
+  "info": {
+    "name": "LIV-118 API-120 real negative acceptance",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run with test_api120_acceptance.py; newly API-created Staff Review input, actual S01 tokens, direct S04 Problem contract. No SQL fixtures."
+  },
+  "item": [
+    {
+      "name": "Missing JWT",
+      "request": {
+        "method": "POST",
+        "url": "{{directS04Url}}/api/v1/document-versions/{{versionId}}/staff-decisions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          },
+          {
+            "key": "If-Match",
+            "value": "\"{{versionId}}:revision-1\""
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{runKey}}-0"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "api120-newman-negative"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Acceptance guard check\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "const b=pm.response.json();",
+              "pm.test(\"Problem JSON\", () => { pm.expect(b.status).to.eql(401); pm.expect(b.code).to.eql(\"UNAUTHENTICATED\"); pm.expect(b.correlationId).to.eql(\"api120-newman-negative\"); });",
+              "pm.test(\"Problem media\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Developer denied",
+      "request": {
+        "method": "POST",
+        "url": "{{directS04Url}}/api/v1/document-versions/{{versionId}}/staff-decisions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          },
+          {
+            "key": "If-Match",
+            "value": "\"{{versionId}}:revision-1\""
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{runKey}}-1"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "api120-newman-negative"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{developerJwt}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Acceptance guard check\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+              "const b=pm.response.json();",
+              "pm.test(\"Problem JSON\", () => { pm.expect(b.status).to.eql(403); pm.expect(b.code).to.eql(\"REVIEW_FORBIDDEN\"); pm.expect(b.correlationId).to.eql(\"api120-newman-negative\"); });",
+              "pm.test(\"Problem media\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Missing If-Match",
+      "request": {
+        "method": "POST",
+        "url": "{{directS04Url}}/api/v1/document-versions/{{versionId}}/staff-decisions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{runKey}}-2"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "api120-newman-negative"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{staffJwt}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Acceptance guard check\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"HTTP 428\", () => pm.response.to.have.status(428));",
+              "const b=pm.response.json();",
+              "pm.test(\"Problem JSON\", () => { pm.expect(b.status).to.eql(428); pm.expect(b.code).to.eql(\"PRECONDITION_REQUIRED\"); pm.expect(b.correlationId).to.eql(\"api120-newman-negative\"); });",
+              "pm.test(\"Problem media\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Weak If-Match",
+      "request": {
+        "method": "POST",
+        "url": "{{directS04Url}}/api/v1/document-versions/{{versionId}}/staff-decisions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          },
+          {
+            "key": "If-Match",
+            "value": "W/\"{{versionId}}:revision-1\""
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{runKey}}-3"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "api120-newman-negative"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{staffJwt}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Acceptance guard check\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "const b=pm.response.json();",
+              "pm.test(\"Problem JSON\", () => { pm.expect(b.status).to.eql(400); pm.expect(b.code).to.eql(\"INVALID_IF_MATCH\"); pm.expect(b.correlationId).to.eql(\"api120-newman-negative\"); });",
+              "pm.test(\"Problem media\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Stale If-Match",
+      "request": {
+        "method": "POST",
+        "url": "{{directS04Url}}/api/v1/document-versions/{{versionId}}/staff-decisions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          },
+          {
+            "key": "If-Match",
+            "value": "\"{{versionId}}:revision-0\""
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{runKey}}-4"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "api120-newman-negative"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{staffJwt}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"decision\":\"RETURN_FOR_REVISION\",\"feedback\":\"test\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"HTTP 412\", () => pm.response.to.have.status(412));",
+              "const b=pm.response.json();",
+              "pm.test(\"Problem JSON\", () => { pm.expect(b.status).to.eql(412); pm.expect(b.code).to.eql(\"REVISION_CONFLICT\"); pm.expect(b.correlationId).to.eql(\"api120-newman-negative\"); });",
+              "pm.test(\"Problem media\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Missing key",
+      "request": {
+        "method": "POST",
+        "url": "{{directS04Url}}/api/v1/document-versions/{{versionId}}/staff-decisions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          },
+          {
+            "key": "If-Match",
+            "value": "\"{{versionId}}:revision-1\""
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "api120-newman-negative"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{staffJwt}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Acceptance guard check\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "const b=pm.response.json();",
+              "pm.test(\"Problem JSON\", () => { pm.expect(b.status).to.eql(400); pm.expect(b.code).to.eql(\"INVALID_REQUEST\"); pm.expect(b.correlationId).to.eql(\"api120-newman-negative\"); });",
+              "pm.test(\"Problem media\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Malformed JSON",
+      "request": {
+        "method": "POST",
+        "url": "{{directS04Url}}/api/v1/document-versions/{{versionId}}/staff-decisions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          },
+          {
+            "key": "If-Match",
+            "value": "\"{{versionId}}:revision-1\""
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{runKey}}-6"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "api120-newman-negative"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{staffJwt}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "const b=pm.response.json();",
+              "pm.test(\"Problem JSON\", () => { pm.expect(b.status).to.eql(400); pm.expect(b.code).to.eql(\"INVALID_REQUEST\"); pm.expect(b.correlationId).to.eql(\"api120-newman-negative\"); });",
+              "pm.test(\"Problem media\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Missing PASS evidence",
+      "request": {
+        "method": "POST",
+        "url": "{{directS04Url}}/api/v1/document-versions/{{versionId}}/staff-decisions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          },
+          {
+            "key": "If-Match",
+            "value": "\"{{versionId}}:revision-1\""
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{runKey}}-7"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "api120-newman-negative"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{staffJwt}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"decision\":\"PASS\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+              "const b=pm.response.json();",
+              "pm.test(\"Problem JSON\", () => { pm.expect(b.status).to.eql(422); pm.expect(b.code).to.eql(\"REVIEW_EVIDENCE_REQUIRED\"); pm.expect(b.correlationId).to.eql(\"api120-newman-negative\"); });",
+              "pm.test(\"Problem media\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Missing RETURN reason",
+      "request": {
+        "method": "POST",
+        "url": "{{directS04Url}}/api/v1/document-versions/{{versionId}}/staff-decisions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          },
+          {
+            "key": "If-Match",
+            "value": "\"{{versionId}}:revision-1\""
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{runKey}}-8"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "api120-newman-negative"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{staffJwt}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"decision\":\"RETURN_FOR_REVISION\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+              "const b=pm.response.json();",
+              "pm.test(\"Problem JSON\", () => { pm.expect(b.status).to.eql(422); pm.expect(b.code).to.eql(\"RETURN_REASON_REQUIRED\"); pm.expect(b.correlationId).to.eql(\"api120-newman-negative\"); });",
+              "pm.test(\"Problem media\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\"));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

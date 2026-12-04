@@ -1,0 +1,1125 @@
+{
+  "task": "LIV-145",
+  "api": "API-116",
+  "business": "staff-review-context",
+  "verificationStartedAt": "2026-12-04T07:56:32.552732+00:00",
+  "verificationFinalizedAt": "2026-12-04T08:09:20.762673+00:00",
+  "exportedAt": "2026-12-04T08:24:09.754772+00:00",
+  "exportOnlyNoTestsRerun": true,
+  "sharedEvidence": {
+    "file": "staff-review-integration-evidence.json",
+    "sha256": "df40e1a77a16e67b9f0a6c2bed6d937060e5d0aa396bd72d5279398d4d72cc1d",
+    "hashNormalization": "UTF-8, line endings normalized to LF"
+  },
+  "report": "LIV-145-staff-review-context-implementation.md",
+  "baseline": {
+    "branch": "feature/LIV-144-s04-staff-review-queue",
+    "sourceCommit": "324729befe2c6fbbb495a678ee2640abb15aba76",
+    "productionSourceChanges": false,
+    "newWork": "Real-service integration runner, six-API Newman collection, report and evidence; no decision endpoint changes",
+    "componentVerification": {
+      "tests": 255,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "finishedAt": "2026-12-04T14:37:52+07:00",
+      "log": "backend/document-governance-service/target/liv144-149-merged-verify-20261204.log"
+    },
+    "executionPhases": [
+      "Initial complete run including operational faults and Newman",
+      "Supplemental query/media/method/version-isolation and real repository-grant revocation on the same API-created resources"
+    ]
+  },
+  "summary": {
+    "runnerRequests": 45,
+    "responseStatuses": {
+      "200": 21,
+      "304": 3,
+      "401": 4,
+      "403": 8,
+      "404": 1,
+      "400": 4,
+      "503": 1,
+      "500": 1,
+      "406": 1,
+      "405": 1
+    },
+    "endpointChecks": 45,
+    "failedEndpointChecks": 0,
+    "newmanRequests": 4,
+    "newmanAssertions": 18,
+    "failedNewmanAssertions": 0,
+    "componentTests": 19
+  },
+  "requests": [
+    {
+      "sourceRequestIndex": 15,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 63
+    },
+    {
+      "sourceRequestIndex": 16,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 304,
+      "code": null,
+      "durationMs": 78
+    },
+    {
+      "sourceRequestIndex": 17,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 304,
+      "code": null,
+      "durationMs": 47
+    },
+    {
+      "sourceRequestIndex": 18,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 304,
+      "code": null,
+      "durationMs": 62
+    },
+    {
+      "sourceRequestIndex": 28,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 94
+    },
+    {
+      "sourceRequestIndex": 29,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 344
+    },
+    {
+      "sourceRequestIndex": 40,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 47
+    },
+    {
+      "sourceRequestIndex": 46,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 401,
+      "code": null,
+      "durationMs": 31
+    },
+    {
+      "sourceRequestIndex": 47,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 401,
+      "code": null,
+      "durationMs": 0
+    },
+    {
+      "sourceRequestIndex": 48,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 401,
+      "code": "UNAUTHENTICATED",
+      "durationMs": 31
+    },
+    {
+      "sourceRequestIndex": 49,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 401,
+      "code": "UNAUTHENTICATED",
+      "durationMs": 16
+    },
+    {
+      "sourceRequestIndex": 50,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 47
+    },
+    {
+      "sourceRequestIndex": 73,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 94
+    },
+    {
+      "sourceRequestIndex": 80,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 47
+    },
+    {
+      "sourceRequestIndex": 85,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/6db700fe-3e54-4b28-bb0d-558c5e8ad1ee/review-context",
+      "status": 404,
+      "code": "DOCUMENT_VERSION_NOT_FOUND",
+      "durationMs": 187
+    },
+    {
+      "sourceRequestIndex": 86,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/not-a-uuid/review-context",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 16
+    },
+    {
+      "sourceRequestIndex": 87,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context?foo=bar",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 16
+    },
+    {
+      "sourceRequestIndex": 88,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context?size=0",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 47
+    },
+    {
+      "sourceRequestIndex": 89,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context?size=1&size=2",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 15
+    },
+    {
+      "sourceRequestIndex": 110,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 78
+    },
+    {
+      "sourceRequestIndex": 123,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 47
+    },
+    {
+      "sourceRequestIndex": 133,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 94
+    },
+    {
+      "sourceRequestIndex": 134,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 78
+    },
+    {
+      "sourceRequestIndex": 138,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 78
+    },
+    {
+      "sourceRequestIndex": 145,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 125
+    },
+    {
+      "sourceRequestIndex": 146,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 172
+    },
+    {
+      "sourceRequestIndex": 148,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 503,
+      "code": "AUTHORIZATION_UNAVAILABLE",
+      "durationMs": 2032
+    },
+    {
+      "sourceRequestIndex": 155,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 266
+    },
+    {
+      "sourceRequestIndex": 157,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 1578
+    },
+    {
+      "sourceRequestIndex": 165,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 500,
+      "code": "PERSISTENCE_ERROR",
+      "durationMs": 2094
+    },
+    {
+      "sourceRequestIndex": 169,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 78
+    },
+    {
+      "sourceRequestIndex": 170,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 125
+    },
+    {
+      "sourceRequestIndex": 175,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 187
+    },
+    {
+      "sourceRequestIndex": 180,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 703
+    },
+    {
+      "sourceRequestIndex": 230,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 94
+    },
+    {
+      "sourceRequestIndex": 234,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 406,
+      "code": "NOT_ACCEPTABLE",
+      "durationMs": 16
+    },
+    {
+      "sourceRequestIndex": 235,
+      "api": "API-116",
+      "method": "DELETE",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 405,
+      "code": "METHOD_NOT_ALLOWED",
+      "durationMs": 78
+    },
+    {
+      "sourceRequestIndex": 236,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 141
+    },
+    {
+      "sourceRequestIndex": 249,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 78
+    },
+    {
+      "sourceRequestIndex": 258,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 203
+    },
+    {
+      "sourceRequestIndex": 259,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 187
+    },
+    {
+      "sourceRequestIndex": 263,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 94
+    },
+    {
+      "sourceRequestIndex": 270,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 172
+    },
+    {
+      "sourceRequestIndex": 273,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 46
+    },
+    {
+      "sourceRequestIndex": 280,
+      "api": "API-116",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-context",
+      "status": 200,
+      "code": "REVIEW_CONTEXT_LOADED",
+      "durationMs": 109
+    }
+  ],
+  "checks": [
+    {
+      "sourceCheckIndex": 14,
+      "name": "API-116 context loaded",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 15,
+      "name": "API-116 canonical content, evidence and submission",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 16,
+      "name": "API-116 strong ETag",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 17,
+      "name": "API-116 conditional GET 304",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 18,
+      "name": "API-116 conditional GET 304",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 19,
+      "name": "API-116 conditional GET 304",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 39,
+      "name": "API-116 context loaded",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 42,
+      "name": "API-116 changed representation rejects old validator",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 64,
+      "name": "API-116 context loaded",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 72,
+      "name": "API-116 JWT denied at http://127.0.0.1:8080",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 73,
+      "name": "API-116 JWT denied at http://127.0.0.1:8080",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 74,
+      "name": "API-116 JWT denied at https://127.0.0.1:8084",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 75,
+      "name": "API-116 direct authentication Problem",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 76,
+      "name": "API-116 JWT denied at https://127.0.0.1:8084",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 77,
+      "name": "API-116 direct authentication Problem",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 78,
+      "name": "API-116 Developer denied Staff action",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 109,
+      "name": "API-116 noTenant denied",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 116,
+      "name": "API-116 deniedStaff denied",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 121,
+      "name": "review-context inaccessible UUID",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 122,
+      "name": "review-context invalid version UUID",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 123,
+      "name": "review-context invalid query foo=bar",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 124,
+      "name": "review-context invalid query size=0",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 125,
+      "name": "review-context invalid query size=1&size=2",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 146,
+      "name": "API-116 context loaded",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 160,
+      "name": "API-116 context loaded",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 172,
+      "name": "API-116 context loaded",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 176,
+      "name": "API-116 actual revoked role denies existing JWT",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 185,
+      "name": "API-116 context loaded",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 188,
+      "name": "API-116 fail closed during s01Container",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 189,
+      "name": "API-116 outage Problem",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 200,
+      "name": "API-116 context loaded",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 203,
+      "name": "API-116 fail closed during s02Container",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 204,
+      "name": "API-116 outage Problem",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 215,
+      "name": "review-context DB timeout sanitized",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 220,
+      "name": "API-116 context loaded",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 221,
+      "name": "API-116 context loaded",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 228,
+      "name": "review-context persisted after S04 restart",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 273,
+      "name": "API-116 context loaded",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 277,
+      "name": "API-116 response media rejected",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 278,
+      "name": "API-116 unsupported method direct S04",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 279,
+      "name": "API-116 role/scope headers cannot elevate Developer",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 292,
+      "name": "API-116 context loaded",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 306,
+      "name": "API-116 context loaded",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 310,
+      "name": "API-116 actual revoked role denies existing JWT",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 322,
+      "name": "API-116 revoked repository grant denies existing JWT",
+      "result": "PASS",
+      "relatedApis": [
+        "API-116"
+      ]
+    }
+  ],
+  "newmanExecutions": [
+    {
+      "name": "API-116 read current content and ETag",
+      "status": 200,
+      "assertions": [
+        {
+          "name": "HTTP 200",
+          "passed": true
+        },
+        {
+          "name": "Correlation",
+          "passed": true
+        },
+        {
+          "name": "Success envelope",
+          "passed": true
+        },
+        {
+          "name": "No cache",
+          "passed": true
+        },
+        {
+          "name": "Canonical input and strong ETag",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "name": "API-116 comment leaves version/content unchanged",
+      "status": 200,
+      "assertions": [
+        {
+          "name": "HTTP 200",
+          "passed": true
+        },
+        {
+          "name": "Correlation",
+          "passed": true
+        },
+        {
+          "name": "Success envelope",
+          "passed": true
+        },
+        {
+          "name": "No cache",
+          "passed": true
+        },
+        {
+          "name": "Feedback only",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "name": "API-116 read updated immutable snapshot",
+      "status": 200,
+      "assertions": [
+        {
+          "name": "HTTP 200",
+          "passed": true
+        },
+        {
+          "name": "Correlation",
+          "passed": true
+        },
+        {
+          "name": "Success envelope",
+          "passed": true
+        },
+        {
+          "name": "No cache",
+          "passed": true
+        },
+        {
+          "name": "New content, revision, ETag and stable binding",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "name": "API-116 rejects extra query",
+      "status": 400,
+      "assertions": [
+        {
+          "name": "HTTP 400",
+          "passed": true
+        },
+        {
+          "name": "Correlation",
+          "passed": true
+        },
+        {
+          "name": "Problem envelope",
+          "passed": true
+        }
+      ]
+    }
+  ],
+  "componentSuites": [
+    {
+      "suite": "ReviewContextApiIntegrationTest",
+      "sourceReport": "TEST-com.livingdocs.document.ReviewContextApiIntegrationTest.xml",
+      "sourceReportSha256": "3912b66bbc31a549fdfcecb1c788afb70e41e77ca1dd5152508951bf3fcc8791",
+      "suiteTimestamp": null,
+      "tests": 18,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "ReviewContextMapperTest",
+      "sourceReport": "TEST-com.livingdocs.document.ReviewContextMapperTest.xml",
+      "sourceReportSha256": "e5ca66f8ad630bdda79e108d4e544281d833cd538e71e5e7d554442f9ff04971",
+      "suiteTimestamp": null,
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "upstreamOutageResults": [
+    {
+      "dependency": "s01Container",
+      "dbUnchanged": true,
+      "result": {
+        "api": "API-116",
+        "status": 503,
+        "code": "AUTHORIZATION_UNAVAILABLE"
+      }
+    },
+    {
+      "dependency": "s02Container",
+      "dbUnchanged": true,
+      "result": {
+        "api": "API-116",
+        "status": 403,
+        "code": "REVIEW_FORBIDDEN"
+      }
+    }
+  ],
+  "sharedCheckSourceIndices": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    107,
+    114,
+    159,
+    165,
+    166,
+    167,
+    168,
+    169,
+    170,
+    171,
+    173,
+    174,
+    181,
+    182,
+    183,
+    184,
+    198,
+    199,
+    213,
+    214,
+    219,
+    231,
+    232,
+    233,
+    234,
+    263,
+    264,
+    265,
+    266,
+    298,
+    299,
+    300,
+    301,
+    302,
+    303,
+    304,
+    305,
+    307,
+    308,
+    315,
+    316,
+    317,
+    318,
+    319,
+    320,
+    327,
+    328,
+    329,
+    330,
+    331
+  ],
+  "crossApiCheckSourceIndices": [
+    38
+  ],
+  "sharedTraceReferences": {
+    "dbReadback": "#/dbReadback",
+    "revocationRollbackRestart": "#/operational",
+    "runtime": "#/runtime",
+    "findings": "#/operationalFindings",
+    "testInput": "#/resources"
+  },
+  "blockersAndLimits": [
+    {
+      "area": "Selected template/approved baseline",
+      "apis": [
+        "API-116"
+      ],
+      "status": "LIVE_DATA_NOT_AVAILABLE",
+      "missing": "Positive template and APPROVED/PUBLISHED baseline created through real supported product flow",
+      "coverage": "Nullable context live; populated data/component tests only"
+    },
+    {
+      "area": "Detailed source evidence",
+      "apis": [
+        "API-116"
+      ],
+      "status": "WAITING_PRODUCER_DATA",
+      "missing": "Real source file/entity/diff artifact evidence; API-105 currently creates commit-level source references only",
+      "coverage": "Real source binding and evidence UUID/commit reference verified; detailed source context not fabricated"
+    },
+    {
+      "area": "Decision-driven transitions",
+      "apis": [
+        "API-116",
+        "API-121"
+      ],
+      "status": "OUT_OF_SCOPE",
+      "missing": "API-120 is explicitly excluded by user; no PASS/Return or decision rows produced"
+    },
+    {
+      "area": "Repository-free",
+      "apis": [
+        "API-115",
+        "API-116",
+        "API-117",
+        "API-118",
+        "API-119",
+        "API-121"
+      ],
+      "status": "OUTSIDE_CURRENT_INPUT_CONTRACT",
+      "missing": "Current authoring and fresh DOCUMENT_* require repository; no live repository-free result claimed"
+    },
+    {
+      "area": "Cross-tenant/repository live data",
+      "apis": [
+        "API-116",
+        "API-117",
+        "API-118",
+        "API-119",
+        "API-121"
+      ],
+      "status": "LIVE_DATA_NOT_AVAILABLE",
+      "missing": "Second actual candidate with independent tenant/repository/binding/grants",
+      "coverage": "Component RLS/pool isolation; live unknown UUID, scope filters, cross-version separation and role/grant revoke verified"
+    },
+    {
+      "area": "Gateway errors",
+      "apis": [
+        "API-115",
+        "API-116",
+        "API-117",
+        "API-118",
+        "API-119",
+        "API-121"
+      ],
+      "status": "EXTERNAL_FINDING",
+      "missing": "RFC9457 body for Gateway 401 and cold JWKS error handling; direct S04 envelope verified"
+    },
+    {
+      "area": "FE/performance/CI/Owner acceptance",
+      "apis": [
+        "API-115",
+        "API-116",
+        "API-117",
+        "API-118",
+        "API-119",
+        "API-121"
+      ],
+      "status": "NOT_RUN",
+      "missing": "Not part of local API evidence; no new remote CI/review/acceptance claim"
+    }
+  ],
+  "countingRules": [
+    "Requests/checks belong to this endpoint based on exact API labels or known producer labels.",
+    "Cross-API assertions are owned by their first named endpoint and referenced by other participating endpoints.",
+    "Shared setup, DB invariants and operational recovery are references, not exclusive endpoint check counts.",
+    "Component suites use controlled test authority/data; they are not real S01/S02 live evidence.",
+    "The shared 255-test S04 regression is not counted as 255 tests for this API.",
+    "All component/live results predate this export; renaming/export did not execute new tests."
+  ]
+}
