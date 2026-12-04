@@ -46,6 +46,11 @@ public class ServiceTokenController {
                                             value = """
                                                     {"audience":"livingdocs-s02-internal","operation":"source:resolve","method":"POST","path":"/internal/v1/source/resolve","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
                                                     """),
+                                    @ExampleObject(name = "s04SourceResolve", summary = "S04 requests a scoped resolve token for manual draft creation",
+                                            description = "Authenticate as workload s04 with source:resolve enabled in the workload registry.",
+                                            value = """
+                                                    {"audience":"livingdocs-s02-internal","operation":"source:resolve","method":"POST","path":"/internal/v1/source/resolve","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
+                                                    """),
                                     @ExampleObject(name = "s04SourceValidate", summary = "S04 workload-only source validation",
                                             value = """
                                                     {"audience":"livingdocs-s02-internal","operation":"source:validate","method":"POST","path":"/internal/v1/source/validate","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}

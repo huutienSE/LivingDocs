@@ -1,0 +1,1025 @@
+{
+  "info": {
+    "name": "LIV-146 API-121 Review History",
+    "description": "Controlled SQL grants/content fixtures; real Gateway/S01/S04 mutations and restart. PASS is negative without S02. Not FE/authoring/AI integration proof.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 Canonical history",
+      "item": [
+        {
+          "name": "Canonical persisted records and current status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('History envelope and no internal metadata',()=>{pm.expect(body.code).to.eql('REVIEW_HISTORY_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>{pm.expect(e).not.to.have.property('metadata');pm.expect(e).not.to.have.property('metadataJson');pm.expect(e).not.to.have.property('authorization');pm.expect(e.id).to.match(/^(AUDIT|REVIEW_DECISION|CONTENT_REVISION):[a-f0-9-]{36}$/);});});",
+                  "pm.test('No-store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv146-newman');});",
+                  "pm.test('Business outcome',()=>{const d=body.data;pm.expect(d.versionId).to.eql(pm.environment.get('versionId'));pm.expect(d.revision).to.eql(1);pm.expect(d.state).to.eql('IN_REVIEW');pm.expect(d.reviewStage).to.eql('STAFF_REVIEW');pm.expect(d.totalElements).to.eql(3);pm.expect(d.items.map(e=>e.action)).to.eql(['CONTENT_REVISION_CREATED','CONTENT_REVISION_CREATED','DOCUMENT_SUBMITTED']);d.items.forEach(e=>pm.expect(e.actorRef).to.eql(pm.environment.get('actorId')));const submitted=d.items[2];pm.expect(submitted.previousRevision).to.eql(0);pm.expect(submitted.newRevision).to.eql(1);pm.environment.set('initialItems',JSON.stringify(d.items.map(e=>e.id)));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stable page 0",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history?page=0&size=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('History envelope and no internal metadata',()=>{pm.expect(body.code).to.eql('REVIEW_HISTORY_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>{pm.expect(e).not.to.have.property('metadata');pm.expect(e).not.to.have.property('metadataJson');pm.expect(e).not.to.have.property('authorization');pm.expect(e.id).to.match(/^(AUDIT|REVIEW_DECISION|CONTENT_REVISION):[a-f0-9-]{36}$/);});});",
+                  "pm.test('No-store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv146-newman');});",
+                  "pm.test('Business outcome',()=>{const d=body.data;pm.expect(d.page).to.eql(0);pm.expect(d.size).to.eql(1);pm.expect(d.totalElements).to.eql(3);pm.expect(d.items.map(e=>e.id)).to.eql(JSON.parse(pm.environment.get('initialItems')).slice(0,1));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stable page 1",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history?page=1&size=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('History envelope and no internal metadata',()=>{pm.expect(body.code).to.eql('REVIEW_HISTORY_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>{pm.expect(e).not.to.have.property('metadata');pm.expect(e).not.to.have.property('metadataJson');pm.expect(e).not.to.have.property('authorization');pm.expect(e.id).to.match(/^(AUDIT|REVIEW_DECISION|CONTENT_REVISION):[a-f0-9-]{36}$/);});});",
+                  "pm.test('No-store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv146-newman');});",
+                  "pm.test('Business outcome',()=>{const d=body.data;pm.expect(d.page).to.eql(1);pm.expect(d.size).to.eql(1);pm.expect(d.totalElements).to.eql(3);pm.expect(d.items.map(e=>e.id)).to.eql(JSON.parse(pm.environment.get('initialItems')).slice(1,2));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stable page 2",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history?page=2&size=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('History envelope and no internal metadata',()=>{pm.expect(body.code).to.eql('REVIEW_HISTORY_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>{pm.expect(e).not.to.have.property('metadata');pm.expect(e).not.to.have.property('metadataJson');pm.expect(e).not.to.have.property('authorization');pm.expect(e.id).to.match(/^(AUDIT|REVIEW_DECISION|CONTENT_REVISION):[a-f0-9-]{36}$/);});});",
+                  "pm.test('No-store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv146-newman');});",
+                  "pm.test('Business outcome',()=>{const d=body.data;pm.expect(d.page).to.eql(2);pm.expect(d.size).to.eql(1);pm.expect(d.totalElements).to.eql(3);pm.expect(d.items.map(e=>e.id)).to.eql(JSON.parse(pm.environment.get('initialItems')).slice(2,3));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Empty history is valid",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{emptyVersionId}}/review-history"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('History envelope and no internal metadata',()=>{pm.expect(body.code).to.eql('REVIEW_HISTORY_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>{pm.expect(e).not.to.have.property('metadata');pm.expect(e).not.to.have.property('metadataJson');pm.expect(e).not.to.have.property('authorization');pm.expect(e.id).to.match(/^(AUDIT|REVIEW_DECISION|CONTENT_REVISION):[a-f0-9-]{36}$/);});});",
+                  "pm.test('No-store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv146-newman');});",
+                  "pm.test('Business outcome',()=>{pm.expect(body.data.totalElements).to.eql(0);pm.expect(body.data.items).to.have.lengthOf(0);pm.expect(body.data.state).to.eql('DRAFT');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "foreignTenantVersionId",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{foreignTenantVersionId}}/review-history"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+                  "const body=pm.response.json();",
+                  "pm.test('RFC9457/correlation',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.status).to.eql(pm.response.code);pm.expect(body.correlationId).to.eql('liv146-newman');});",
+                  "pm.test('Stable error code',()=>pm.expect(body.code).to.eql('DOCUMENT_VERSION_NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "foreignWorkspaceVersionId",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{foreignWorkspaceVersionId}}/review-history"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+                  "const body=pm.response.json();",
+                  "pm.test('RFC9457/correlation',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.status).to.eql(pm.response.code);pm.expect(body.correlationId).to.eql('liv146-newman');});",
+                  "pm.test('Stable error code',()=>pm.expect(body.code).to.eql('DOCUMENT_VERSION_NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "foreignRepositoryVersionId",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{foreignRepositoryVersionId}}/review-history"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+                  "const body=pm.response.json();",
+                  "pm.test('RFC9457/correlation',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.status).to.eql(pm.response.code);pm.expect(body.correlationId).to.eql('liv146-newman');});",
+                  "pm.test('Stable error code',()=>pm.expect(body.code).to.eql('DOCUMENT_VERSION_NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "missingVersionId",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{missingVersionId}}/review-history"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+                  "const body=pm.response.json();",
+                  "pm.test('RFC9457/correlation',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.status).to.eql(pm.response.code);pm.expect(body.correlationId).to.eql('liv146-newman');});",
+                  "pm.test('Stable error code',()=>pm.expect(body.code).to.eql('DOCUMENT_VERSION_NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid query page=-1",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history?page=-1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('RFC9457/correlation',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.status).to.eql(pm.response.code);pm.expect(body.correlationId).to.eql('liv146-newman');});",
+                  "pm.test('Stable error code',()=>pm.expect(body.code).to.eql('INVALID_REQUEST'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid query size=0",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history?size=0"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('RFC9457/correlation',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.status).to.eql(pm.response.code);pm.expect(body.correlationId).to.eql('liv146-newman');});",
+                  "pm.test('Stable error code',()=>pm.expect(body.code).to.eql('INVALID_REQUEST'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid query size=101",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history?size=101"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('RFC9457/correlation',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.status).to.eql(pm.response.code);pm.expect(body.correlationId).to.eql('liv146-newman');});",
+                  "pm.test('Stable error code',()=>pm.expect(body.code).to.eql('INVALID_REQUEST'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid query page=0&page=1",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history?page=0&page=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('RFC9457/correlation',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.status).to.eql(pm.response.code);pm.expect(body.correlationId).to.eql('liv146-newman');});",
+                  "pm.test('Stable error code',()=>pm.expect(body.code).to.eql('INVALID_REQUEST'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid query tenantId=ignored",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history?tenantId=ignored"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('RFC9457/correlation',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.status).to.eql(pm.response.code);pm.expect(body.correlationId).to.eql('liv146-newman');});",
+                  "pm.test('Stable error code',()=>pm.expect(body.code).to.eql('INVALID_REQUEST'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid version UUID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/not-a-uuid/review-history"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('RFC9457/correlation',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.status).to.eql(pm.response.code);pm.expect(body.correlationId).to.eql('liv146-newman');});",
+                  "pm.test('Stable error code',()=>pm.expect(body.code).to.eql('INVALID_REQUEST'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Return resubmit and blocked PASS",
+      "item": [
+        {
+          "name": "Real Return",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{versionId}}:revision-1\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv146-return"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-decisions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Fix history references\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Business outcome',()=>{pm.expect(body.data.state).to.eql('DRAFT');pm.expect(body.data.revision).to.eql(2);pm.environment.set('workflowEtag',pm.response.headers.get('ETag'));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Return history and feedback",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('History envelope and no internal metadata',()=>{pm.expect(body.code).to.eql('REVIEW_HISTORY_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>{pm.expect(e).not.to.have.property('metadata');pm.expect(e).not.to.have.property('metadataJson');pm.expect(e).not.to.have.property('authorization');pm.expect(e.id).to.match(/^(AUDIT|REVIEW_DECISION|CONTENT_REVISION):[a-f0-9-]{36}$/);});});",
+                  "pm.test('No-store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv146-newman');});",
+                  "pm.test('Business outcome',()=>{const d=body.data;pm.expect(d.totalElements).to.eql(4);pm.expect(d.revision).to.eql(2);pm.expect(d.reviewStage).to.eql(null);const item=d.items[3];pm.expect(item.decision).to.eql('RETURN_FOR_REVISION');pm.expect(item.feedback).to.eql('Fix history references');pm.expect(item.reviewRound).to.eql(1);pm.expect(item.previousRevision).to.eql(1);pm.expect(item.newRevision).to.eql(2);pm.expect(item.previousReviewStage).to.eql('STAFF_REVIEW');pm.expect(item.newState).to.eql('DRAFT');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Real resubmit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{workflowEtag}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv146-resubmit"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/submit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"note\": \"History resubmitted\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Business outcome',()=>{pm.expect(body.data.revision).to.eql(3);pm.expect(body.data.reviewStage).to.eql('STAFF_REVIEW');pm.environment.set('workflowEtag',pm.response.headers.get('ETag'));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "History retains previous round",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('History envelope and no internal metadata',()=>{pm.expect(body.code).to.eql('REVIEW_HISTORY_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>{pm.expect(e).not.to.have.property('metadata');pm.expect(e).not.to.have.property('metadataJson');pm.expect(e).not.to.have.property('authorization');pm.expect(e.id).to.match(/^(AUDIT|REVIEW_DECISION|CONTENT_REVISION):[a-f0-9-]{36}$/);});});",
+                  "pm.test('No-store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv146-newman');});",
+                  "pm.test('Business outcome',()=>{const d=body.data;pm.expect(d.totalElements).to.eql(5);pm.expect(d.revision).to.eql(3);pm.expect(d.items.map(e=>e.action)).to.eql(['CONTENT_REVISION_CREATED','CONTENT_REVISION_CREATED','DOCUMENT_SUBMITTED','STAFF_REVIEW_RETURN_FOR_REVISION','DOCUMENT_SUBMITTED']);pm.expect(d.items[4].note).to.eql('History resubmitted');pm.expect(d.items[4].newRevision).to.eql(3);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing S02 blocks protected PASS",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{workflowEtag}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv146-blocked-pass"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-decisions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"PASS\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 503',()=>pm.response.to.have.status(503));",
+                  "const body=pm.response.json();",
+                  "pm.test('RFC9457/correlation',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.status).to.eql(pm.response.code);pm.expect(body.correlationId).to.eql('liv146-newman');});",
+                  "pm.test('Stable error code',()=>pm.expect(body.code).to.eql('SOURCE_VALIDATION_UNAVAILABLE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Blocked PASS adds no history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('History envelope and no internal metadata',()=>{pm.expect(body.code).to.eql('REVIEW_HISTORY_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>{pm.expect(e).not.to.have.property('metadata');pm.expect(e).not.to.have.property('metadataJson');pm.expect(e).not.to.have.property('authorization');pm.expect(e.id).to.match(/^(AUDIT|REVIEW_DECISION|CONTENT_REVISION):[a-f0-9-]{36}$/);});});",
+                  "pm.test('No-store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv146-newman');});",
+                  "pm.test('Business outcome',()=>{pm.expect(body.data.totalElements).to.eql(5);pm.expect(body.data.revision).to.eql(3);pm.expect(body.data.items.filter(e=>e.decision==='PASS')).to.have.lengthOf(0);});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Persisted after restart",
+      "item": [
+        {
+          "name": "Same history after actual server restart",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('History envelope and no internal metadata',()=>{pm.expect(body.code).to.eql('REVIEW_HISTORY_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>{pm.expect(e).not.to.have.property('metadata');pm.expect(e).not.to.have.property('metadataJson');pm.expect(e).not.to.have.property('authorization');pm.expect(e.id).to.match(/^(AUDIT|REVIEW_DECISION|CONTENT_REVISION):[a-f0-9-]{36}$/);});});",
+                  "pm.test('No-store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv146-newman');});",
+                  "pm.test('Business outcome',()=>{pm.expect(body.data).to.deep.eql(JSON.parse(pm.environment.get('expectedHistory')));});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Non Staff document reader",
+      "item": [
+        {
+          "name": "Developer read permissions suffice",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('History envelope and no internal metadata',()=>{pm.expect(body.code).to.eql('REVIEW_HISTORY_LOADED');pm.expect(body.data.items).to.be.an('array');body.data.items.forEach(e=>{pm.expect(e).not.to.have.property('metadata');pm.expect(e).not.to.have.property('metadataJson');pm.expect(e).not.to.have.property('authorization');pm.expect(e.id).to.match(/^(AUDIT|REVIEW_DECISION|CONTENT_REVISION):[a-f0-9-]{36}$/);});});",
+                  "pm.test('No-store and correlation',()=>{pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv146-newman');});",
+                  "pm.test('Business outcome',()=>{pm.expect(body.data.totalElements).to.eql(5);pm.expect(body.data.revision).to.eql(3);});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Revoked repository",
+      "item": [
+        {
+          "name": "Revocation hides version history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+                  "const body=pm.response.json();",
+                  "pm.test('RFC9457/correlation',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.status).to.eql(pm.response.code);pm.expect(body.correlationId).to.eql('liv146-newman');});",
+                  "pm.test('Stable error code',()=>pm.expect(body.code).to.eql('DOCUMENT_VERSION_NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Read permission removed",
+      "item": [
+        {
+          "name": "No read permission",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403',()=>pm.response.to.have.status(403));",
+                  "const body=pm.response.json();",
+                  "pm.test('RFC9457/correlation',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.status).to.eql(pm.response.code);pm.expect(body.correlationId).to.eql('liv146-newman');});",
+                  "pm.test('Stable error code',()=>pm.expect(body.code).to.eql('REVIEW_FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 S01 unavailable",
+      "item": [
+        {
+          "name": "Authority failure is closed",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv146-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 503',()=>pm.response.to.have.status(503));",
+                  "const body=pm.response.json();",
+                  "pm.test('RFC9457/correlation',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(body.status).to.eql(pm.response.code);pm.expect(body.correlationId).to.eql('liv146-newman');});",
+                  "pm.test('Stable error code',()=>pm.expect(body.code).to.eql('AUTHORIZATION_UNAVAILABLE'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,4 +1,201 @@
-# S04 — Staff Review, Submit Draft và Review Queue
+# S04 — Staff Review, Submit Draft, Review Queue, Context, History và Comments
+
+## API-119 — Staff prose corrections
+
+`PATCH /api/v1/document-versions/{versionId}/staff-edits` yêu cầu JWT, strong
+`If-Match` và DTO `StaffMinorEditRequest`:
+
+```json
+{
+  "baseContentRevisionNo": 1,
+  "reason": "Correct prose typo",
+  "corrections": [
+    {"startOffset": 15, "endOffset": 20, "expectedText": "signn", "replacementText": "sign"}
+  ]
+}
+```
+
+Ví dụ trên áp dụng cho snapshot `# Guide\n\nUsers signn in with email.\n`.
+Offsets là UTF-16, bắt đầu 0, end exclusive và cùng trỏ vào snapshot gốc.
+Chỉ nhận pure root prose paragraphs theo CommonMark cho MARKDOWN/TEXT; exact text
+phải khớp duy nhất, không overlap/no-op hoặc thay toàn body. Không sửa heading,
+code/list/link/HTML/front matter hay đưa markup vào replacement. Đây là boundary
+kỹ thuật, không phải bộ phân loại ngữ nghĩa tự chứng nhận một edit là “minor”.
+
+STAFF + DOCUMENT_STAFF_REVIEW trong cùng workspace grant và đúng tenant/repository;
+API-038 trước DB transaction, S01 fresh API-039 dùng action DOCUMENT_STAFF_REVIEW
+trước write transaction; S01 lỗi thì fail closed. Repository-free chưa được PR2
+fresh hỗ trợ. Sau ALLOW, khóa version/scope rồi kiểm lại state, ETag, content và
+template/source binding. Snapshot thiếu text/format hoặc source binding thiếu bị chặn.
+
+Thành công: 200 `SuccessResponse<DocumentVersionView>` / `STAFF_MINOR_EDITED`,
+ETag mới, no-store; state/stage giữ Staff Review, version revision tăng. Content
+snapshot/editor identity/audit append cùng transaction. ContentRef mới là URN của
+snapshot DB S04, không phải URL tải artifact. GET API-116 đọc snapshot mới;
+API-121 đọc audit/editor history; API-117 giữ comment/reference lịch sử nguyên vẹn.
+Không tự remap anchor, không gọi S02 hoặc chứng nhận GitHub SHA hiện hành.
+
+`FinalApprovalEditorGuard.requireNotEditor` là phần editor của No Self Final
+Approval, dùng trong transaction/RLS của consumer. API-124 chưa có trên nhánh;
+không coi guard này là toàn bộ eligibility/creator checks hoặc E2E Manager approval.
+
+Config `S04_STAFF_EDITS_QUERY_TIMEOUT_MS` mặc định 2000 ms mỗi câu lệnh DB.
+Lệnh từ repository root sau khi build JAR S01/S04/Gateway:
+
+```powershell
+python -X utf8 scripts/test_api119_s01_integration.py --newman-cli "$env:TEMP/livingdocs-newman/node_modules/newman/bin/newman.js"
+```
+
+Xem [report LIV-149](../../docs/implementation/LIV-149-implementation-report.md) và
+[collection](../../tests/postman/liv149-staff-minor-edits.postman_collection.json).
+
+## API-118 — Add Review Feedback
+
+`POST /api/v1/document-versions/{versionId}/review-comments` nhận `message` bắt buộc
+(nonblank, tối đa 10.000 ký tự) và `sectionRef` tùy chọn/null (nonblank nếu có,
+tối đa 255 ký tự). Cả hai phải là JSON string và không chứa NUL; nội dung giữ nguyên.
+Actor/time do server xác định; không nhận actor, type hoặc decision từ client.
+
+JWT được Gateway và S04 verify độc lập; API-038 cung cấp STAFF + DOCUMENT_STAFF_REVIEW
+trong cùng workspace grant, đúng tenant/workspace/repository. S01 lỗi thì fail closed.
+Chỉ `IN_REVIEW / STAFF_REVIEW` được ghi; ngoài trạng thái này trả 409. Comment và
+audit commit cùng transaction/RLS; lỗi audit rollback comment đã flush. POST trả
+201 `SuccessResponse<ReviewCommentView>`, `REVIEW_COMMENT_CREATED`, `no-store`.
+
+Feedback không đổi state/stage/revision, không gọi API-039/S02; Return for Revision
+vẫn qua API-120. sectionRef là opaque historical reference, không xác nhận section
+tồn tại hoặc tự remap. Mỗi POST thành công tạo comment mới; chưa có idempotency.
+
+Kiểm chứng tạo qua Gateway → API-117 đọc → restart S04 → đọc lại:
+
+```powershell
+python -X utf8 scripts/test_api118_s01_integration.py --newman-cli "$env:TEMP/livingdocs-newman/node_modules/newman/bin/newman.js"
+```
+
+Chạy từ repository root sau khi build JAR S01/S04/Gateway. Xem
+[report LIV-148](../../docs/implementation/LIV-148-implementation-report.md) và
+[collection](../../tests/postman/liv148-review-comments-create.postman_collection.json).
+
+## API-117 — Read Review Comments
+
+`GET /api/v1/document-versions/{versionId}/review-comments?page=0&size=20` trả
+`SuccessResponse<ReviewCommentList>` / `REVIEW_COMMENTS_LOADED`, gồm versionId,
+items, page, size, totalElements. Item có id, versionId, actorIdentityId,
+sectionRef nullable, message và createdAt. Đọc bảng review_comments hiện có;
+không thêm migration, Flyway/RLS vẫn 7/13.
+
+SectionRef được giữ nguyên như một tham chiếu lịch sử, có thể đã cũ. GET không tự
+remap, xác nhận anchor còn hợp lệ, bỏ comment khi content đổi hoặc gán loại
+comment/request-change chưa lưu trong DB. API-118 đã có writer feedback-only;
+FE resolve/remap anchor vẫn cần contract riêng.
+
+Gateway/S04 xác thực JWT độc lập; shared API-038 + DocumentReadPolicy yêu cầu
+DOCUMENT_READ và WORKSPACE_VIEW trong cùng grant, đúng workspace/repository.
+Không bắt buộc Staff role, không thêm ACL document hoặc gọi fresh API-039/S02 cho GET.
+Read-only repeatable-read transaction giữ tenant/timeout transaction-local.
+Sort ASC (createdAt,id), default/max size 20/100; paging ổn định trên dữ liệu không đổi.
+Unknown/duplicate/blank/invalid query bị 400; inaccessible version 404, thiếu quyền
+403, authority unavailable 503; errors RFC 9457. Response no-store/correlation.
+
+Config: `S04_REVIEW_COMMENTS_DEFAULT_PAGE_SIZE`, `S04_REVIEW_COMMENTS_MAX_PAGE_SIZE`,
+`S04_REVIEW_COMMENTS_QUERY_TIMEOUT_MS` (mặc định 20, 100, 2000 ms); Compose đã forward.
+Regression từ thư mục service: `mvn -B -ntp verify`; test harness pin cả namespace
+authorization dùng chung vào S01 fixture, không lấy authority từ cấu hình local.
+Integration từ repository root, sau khi build JARs:
+
+```powershell
+python -X utf8 scripts/test_api117_s01_integration.py --newman-cli "$env:TEMP/livingdocs-newman/node_modules/newman/bin/newman.js"
+```
+
+Runner dùng Gateway/S01/S04/PostgreSQL/Redis và restart process thật; comments/content/
+grants là SQL fixtures có ghi nhãn, không phải API-118 create/readback hoặc FE/AI proof.
+Xem [report LIV-147](../../docs/implementation/LIV-147-implementation-report.md).
+
+## API-121 — Review History
+
+`GET /api/v1/document-versions/{versionId}/review-history?page=0&size=20` trả
+`SuccessResponse<ReviewHistoryView>` với code `REVIEW_HISTORY_LOADED`, current
+state/stage/revision và lịch sử đã lưu. `Cache-Control: no-store`; không ghi state,
+audit hoặc gọi fresh API-039. Gateway/S04 xác thực JWT độc lập; S01 API-038 cung cấp
+`DOCUMENT_READ + WORKSPACE_VIEW` trong cùng workspace grant, cộng repository grant
+khi version có repository. Theo DOCUMENT_SCOPE, không bắt buộc role Staff và không
+tự thêm ACL document. Dùng chung transport `StaffReadAccessResolver`; policy đọc
+history là `DocumentReadPolicy`, không thay Staff-only policy của queue/context.
+
+V7 tạo read-only view `document.review_history` với `security_invoker=true`, giữ RLS
+của base tables. Audit được nối decision/submission đúng tenant/version; decision
+đã có audit chỉ xuất hiện một lần. Legacy decision chưa có audit vẫn hiện với dữ liệu
+đã lưu, trường chưa biết giữ NULL. Content revisions là bản ghi nguồn riêng, không
+đoán liên kết với edit audit hoặc suy diễn người sửa là AI/human khi dữ liệu không nói rõ.
+Không trả raw audit metadata/authorization, không gọi S01 để làm giàu tên actor.
+
+Timeline tăng dần `(occurredAt, id)`; id có prefix nguồn (`AUDIT:`, `REVIEW_DECISION:`,
+`CONTENT_REVISION:`) để phân biệt UUID trùng giữa các bảng. Offset paging ổn định khi
+tập dữ liệu không đổi, không cam kết cursor stability khi có writer đồng thời.
+Default/max page size và timeout: `S04_REVIEW_HISTORY_DEFAULT_PAGE_SIZE=20`,
+`S04_REVIEW_HISTORY_MAX_PAGE_SIZE=100`, `S04_REVIEW_HISTORY_QUERY_TIMEOUT_MS=2000`.
+Tham số query lạ, trùng, rỗng hoặc vượt giới hạn bị 400; inaccessible version trả 404,
+thiếu quyền đọc 403, authority unavailable 503. Count/page/status cùng read-only
+repeatable-read transaction với tenant và statement timeout transaction-local.
+
+Chạy từ repository root sau khi build JARs S01/S04/Gateway:
+
+```powershell
+python -X utf8 scripts/test_api121_s01_integration.py --newman-cli "$env:TEMP/livingdocs-newman/node_modules/newman/bin/newman.js"
+```
+
+Runner dùng DB/service tạm, có restart S04 thật; grant/content SQL fixtures được
+ghi nhãn. Không coi protected PASS fail-closed khi thiếu S02 là PASS thành công,
+hoặc coi API history đã nghiệm thu FE/AI/authoring. Chi tiết xem
+[report LIV-146](../../docs/implementation/LIV-146-implementation-report.md).
+
+## API-116 — Staff Review Context
+
+`GET /api/v1/document-versions/{versionId}/review-context` trả
+`SuccessResponse<ReviewContextView>` với code `REVIEW_CONTEXT_LOADED`, strong ETag
+`"{versionId}:revision-{revision}:context-{sha256}"`, `Cache-Control: no-store` và correlation header.
+SHA-256 bao phủ toàn JSON success response; metadata/template/baseline/evidence đổi
+cũng đổi validator khi body đổi. API-113/120 nhận nguyên tag context mới và tag
+revision-only cũ; mutation vẫn kiểm version revision, không xác minh context digest.
+Standalone `If-None-Match: *` trả 304 sau khi kiểm quyền và resource scope thành công.
+ETag dùng trực tiếp làm `If-Match` cho API-120. GET không ghi state/audit hoặc gọi
+fresh API-039; conditional GET vẫn kiểm quyền trước khi trả 304.
+
+Policy đọc Staff dùng chung với queue: JWT hợp lệ, S01 API-038 thật,
+`STAFF + DOCUMENT_READ + WORKSPACE_VIEW` trong cùng workspace grant và repository
+grant khi version gắn repository. Thiếu quyền đọc trả 403; version không tồn tại,
+sai tenant/workspace/repository hoặc template ngoài scope đều trả 404 để không lộ dữ liệu.
+
+Context gồm version/source binding lưu trong S04, content revision mới nhất,
+selected template (identity/version/structure ref/formatting rules), baseline và
+evidence `ref` là S04 `document_evidence_id` UUID đúng tenant/version. Baseline là
+version có `versionNo` lớn nhất trước candidate, cùng document, state APPROVED hoặc
+PUBLISHED; không có thì NULL. Không tự tính diff, xác nhận template PASS, gọi GitHub,
+đọc artifact URL hoặc phụ thuộc ticket enrichment trong endpoint GET này.
+
+Migration V6 bổ sung `content_text` và `content_format` vào `content_revisions`
+theo quyết định người dùng. Snapshot thật tách khỏi `content_ref`; legacy thiếu
+snapshot trả `content=null`, không lấy ref làm nội dung. Writer tạo/sửa content
+cần append revision và tăng revision Document Version cùng transaction; API-116
+không thêm endpoint ghi hoặc tự backfill dữ liệu cũ.
+
+Shared read resolver là `StaffReadAccessResolver`, policy là `StaffReadPolicy`.
+Config chung `S01_READ_ACCESS_CONTEXT_URI` / `S04_READ_ALLOW_INSECURE_HTTP` ưu tiên
+cao hơn config queue/review cũ; fallback vẫn được giữ. Query timeout riêng:
+`S04_REVIEW_CONTEXT_QUERY_TIMEOUT_MS` (default 2000ms), đã forward trong Compose.
+Transaction read-only repeatable-read giữ content/baseline/evidence/version revision
+cùng snapshot và RLS tenant context transaction-local.
+
+Chạy từ repository root sau khi build JARs S01/S04/Gateway:
+
+```powershell
+python -X utf8 scripts/test_api116_s01_integration.py --newman-cli "$env:TEMP/livingdocs-newman/node_modules/newman/bin/newman.js"
+```
+
+Runner tái sử dụng bootstrap cô lập của queue, dùng collection riêng
+`tests/postman/liv145-review-context.postman_collection.json`. Chi tiết kiểm chứng,
+contract còn chờ owner/FE và giới hạn service khác được ghi trong
+[report LIV-145](../../docs/implementation/LIV-145-implementation-report.md).
 
 ## API-115 — Staff Review Queue
 
@@ -57,7 +254,50 @@ qua API-038 và fresh API-039 rồi trả response/ETag gốc. Chi tiết, kiể
 [LIV-143 report](../../docs/implementation/LIV-143-submit-implementation.md).
 Collection [LIV-143 Newman](../../tests/postman/liv143-submit.postman_collection.json)
 kiểm Submit/replay/Return/resubmit/revoke/outage qua Gateway thật bằng runner local.
-Lệnh chạy, cách tạo fixture DB tạm và các blocker Gateway/fresh nằm trong report.
+Các folder cũ dùng controlled SQL fixtures; không dùng chúng để kết luận tích hợp live.
+Folder `06 Live Submit` dùng Developer/grant và S01/S02 thật, không seed DB hoặc skip request:
+
+```powershell
+# Chạy từ repository root, không commit environment chứa credential.
+python scripts/run_api113_live_newman.py --environment C:/PRIVATE/LIV-143.environment.json --ca-file C:/PRIVATE/ca.crt --output C:/PRIVATE/LIV-143-summary.json
+```
+
+Environment cần `gatewayUrl`, `liveEmail`, `livePassword`, `liveTenantId`, `liveWorkspaceId`,
+`liveRepositoryId`, `liveVersionId`, `liveHeadSha`, `liveConfigRevision`, `liveSubmitEtag`,
+`liveSubmitKey`. Fresh Submit cần Draft/key chưa dùng; chạy lại key cũ chỉ kiểm replay.
+DB readback, restart và RETURN/resubmit có evidence riêng, không tự suy ra từ Newman.
+Khi S01 chạy HTTPS, cấu hình cả `S01_AUTHORIZATION_SERVICE_TOKEN_URI` và
+`S01_AUTHORIZATION_EVALUATION_URI` sang HTTPS, đặt `S04_AUTHORIZATION_ALLOW_INSECURE_HTTP=false`.
+Namespace chung ưu tiên hơn alias Review; cấu hình alias đúng không sửa được URL chung còn sai.
+`S04_AUTHORIZATION_WORKLOAD_SECRET_PATH` phải là file secret của S04 mà process đọc được.
+
+Folder `07 Live Guards` kiểm request validation, scope và thiếu evidence/binding với
+dữ liệu test riêng; chạy bằng runner Newman thêm `--folder "07 Live Guards"`.
+Environment cần thêm `liveS04Url` và `guardBaseVersionId`, `guardNoEvidenceVersionId`,
+`guardNoBindingVersionId`, `guardForeignTenantVersionId`, `guardForeignWorkspaceVersionId`,
+`guardUngrantedRepositoryVersionId`. Gateway hiện trả 401 không có Problem body;
+folder này kiểm security denial, còn direct S04 phải trả typed Problem. Finding
+Gateway được ghi riêng, không coi toàn bộ error envelope end-to-end là PASS.
+
+Runner có DB readback dùng Docker CLI và private environment chứa `liveGuardCases`
+(map case name → versionId); không tự tạo dữ liệu hoặc đổi grants. Các case và
+credential được chuẩn bị riêng cho môi trường kiểm thử:
+
+```powershell
+python scripts/test_api113_live_guards.py --environment C:/PRIVATE/LIV-143.environment.json --ca-file C:/PRIVATE/ca.crt --phase guards --output C:/PRIVATE/guards.json
+python scripts/test_api113_live_guards.py --environment C:/PRIVATE/LIV-143.environment.json --ca-file C:/PRIVATE/ca.crt --phase concurrency --output C:/PRIVATE/concurrency.json
+# Lệnh sau chủ động dừng rồi khôi phục S01 và S02 local, không chạy trên môi trường dùng chung.
+python scripts/test_api113_live_guards.py --environment C:/PRIVATE/LIV-143.environment.json --ca-file C:/PRIVATE/ca.crt --phase outages --output C:/PRIVATE/outages.json
+```
+
+Case names: `base`, `no-evidence`, `no-binding`, `foreign-tenant`, `foreign-workspace`,
+`ungranted-repository`, `concurrent-same`, `concurrent-different`, `outage-s01`, `outage-s02`.
+Concurrency/recovery cần Draft chưa dùng; runner không reset version đã tiêu thụ.
+Outages cần thêm `liveS01Url`, `liveS02Url`; runtime S01/S02 phải đang chạy trước test.
+Nếu S02 đã health UP nhưng effective author scope chưa phục hồi, runner ghi rõ
+recovery thất bại và không tự retry mutation. Có thể quan sát scope rồi kiểm một
+Submit độc lập trên Draft chưa tiêu thụ bằng cùng lệnh với `--phase recovery`.
+Health UP không được coi là bằng chứng business authorization đã sẵn sàng.
 
 Cấu hình thêm `S01_SUBMIT_ACCESS_CONTEXT_URI` và `S04_SUBMIT_ALLOW_INSECURE_HTTP`
 (HTTP chỉ cho local). API-038 dùng chung transport/parser với Review; policy và mã lỗi vẫn riêng.
