@@ -2,7 +2,7 @@
   "info": {
     "name": "LIV-144 API-115 Staff Review Queue",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Real Gateway/S01/S04 integration. Run phased by scripts/test_api115_s01_integration.py with disposable authority/Draft/severity fixtures. This collection never provisions production access."
+    "description": "Historical fixture scenarios for scripts/test_api115_s01_integration.py. Authority, Draft and severity SQL fixtures do not prove current S01/S02 verified binding. Use liv144-review-queue-live.postman_collection.json with test_api115_live_flow.py for real runtime evidence."
   },
   "variable": [
     {
