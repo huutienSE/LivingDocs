@@ -1,0 +1,197 @@
+import axios from "axios";
+
+export interface ApiProblem {
+  status: number;
+  code: string;
+  title?: string;
+  detail?: string;
+  correlationId?: string;
+  retryAfterSeconds?: number;
+}
+
+/**
+ * Typed error representing normalized RFC 9457 problem+json or Gateway fallback errors.
+ */
+export class ApiProblemError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly title?: string;
+  readonly detail?: string;
+  readonly correlationId?: string;
+  readonly retryAfterSeconds?: number;
+
+  constructor(problem: ApiProblem) {
+    super(describeError(problem));
+    this.name = "ApiProblemError";
+    this.status = problem.status;
+    this.code = problem.code;
+    this.title = problem.title;
+    this.detail = problem.detail;
+    this.correlationId = problem.correlationId;
+    this.retryAfterSeconds = problem.retryAfterSeconds;
+  }
+}
+
+interface RawProblemBody {
+  status?: unknown;
+  code?: unknown;
+  title?: unknown;
+  detail?: unknown;
+  correlationId?: unknown;
+}
+
+function asString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value : undefined;
+}
+
+function parseRetryAfter(headerValue: unknown): number | undefined {
+  if (typeof headerValue !== "string") {
+    return undefined;
+  }
+  const parsed = Number.parseInt(headerValue, 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+}
+
+function defaultCodeForStatus(status: number): string {
+  switch (status) {
+    case 400:
+      return "INVALID_REQUEST";
+    case 401:
+      return "UNAUTHORIZED";
+    case 403:
+      return "FORBIDDEN";
+    case 404:
+      return "NOT_FOUND";
+    case 409:
+      return "CONFLICT";
+    case 412:
+      return "PRECONDITION_FAILED";
+    case 428:
+      return "PRECONDITION_REQUIRED";
+    case 429:
+      return "RATE_LIMITED";
+    case 503:
+      return "SERVICE_UNAVAILABLE";
+    default:
+      return status >= 500 ? "INTERNAL_ERROR" : "REQUEST_FAILED";
+  }
+}
+
+/**
+ * Normalizes any Axios/network/HTTP failure into an ApiProblemError, including
+ * Gateway 401 responses that omit a full RFC 9457 problem+json payload.
+ */
+export function toApiProblem(error: unknown): ApiProblemError {
+  if (error instanceof ApiProblemError) {
+    return error;
+  }
+
+  if (axios.isAxiosError(error)) {
+    const response = error.response;
+    if (!response) {
+      return new ApiProblemError({
+        status: 0,
+        code: "NETWORK_ERROR",
+        detail: "Unable to reach the server. Check your connection and try again.",
+      });
+    }
+
+    const status = response.status;
+    const raw =
+      response.data && typeof response.data === "object"
+        ? (response.data as RawProblemBody)
+        : undefined;
+
+    const retryAfterSeconds = parseRetryAfter(
+      response.headers?.["retry-after"] ?? response.headers?.["Retry-After"],
+    );
+
+    return new ApiProblemError({
+      status: typeof raw?.status === "number" ? raw.status : status,
+      code: asString(raw?.code) ?? defaultCodeForStatus(status),
+      title: asString(raw?.title),
+      detail: asString(raw?.detail),
+      correlationId: asString(raw?.correlationId),
+      retryAfterSeconds,
+    });
+  }
+
+  if (error instanceof Error) {
+    return new ApiProblemError({
+      status: 0,
+      code: "UNEXPECTED_ERROR",
+      detail: error.message,
+    });
+  }
+
+  return new ApiProblemError({
+    status: 0,
+    code: "UNEXPECTED_ERROR",
+  });
+}
+
+const USER_ERROR_MESSAGES: Record<string, string> = {
+  INVALID_CREDENTIALS: "Incorrect email or password.",
+  UNAUTHORIZED: "Your session has expired. Sign in again to continue.",
+  IDENTITY_ALREADY_EXISTS: "An account with this email already exists.",
+  TENANT_OWNER_REQUIRED: "Only an organization owner can perform this action.",
+  GRANT_SCOPE_DENIED: "You do not have permission to manage repository access here.",
+  SELF_VERIFICATION_DENIED: "You cannot verify your own repository access request. Ask another owner.",
+  INVITATION_NOT_AVAILABLE: "This invitation is no longer active or has expired.",
+  MEMBERSHIP_NOT_AVAILABLE: "This membership record is no longer active.",
+  REVIEW_FORBIDDEN: "You do not have reviewer permissions in this workspace.",
+  APPROVAL_FORBIDDEN: "You do not have final approval permissions in this workspace.",
+  DOCUMENT_VERSION_NOT_FOUND: "The requested document version could not be found.",
+  STATE_TRANSITION_FORBIDDEN: "This action is not allowed for the current item status.",
+  REVISION_CONFLICT: "This item changed while you were editing. Refresh and try again.",
+  PRECONDITION_FAILED: "This item changed while you were editing. Refresh and try again.",
+  PRECONDITION_REQUIRED: "Refresh the latest version before saving changes.",
+  IDEMPOTENCY_CONFLICT: "A matching request is already being processed with different data.",
+  SOURCE_CHANGED_REVALIDATION_REQUIRED: "The repository changed since last review. Revalidate before continuing.",
+  AUTHORIZATION_UNAVAILABLE: "Access verification is temporarily unavailable. Please try again shortly.",
+  RATE_LIMITED: "Too many attempts. Please wait a moment and try again.",
+  INVALID_REQUEST: "Please check your input and try again.",
+  NETWORK_ERROR: "Unable to connect to the server. Please try again.",
+};
+
+/**
+ * Translates backend problem payloads into concise, jargon-free product English for UI display.
+ */
+export function describeError(input: ApiProblem | ApiProblemError | unknown): string {
+  const problem =
+    input instanceof ApiProblemError
+      ? input
+      : input && typeof input === "object" && "code" in input && "status" in input
+        ? (input as ApiProblem)
+        : toApiProblem(input);
+
+  if (problem.code === "RATE_LIMITED" && problem.retryAfterSeconds !== undefined) {
+    return `Too many attempts. Please wait ${problem.retryAfterSeconds}s and try again.`;
+  }
+
+  const mapped = USER_ERROR_MESSAGES[problem.code];
+  if (mapped) {
+    return mapped;
+  }
+
+  if (problem.status === 401) {
+    return USER_ERROR_MESSAGES.UNAUTHORIZED;
+  }
+  if (problem.status === 403) {
+    return "You do not have permission to perform this action.";
+  }
+  if (problem.status === 404) {
+    return "The requested resource could not be found.";
+  }
+  if (problem.status === 409 || problem.status === 412) {
+    return USER_ERROR_MESSAGES.REVISION_CONFLICT;
+  }
+  if (problem.status === 429) {
+    return USER_ERROR_MESSAGES.RATE_LIMITED;
+  }
+  if (problem.status === 503) {
+    return USER_ERROR_MESSAGES.AUTHORIZATION_UNAVAILABLE;
+  }
+
+  return problem.detail ?? "Something went wrong. Please try again.";
+}
