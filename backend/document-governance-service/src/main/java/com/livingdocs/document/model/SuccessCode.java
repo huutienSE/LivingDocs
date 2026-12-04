@@ -21,7 +21,9 @@ public enum SuccessCode {
     DOCUMENT_DRAFT_CREATED("DOCUMENT_DRAFT_CREATED", "Document draft created"),
     DOCUMENT_DRAFT_CONTENT_UPDATED("DOCUMENT_DRAFT_CONTENT_UPDATED", "Document draft content updated"),
     DOCUMENT_DRAFT_CONTENT_UNCHANGED("DOCUMENT_DRAFT_CONTENT_UNCHANGED", "Document draft content unchanged"),
-    STAFF_MINOR_EDITED("STAFF_MINOR_EDITED", "Staff correction recorded");
+    STAFF_MINOR_EDITED("STAFF_MINOR_EDITED", "Staff correction recorded"),
+    APPROVAL_QUEUE_LOADED("APPROVAL_QUEUE_LOADED", "Manager approval queue loaded"),
+    APPROVAL_CONTEXT_LOADED("APPROVAL_CONTEXT_LOADED", "Manager approval context loaded");
 
     private final String wireCode;
     private final String defaultMessage;
