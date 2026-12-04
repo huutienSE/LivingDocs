@@ -39,19 +39,34 @@ export function formatDateTime(iso: string | null | undefined): string {
 }
 
 /**
+ * Returns the UTF-8 byte length of a string for backend byte-budget validation.
+ */
+export function utf8ByteLength(value: string): number {
+  return new TextEncoder().encode(value).length;
+}
+
+/**
  * Maps status and verification strings to semantic Lozenge tones.
  */
 export function statusTone(value: string): "success" | "pending" | "danger" | "neutral" {
   switch (value) {
     case "ACTIVE":
     case "VERIFIED":
+    case "APPROVED":
+    case "PUBLISHED":
+    case "PASS":
       return "success";
     case "PENDING":
+    case "IN_REVIEW":
+    case "STAFF_REVIEW":
+    case "MANAGER_APPROVAL":
       return "pending";
     case "REVOKED":
     case "REJECTED":
     case "CANCELLED":
     case "EXPIRED":
+    case "NEEDS_REVALIDATION":
+    case "RETURN_FOR_REVISION":
       return "danger";
     default:
       return "neutral";
