@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as authApi from "@/api/authApi";
 import type { AccessContext } from "@/api/authApi";
 import * as tenantAdminApi from "@/api/tenantAdminApi";
+import * as workspaceAdminApi from "@/api/workspaceAdminApi";
 import { AppProviders } from "@/app/App";
 import { AppRoutes } from "@/app/router";
 import { clearSession, getAccessToken } from "@/auth/session";
@@ -55,6 +56,12 @@ describe("3-Shell routing from AccessContext", () => {
       expiresIn: 900,
     });
     vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(context);
+    vi.spyOn(workspaceAdminApi, "listWorkspaces").mockResolvedValue({
+      items: [],
+      page: 0,
+      size: 100,
+      totalElements: 0,
+    });
     vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
 
     renderApp("/login");
@@ -100,6 +107,12 @@ describe("3-Shell routing from AccessContext", () => {
       expiresIn: 900,
     });
     vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(context);
+    vi.spyOn(workspaceAdminApi, "listWorkspaces").mockResolvedValue({
+      items: [],
+      page: 0,
+      size: 100,
+      totalElements: 0,
+    });
     vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
 
     renderApp("/login");
@@ -142,6 +155,12 @@ describe("3-Shell routing from AccessContext", () => {
       expiresIn: 900,
     });
     vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(context);
+    vi.spyOn(workspaceAdminApi, "listWorkspaces").mockResolvedValue({
+      items: [],
+      page: 0,
+      size: 100,
+      totalElements: 0,
+    });
     vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
 
     renderApp("/login");

@@ -6,7 +6,7 @@ import {
   RequireWorkspaceAccessRoute,
 } from "@/auth/guards";
 import { AdminOverviewPage } from "@/features/admin/AdminOverviewPage";
-import { AdminSectionPlaceholder } from "@/features/admin/AdminSectionPlaceholder";
+import { AdminGrantsPage } from "@/features/admin/grants/AdminGrantsPage";
 import { AdminMembersPage } from "@/features/admin/members/AdminMembersPage";
 import { AdminWorkspaceDetailPage } from "@/features/admin/workspaces/AdminWorkspaceDetailPage";
 import { AdminWorkspacesPage } from "@/features/admin/workspaces/AdminWorkspacesPage";
@@ -14,6 +14,7 @@ import { LoginPage } from "@/features/auth/LoginPage";
 import { RegisterPage } from "@/features/auth/RegisterPage";
 import { LandingPage } from "@/features/landing/LandingPage";
 import { OnboardingPage } from "@/features/onboarding/OnboardingPage";
+import { WorkspaceRepositoriesPage } from "@/features/workspace/repositories/WorkspaceRepositoriesPage";
 import { WorkspaceOverviewPage } from "@/features/workspace/WorkspaceOverviewPage";
 import { WorkspaceSectionPlaceholder } from "@/features/workspace/WorkspaceSectionPlaceholder";
 import { OnboardingShell } from "@/layouts/OnboardingShell";
@@ -40,15 +41,7 @@ export function AppRoutes() {
         <Route element={<RequireTenantOwnerRoute />}>
           <Route path="/admin" element={<TenantOwnerShell />}>
             <Route index element={<AdminOverviewPage />} />
-            <Route
-              path="grants"
-              element={
-                <AdminSectionPlaceholder
-                  title="Repository Access Queue"
-                  description="Review and verify repository access requests from technical leads."
-                />
-              }
-            />
+            <Route path="grants" element={<AdminGrantsPage />} />
             <Route path="workspaces" element={<AdminWorkspacesPage />} />
             <Route path="workspaces/:workspaceId" element={<AdminWorkspaceDetailPage />} />
             <Route path="members" element={<AdminMembersPage />} />
@@ -85,15 +78,7 @@ export function AppRoutes() {
                 />
               }
             />
-            <Route
-              path="repositories"
-              element={
-                <WorkspaceSectionPlaceholder
-                  title="Repositories"
-                  description="Connect GitHub repositories and track access verification status."
-                />
-              }
-            />
+            <Route path="repositories" element={<WorkspaceRepositoriesPage />} />
           </Route>
         </Route>
       </Route>
