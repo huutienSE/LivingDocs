@@ -1,11 +1,13 @@
 # LIV-118 — API-120 tích hợp S01 JWT, API-038 và API-039
 
-**Người lập:** Codex. **Cập nhật:** 26/11/2026, UTC+7.
+**Snapshot lịch sử:** 26/11/2026, UTC+7.
 **Baseline:** worktree LIV-118 trên `ef0f9ec`, đã nhận S01 PR #34 từ develop.
 **Phạm vi:** consumer fresh authorization cho Staff PASS/RETURN; không triển khai upstream S01/S02 hoặc Grant lifecycle.
 
-**Kết quả hiện tại:** xem [report cuối LIV-118](../LIV-118-implementation-report.md)
-cho kết quả Maven và collection Newman riêng API-120. Số 68/26 bên dưới là snapshot lịch sử.
+**Kết quả hiện tại:** xem [report LIV-118](../LIV-118-staff-decision-implementation.md)
+và manifest ngày 04/12 cho baseline sau merge, source adapter thật và Submit → PASS.
+Nội dung bên dưới là thiết kế/evidence lịch sử trước tích hợp S02; các giới hạn
+adapter và số 68/26 ở đây không mô tả runtime hiện tại.
 
 ## Luồng hiện tại
 
