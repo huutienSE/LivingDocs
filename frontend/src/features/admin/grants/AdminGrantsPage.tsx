@@ -190,16 +190,22 @@ export function AdminGrantsPage() {
     return true;
   });
 
+  const firstVisibleGrantId = filteredGrants[0]?.grantId ?? null;
+  const selectedStillVisible = Boolean(
+    selectedGrantId && filteredGrants.some((g) => g.grantId === selectedGrantId),
+  );
+
   React.useEffect(() => {
-    if (filteredGrants.length === 0) {
-      setSelectedGrantId(null);
+    if (!firstVisibleGrantId) {
+      if (selectedGrantId !== null) {
+        setSelectedGrantId(null);
+      }
       return;
     }
-    const stillVisible = filteredGrants.some((g) => g.grantId === selectedGrantId);
-    if (!stillVisible) {
-      setSelectedGrantId(filteredGrants[0].grantId);
+    if (!selectedStillVisible) {
+      setSelectedGrantId(firstVisibleGrantId);
     }
-  }, [filteredGrants, selectedGrantId]);
+  }, [firstVisibleGrantId, selectedStillVisible, selectedGrantId]);
 
   if (!accessContext || !tenantId) {
     return null;

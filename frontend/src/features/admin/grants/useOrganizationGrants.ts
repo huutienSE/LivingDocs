@@ -18,6 +18,8 @@ export interface OrganizationGrantsResult {
   refetchAll: () => Promise<void>;
 }
 
+const EMPTY_WORKSPACES: WorkspaceSummary[] = [];
+
 /**
  * Aggregates repository access grants across all active workspaces in the organization.
  * Encapsulated in one hook so a future tenant-wide backend list endpoint can swap in cleanly.
@@ -29,7 +31,7 @@ export function useOrganizationGrants(tenantId: string): OrganizationGrantsResul
     enabled: Boolean(tenantId),
   });
 
-  const workspaces = workspacesQuery.data?.items ?? [];
+  const workspaces = workspacesQuery.data?.items ?? EMPTY_WORKSPACES;
 
   const grantQueries = useQueries({
     queries: workspaces.map((workspace) => ({

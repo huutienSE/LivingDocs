@@ -30,6 +30,8 @@ export interface RequestGrantDialogProps {
   onCreated?: (grant: RepositoryGrant) => void;
 }
 
+const EMPTY_WORKSPACES: WorkspaceSummary[] = [];
+
 /**
  * Shared modal dialog for requesting PENDING repository access within a workspace.
  */
@@ -38,7 +40,7 @@ export function RequestGrantDialog({
   onClose,
   tenantId,
   fixedWorkspaceId,
-  workspaces = [],
+  workspaces = EMPTY_WORKSPACES,
   isTenantOwner,
   inferredWorkspaceMembershipId,
   onCreated,
@@ -50,7 +52,8 @@ export function RequestGrantDialog({
 
   const idempotencyRef = React.useRef<{ signature: string; key: string } | null>(null);
 
-  const defaultWorkspaceId = fixedWorkspaceId ?? workspaces[0]?.workspaceId ?? "";
+  const firstWorkspaceId = workspaces[0]?.workspaceId ?? "";
+  const defaultWorkspaceId = fixedWorkspaceId ?? firstWorkspaceId;
 
   const form = useForm<RequestGrantFormValues>({
     resolver: zodResolver(requestGrantSchema),
@@ -62,6 +65,7 @@ export function RequestGrantDialog({
     },
   });
 
+  const { reset, getValues, setValue } = form;
   const watchedWorkspaceId = form.watch("workspaceId");
   const watchedProvenance = form.watch("provenance") ?? "";
   const activeWorkspaceId = fixedWorkspaceId ?? watchedWorkspaceId;
@@ -78,15 +82,15 @@ export function RequestGrantDialog({
     }
     setSubmitError(null);
     idempotencyRef.current = null;
-    const initialWorkspace = fixedWorkspaceId ?? workspaces[0]?.workspaceId ?? "";
+    const initialWorkspace = fixedWorkspaceId ?? firstWorkspaceId;
     setManualMemberMode(!isTenantOwner);
-    form.reset({
+    reset({
       workspaceId: initialWorkspace,
       workspaceMembershipId: !isTenantOwner ? (inferredWorkspaceMembershipId ?? "") : "",
       repositoryConnectionId: "",
       provenance: "",
     });
-  }, [open, fixedWorkspaceId, workspaces, isTenantOwner, inferredWorkspaceMembershipId, form]);
+  }, [open, fixedWorkspaceId, firstWorkspaceId, isTenantOwner, inferredWorkspaceMembershipId, reset]);
 
   React.useEffect(() => {
     if (!open || !isTenantOwner || manualMemberMode) {
@@ -96,12 +100,12 @@ export function RequestGrantDialog({
     if (members.length === 0) {
       return;
     }
-    const current = form.getValues("workspaceMembershipId");
+    const current = getValues("workspaceMembershipId");
     const stillExists = members.some((m) => m.workspaceMembershipId === current);
     if (!stillExists) {
-      form.setValue("workspaceMembershipId", members[0].workspaceMembershipId);
+      setValue("workspaceMembershipId", members[0].workspaceMembershipId);
     }
-  }, [open, isTenantOwner, manualMemberMode, membersQuery.data, form]);
+  }, [open, isTenantOwner, manualMemberMode, membersQuery.data, getValues, setValue]);
 
   const handleClose = () => {
     idempotencyRef.current = null;
