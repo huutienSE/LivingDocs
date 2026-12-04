@@ -34,11 +34,18 @@ public record DocumentVersion(UUID id, UUID tenantId, UUID documentId, UUID work
     }
 
     public DocumentVersion decided(ManagerDecisionAction action) {
-        if (action != ManagerDecisionAction.FINAL_APPROVE) {
-            throw new IllegalArgumentException("Unsupported manager decision action in Slice 1: " + action);
+        if (action == null) {
+            throw new IllegalArgumentException("Manager decision action must not be null.");
         }
+        DocumentState nextState = switch (action) {
+            case FINAL_APPROVE -> DocumentState.APPROVED;
+            case RETURN_TO_STAFF -> DocumentState.IN_REVIEW;
+            case RETURN_TO_DEVELOPER -> DocumentState.DRAFT;
+            case REJECT -> DocumentState.REJECTED;
+        };
+        ReviewStage nextStage = action == ManagerDecisionAction.RETURN_TO_STAFF ? ReviewStage.STAFF_REVIEW : null;
         return new DocumentVersion(id, tenantId, documentId, workspaceId, repositoryConnectionId,
-                sourceSha, DocumentState.APPROVED, null, revision + 1,
+                sourceSha, nextState, nextStage, revision + 1,
                 sourceTargetKind, sourceTargetRef, sourceConfigRevision,
                 sourceComparisonSha, sourceCapturedAt, creatorActorRef, initiatedByIdentityId);
     }

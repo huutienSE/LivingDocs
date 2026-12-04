@@ -18,6 +18,9 @@ public class ManagerDecisionPolicy {
         if (action == null) {
             throw new ReviewRequestException(ReviewErrorCode.INVALID_REQUEST, "A manager decision is required.");
         }
+        if (action != ManagerDecisionAction.FINAL_APPROVE && (reason == null || reason.isBlank())) {
+            throw ManagerDecisionException.reasonRequired();
+        }
         if (action == ManagerDecisionAction.FINAL_APPROVE
                 && version.repositoryConnectionId() != null
                 && (version.sourceSha() == null || version.sourceSha().isBlank())) {

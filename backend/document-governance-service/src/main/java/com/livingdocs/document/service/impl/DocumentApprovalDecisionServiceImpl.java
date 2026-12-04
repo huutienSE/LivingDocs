@@ -86,7 +86,10 @@ public class DocumentApprovalDecisionServiceImpl implements DocumentApprovalDeci
             return before;
         });
 
-        var validation = sourceGuard.requireCurrent(prepared, correlationId);
+        // D2: Only FINAL_APPROVE validates source freshness against S02; returns/reject proceed even if source drifted.
+        var validation = command.decision() == ManagerDecisionAction.FINAL_APPROVE
+                ? sourceGuard.requireCurrent(prepared, correlationId)
+                : null;
 
         return new TransactionTemplate(transactions).execute(status ->
                 record(versionId, command, expectedRevision, idempotencyKey, actor, correlationId,
