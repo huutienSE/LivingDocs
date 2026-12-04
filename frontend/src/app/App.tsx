@@ -1,13 +1,38 @@
+import * as React from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { BrowserRouter } from "react-router-dom";
+import { createAppQueryClient } from "@/app/queryClient";
+import { AppRoutes } from "@/app/router";
+import { AuthProvider } from "@/auth/AuthProvider";
+
 /**
- * Placeholder application root for Step 1 scaffold verification.
+ * Router-agnostic application providers wrapper used by both production root and tests.
+ */
+export function AppProviders({
+  children,
+  client,
+}: {
+  children: React.ReactNode;
+  client?: QueryClient;
+}) {
+  const [queryClient] = React.useState(() => client ?? createAppQueryClient());
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>{children}</AuthProvider>
+    </QueryClientProvider>
+  );
+}
+
+/**
+ * Production application root with BrowserRouter and full Phase 1 route tree.
  */
 export function App() {
   return (
-    <main className="mx-auto max-w-3xl p-6 text-neutral-900">
-      <h1 className="text-xl font-semibold">LivingDocs</h1>
-      <p className="mt-2 text-sm text-neutral-600">
-        Frontend scaffold initialized (LIV-181).
-      </p>
-    </main>
+    <AppProviders>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </AppProviders>
   );
 }

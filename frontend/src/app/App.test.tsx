@@ -1,11 +1,21 @@
 import { render, screen } from "@testing-library/react";
-import { App } from "@/app/App";
+import { MemoryRouter } from "react-router-dom";
+import { AppProviders } from "@/app/App";
+import { AppRoutes } from "@/app/router";
 import { cn } from "@/lib/utils";
 
-describe("Frontend scaffold smoke checks", () => {
-  it("renders the LivingDocs scaffold heading", () => {
-    render(<App />);
-    expect(screen.getByRole("heading", { name: "LivingDocs" })).toBeInTheDocument();
+describe("Frontend foundation smoke checks", () => {
+  it("renders the public LivingDocs landing page at root", () => {
+    render(
+      <AppProviders>
+        <MemoryRouter initialEntries={["/"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </AppProviders>,
+    );
+    expect(
+      screen.getByRole("heading", { name: "Keep engineering docs in sync with live code." }),
+    ).toBeInTheDocument();
   });
 
   it("merges Tailwind classes with cn()", () => {
