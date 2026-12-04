@@ -32,4 +32,14 @@ public record DocumentVersion(UUID id, UUID tenantId, UUID documentId, UUID work
                 sourceTargetKind, sourceTargetRef, sourceConfigRevision,
                 sourceComparisonSha, sourceCapturedAt, creatorActorRef, initiatedByIdentityId);
     }
+
+    public DocumentVersion decided(ManagerDecisionAction action) {
+        if (action != ManagerDecisionAction.FINAL_APPROVE) {
+            throw new IllegalArgumentException("Unsupported manager decision action in Slice 1: " + action);
+        }
+        return new DocumentVersion(id, tenantId, documentId, workspaceId, repositoryConnectionId,
+                sourceSha, DocumentState.APPROVED, null, revision + 1,
+                sourceTargetKind, sourceTargetRef, sourceConfigRevision,
+                sourceComparisonSha, sourceCapturedAt, creatorActorRef, initiatedByIdentityId);
+    }
 }
