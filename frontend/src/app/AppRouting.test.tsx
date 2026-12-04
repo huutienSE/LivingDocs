@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as authApi from "@/api/authApi";
 import type { AccessContext } from "@/api/authApi";
+import * as tenantAdminApi from "@/api/tenantAdminApi";
 import { AppProviders } from "@/app/App";
 import { AppRoutes } from "@/app/router";
 import { clearSession, getAccessToken } from "@/auth/session";
@@ -54,6 +55,7 @@ describe("3-Shell routing from AccessContext", () => {
       expiresIn: 900,
     });
     vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(context);
+    vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
 
     renderApp("/login");
     await submitLoginForm();
@@ -98,6 +100,7 @@ describe("3-Shell routing from AccessContext", () => {
       expiresIn: 900,
     });
     vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(context);
+    vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
 
     renderApp("/login");
     const user = await submitLoginForm("owner@livingdocs.io");
@@ -139,6 +142,7 @@ describe("3-Shell routing from AccessContext", () => {
       expiresIn: 900,
     });
     vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(context);
+    vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
 
     renderApp("/login");
     await submitLoginForm("dev@livingdocs.io");

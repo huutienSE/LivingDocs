@@ -7,6 +7,7 @@ import {
 } from "@/auth/guards";
 import { AdminOverviewPage } from "@/features/admin/AdminOverviewPage";
 import { AdminSectionPlaceholder } from "@/features/admin/AdminSectionPlaceholder";
+import { AdminMembersPage } from "@/features/admin/members/AdminMembersPage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { RegisterPage } from "@/features/auth/RegisterPage";
 import { LandingPage } from "@/features/landing/LandingPage";
@@ -55,15 +56,7 @@ export function AppRoutes() {
                 />
               }
             />
-            <Route
-              path="members"
-              element={
-                <AdminSectionPlaceholder
-                  title="Members"
-                  description="Invite organization members and manage active memberships."
-                />
-              }
-            />
+            <Route path="members" element={<AdminMembersPage />} />
           </Route>
         </Route>
 
