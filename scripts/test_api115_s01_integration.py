@@ -1,8 +1,10 @@
-"""LIV-144: real Gateway/S01/S04/API-115 + Newman on disposable PostgreSQL/Redis.
+"""LIV-144: historical fixture harness for Gateway/S01/S04/API-115 + Newman.
 
 Requires prebuilt service JARs, Java 21, Docker, Node/Newman 6.2.3, Python 3.12.
 Never loads .env or deployment databases. SQL authority/Draft/severity fixtures
 are controlled test setup, not production onboarding or S03/S02 proof.
+For current real S01/S02 access and API-created candidates, use
+test_api115_live_flow.py instead. Do not report this harness as verified binding evidence.
 """
 import argparse
 from datetime import datetime, timezone
