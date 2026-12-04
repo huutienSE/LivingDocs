@@ -302,6 +302,62 @@ class ApprovalQueryApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
+    void queue_managerInTwoWorkspaces_seesBothButNeverMixesRepositoryGrants() throws Exception {
+        UUID tenant = UUID.randomUUID(), manager = UUID.randomUUID();
+        UUID wsA = UUID.randomUUID(), wsB = UUID.randomUUID(), repoA = UUID.randomUUID(), repoB = UUID.randomUUID();
+        UUID colA = UUID.randomUUID(), colB = UUID.randomUUID();
+        collection(tenant, colA, wsA);
+        collection(tenant, colB, wsB);
+        var permissions = List.of("WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_FINAL_APPROVE");
+        ReviewAuthorityTestServer.CONTEXTS.put(manager, ReviewAuthorityTestServer.context(manager, tenant, List.of(
+                ReviewAuthorityTestServer.grant(wsA, List.of("MANAGER"), permissions, List.of(repoA)),
+                ReviewAuthorityTestServer.grant(wsB, List.of("MANAGER"), permissions, List.of(repoB)))));
+        Instant now = Instant.now();
+        UUID inA = version(tenant, colA, repoA, "A/A", "IN_REVIEW", "MANAGER_APPROVAL", now.minusSeconds(300));
+        UUID inB = version(tenant, colB, repoB, "B/B", "IN_REVIEW", "MANAGER_APPROVAL", now.minusSeconds(200));
+        UUID aWithB = version(tenant, colA, repoB, "A/B", "IN_REVIEW", "MANAGER_APPROVAL", now.minusSeconds(100));
+        UUID bWithA = version(tenant, colB, repoA, "B/A", "IN_REVIEW", "MANAGER_APPROVAL", now.minusSeconds(50));
+
+        var data = data(get("/api/v1/approval-queue", manager), "APPROVAL_QUEUE_LOADED");
+
+        assertThat(ids(data.path("items"))).containsExactly(inA.toString(), inB.toString());
+        problem(get("/api/v1/document-versions/" + aWithB + "/approval-context", manager), 403, "APPROVAL_FORBIDDEN");
+        problem(get("/api/v1/document-versions/" + bWithA + "/approval-context", manager), 403, "APPROVAL_FORBIDDEN");
+    }
+
+    @Test
+    void context_repositoryFreeVersionInGrantedWorkspace_isReadable() throws Exception {
+        var w = world();
+        UUID repoFree = version(w.tenant, w.collection, null, "Repository free", "IN_REVIEW", "MANAGER_APPROVAL", Instant.now());
+        var data = data(get("/api/v1/document-versions/" + repoFree + "/approval-context", w.manager), "APPROVAL_CONTEXT_LOADED");
+        assertThat(data.path("awaitingManagerDecision").asBoolean()).isTrue();
+        assertThat(data.path("version").path("versionId").asString()).isEqualTo(repoFree.toString());
+        assertThat(data.path("workspaceId").asString()).isEqualTo(w.workspace.toString());
+    }
+
+    @Test
+    void managerWhoseDocumentPermissionsS01Withheld_isDenied() throws Exception {
+        // Since LIV-162 S01 drops DOCUMENT_* when S02 confirms no repository binding: MANAGER role alone is not enough.
+        var w = world();
+        UUID version = version(w.tenant, w.collection, null, "Repository free", "IN_REVIEW", "MANAGER_APPROVAL", Instant.now());
+        ReviewAuthorityTestServer.CONTEXTS.put(w.manager, ReviewAuthorityTestServer.context(w.manager, w.tenant, List.of(
+                ReviewAuthorityTestServer.grant(w.workspace, List.of("MANAGER"), List.of("WORKSPACE_VIEW"), List.of()))));
+        problem(get("/api/v1/approval-queue", w.manager), 403, "APPROVAL_FORBIDDEN");
+        problem(get("/api/v1/document-versions/" + version + "/approval-context", w.manager), 403, "APPROVAL_FORBIDDEN");
+    }
+
+    @Test
+    void bothReads_rejectUnsupportedAcceptWith406() throws Exception {
+        var w = world();
+        UUID version = version(w.tenant, w.collection, w.repository, "Accept", "IN_REVIEW", "MANAGER_APPROVAL", Instant.now());
+        for (String path : List.of("/api/v1/approval-queue", "/api/v1/document-versions/" + version + "/approval-context")) {
+            var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                    .header("Accept", "text/html").header("Authorization", "Bearer " + token(w.manager)).GET().build();
+            assertThat(http.send(request, HttpResponse.BodyHandlers.ofString()).statusCode()).as(path).isEqualTo(406);
+        }
+    }
+
+    @Test
     void readsNeverMutateStateDecisionsOrAudit() throws Exception {
         var w = world();
         UUID version = version(w.tenant, w.collection, w.repository, "Read only", "IN_REVIEW", "MANAGER_APPROVAL", Instant.now());
