@@ -50,11 +50,16 @@ Các profile có thể kết hợp; `postgres` không có profile và thường 
 
 Flow 2 dùng **cùng `compose.yaml`, Kafka và PostgreSQL**. Ollama nằm trong profile
 `ai` và tái sử dụng volume `livingdocs_phasea_ollama`. S05 nhận địa chỉ nội bộ
-`ollama:11434` và `postgres:5432`; `/health` không chứng minh model hoặc DB
-S05 đã sẵn sàng. `POSTGRES_IMAGE` mặc định vẫn là `postgres:17` để không đổi
-container Flow 1 ngoài ý muốn. Chỉ chuyển sang image PostgreSQL 17/pgvector
-sau khi backup, restore thử và kiểm tra dữ liệu/RLS trên bản sao; xem
+`ollama:11434` và database riêng trên `postgres:5432`; `/health` không chứng
+minh model hoặc DB S05 đã sẵn sàng. Volume PostgreSQL là `external`: tạo nó
+có chủ đích khi cài mới; tên sai không được Compose tự tạo thành DB rỗng.
+Compose fallback image vẫn là `postgres:17` để bảo vệ máy cũ chưa cutover.
+`.env.example` dùng image pgvector cho **cài mới**; máy đã có volume giữ
+`POSTGRES_IMAGE=postgres:17` trong `.env` riêng cho đến khi backup/restore,
+kiểm dữ liệu/RLS và cutover được duyệt hoàn tất. Xem
 [runbook Phase A](../../docs/implementation/flow2-phasea-infrastructure-readiness.md).
+
+`compose.yaml` cũng hỗ trợ Flow 2 (`platform`, `ai`, `pgvector` 0.8.7 và DB `livingdocs_ai`/schema `intelligence`). Khởi tạo DB Flow 2 dùng `flow2-db-provision.py --apply` và kiểm chứng tự động bằng `tests/infrastructure/test_flow2_infrastructure.py` (`verify-flow2-db.sql`, `verify-flow2-vector.sql`) theo hướng dẫn chi tiết tại [runbook Phase A](../../docs/implementation/flow2-phasea-infrastructure-readiness.md).
 
 ### 2.1 Kiểm tra cú pháp cấu hình (không khởi động container)
 
@@ -69,11 +74,15 @@ Lệnh `config --quiet` chỉ kiểm tra model Compose và biến môi trường
 ### 2.2 Chỉ khởi động PostgreSQL
 
 ```bash
+docker volume create livingdocs_postgres_data
 docker compose up -d postgres
 docker compose ps
 ```
 
-Mong đợi `postgres` healthy. PostgreSQL host port mặc định `127.0.0.1:5432`, có thể chỉnh qua `POSTGRES_HOST_PORT`.
+Chỉ tạo volume bằng dòng đầu trên máy **cài mới**; trên máy đã có DB,
+kiểm tra volume cũ và làm theo [runbook nâng cấp Flow 2](../../docs/implementation/flow2-phasea-infrastructure-readiness.md)
+trước khi đổi image/tên volume. Mong đợi `postgres` healthy. PostgreSQL host
+port mặc định `127.0.0.1:5432`, có thể chỉnh qua `POSTGRES_HOST_PORT`.
 
 Cho LIV-138 PR 1, sau khi tạo S01 roles/schema (§3), chạy thêm `docker compose --profile platform up -d redis` trước S01. Chỉ bật `identity-organization-service` trong profile `services` để tránh kéo theo S02/S04 chưa cần cho Flow 1. Lần khởi động sau dùng `up -d` trên cùng named volume; không chạy `down -v` hoặc bootstrap lại.
 

@@ -1,194 +1,246 @@
-# Flow 2 Sprint 4 — hạ tầng local trong một Compose
+# Flow 2 Sprint 4 — F2A infrastructure readiness
 
-`infrastructure/docker/compose.yaml` là nguồn cấu hình duy nhất. PostgreSQL
-và Kafka hiện có được dùng lại; Ollama chạy khi bật profile `ai`. Phase A
-chưa triển khai business API, C1–C5 hoặc REAL E2E.
+One `infrastructure/docker/compose.yaml` hosts Kafka KRaft, Redis, S05, PostgreSQL
+17/pgvector 0.8.7, and opt-in Ollama (`ai` profile). This phase covers
+infrastructure foundation, isolation, and automated verification — not RAG,
+C1–C3 contracts, or Flow 2 business E2E.
 
-## Diff và ranh giới an toàn
+## 1. Infrastructure HLD & database ownership
 
-| Thành phần | Quyết định |
-| --- | --- |
-| PostgreSQL | Giữ một service `postgres` và volume Flow 1 `livingdocs_postgres_data`. `POSTGRES_IMAGE` mặc định `postgres:17`; **chưa đổi image của DB đang có**. |
-| Kafka | Giữ broker KRaft và volume `livingdocs_kafka_data`; không tạo broker/topic nghiệp vụ thứ hai. |
-| Ollama | Service profile `ai`, image digest cố định, dùng lại volume model `livingdocs_phasea_ollama`. |
-| S05 | Địa chỉ Docker DNS `ollama:11434` và `postgres:5432`; hiện chỉ có health/metrics, chưa kết nối DB hoặc chạy RAG qua business API. |
-| Kafka UI | Tùy chọn cho C1; chưa thêm vào Phase A. Nếu thêm sau, dùng cùng broker `kafka:19092` và host port riêng chỉ bind localhost. |
+- **PostgreSQL 17 (`pgvector/pgvector` 0.8.7):** shared cluster on `postgres:5432`
+  with external persistent volume (`POSTGRES_DATA_VOLUME`, `livingdocs_postgres_data`
+  for fresh installs; `livingdocs_f2a_cutover_data` on the Owner's cutover host).
+- **Database ownership & isolation:**
+  - `livingdocs`: Flow 1 (`identity` owned by `ld_s01_migrator`, `repository`
+    owned by `ld_s02_migrator`, `document` owned by `ld_s04_migrator`) and S03
+    (`intelligence` owned by `ld_s03_migrator`, read/write runtime via `ld_s03_app`).
+  - `livingdocs_ai`: owned by `ld_s05_migrator`, schema `ai` owned by
+    `ld_s05_migrator`, runtime role `ld_s05_app` (`USAGE` only, no `CREATE`),
+    extension `vector` `0.8.7`.
+  - `CONNECT` on both `livingdocs` and `livingdocs_ai` is revoked from `PUBLIC`.
+    S01 operator/bootstrap logins inherit `CONNECT` on `livingdocs` through S01's
+    canonical `NOLOGIN` group roles (`ld_s01_provisioner`, `ld_s01_bootstrap`)
+    without hardcoding operator names in Flow 2 scripts.
+- **Kafka KRaft (`apache/kafka:4.1.2`):** single-node local broker (`kafka:19092`
+  internal, `127.0.0.1:9092` host) backed by `kafka_data`.
+- **Redis (`redis:8.2-alpine`):** stateless local cache (`127.0.0.1:6379`).
+- **S05 (`ai-service`, FastAPI):** `127.0.0.1:8000` (`/health`, `/openapi.json`,
+  `/metrics`), configured with `OLLAMA_BASE_URL=http://ollama:11434` and
+  `VECTOR_DB_*` targeting `livingdocs_ai`.
+- **Ollama (`ai` profile):** `127.0.0.1:11434`, persistent `livingdocs_phasea_ollama`
+  volume holding `bge-m3` (1024-dim embeddings) and `qwen2.5-coder:7b-instruct`.
 
-`.env.example` chỉ là mẫu cho DB mới. Máy Owner dùng
-`POSTGRES_USER=livingdocs_admin` trong `.env`; giữ nguyên user/password với
-volume hiện có. Không chép đè `.env` và không commit secrets. Các biến
-`FLOW2_VECTOR_*` còn trong `.env` riêng của máy Owner thuộc container
-pgvector thử trước đây; Compose mới không sử dụng chúng.
+## 2. Safety and prerequisites
 
-## macOS zsh
+- Docker Desktop: reserve at least 8 GB RAM and verify free VM disk before
+  pulling models, backups, or restore.
+- Python 3.10+ (standard library only for `flow2-db-provision.py` and
+  `test_flow2_infrastructure.py`) and Docker Compose v2.
+- Keep `infrastructure/docker/.env` private. On an existing machine, **never copy
+  `.env.example` over `.env`**; keep the original PostgreSQL user, password, and
+  volume until restore verification succeeds.
+- PostgreSQL volume is `external: true`. Compose refuses an unknown volume name
+  instead of silently initializing an empty DB. Never use `down -v`, volume
+  prune, `--remove-orphans`, or run unapproved Flyway migrations on the shared DB.
+- Backups contain role password hashes and business data: keep them outside
+  Git, mode `700` directory / `600` files, on non-synchronized private storage.
+  Never print or commit their contents. The original `livingdocs_postgres_data`
+  volume remains the rollback boundary.
+- `s01-provisioner` interpolates `S01_OPERATOR_DB_LOGIN` and
+  `S01_OPERATOR_DB_PASSWORD` even when profile `operator` is inactive. Set both
+  to `config_only` in shell env only for Compose config/up; never run profile
+  `operator` with these placeholder values.
 
-Từ root repository, mở Docker Desktop. Cho cài mới, tạo `.env` nếu chưa có
-và điền `POSTGRES_USER`/`POSTGRES_PASSWORD` riêng trước khi chạy:
+## 3. Fresh installation & model setup
+
+### macOS zsh
+
+From `infrastructure/docker`. Set private passwords in `.env` (`FLOW2_S03_*`,
+`FLOW2_S05_*`, `POSTGRES_PASSWORD`, and S01/S02/S04 passwords). `flow2-db-provision.py`
+prompts securely if a new role password variable is unset and never rotates
+existing role passwords.
 
 ```zsh
 cd infrastructure/docker
-docker info >/dev/null && echo 'Docker ready'
 test -f .env || cp .env.example .env
 nano .env
+docker volume create livingdocs_postgres_data
 export S01_OPERATOR_DB_LOGIN=config_only S01_OPERATOR_DB_PASSWORD=config_only
 docker compose --profile platform --profile ai config --quiet
-docker compose --profile platform --profile ai up -d --wait postgres kafka redis ai-service ollama
+docker compose --profile platform --profile ai up -d --build --wait postgres kafka redis ai-service ollama
+python3 flow2-db-provision.py --admin-user postgres --env-file .env --apply
+python3 flow2-db-provision.py --admin-user postgres --env-file .env --apply
 docker exec livingdocs-ollama-1 ollama pull bge-m3
 docker exec livingdocs-ollama-1 ollama pull qwen2.5-coder:7b-instruct
-unset S01_OPERATOR_DB_LOGIN S01_OPERATOR_DB_PASSWORD
 ```
 
-Với **volume Flow 1 đã có**, chỉ kiểm tra Compose rồi dùng `docker start`
-trên đúng container cũ; chưa chạy `up` để đổi image PostgreSQL:
+### Windows PowerShell
 
-```zsh
-docker ps -a --filter name=livingdocs --format '{{.Names}} {{.Status}}'
-docker start livingdocs-postgres-1 livingdocs-kafka-1 livingdocs-redis-1 livingdocs-ai-service-1 livingdocs-ollama-1
-docker ps --filter name=livingdocs --format '{{.Names}} {{.Status}}'
-```
-
-Bỏ qua `docker start` với container đã chạy. Hai giá trị `config_only` chỉ
-phục vụ Compose interpolation; không chạy profile `operator` với chúng.
-
-## Windows PowerShell
-
-Từ root repository, mở Docker Desktop; tạo `.env` riêng nếu chưa có rồi
-chỉnh credentials thực. Các lệnh sau dành cho **cài mới**:
+Run from `infrastructure/docker` (Python 3.10+ on `PATH`; runtime **NOT RUN** locally):
 
 ```powershell
 Set-Location infrastructure/docker
-docker info
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 notepad .env
+docker volume create livingdocs_postgres_data
 $env:S01_OPERATOR_DB_LOGIN = 'config_only'
 $env:S01_OPERATOR_DB_PASSWORD = 'config_only'
 docker compose --profile platform --profile ai config --quiet
-docker compose --profile platform --profile ai up -d --wait postgres kafka redis ai-service ollama
+docker compose --profile platform --profile ai up -d --build --wait postgres kafka redis ai-service ollama
+python flow2-db-provision.py --admin-user postgres --env-file .env --apply
+python flow2-db-provision.py --admin-user postgres --env-file .env --apply
 docker exec livingdocs-ollama-1 ollama pull bge-m3
 docker exec livingdocs-ollama-1 ollama pull qwen2.5-coder:7b-instruct
-Remove-Item Env:S01_OPERATOR_DB_LOGIN
-Remove-Item Env:S01_OPERATOR_DB_PASSWORD
 ```
 
-Với volume hiện có trên Windows, kiểm tra container rồi dùng cùng lệnh
-`docker start` ở phần macOS; không chạy lại bootstrap hay `down -v`.
-PowerShell **NOT RUN** trong Phase A, cần kiểm chứng trên máy Windows thật.
+Expected: Compose exits 0, PostgreSQL healthy, `flow2-db-provision.py --apply`
+is idempotent on rerun (preflights PostgreSQL 17+, `livingdocs` existence, and
+`vector` `0.8.7` availability before any mutation), and `ollama list` shows both
+models.
 
-## pgvector trong một PostgreSQL — chưa chuyển dữ liệu
+## 4. Existing installation — controlled upgrade & rollback
 
-DB Flow 1 hiện chạy PostgreSQL **17.11 Debian 13**. Container pgvector thử
-trước đây chạy **17.12 Debian 12**; không lấy image Bookworm của nó thay trực
-tiếp cho volume Flow 1. Kế hoạch trước khi đổi `POSTGRES_IMAGE`:
+The Owner's original `livingdocs_postgres_data` (`postgres:17`, PostgreSQL
+17.11/Trixie) is preserved untouched. The cutover target is pinned to
+`pgvector/pgvector@sha256:89947206f52eac3a9df9b663df7e76987cbdc623be6576b3a524953d568700d7`
+(PostgreSQL 17.12/Trixie, ARM64 locally) on volume `livingdocs_f2a_cutover_data`.
 
-1. Chọn image pgvector PostgreSQL 17 **Trixie** và ghim digest, đối chiếu
-   version/architecture với DB hiện tại.
-2. Backup roles và DB Flow 1, restore thử trên bản sao cô lập; kiểm row counts,
-   schema, Flyway history, RLS, quyền và collation. DBeaver có thể dùng để xem
-   kết quả; không chèn dữ liệu giả để làm test xanh.
-3. Chỉ sau khi bản sao PASS, đổi `POSTGRES_IMAGE` trong `.env` riêng và
-   chuyển **cùng service `postgres`** với volume đã backup. Nếu lỗi, dừng
-   và phục hồi theo backup; không reset volume.
-4. Provision database/role riêng cho S05 **trong cùng PostgreSQL server**,
-   bật extension `vector` trong database đó theo migration được duyệt.
-   S05 chưa có schema RAG/indexing hoặc quyền DB đã chốt.
+Isolated rehearsal example from `infrastructure/docker` (replace candidate
+names if already used; never run `--restore-dir` against a populated volume):
 
-Container cũ `livingdocs-pgvector-1` và volume
-`livingdocs_flow2_pgvector_data` là di sản Phase A; kiểm tra cho thấy DB đó
-chỉ có extension `vector`, **0 bảng ứng dụng bền vững**, không có kết nối đang
-mở và không service nào còn trỏ tới nó. Container này đã được **dừng**, volume
-vẫn giữ nguyên. DBeaver ở port 55432 không kết nối được khi nó dừng; DB chung
-ở port 5432 hiện chưa có extension `vector`.
-Compose có thể báo container này là *orphan*; không dùng `--remove-orphans`
-trước khi hoàn tất chuyển đổi.
-
-## Kiểm chứng qua ứng dụng và lệnh tối thiểu
-
-- **Docker Desktop:** xem health của `postgres`, `kafka`, `redis`,
-  `ai-service`, `ollama`; xem volume cũ còn nguyên.
-- **DBeaver:** Flow 1 kết nối `127.0.0.1:5432/livingdocs` bằng user local
-  hiện có. Sau migration, S05 sẽ kết nối database riêng trên **cùng port
-  5432**, không còn port 55432; hiện chưa tạo database đó.
-- **Postman/FastAPI `/docs`:** kiểm `/health` của S05 và Ollama API riêng.
-  `/health` không chứng minh RAG/LLM business flow.
-- **Kafka UI:** chỉ thêm khi C1 được duyệt; quan sát topic/offset/consumer
-  group của broker hiện có, nhưng message trên topic chưa chứng minh S03 job.
-
-Smoke read-only dùng được trên macOS zsh và PowerShell:
-
-```text
-docker ps --filter name=livingdocs --format '{{.Names}} {{.Status}}'
-docker exec livingdocs-kafka-1 /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --list
-docker exec livingdocs-redis-1 redis-cli ping
-docker exec livingdocs-ollama-1 ollama list
-```
-
-### Model smoke và mức sử dụng tài nguyên — macOS zsh
-
-Chạy khi Docker Desktop đã mở và năm container trên đã healthy. `python3`
-chỉ đọc/phân tích HTTP response; các lệnh không ghi vào database. Mỗi dòng
-`curl` phải kết thúc không lỗi; các `assert` sẽ dừng nếu kết quả sai.
+**macOS zsh:**
 
 ```zsh
-# BGE-M3: một embedding gồm 1024 số.
-curl -fsS http://127.0.0.1:11434/api/embed -H 'Content-Type: application/json' -d '{"model":"bge-m3","input":"LivingDocs source change"}' | python3 -c 'import json,sys; v=json.load(sys.stdin)["embeddings"][0]; assert len(v)==1024 and all(isinstance(x,(int,float)) for x in v); print("embedding PASS; dimensions =",len(v))'
-
-# Qwen: generation thật, không chỉ kiểm tra model đã tải.
-curl -fsS http://127.0.0.1:11434/api/generate -H 'Content-Type: application/json' -d '{"model":"qwen2.5-coder:7b-instruct","prompt":"Reply with only OK.","stream":false,"options":{"num_predict":16}}' | python3 -c 'import json,sys; s=json.load(sys.stdin)["response"].strip(); assert s,"empty response"; print("generation PASS; response =",s)'
-
-# JSON response phải parse được và có hai giá trị mong đợi.
-curl -fsS http://127.0.0.1:11434/api/generate -H 'Content-Type: application/json' -d '{"model":"qwen2.5-coder:7b-instruct","prompt":"Return only a JSON object with status equal to ok and count equal to 1.","format":"json","stream":false,"options":{"num_predict":64}}' | python3 -c 'import json,sys; v=json.loads(json.load(sys.stdin)["response"]); assert v.get("status")=="ok" and v.get("count")==1,v; print("structured JSON PASS; value =",v)'
-
-# S05 container gọi Ollama qua Docker DNS, không dùng localhost của container.
-docker exec livingdocs-ai-service-1 python -c 'import urllib.request; r=urllib.request.urlopen("http://ollama:11434/api/tags",timeout=10); assert r.status==200; print("S05 to Ollama PASS; HTTP",r.status)'
-
-# Quan sát RAM khi model đang nạp và dung lượng lưu trữ model.
-docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.CPUPerc}}'
-docker exec livingdocs-ollama-1 ollama ps
-docker system df
+f2a_backup_dir="$HOME/.livingdocs-private-backups/f2a-rehearsal-$(date +%Y%m%d-%H%M%S)"
+python3 flow2-db-provision.py --admin-user livingdocs_admin --backup-dir "$f2a_backup_dir"
+python3 flow2-db-provision.py --env-file .env --candidate-env-out "$f2a_backup_dir/candidate.env"
+docker volume create livingdocs_f2a_rehearsal_data
+docker run -d --name livingdocs-f2a-rehearsal --env-file "$f2a_backup_dir/candidate.env" --mount source=livingdocs_f2a_rehearsal_data,target=/var/lib/postgresql/data 'pgvector/pgvector@sha256:89947206f52eac3a9df9b663df7e76987cbdc623be6576b3a524953d568700d7'
+docker exec livingdocs-f2a-rehearsal pg_isready -U livingdocs_admin -d postgres
+python3 flow2-db-provision.py --container livingdocs-f2a-rehearsal --admin-user livingdocs_admin --restore-dir "$f2a_backup_dir"
+python3 flow2-db-provision.py --container livingdocs-f2a-rehearsal --admin-user livingdocs_admin --env-file .env --apply
 ```
 
-### Model smoke — Windows PowerShell
-
-Chạy trong PowerShell sau khi các container đã healthy. Các lệnh dùng đúng
-endpoint và assertion như macOS; PowerShell **chưa được kiểm chứng trên máy
-Windows thật**.
+**Windows PowerShell** (**NOT RUN** locally):
 
 ```powershell
-$embed = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:11434/api/embed' -ContentType 'application/json' -Body '{"model":"bge-m3","input":"LivingDocs source change"}'
-if ($embed.embeddings[0].Count -ne 1024) { throw 'BGE-M3 embedding FAILED' }
-"embedding PASS; dimensions = $($embed.embeddings[0].Count)"
-
-$gen = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:11434/api/generate' -ContentType 'application/json' -Body '{"model":"qwen2.5-coder:7b-instruct","prompt":"Reply with only OK.","stream":false,"options":{"num_predict":16}}'
-if ([string]::IsNullOrWhiteSpace($gen.response)) { throw 'Qwen generation FAILED: empty response' }
-"generation PASS; response = $($gen.response.Trim())"
-
-$json = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:11434/api/generate' -ContentType 'application/json' -Body '{"model":"qwen2.5-coder:7b-instruct","prompt":"Return only a JSON object with status equal to ok and count equal to 1.","format":"json","stream":false,"options":{"num_predict":64}}'
-$value = $json.response | ConvertFrom-Json
-if ($value.status -ne 'ok' -or $value.count -ne 1) { throw 'Structured JSON FAILED' }
-"structured JSON PASS; status = $($value.status); count = $($value.count)"
-
-docker exec livingdocs-ai-service-1 python -c 'import urllib.request; r=urllib.request.urlopen("http://ollama:11434/api/tags",timeout=10); assert r.status==200; print("S05 to Ollama PASS; HTTP",r.status)'
-docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.CPUPerc}}'
-docker exec livingdocs-ollama-1 ollama ps
-docker system df
+$f2aBackupDir = Join-Path $HOME ('.livingdocs-private-backups/f2a-rehearsal-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+python flow2-db-provision.py --admin-user livingdocs_admin --backup-dir $f2aBackupDir
+python flow2-db-provision.py --env-file .env --candidate-env-out (Join-Path $f2aBackupDir 'candidate.env')
+docker volume create livingdocs_f2a_rehearsal_data
+docker run -d --name livingdocs-f2a-rehearsal --env-file (Join-Path $f2aBackupDir 'candidate.env') --mount 'source=livingdocs_f2a_rehearsal_data,target=/var/lib/postgresql/data' 'pgvector/pgvector@sha256:89947206f52eac3a9df9b663df7e76987cbdc623be6576b3a524953d568700d7'
+docker exec livingdocs-f2a-rehearsal pg_isready -U livingdocs_admin -d postgres
+python flow2-db-provision.py --container livingdocs-f2a-rehearsal --admin-user livingdocs_admin --restore-dir $f2aBackupDir
+python flow2-db-provision.py --container livingdocs-f2a-rehearsal --admin-user livingdocs_admin --env-file .env --apply
 ```
 
-`ollama list` cho biết model đã nằm trong volume; `ollama ps` cho biết model
-đang nạp vào RAM. Khi idle, RAM có thể giảm; không cần Ollama chiếm cố định
-6–7 GB. Trên máy Owner, Docker VM báo **7,75 GiB** khả dụng; lúc Qwen đang
-nạp, `docker stats` báo Ollama **4,80 GiB** và `ollama ps` báo Qwen **5,1 GB**.
-Hai lượt tải 1,2 GB + 4,7 GB là kích thước model trên **disk**, không phải
-RAM luôn sử dụng. Nếu generation báo OOM, kiểm tra RAM Docker Desktop và
-`docker stats` trước khi chạy thêm model cùng lúc. Không dùng `prune` để xử lý.
+Cutover procedure summary:
+1. Quiesce all writers (`pg_stat_activity` clean) and inventory DBs, roles,
+   memberships, grants, RLS policies, Flyway history, and locale.
+2. Back up with `--backup-dir` (SHA-256 manifest, `pg_restore -l` verified, mode
+   `700`/`600` outside Git).
+3. Restore to a fresh `pgvector` candidate container with `--restore-dir`
+   (preflights `vector` `0.8.7` and empty target before restoring).
+4. Verify parity of row counts, data hashes, owners, constraints, RLS,
+   memberships, and Flyway history; then run `flow2-db-provision.py --apply`.
+5. Update private `.env` (`POSTGRES_IMAGE`, `POSTGRES_DATA_VOLUME`, S05 app DB
+   vars), recreate `postgres` with `docker compose up -d --no-deps --wait postgres`,
+   inspect the mounted volume and image digest, and run the automated
+   verification suite before starting application writers.
 
-Trên máy Owner: Compose gốc và profile `ai` config PASS; S05 đã được cập nhật
-theo Compose mới, gọi Ollama HTTP 200 và kết nối TCP đến `postgres:5432` PASS.
-Kafka và Redis smoke PASS. Qua S05 container đến Ollama sau khi hợp nhất
-Compose: Qwen generation HTTP 200, trả `OK` trong 1,90 s; structured JSON
-HTTP 200, parse được `{"status":"ok","count":1}` trong 7,73 s; BGE-M3
-embedding HTTP 200, trả 1024 số trong 2,44 s. Đây là smoke, không phải
-benchmark chất lượng RAG.
-`postgres:17` Flow 1 vẫn healthy; extension `vector` chưa có trong image này.
-**pgvector trên PostgreSQL chung: BLOCKED** tới khi backup/restore thử và
-migration được duyệt.
-Windows: **NOT RUN**. Không tuyên bố Flow 2 E2E PASS từ các smoke này.
+**Rollback (before any business writes on the new volume):** stop the new
+`postgres` container, restore the saved private `.env`, run
+`docker compose up -d --no-deps --wait postgres`, and verify it mounts the
+original volume. After business writes occur, reconcile data first; never
+silently switch back.
+
+## 5. Automated verification (Local & CI)
+
+Official verification uses reusable SQL assertions and the Python runner rather
+than ad-hoc manual commands:
+
+- [tests/infrastructure/verify-flow2-db.sql](../../tests/infrastructure/verify-flow2-db.sql):
+  read-only PostgreSQL assertions (`ON_ERROR_STOP=1`) verifying DB/schema
+  ownership, least-privilege role flags, cross-DB/cross-schema isolation,
+  S01 group-role operator policy (`ld_s01_provisioner`, `ld_s01_bootstrap`),
+  Flyway history consistency, and `vector` `0.8.7`.
+- [tests/infrastructure/verify-flow2-vector.sql](../../tests/infrastructure/verify-flow2-vector.sql):
+  read-only CTE pgvector `0.8.7` + 1024-dim cosine similarity (`1,3,2`) and
+  dimension-mismatch negative guard runnable as `ld_s05_app`.
+- [tests/infrastructure/test_flow2_infrastructure.py](../../tests/infrastructure/test_flow2_infrastructure.py):
+  orchestrates `INF-01`..`INF-11`, authenticated positive/negative connection
+  checks, Kafka temp-topic round-trip, Redis `PING`, S05 endpoints, Ollama/JSON
+  inference (`local` mode), and sanitized JSON evidence output.
+
+### Local mode (from repository root)
+
+Prerequisites: `postgres`, `kafka`, `redis`, `ai-service`, and `ollama` running
+and healthy; `infrastructure/docker/.env` populated with active role passwords
+(`FLOW2_S03_DB_PASSWORD`, `FLOW2_S03_FLYWAY_PASSWORD`, `FLOW2_S05_APP_PASSWORD`,
+and optionally `FLOW2_S05_MIGRATOR_PASSWORD`).
+
+```zsh
+python3 tests/infrastructure/test_flow2_infrastructure.py --mode local
+```
+
+Optional flags:
+- `--include-kafka-restart`: opt-in broker restart persistence test.
+- `--evidence-out /tmp/f2a-evidence.json`: save sanitized JSON evidence outside Git.
+
+Running SQL assertions standalone against a running container:
+
+```zsh
+docker exec -i livingdocs-postgres-1 psql -U livingdocs_admin -d postgres -X -v ON_ERROR_STOP=1 < tests/infrastructure/verify-flow2-db.sql
+docker exec -i livingdocs-postgres-1 psql -U ld_s05_app -d livingdocs_ai -X -v ON_ERROR_STOP=1 < tests/infrastructure/verify-flow2-vector.sql
+```
+
+### CI mode
+
+Used by [`.github/workflows/platform-compose-ci.yaml`](../../.github/workflows/platform-compose-ci.yaml)
+against an ephemeral Compose platform stack (`postgres`, `kafka`, `redis`,
+`ai-service`, random CI passwords, no Owner volume, no Ollama model pulls):
+
+```bash
+python3 tests/infrastructure/test_flow2_infrastructure.py --mode ci --admin-user postgres
+```
+
+Expected output differences by mode:
+- `--mode local`: `INF-01`..`INF-10` must all `PASS` for exit `0`; `INF-11` may be
+  `PASS` or `PARTIAL` (when S02/S04 are stopped or ahead in unapplied source
+  migrations).
+- `--mode ci`: `INF-01`..`INF-05` and `INF-08`..`INF-10` must `PASS`; `INF-06`,
+  `INF-07`, and `INF-11` are explicitly reported `NOT RUN` (excluded by CI mode).
+
+### Troubleshooting runtime commands
+
+```zsh
+cd infrastructure/docker
+docker compose ps
+docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
+docker exec livingdocs-ollama-1 ollama ps
+python3 flow2-db-provision.py --admin-user livingdocs_admin --env-file .env
+```
+
+## 6. Final gate evidence & known limitations (05/12/2026)
+
+Final Owner-verified local run of `python3 tests/infrastructure/test_flow2_infrastructure.py --mode local`
+(PostgreSQL 17.12, volume `livingdocs_f2a_cutover_data`, `Summary: PASS=10, PARTIAL=1 | overall=PASS`):
+
+| Gate | Result | Observed evidence / limitation |
+| --- | --- | --- |
+| INF-01 | PASS | Validated `default`, `platform`, `platform+ai`, `services+gateway`, and `operator` Compose configs. |
+| INF-02 | PASS | PostgreSQL 17.12 healthy on `livingdocs_f2a_cutover_data`; required DBs present; 0 failed Flyway migrations. Pre/post cutover data parity (44 Flow 1 tables + 27 verification tables, 117 indexes, 212 constraints, 43 RLS policies) is inherited from Owner cutover evidence. |
+| INF-03 | PASS | Temporary Kafka topic produced, consumed, and deleted cleanly (`--include-kafka-restart` skipped by default; broker restart persistence verified separately during Owner cutover). |
+| INF-04 | PASS | Redis `PING` -> `PONG`. |
+| INF-05 | PASS | S05 `/health` 200 (`status=ok`), `/openapi.json` valid, `/metrics` exposes `livingdocs_ai_health_requests_total`. |
+| INF-06 | PASS | `bge-m3` returned 1024 finite float dimensions; `qwen2.5-coder:7b-instruct` returned non-empty generation. |
+| INF-07 | PASS | Qwen `format=json` returned parseable `{"status": "ok", "count": 1}`; malformed/schema-invalid test payloads rejected. |
+| INF-08 | PASS | `verify-flow2-vector.sql` passed as `ld_s05_app` on `livingdocs_ai` (`vector` `0.8.7`, 1024-dim ranking `1,3,2`, mismatch guard passed). |
+| INF-09 | PASS | S05 container authenticated as `ld_s05_app` on `livingdocs_ai`; DDL on `ai` and access to `livingdocs` denied; internal Ollama `/api/tags` HTTP 200 (2 models). |
+| INF-10 | PASS | `verify-flow2-db.sql` PASS; S03 (`ld_s03_app`, `ld_s03_migrator`) and S05 (`ld_s05_migrator`) authenticated positive/negative tests PASS after resolving local `.env` `ld_s05_migrator` credential mismatch. |
+| INF-11 | PARTIAL (accepted for F2A) | Flow 1 DB auth & cross-DB isolation PASS (`S01`, `S02`, `S04`); `identity` Flyway `9/9`; S01 `/actuator/health` & JWKS UP. `repository` (`1/5`) and `document` (`1/9`) have pending source migrations and S02/S04 intentionally remain stopped to avoid mutating the shared local DB; full business runtime regression is deferred to the integration phase. |
+
+Known non-run / deferred items:
+- **Windows PowerShell runtime:** `NOT RUN` (verified on macOS only).
+- **Remote GitHub Actions CI:** `NOT RUN` on these updated workflow/script changes until pushed.
+- **Business flow scope:** F2A covers infrastructure readiness only; LIV-127 S03 migrations, C1–C3 contracts, RAG, and Golden Flow 2 E2E belong to F2B.
