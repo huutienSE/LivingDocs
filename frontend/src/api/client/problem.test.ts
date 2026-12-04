@@ -51,6 +51,7 @@ describe("problem normalization and error messaging", () => {
       [403, "REVIEW_FORBIDDEN", "You do not have reviewer permissions in this workspace."],
       [403, "APPROVAL_FORBIDDEN", "You do not have final approval permissions in this workspace."],
       [503, "AUTHORIZATION_UNAVAILABLE", "Access verification is temporarily unavailable. Please try again shortly."],
+      [503, "LOGIN_SECURITY_UNAVAILABLE", "Sign in is temporarily unavailable. Please try again shortly."],
     ];
 
     for (const [status, code, expected] of cases) {

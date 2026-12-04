@@ -132,6 +132,7 @@ export function toApiProblem(error: unknown): ApiProblemError {
 
 const USER_ERROR_MESSAGES: Record<string, string> = {
   INVALID_CREDENTIALS: "Incorrect email or password.",
+  LOGIN_SECURITY_UNAVAILABLE: "Sign in is temporarily unavailable. Please try again shortly.",
   UNAUTHORIZED: "Your session has expired. Sign in again to continue.",
   IDENTITY_ALREADY_EXISTS: "An account with this email already exists.",
   TENANT_OWNER_REQUIRED: "Only an organization owner can perform this action.",
