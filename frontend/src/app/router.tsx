@@ -8,6 +8,8 @@ import {
 import { AdminOverviewPage } from "@/features/admin/AdminOverviewPage";
 import { AdminSectionPlaceholder } from "@/features/admin/AdminSectionPlaceholder";
 import { AdminMembersPage } from "@/features/admin/members/AdminMembersPage";
+import { AdminWorkspaceDetailPage } from "@/features/admin/workspaces/AdminWorkspaceDetailPage";
+import { AdminWorkspacesPage } from "@/features/admin/workspaces/AdminWorkspacesPage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { RegisterPage } from "@/features/auth/RegisterPage";
 import { LandingPage } from "@/features/landing/LandingPage";
@@ -47,15 +49,8 @@ export function AppRoutes() {
                 />
               }
             />
-            <Route
-              path="workspaces"
-              element={
-                <AdminSectionPlaceholder
-                  title="Workspaces"
-                  description="Create workspaces and manage workspace memberships and roles."
-                />
-              }
-            />
+            <Route path="workspaces" element={<AdminWorkspacesPage />} />
+            <Route path="workspaces/:workspaceId" element={<AdminWorkspaceDetailPage />} />
             <Route path="members" element={<AdminMembersPage />} />
           </Route>
         </Route>
