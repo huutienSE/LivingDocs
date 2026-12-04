@@ -4249,5 +4249,1335 @@
   "currentEvidenceSections": [
     "authoringToStaffIntegration20261204",
     "staffDecisionGuardReview20261204"
-  ]
+  ],
+  "postPr50Acceptance": {
+    "checkedAt": "2026-12-04T08:59:09.659204+00:00",
+    "baselineCommit": "8a35aef",
+    "scope": "API-120 Staff acceptance after PR50 foundation merge; real API-created inputs, S01/S02/GitHub; no SQL fixtures",
+    "regression": {
+      "tests": 265,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "build": "SUCCESS",
+      "completedAt": "2026-12-04T15:52:11+07:00",
+      "log": "target/liv118-pr50-acceptance-verify.log"
+    },
+    "runtime": {
+      "image": "sha256:c6d896af617ea3feb684ce45dbf7477e0233e040b23cf9551a1c3e372ac78330",
+      "jarSha256": "1d46c47d98d295c75ccfcb06d6524ee91552166687c8697b1e763f3b65c23a1f",
+      "cpu": 0.5,
+      "memoryBytes": 536870912
+    },
+    "evidence": {
+      "liveGuardsAndQueueFlow": {
+        "source": "backend/document-governance-service/target/liv118-pr50-acceptance-final.json",
+        "sha256Lf": "3766c232192d5a8c18b86f19ea627d0520fccc4a43d1332b2d6ca367bb889859",
+        "result": {
+          "checkedAt": "2026-12-04T08:56:52.070783+00:00",
+          "phase": "guards",
+          "checks": [
+            {
+              "name": "Unused Staff Review prerequisite guards",
+              "passed": true
+            },
+            {
+              "name": "Unused Staff Review prerequisite same-key",
+              "passed": true
+            },
+            {
+              "name": "Unused Staff Review prerequisite different-key",
+              "passed": true
+            },
+            {
+              "name": "Anonymous direct S04",
+              "passed": true,
+              "status": 401,
+              "code": "UNAUTHENTICATED",
+              "problemEnvelope": true,
+              "route": "direct HTTPS S04",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Invalid JWT direct S04",
+              "passed": true,
+              "status": 401,
+              "code": "UNAUTHENTICATED",
+              "problemEnvelope": true,
+              "route": "direct HTTPS S04",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Anonymous Gateway authentication boundary",
+              "passed": true,
+              "status": 401,
+              "code": null,
+              "problemEnvelope": false,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Invalid JWT Gateway authentication boundary",
+              "passed": true,
+              "status": 401,
+              "code": null,
+              "problemEnvelope": false,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Developer cannot forge Staff headers",
+              "passed": true,
+              "status": 403,
+              "code": "REVIEW_FORBIDDEN",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Unknown version",
+              "passed": true,
+              "status": 404,
+              "code": "DOCUMENT_VERSION_NOT_FOUND",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Missing If-Match",
+              "passed": true,
+              "status": 428,
+              "code": "PRECONDITION_REQUIRED",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Weak If-Match",
+              "passed": true,
+              "status": 400,
+              "code": "INVALID_IF_MATCH",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "If-Match of another version",
+              "passed": true,
+              "status": 412,
+              "code": "REVISION_CONFLICT",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Stale revision",
+              "passed": true,
+              "status": 412,
+              "code": "REVISION_CONFLICT",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Missing idempotency key",
+              "passed": true,
+              "status": 400,
+              "code": "INVALID_REQUEST",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Invalid idempotency key",
+              "passed": true,
+              "status": 400,
+              "code": "INVALID_REQUEST",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Malformed JSON",
+              "passed": true,
+              "status": 400,
+              "code": "INVALID_REQUEST",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Unsupported decision",
+              "passed": true,
+              "status": 400,
+              "code": "INVALID_REQUEST",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Client cannot supply target state",
+              "passed": true,
+              "status": 400,
+              "code": "INVALID_REQUEST",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Invalid evidence UUID",
+              "passed": true,
+              "status": 400,
+              "code": "INVALID_REQUEST",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "PASS without evidence",
+              "passed": true,
+              "status": 422,
+              "code": "REVIEW_EVIDENCE_REQUIRED",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "RETURN without meaningful feedback",
+              "passed": true,
+              "status": 422,
+              "code": "RETURN_REASON_REQUIRED",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Evidence from another real version",
+              "passed": true,
+              "status": 422,
+              "code": "REVIEW_EVIDENCE_INVALID",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Duplicate evidence",
+              "passed": true,
+              "status": 422,
+              "code": "DUPLICATE_EVIDENCE",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Evidence budget exceeded",
+              "passed": true,
+              "status": 422,
+              "code": "EVIDENCE_LIMIT_EXCEEDED",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Unsupported request media",
+              "passed": true,
+              "status": 415,
+              "code": "UNSUPPORTED_MEDIA_TYPE",
+              "problemEnvelope": true,
+              "route": "direct HTTPS S04",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Unacceptable response media",
+              "passed": true,
+              "status": 406,
+              "code": "NOT_ACCEPTABLE",
+              "problemEnvelope": true,
+              "route": "direct HTTPS S04",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Wrong HTTP method",
+              "passed": true,
+              "status": 405,
+              "code": "METHOD_NOT_ALLOWED",
+              "problemEnvelope": true,
+              "route": "direct HTTPS S04",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Fresh RETURN commits once",
+              "passed": true,
+              "status": 200
+            },
+            {
+              "name": "RETURN exact replay preserves response and DB",
+              "passed": true,
+              "status": 200
+            },
+            {
+              "name": "Draft cannot receive new Staff decision",
+              "passed": true,
+              "status": 409,
+              "code": "STATE_TRANSITION_FORBIDDEN",
+              "problemEnvelope": true,
+              "route": "Gateway",
+              "databaseUnchanged": true
+            },
+            {
+              "name": "Concurrent RETURN same-key",
+              "passed": true,
+              "statuses": [
+                200,
+                200
+              ],
+              "db": {
+                "state": "DRAFT",
+                "stage": null,
+                "revision": 2,
+                "submissions": 1,
+                "decisions": 1,
+                "audits": 3
+              }
+            },
+            {
+              "name": "Concurrent RETURN different-key",
+              "passed": true,
+              "statuses": [
+                200,
+                412
+              ],
+              "db": {
+                "state": "DRAFT",
+                "stage": null,
+                "revision": 2,
+                "submissions": 1,
+                "decisions": 1,
+                "audits": 3
+              }
+            },
+            {
+              "name": "Submitted version appears in real Staff queue",
+              "passed": true
+            },
+            {
+              "name": "Real Staff context available before decision",
+              "passed": true,
+              "status": 200
+            },
+            {
+              "name": "RETURN removes version from queue",
+              "passed": true,
+              "status": 200
+            },
+            {
+              "name": "Resubmit reappears in queue",
+              "passed": true,
+              "status": 200
+            },
+            {
+              "name": "Fresh PASS reaches Manager Approval and leaves queue",
+              "passed": true,
+              "status": 200
+            },
+            {
+              "name": "PASS exact replay preserves JSON ETag and DB",
+              "passed": true,
+              "status": 200
+            },
+            {
+              "name": "Review history readable after PASS",
+              "passed": true,
+              "status": 200
+            }
+          ],
+          "receipt": null,
+          "externalContractFindings": [
+            {
+              "owner": "Gateway",
+              "case": "Anonymous Gateway authentication boundary",
+              "securityBoundary": "PASS",
+              "problemEnvelope": "FAIL",
+              "finding": "401 denial lacks RFC 9457 Problem body; direct S04 checked separately."
+            },
+            {
+              "owner": "Gateway",
+              "case": "Invalid JWT Gateway authentication boundary",
+              "securityBoundary": "PASS",
+              "problemEnvelope": "FAIL",
+              "finding": "401 denial lacks RFC 9457 Problem body; direct S04 checked separately."
+            }
+          ]
+        }
+      },
+      "preparationAndReadback": {
+        "source": "backend/document-governance-service/target/liv118-pr50-acceptance-final.preparation.json",
+        "sha256Lf": "7fd89158df1efd0cd727dc5155a3225898e0b47e37fe546fc5203bd10b1b6654",
+        "result": {
+          "startedAt": "2026-12-04T08:56:17.715290+00:00",
+          "scope": "LIV-144 API-115 real services; no SQL authority or candidate fixtures",
+          "checks": [
+            {
+              "name": "developer real S01 login",
+              "result": "PASS"
+            },
+            {
+              "name": "documents HTTP 201",
+              "result": "PASS"
+            },
+            {
+              "name": "versions HTTP 201",
+              "result": "PASS"
+            },
+            {
+              "name": "Real authored evidence guards",
+              "result": "PASS"
+            },
+            {
+              "name": "submit HTTP 200",
+              "result": "PASS"
+            },
+            {
+              "name": "documents HTTP 201",
+              "result": "PASS"
+            },
+            {
+              "name": "versions HTTP 201",
+              "result": "PASS"
+            },
+            {
+              "name": "Real authored evidence same-key",
+              "result": "PASS"
+            },
+            {
+              "name": "submit HTTP 200",
+              "result": "PASS"
+            },
+            {
+              "name": "documents HTTP 201",
+              "result": "PASS"
+            },
+            {
+              "name": "versions HTTP 201",
+              "result": "PASS"
+            },
+            {
+              "name": "Real authored evidence different-key",
+              "result": "PASS"
+            },
+            {
+              "name": "submit HTTP 200",
+              "result": "PASS"
+            },
+            {
+              "name": "documents HTTP 201",
+              "result": "PASS"
+            },
+            {
+              "name": "versions HTTP 201",
+              "result": "PASS"
+            },
+            {
+              "name": "Real authored evidence happy",
+              "result": "PASS"
+            },
+            {
+              "name": "submit HTTP 200",
+              "result": "PASS"
+            },
+            {
+              "name": "scoped queue page 0",
+              "result": "PASS"
+            },
+            {
+              "name": "queue count and canonical scope",
+              "result": "PASS"
+            },
+            {
+              "name": "scoped queue page 0",
+              "result": "PASS"
+            },
+            {
+              "name": "queue count and canonical scope",
+              "result": "PASS"
+            },
+            {
+              "name": "scoped queue page 0",
+              "result": "PASS"
+            },
+            {
+              "name": "queue count and canonical scope",
+              "result": "PASS"
+            },
+            {
+              "name": "scoped queue page 0",
+              "result": "PASS"
+            },
+            {
+              "name": "queue count and canonical scope",
+              "result": "PASS"
+            }
+          ],
+          "resources": [
+            {
+              "createdAt": "2026-12-04T08:56:19.751766Z",
+              "documentId": "e5a8160a-b0ec-4f77-87c6-1c31dacc7acf",
+              "revision": 0,
+              "sourceSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+              "state": "DRAFT",
+              "versionId": "78672371-6910-4a81-9b00-b4c8b3600546",
+              "versionNo": 1
+            },
+            {
+              "createdAt": "2026-12-04T08:56:21.657329Z",
+              "documentId": "64f64c59-0e49-4492-9354-594aa7591d29",
+              "revision": 0,
+              "sourceSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+              "state": "DRAFT",
+              "versionId": "a39b47dc-ad3b-4148-8e30-5ca4c8bb9cdb",
+              "versionNo": 1
+            },
+            {
+              "createdAt": "2026-12-04T08:56:24.118471Z",
+              "documentId": "9d8ea52a-5ef8-489d-b100-dc01f1d563d7",
+              "revision": 0,
+              "sourceSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+              "state": "DRAFT",
+              "versionId": "fe98100a-8f4b-42ea-9a16-71f40eddb663",
+              "versionNo": 1
+            },
+            {
+              "createdAt": "2026-12-04T08:56:26.117711Z",
+              "documentId": "6bc7c4ac-3010-4082-b388-4ef9f6a8f087",
+              "revision": 0,
+              "sourceSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+              "state": "DRAFT",
+              "versionId": "1a031afd-c6cd-4af3-a048-54dfd82abcc5",
+              "versionNo": 1
+            }
+          ],
+          "externalFindings": [],
+          "limits": [
+            "No FE, load/SLA, live severity producer or grant revocation test."
+          ],
+          "mutations": [
+            {
+              "operation": "documents",
+              "status": 201,
+              "code": "DOCUMENT_CREATED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-guards"
+            },
+            {
+              "operation": "versions",
+              "status": 201,
+              "code": "DOCUMENT_DRAFT_CREATED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-guards-draft"
+            },
+            {
+              "operation": "submit",
+              "status": 200,
+              "code": "DOCUMENT_SUBMITTED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-guards-submit"
+            },
+            {
+              "operation": "documents",
+              "status": 201,
+              "code": "DOCUMENT_CREATED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-same-key"
+            },
+            {
+              "operation": "versions",
+              "status": 201,
+              "code": "DOCUMENT_DRAFT_CREATED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-same-key-draft"
+            },
+            {
+              "operation": "submit",
+              "status": 200,
+              "code": "DOCUMENT_SUBMITTED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-same-key-submit"
+            },
+            {
+              "operation": "documents",
+              "status": 201,
+              "code": "DOCUMENT_CREATED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-different-key"
+            },
+            {
+              "operation": "versions",
+              "status": 201,
+              "code": "DOCUMENT_DRAFT_CREATED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-different-key-draft"
+            },
+            {
+              "operation": "submit",
+              "status": 200,
+              "code": "DOCUMENT_SUBMITTED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-different-key-submit"
+            },
+            {
+              "operation": "documents",
+              "status": 201,
+              "code": "DOCUMENT_CREATED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-happy"
+            },
+            {
+              "operation": "versions",
+              "status": 201,
+              "code": "DOCUMENT_DRAFT_CREATED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-happy-draft"
+            },
+            {
+              "operation": "submit",
+              "status": 200,
+              "code": "DOCUMENT_SUBMITTED",
+              "key": "liv144-19019c935c594bcfa711a5714acb7eae-happy-submit"
+            }
+          ],
+          "happyDecision": {
+            "requestBody": {
+              "decision": "PASS",
+              "evidenceRefs": [
+                "ee5a15fa-6b1b-40b8-bc77-33a2aaeabd74"
+              ]
+            },
+            "responseBody": {
+              "code": "STAFF_REVIEW_RECORDED",
+              "message": "Staff review decision recorded",
+              "data": {
+                "documentId": "6bc7c4ac-3010-4082-b388-4ef9f6a8f087",
+                "versionId": "1a031afd-c6cd-4af3-a048-54dfd82abcc5",
+                "state": "IN_REVIEW",
+                "reviewStage": "MANAGER_APPROVAL",
+                "revision": 4,
+                "sourceBinding": {
+                  "repositoryConnectionId": "06d6e4a7-4c0d-5c22-85e9-66af16d7b50b",
+                  "targetKind": "TRACKED_BRANCH",
+                  "targetRef": "refs/heads/main",
+                  "headSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+                  "comparisonSha": null,
+                  "configRevision": "v1:12:9",
+                  "capturedAt": null
+                }
+              }
+            },
+            "etag": "\"1a031afd-c6cd-4af3-a048-54dfd82abcc5:revision-4\"",
+            "database": {
+              "state": "IN_REVIEW",
+              "stage": "MANAGER_APPROVAL",
+              "revision": 4,
+              "submissions": 2,
+              "decisions": 2,
+              "audits": 5
+            }
+          },
+          "dbReadback": [
+            {
+              "version_id": "1a031afd-c6cd-4af3-a048-54dfd82abcc5",
+              "state": "IN_REVIEW",
+              "review_stage": "MANAGER_APPROVAL",
+              "revision": 4,
+              "submissions": 2,
+              "decisions": 2,
+              "audits": 6,
+              "content_revisions": 1
+            },
+            {
+              "version_id": "78672371-6910-4a81-9b00-b4c8b3600546",
+              "state": "DRAFT",
+              "review_stage": null,
+              "revision": 2,
+              "submissions": 1,
+              "decisions": 1,
+              "audits": 4,
+              "content_revisions": 1
+            },
+            {
+              "version_id": "a39b47dc-ad3b-4148-8e30-5ca4c8bb9cdb",
+              "state": "DRAFT",
+              "review_stage": null,
+              "revision": 2,
+              "submissions": 1,
+              "decisions": 1,
+              "audits": 4,
+              "content_revisions": 1
+            },
+            {
+              "version_id": "fe98100a-8f4b-42ea-9a16-71f40eddb663",
+              "state": "DRAFT",
+              "review_stage": null,
+              "revision": 2,
+              "submissions": 1,
+              "decisions": 1,
+              "audits": 4,
+              "content_revisions": 1
+            }
+          ]
+        }
+      },
+      "negativeNewman": {
+        "source": "backend/document-governance-service/target/liv118-pr50-acceptance-final.newman.json",
+        "sha256Lf": "c7ff20eeb64dd3a57c967264589bea0be97e43c8f7e314c026753e0270e65201",
+        "result": {
+          "requests": {
+            "total": 9,
+            "pending": 0,
+            "failed": 0
+          },
+          "assertions": {
+            "total": 27,
+            "pending": 0,
+            "failed": 0
+          },
+          "failureCount": 0,
+          "checks": [
+            {
+              "name": "Missing JWT",
+              "status": 401,
+              "requestBody": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Acceptance guard check\"}",
+              "responseBody": {
+                "detail": "A valid access token is required.",
+                "instance": "urn:uuid:8c30875e-3bd4-47a2-902d-c744d8f2030c",
+                "status": 401,
+                "title": "Unauthorized",
+                "type": "urn:livingdocs:problem:unauthenticated",
+                "code": "UNAUTHENTICATED",
+                "correlationId": "api120-newman-negative"
+              },
+              "assertions": [
+                {
+                  "name": "HTTP 401",
+                  "passed": true
+                },
+                {
+                  "name": "Problem JSON",
+                  "passed": true
+                },
+                {
+                  "name": "Problem media",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Developer denied",
+              "status": 403,
+              "requestBody": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Acceptance guard check\"}",
+              "responseBody": {
+                "detail": "Staff access to this resource is required.",
+                "instance": "urn:uuid:5a842b70-bf4e-4a5a-addc-878d62ced6c4",
+                "status": 403,
+                "title": "Forbidden",
+                "type": "urn:livingdocs:problem:review-forbidden",
+                "code": "REVIEW_FORBIDDEN",
+                "correlationId": "api120-newman-negative"
+              },
+              "assertions": [
+                {
+                  "name": "HTTP 403",
+                  "passed": true
+                },
+                {
+                  "name": "Problem JSON",
+                  "passed": true
+                },
+                {
+                  "name": "Problem media",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Missing If-Match",
+              "status": 428,
+              "requestBody": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Acceptance guard check\"}",
+              "responseBody": {
+                "detail": "If-Match is required.",
+                "instance": "urn:uuid:b30d50e7-4f75-4183-9752-e8ee189f6659",
+                "status": 428,
+                "title": "Precondition Required",
+                "type": "urn:livingdocs:problem:precondition-required",
+                "code": "PRECONDITION_REQUIRED",
+                "correlationId": "api120-newman-negative"
+              },
+              "assertions": [
+                {
+                  "name": "HTTP 428",
+                  "passed": true
+                },
+                {
+                  "name": "Problem JSON",
+                  "passed": true
+                },
+                {
+                  "name": "Problem media",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Weak If-Match",
+              "status": 400,
+              "requestBody": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Acceptance guard check\"}",
+              "responseBody": {
+                "detail": "Use the exact strong ETag returned for this version.",
+                "instance": "urn:uuid:30f86810-6d56-4cd9-acde-d6955c2fb1ee",
+                "status": 400,
+                "title": "Bad Request",
+                "type": "urn:livingdocs:problem:invalid-if-match",
+                "code": "INVALID_IF_MATCH",
+                "correlationId": "api120-newman-negative"
+              },
+              "assertions": [
+                {
+                  "name": "HTTP 400",
+                  "passed": true
+                },
+                {
+                  "name": "Problem JSON",
+                  "passed": true
+                },
+                {
+                  "name": "Problem media",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Stale If-Match",
+              "status": 412,
+              "requestBody": "{\"decision\":\"RETURN_FOR_REVISION\",\"feedback\":\"test\"}",
+              "responseBody": {
+                "detail": "Reload the version before reviewing it.",
+                "instance": "urn:uuid:5e82a42e-ad0a-4c44-b46f-548edca9c92b",
+                "status": 412,
+                "title": "Precondition Failed",
+                "type": "urn:livingdocs:problem:revision-conflict",
+                "code": "REVISION_CONFLICT",
+                "correlationId": "api120-newman-negative"
+              },
+              "assertions": [
+                {
+                  "name": "HTTP 412",
+                  "passed": true
+                },
+                {
+                  "name": "Problem JSON",
+                  "passed": true
+                },
+                {
+                  "name": "Problem media",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Missing key",
+              "status": 400,
+              "requestBody": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Acceptance guard check\"}",
+              "responseBody": {
+                "detail": "Request fields or parameters are invalid.",
+                "instance": "urn:uuid:8b4d7153-841b-4654-83b2-bafc34c0ee04",
+                "status": 400,
+                "title": "Bad Request",
+                "type": "urn:livingdocs:problem:invalid-request",
+                "code": "INVALID_REQUEST",
+                "correlationId": "api120-newman-negative"
+              },
+              "assertions": [
+                {
+                  "name": "HTTP 400",
+                  "passed": true
+                },
+                {
+                  "name": "Problem JSON",
+                  "passed": true
+                },
+                {
+                  "name": "Problem media",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Malformed JSON",
+              "status": 400,
+              "requestBody": "{",
+              "responseBody": {
+                "detail": "Request fields or parameters are invalid.",
+                "instance": "urn:uuid:e1161aec-efcb-4e07-9dde-9515c452b27e",
+                "status": 400,
+                "title": "Bad Request",
+                "type": "urn:livingdocs:problem:invalid-request",
+                "code": "INVALID_REQUEST",
+                "correlationId": "api120-newman-negative"
+              },
+              "assertions": [
+                {
+                  "name": "HTTP 400",
+                  "passed": true
+                },
+                {
+                  "name": "Problem JSON",
+                  "passed": true
+                },
+                {
+                  "name": "Problem media",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Missing PASS evidence",
+              "status": 422,
+              "requestBody": "{\"decision\":\"PASS\"}",
+              "responseBody": {
+                "detail": "PASS requires stored review evidence.",
+                "instance": "urn:uuid:86cd72a3-f1cb-4fc8-8a96-311f9f506277",
+                "status": 422,
+                "title": "Unprocessable Content",
+                "type": "urn:livingdocs:problem:review-evidence-required",
+                "code": "REVIEW_EVIDENCE_REQUIRED",
+                "correlationId": "api120-newman-negative"
+              },
+              "assertions": [
+                {
+                  "name": "HTTP 422",
+                  "passed": true
+                },
+                {
+                  "name": "Problem JSON",
+                  "passed": true
+                },
+                {
+                  "name": "Problem media",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Missing RETURN reason",
+              "status": 422,
+              "requestBody": "{\"decision\":\"RETURN_FOR_REVISION\"}",
+              "responseBody": {
+                "detail": "Return for revision requires feedback.",
+                "instance": "urn:uuid:29fb7717-be7d-4a3a-b7b3-ea8c99a4e1b1",
+                "status": 422,
+                "title": "Unprocessable Content",
+                "type": "urn:livingdocs:problem:return-reason-required",
+                "code": "RETURN_REASON_REQUIRED",
+                "correlationId": "api120-newman-negative"
+              },
+              "assertions": [
+                {
+                  "name": "HTTP 422",
+                  "passed": true
+                },
+                {
+                  "name": "Problem JSON",
+                  "passed": true
+                },
+                {
+                  "name": "Problem media",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "databaseUnchanged": true
+        }
+      },
+      "authoringNewman": {
+        "source": "backend/document-governance-service/target/liv118-pr50-authoring-final.json",
+        "sha256Lf": "b6be89c66fb31684d07ced00915588f6eb909c9570232494a5cbb0a039579b46",
+        "result": {
+          "checkedAt": "2026-12-04T08:58:13.518585+00:00",
+          "scope": "Local real authoring API-100/105/107/108/113 to Staff API-120; no SQL-created Document/Version/Evidence",
+          "newmanVersion": "6.2.3",
+          "expectedRequests": 19,
+          "requests": {
+            "total": 19,
+            "pending": 0,
+            "failed": 0
+          },
+          "assertions": {
+            "total": 21,
+            "pending": 0,
+            "failed": 0
+          },
+          "failureCount": 0,
+          "exitCode": 0,
+          "complete": true,
+          "checks": [
+            {
+              "name": "01 · Xin Service JWT source:resolve",
+              "status": 200,
+              "code": "SERVICE_TOKEN_ISSUED",
+              "responseTimeMs": 220,
+              "assertions": [
+                {
+                  "name": "200 SERVICE_TOKEN_ISSUED",
+                  "passed": true
+                },
+                {
+                  "name": "Bearer token hợp lệ trong tối đa 60 giây",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "02 · API-069 resolve target bằng JWT của S04",
+              "status": 200,
+              "code": "SOURCE_RESOLVED",
+              "responseTimeMs": 1196,
+              "assertions": [
+                {
+                  "name": "200 SOURCE_RESOLVED",
+                  "passed": true
+                },
+                {
+                  "name": "Snapshot có đúng scope, target, SHA và config revision",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "03 · API-100 Tạo Document test",
+              "status": 201,
+              "code": "DOCUMENT_CREATED",
+              "responseTimeMs": 506,
+              "assertions": [
+                {
+                  "name": "201 DOCUMENT_CREATED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "04 · API-101 Đọc Document mới",
+              "status": 200,
+              "code": "DOCUMENT_LOADED",
+              "responseTimeMs": 191,
+              "assertions": [
+                {
+                  "name": "200 DOCUMENT_LOADED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "05 · API-105 Tạo Draft và ghim SHA",
+              "status": 201,
+              "code": "DOCUMENT_DRAFT_CREATED",
+              "responseTimeMs": 1511,
+              "assertions": [
+                {
+                  "name": "201 DOCUMENT_DRAFT_CREATED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "06 · API-105 Từ chối explicitSha khác HEAD",
+              "status": 409,
+              "code": "STALE_SHA",
+              "responseTimeMs": 1410,
+              "assertions": [
+                {
+                  "name": "409 STALE_SHA",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "07 · API-101 Kiểm latestVersionId",
+              "status": 200,
+              "code": "DOCUMENT_LOADED",
+              "responseTimeMs": 50,
+              "assertions": [
+                {
+                  "name": "200 DOCUMENT_LOADED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "08 · API-104 Kiểm lịch sử chỉ có Draft đã tạo",
+              "status": 200,
+              "code": "DOCUMENT_VERSIONS_LOADED",
+              "responseTimeMs": 112,
+              "assertions": [
+                {
+                  "name": "200 DOCUMENT_VERSIONS_LOADED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "09 · API-106 Đọc nội dung và lấy ETag gốc",
+              "status": 200,
+              "code": "DOCUMENT_VERSION_LOADED",
+              "responseTimeMs": 221,
+              "assertions": [
+                {
+                  "name": "200 DOCUMENT_VERSION_LOADED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "10 · API-107 Sửa nội dung Draft",
+              "status": 200,
+              "code": "DOCUMENT_DRAFT_CONTENT_UPDATED",
+              "responseTimeMs": 445,
+              "assertions": [
+                {
+                  "name": "200 DOCUMENT_DRAFT_CONTENT_UPDATED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "11 · API-107 Từ chối ETag cũ",
+              "status": 412,
+              "code": "REVISION_CONFLICT",
+              "responseTimeMs": 331,
+              "assertions": [
+                {
+                  "name": "412 REVISION_CONFLICT",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "12 · API-106 Kiểm nội dung mới và lấy ETag hiện tại",
+              "status": 200,
+              "code": "DOCUMENT_VERSION_LOADED",
+              "responseTimeMs": 52,
+              "assertions": [
+                {
+                  "name": "200 DOCUMENT_VERSION_LOADED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "13 · API-108 Đọc binding và evidence của Draft",
+              "status": 200,
+              "code": "DOCUMENT_EVIDENCE_LOADED",
+              "responseTimeMs": 81,
+              "assertions": [
+                {
+                  "name": "200 DOCUMENT_EVIDENCE_LOADED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "14 · API-113 Submit sang Staff Review",
+              "status": 200,
+              "code": "DOCUMENT_SUBMITTED",
+              "responseTimeMs": 438,
+              "assertions": [
+                {
+                  "name": "200 DOCUMENT_SUBMITTED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "15 · API-106 Xác nhận trạng thái sau Submit",
+              "status": 200,
+              "code": "DOCUMENT_VERSION_LOADED",
+              "responseTimeMs": 353,
+              "assertions": [
+                {
+                  "name": "200 DOCUMENT_VERSION_LOADED",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Login real Staff for authored version",
+              "status": 200,
+              "code": "LOGIN_SUCCEEDED",
+              "responseTimeMs": 131,
+              "assertions": [
+                {
+                  "name": "Actual Staff JWT",
+                  "passed": true
+                }
+              ]
+            },
+            {
+              "name": "Staff PASS the API-105 authored and submitted version",
+              "status": 200,
+              "code": "STAFF_REVIEW_RECORDED",
+              "responseTimeMs": 1362,
+              "assertions": [
+                {
+                  "name": "Real authored Draft reaches Manager Approval",
+                  "passed": true
+                }
+              ],
+              "requestBody": "{\"decision\": \"PASS\", \"evidenceRefs\": [\"cf584cee-3730-4048-8bf1-9ac81f5891b5\"]}",
+              "responseBody": {
+                "code": "STAFF_REVIEW_RECORDED",
+                "message": "Staff review decision recorded",
+                "data": {
+                  "documentId": "f0159499-ed99-4da5-a7f3-2b6297bb1ab0",
+                  "versionId": "3be0164a-647b-44a1-b2c6-371c3dccff41",
+                  "state": "IN_REVIEW",
+                  "reviewStage": "MANAGER_APPROVAL",
+                  "revision": 3,
+                  "sourceBinding": {
+                    "repositoryConnectionId": "06d6e4a7-4c0d-5c22-85e9-66af16d7b50b",
+                    "targetKind": "TRACKED_BRANCH",
+                    "targetRef": "refs/heads/main",
+                    "headSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+                    "comparisonSha": null,
+                    "configRevision": "v1:12:9",
+                    "capturedAt": null
+                  }
+                }
+              }
+            },
+            {
+              "name": "Exact Staff PASS replay on authored version",
+              "status": 200,
+              "code": "STAFF_REVIEW_RECORDED",
+              "responseTimeMs": 289,
+              "assertions": [
+                {
+                  "name": "Authored version PASS replay preserves original receipt",
+                  "passed": true
+                }
+              ],
+              "requestBody": "{\"decision\": \"PASS\", \"evidenceRefs\": [\"cf584cee-3730-4048-8bf1-9ac81f5891b5\"]}",
+              "responseBody": {
+                "code": "STAFF_REVIEW_RECORDED",
+                "message": "Staff review decision recorded",
+                "data": {
+                  "documentId": "f0159499-ed99-4da5-a7f3-2b6297bb1ab0",
+                  "versionId": "3be0164a-647b-44a1-b2c6-371c3dccff41",
+                  "state": "IN_REVIEW",
+                  "reviewStage": "MANAGER_APPROVAL",
+                  "revision": 3,
+                  "sourceBinding": {
+                    "repositoryConnectionId": "06d6e4a7-4c0d-5c22-85e9-66af16d7b50b",
+                    "targetKind": "TRACKED_BRANCH",
+                    "targetRef": "refs/heads/main",
+                    "headSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+                    "comparisonSha": null,
+                    "configRevision": "v1:12:9",
+                    "capturedAt": null
+                  }
+                }
+              }
+            },
+            {
+              "name": "Read authored content and final state after Staff PASS",
+              "status": 200,
+              "code": "DOCUMENT_VERSION_LOADED",
+              "responseTimeMs": 266,
+              "assertions": [
+                {
+                  "name": "Canonical authored content and Manager Approval agree",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "resources": {
+            "authoringStaffPassKey": "liv118-authoring-pass-6b4ad265e5a642f3a2e809aad5fae665",
+            "resolvedSha": "50b81213ed069570f6011e4a2b78bc26111a4845",
+            "resolvedConfigRevision": "v1:12:9",
+            "e2eDocumentId": "f0159499-ed99-4da5-a7f3-2b6297bb1ab0",
+            "e2eVersionId": "3be0164a-647b-44a1-b2c6-371c3dccff41",
+            "e2eEvidenceRef": "cf584cee-3730-4048-8bf1-9ac81f5891b5"
+          },
+          "limits": [
+            "Existing collection/repository/grants/GitHub App are prerequisites.",
+            "No FE, Manager/Publish, atomic cross-service revocation or production SLA acceptance.",
+            "Gateway local response budget must cover the downstream chain; record its actual value separately."
+          ]
+        }
+      },
+      "restart": {
+        "source": "backend/document-governance-service/target/liv118-pr50-restart.json",
+        "sha256Lf": "ecf2032fbcd03713254b5fddd82d0d4c5bf61098ce74d8217cef61857dc4c00e",
+        "result": {
+          "checkedAt": "2026-12-04T08:57:59.719877+00:00",
+          "phase": "restart",
+          "checks": [
+            {
+              "name": "Restart preserves exact PASS JSON ETag and state decision audit counts",
+              "passed": true,
+              "status": 200,
+              "database": {
+                "state": "IN_REVIEW",
+                "stage": "MANAGER_APPROVAL",
+                "revision": 4,
+                "submissions": 2,
+                "decisions": 2,
+                "audits": 5
+              }
+            },
+            {
+              "name": "Resource limit retained",
+              "passed": true
+            }
+          ],
+          "receipt": null,
+          "externalContractFindings": []
+        }
+      }
+    },
+    "excludedAttempts": [
+      {
+        "source": "liv118-pr50-authoring-newman.json",
+        "failures": 2,
+        "reason": "Initial runtime returned SOURCE_VALIDATION_UNAVAILABLE",
+        "includedInPassTotals": false
+      },
+      {
+        "source": "liv118-pr50-final-guards.newman.json",
+        "failures": 5,
+        "reason": "Test input empty object hit body validation before intended authorization/header guard",
+        "includedInPassTotals": false
+      }
+    ],
+    "limits": [
+      "Gateway 401 lacks Problem body; direct S04 contract passes",
+      "Cross-service revoke after fresh ALLOW before commit is not atomic",
+      "No new live source stale/outage or role/grant revocation injection in this acceptance run; controlled tests and prior live slices remain separately attributed",
+      "No Manager/Publish/FE or production SLA acceptance"
+    ],
+    "reviewRegressionAfterTestUpdate": {
+      "suite": "ReviewApiIntegrationTest",
+      "tests": 33,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "build": "SUCCESS",
+      "completedAt": "2026-12-04T15:59:07+07:00",
+      "log": "target/liv118-pr50-review-final.log"
+    },
+    "reviewedSources": {
+      "jira": {
+        "key": "LIV-118",
+        "reporter": "TIEN HUYNH PHAM HUU",
+        "updated": "2026-11-08T15:55+0700",
+        "readDate": "2026-12-04",
+        "location": "https://huutiense25.atlassian.net/browse/LIV-118",
+        "trust": "Task acceptance from project reporter; does not prove runtime result"
+      },
+      "masterDecision": {
+        "location": "docs/engineering/LivingDocs_Master_Decisions_Technical_Rules_Team_Agent_Handoff_2026-11-13.md",
+        "gitBlob": "938096139242e80ea5ec3147ab0434fda3bce538",
+        "unchanged": true
+      },
+      "runtimeEvidence": "Actual local HTTP and read-only DB observations; not production SLA or Owner acceptance"
+    }
+  }
 }

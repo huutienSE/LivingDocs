@@ -1,9 +1,76 @@
 # LIV-118 — API-120 Staff Decision
 
 Cập nhật **04/12/2026, UTC+7**. Nhánh `feature/LIV-118-s04-review-state-persistence`.
-Baseline merge `faf5383`, đã nhận `develop` tại `0624260` (PR #48).
+Baseline hiện tại `8a35aef`, đã nhận nền Staff của PR #50. Các kết quả trước đó
+ghi riêng theo baseline `faf5383` / develop `0624260` (PR #48).
 
 API-120 đã có code và kiểm chứng local với Gateway, S01, S02, GitHub và PostgreSQL thật. Kết quả phục vụ review API-120; QA/Owner nghiệm thu riêng.
+
+## Nghiệm thu API-120 sau tích hợp nền Staff
+
+Baseline `8a35aef` nhận nền PR #50; lượt kiểm chứng ngày 04/12/2026 dưới đây
+bổ sung cho các kết quả lịch sử, không thay chúng bằng kết luận PASS toàn hệ thống.
+Đối chiếu lại Jira LIV-118 (reporter TIỀN HUỲNH PHẠM HỮU, cập nhật task
+08/11/2026, đọc qua Atlassian ngày 04/12), Master Decision trong repository và
+contract S01/S02/S04. Jira yêu cầu PASS/RETURN có guard, state/audit đúng sau
+restart và từ chối mutation sai. Chưa phát hiện thiếu code/field contract chặn
+luồng Staff có repository; không sửa Master Decision hoặc mở contract repository-free.
+
+| Kiểm chứng mới | Kết quả |
+| --- | --- |
+| Regression S04 | 265 tests, 0 failure/error/skip; BUILD SUCCESS lúc 15:52:11 UTC+7. Không phải 265 test riêng API-120 |
+| Live API-120 và liên kết queue/context/history | 39 checks đạt; bao gồm 32 guards/RETURN/replay/race và 7 kiểm tra luồng qua API-115/116/121 |
+| Newman authoring thật | 19 requests / 21 assertions, 0 failure/pending; API-100/105/107/108/113 → PASS/replay → API-106 |
+| Newman bad case riêng | 9 requests / 27 assertions, 0 failure/pending; kiểm status, code, correlationId, Problem media và DB không đổi |
+| Restart S04 | PASS/replay giữ nguyên JSON/ETag; MANAGER_APPROVAL revision 4, 2 submissions, 2 decisions, 5 version audits; giới hạn 0,5 CPU/512 MiB giữ nguyên |
+
+Luồng live mới: tạo Document/Draft bằng HTTP → Submit → xuất hiện trong queue →
+đọc context → RETURN về cùng Draft và rời queue → resubmit xuất hiện lại → PASS
+qua source validation thật, chuyển MANAGER_APPROVAL và rời queue → đọc history →
+replay trước/sau restart không ghi trùng. Dữ liệu riêng được tạo qua API thật;
+không INSERT/UPDATE fixture hoặc đặt VERIFIED bằng SQL. Hai identity Developer/Staff
+đăng nhập S01 thật, dùng repository connection/GitHub App hiện hữu.
+
+Bad cases: JWT thiếu/sai, Developer giả Staff header, version không tồn tại,
+If-Match thiếu/yếu/sai version/stale, key thiếu/sai, JSON/decision/state giả,
+evidence sai UUID/khác version/trùng/vượt hạn mức/thiếu, RETURN thiếu lý do,
+405/406/415, decision mới trên Draft. Race RETURN cùng key trả 200/200 cùng
+receipt; khác key trả 200/412, mỗi version chỉ thêm một decision/audit.
+
+Bổ sung assertion component/DB cho RETURN khi source dependency không khả dụng
+(chạy lại ReviewApiIntegrationTest: 33 tests, 0 failure/error/skip, BUILD SUCCESS
+lúc 15:59:07 UTC+7):
+không gọi source validator, replay giữ nguyên body/ETag và không ghi trùng decision.
+Các kiểm thử source receipt sai/hết hạn, fresh DENY/unavailable, scope/RLS và
+rollback vẫn là controlled component tests; không gán thành live S01/S02.
+
+Lượt authoring đầu trên container trước rebuild trả 503 SOURCE_VALIDATION_UNAVAILABLE;
+không tính PASS. S02 API-070 được probe độc lập trả 200 SOURCE_VALIDATED/PASS/CURRENT;
+sau build/deploy JAR nhánh hiện tại, authoring mới đạt 19/21. Chưa kết luận nguyên
+nhân 503 từ quan sát này. Lượt đầu collection negative dùng body rỗng nên bị
+validation chặn trước guard; đã sửa payload và chạy lại đủ 9/27, không cộng kết quả lỗi.
+
+**Giới hạn nghiệm thu:** Gateway 401 vẫn thiếu Problem body; direct S04 đúng.
+Chưa tiêm lại source stale/outage hoặc revoke role/grant live trong lượt này;
+evidence các lượt trước và component được giữ riêng. Không bảo đảm revoke atomic
+xuyên service, không nghiệm thu Manager/Publish/FE hoặc SLA production từ Staff slice.
+Không có thay đổi production Java cần thiết qua lượt rà soát này.
+
+Evidence chi tiết nằm trong `postPr50Acceptance` của [manifest LIV-118](LIV-118-test-evidence.json),
+có request/response JSON nghiệp vụ đã loại credential; login/JWT và header Authorization
+không được xuất. Không cộng assertion Newman và runner thành số testcase độc lập.
+
+Chạy từ repository root, dùng environment private cùng cấu trúc Staff integration:
+
+```powershell
+python scripts/test_api120_acceptance.py --environment <PRIVATE.environment.json> --ca-file <ca.crt> --output <acceptance.json>
+python scripts/run_api120_authoring_newman.py --environment <PRIVATE-authoring.environment.json> --ca-file <ca.crt> --output <authoring.json>
+```
+
+Runner acceptance tạo dữ liệu mới mỗi lần; collection
+`tests/postman/liv118-review-live-negative.postman_collection.json` chạy trên version
+STAFF_REVIEW mới, không chạy lại với version đã RETURN/PASS. Lượt restart được
+ghi riêng trong manifest, không tự chạy bởi runner acceptance.
 
 ## Phạm vi đã triển khai
 
@@ -57,7 +124,11 @@ Các lượt không hoàn chỉnh và lỗi expectation của runner được gi
 không cộng kết quả từng phần để công bố flow PASS. Component tests dùng PostgreSQL
 thật cùng controlled JWT/HTTP authority, không phải live S01/S02/GitHub.
 
-## Ma trận happy/bad case API-120
+## Ma trận happy/bad case API-120 trước tích hợp nền Staff
+
+Ma trận dưới mô tả baseline faf5383 và slice trước đó. Kết quả bổ sung tại
+8a35aef nằm ở mục nghiệm thu phía trên; không diễn giải các dòng “lượt mới”
+trong ma trận lịch sử thành lượt chạy sau PR #50.
 
 | Nhóm | Component/DB | Tích hợp thật đã chạy |
 | --- | --- | --- |

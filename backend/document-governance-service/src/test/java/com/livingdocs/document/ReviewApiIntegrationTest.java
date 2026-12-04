@@ -442,6 +442,9 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
     @Test
     void return_shouldMoveToDraftAndPreserveHistory() throws Exception {
         var f = fixture();
+        sourceValidator.overrides.put(f.version, version -> {
+            throw new IllegalStateException("Source dependency unavailable during RETURN");
+        });
         execute("INSERT INTO document.review_decisions(tenant_id,document_version_id,reviewer_identity_id,decision,round_no) VALUES (?,?,?,'PASS',1)",
                 f.tenant, f.version, f.actor);
         var result = review(f, token(f), "{\"decision\":\"RETURN_FOR_REVISION\",\"feedback\":\"Cần sửa nguồn\"}", "return", VersionEtags.format(f.version, 0));
@@ -452,6 +455,13 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
         assertThat(scalar("SELECT reason FROM document.review_decisions WHERE document_version_id=? AND round_no=2", f.version)).isEqualTo("Cần sửa nguồn");
         assertThat(scalar("SELECT content_ref FROM document.content_revisions WHERE document_version_id=?", f.version)).isEqualTo("test://original-content");
         assertThat(scalar("SELECT count(*) FROM document.document_evidence_refs WHERE document_version_id=?", f.version)).isEqualTo(1L);
+        var replay = review(f, token(f), "{\"decision\":\"RETURN_FOR_REVISION\",\"feedback\":\"Cần sửa nguồn\"}",
+                "return", VersionEtags.format(f.version, 0));
+        assertThat(replay.statusCode()).as(replay.body()).isEqualTo(200);
+        assertThat(replay.body()).isEqualTo(result.body());
+        assertThat(replay.headers().firstValue("ETag")).isEqualTo(result.headers().firstValue("ETag"));
+        assertThat(sourceValidator.calls(f.version)).isZero();
+        assertThat(scalar("SELECT count(*) FROM document.review_decisions WHERE document_version_id=?", f.version)).isEqualTo(2L);
     }
 
     @Test

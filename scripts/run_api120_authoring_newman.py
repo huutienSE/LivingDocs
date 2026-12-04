@@ -81,6 +81,13 @@ def main():
                    'code': wire_code(item), 'responseTimeMs': item.get('response', {}).get('responseTime'),
                    'assertions': [{'name': a.get('assertion'), 'passed': not a.get('error')}
                                   for a in item.get('assertions', [])]} for item in run['executions']]
+        # Retain business JSON for review, never login/token responses or auth headers.
+        for execution, check in zip(run['executions'], checks):
+            url = execution.get('request', {}).get('url', {})
+            path = url.get('path', []) if isinstance(url, dict) else []
+            if path and path[-1] == 'staff-decisions':
+                check['requestBody'] = execution['request'].get('body', {}).get('raw')
+                check['responseBody'] = json.loads(bytes(execution['response']['stream']['data']).decode('utf-8'))
         complete = (len(checks) == expected and run['stats']['assertions']['total'] >= expected
                     and not run['stats']['assertions']['pending'] and not run['failures'])
         summary = {'checkedAt': datetime.now(timezone.utc).isoformat(), 'scope': 'Local real authoring API-100/105/107/108/113 to Staff API-120; no SQL-created Document/Version/Evidence',
