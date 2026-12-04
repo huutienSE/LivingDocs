@@ -249,7 +249,7 @@ API-120 có adapter production `S02SourceReviewValidator` cho API-070. Bật b�
 target/ref/SHA/config từ version đã lưu, xin Service JWT `source:validate`, kiểm
 receipt còn hạn và fail closed khi thiếu binding/config/dependency. Không giữ
 transaction/row lock trong HTTP; khóa và kiểm lại snapshot trước khi ghi state/audit.
-Xem [report LIV-118](../../docs/implementation/LIV-118-implementation-report.md)
+Xem [report LIV-118](../../docs/implementation/LIV-118-staff-decision-implementation.md)
 để biết error mapping, timeout và điều kiện nghiệm thu live.
 
 LIV-143 bổ sung `POST /api/v1/document-versions/{versionId}/submit` (API-113):
@@ -452,7 +452,7 @@ không được S04 tự xác nhận VERIFIED. Queue/detail/context, Manager, Pu
 Folder `06 Live source validation` trong collection API-120 đã chạy qua Gateway/S01/S02/GitHub
 thật: PASS hiện hành, replay và source stale; DB readback/restart/outage được kiểm riêng.
 Connection/version đầu vào dùng admin bootstrap bằng IDs/SHA/config thực, chưa nghiệm thu API-047/producer.
-Xem [report LIV-118](../../docs/implementation/LIV-118-implementation-report.md) và chạy:
+Xem [report LIV-118](../../docs/implementation/LIV-118-staff-decision-implementation.md) và chạy:
 
 ```powershell
 python scripts/run_api120_live_newman.py --environment C:/PRIVATE/LIV-118.environment.json --ca-file C:/PRIVATE/ca.crt
@@ -461,6 +461,48 @@ python scripts/run_api120_live_newman.py --environment C:/PRIVATE/LIV-118.enviro
 Runner không tạo fixtures/grants, không tắt certificate verification, không xuất password/JWT.
 Environment và keys giữ ngoài Git. Fresh PASS cần version STAFF_REVIEW chưa dùng key;
 chạy lại key cũ kiểm exact replay.
+
+Folder `07 Live Submit to Staff PASS` kiểm login Developer → Submit một Draft mới →
+login Staff → PASS qua API-070 thật → replay/stale ETag/idempotency conflict.
+Chọn bằng `--folder "07 Live Submit to Staff PASS"` với runner trên. Environment
+cần thêm `developerEmail`, `developerPassword`, `flowVersionId`, `flowEvidenceId`,
+`flowSubmitKey`, `flowPassKey`; `s01Url` và `s04Url` trỏ Gateway nếu kiểm toàn đường đi.
+Dùng Draft/key mới cho lượt fresh, không chạy lại version đã hoàn tất để kết luận fresh PASS.
+
+`scripts/test_api120_live_flow.py` bổ sung DB readback, RETURN/resubmit, stale source,
+source-hop failure/recovery và restart theo phase. Runner không provision dữ liệu hoặc
+authority. Phase `source_failure`/`recovery` gọi trực tiếp HTTPS S04 để phân biệt lỗi
+adapter với timeout Gateway; S01/S02 vẫn là service thật. Xem biến môi trường,
+điều kiện fault/restart và kết quả từng phase trong report LIV-118.
+
+Để kiểm API-120 với đầu vào do API tạo, chạy từ repository root:
+
+```powershell
+python scripts/run_api120_authoring_newman.py --environment C:/PRIVATE/LIV-118-authoring.environment.json --ca-file C:/PRIVATE/ca.crt --output C:/PRIVATE/authoring-summary.json
+```
+
+Runner ghép nguyên các folder A-C của collection authoring đã merge với folder
+`08 Live authoring to Staff PASS` của collection API-120. Nó đăng nhập Developer thật,
+tạo Document/Draft qua API-100/105, sửa nội dung, lấy evidence, Submit, đăng nhập Staff
+rồi PASS/replay/readback cùng version. Không tạo Document/Version/Evidence bằng SQL.
+Environment cần URL `s01Base`, `s02Base`, `s04Base`, `s01Url`; scope `tenantId`,
+`workspaceId`, `repositoryConnectionId`, `collectionId`; `targetKind`, `targetRef`;
+`s04WorkloadSecret`, `developerEmail/developerPassword`, `email/password` Staff.
+JWT được lấy lúc chạy; raw Newman/environment tạm được xóa, summary chỉ giữ mã trạng thái,
+assertions và resource IDs. Mỗi lượt đầy đủ tạo document mới, dùng database/repository test.
+Với S01 HTTPS, override cả `S01_READ_ACCESS_CONTEXT_URI` của compose; không để default HTTP
+ghi đè cấu hình Review HTTPS. GitHub App key vẫn chỉ nằm trong S02.
+
+`scripts/test_api120_live_flow.py --phase guards` kiểm các bad case HTTP, RETURN/replay
+và concurrency trên service thật. Cần ba case `guards`, `same-key`, `different-key`
+trong `liveGuardCases`, mỗi case là version do API-105 tạo và API-113 Submit, đang
+STAFF_REVIEW/revision 1, chưa có review decision; đã có hai version audit (Draft + Submit).
+Runner chỉ đọc DB, không seed hoặc sửa grant. Sau chạy các version về DRAFT/revision 2;
+không chạy lại toàn phase trên resource đã tiêu thụ. Dùng bộ case/key mới cho lượt mới.
+401 qua Gateway được kiểm riêng authentication denial và RFC 9457 envelope; thiếu
+Problem body được ghi thành external contract finding, không đánh dấu envelope PASS.
+Ma trận coverage và baseline từng lượt nằm trong report LIV-118; không coi toàn bộ
+Maven suite là riêng API-120 hoặc coi controlled HTTP tests là tích hợp S01/S02 thật.
 
 ### Harness S01 lịch sử (controlled authority, không dùng nghiệm thu hiện tại)
 
@@ -493,7 +535,7 @@ Không đọc .env hoặc dùng DB ứng dụng; runner dừng đúng JVM/contai
 Maven kiểm positive PASS bằng test source provider và S01 contract stubs, cùng PostgreSQL/RLS thật.
 Phân biệt component proof với runner hai service thật; chưa có S02/GitHub Golden Flow PASS.
 Runner API-113 bên dưới kiểm thêm Gateway, Newman và Staff Return dùng fresh API-039.
-[Báo cáo triển khai](../../docs/implementation/LIV-118-implementation-report.md) và
+[Báo cáo triển khai](../../docs/implementation/LIV-118-staff-decision-implementation.md) và
 [báo cáo tích hợp](../../docs/implementation/authorization/LIV-118-api120-s01-integration.md) ghi kết quả, giới hạn và nguồn.
 
 ### Newman và runner sau tích hợp LIV-143
@@ -517,7 +559,7 @@ Raw reports/environment chứa token được dọn; chỉ lưu summary/hash đ�
 Không cần deploy Newman/runner và không bổ sung CI workflow riêng cho endpoint.
 
 Kết quả tích hợp và đối chiếu Master Decision tại
-[Report cuối LIV-118](../../docs/implementation/LIV-118-implementation-report.md).
+[Report cuối LIV-118](../../docs/implementation/LIV-118-staff-decision-implementation.md).
 
 ## Migration và chạy service
 
@@ -541,7 +583,7 @@ mvn -B -ntp clean verify
 ```
 
 Cần Java 21, Maven và Docker. Mặc định Testcontainers tạo PostgreSQL 17 riêng, bootstrap roles,
-chạy V1–V4 và dùng JWT ký bằng RSA test key. `S04_USE_CI_DATABASE=true` chỉ dùng với DB test
+chạy migrations V1–V9 của nhánh hiện tại và dùng JWT ký bằng RSA test key. `S04_USE_CI_DATABASE=true` chỉ dùng với DB test
 tách biệt do CI cung cấp (`DB_URL`, `DB_PASSWORD`, `FLYWAY_PASSWORD`, `S04_TEST_ADMIN_PASSWORD`).
 
 Tests gồm PASS/RETURN/history, token/scope denials, revision/idempotency/concurrency,
@@ -550,7 +592,8 @@ Restart test đóng/mở Spring context, HTTP server và pool trên cùng DB, kh
 
 Kết quả, source hashes, report/log references và CI gắn commit được lưu trong
 [LIV-118-test-evidence.json](../../docs/implementation/LIV-118-test-evidence.json).
-Kết quả tích hợp S01 và giới hạn nghiệm thu: [API-120/S01 evidence](../../docs/implementation/authorization/LIV-118-api120-s01-integration.md).
+Kết quả tích hợp hiện tại và coverage happy/bad case: [report API-120](../../docs/implementation/LIV-118-staff-decision-implementation.md).
+[API-120/S01 evidence](../../docs/implementation/authorization/LIV-118-api120-s01-integration.md) là snapshot harness lịch sử.
 Surefire reports ở `target/surefire-reports`; build outputs không được commit.
 Tests dùng authority giả lập không chứng minh tích hợp S01/S02/GitHub thật hoặc deployment TLS.
 Nguồn yêu cầu và giới hạn tin cậy nằm trong bảng tham chiếu bên dưới.

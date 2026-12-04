@@ -2049,6 +2049,577 @@
           ]
         }
       ]
+    },
+    {
+      "name": "07 Live Submit to Staff PASS",
+      "description": "Real S01/S02/S04 via Gateway with supplied Developer/Staff and a dedicated unused Draft. No provisioning, fake authority or request skipping. Requires a fresh Draft/key to prove a new Submit and PASS; rerun cannot replace that evidence. DB/restart and source-hop fault checks are separate.",
+      "item": [
+        {
+          "name": "Login real Developer",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-postmerge-newman"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{developerEmail}}\",\"password\":\"{{developerPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Actual Developer JWT',()=>{pm.response.to.have.status(200);pm.collectionVariables.set('flowDeveloperJwt',pm.response.json().data.accessToken);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Submit Draft to Staff Review",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{flowVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-postmerge-newman"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{flowSubmitKey}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{flowVersionId}}:revision-0\""
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{flowDeveloperJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Submit enters Staff Review',()=>{pm.response.to.have.status(200);const d=pm.response.json().data;pm.expect(d.versionId).to.eql(pm.environment.get('flowVersionId'));pm.expect(d.state).to.eql('IN_REVIEW');pm.expect(d.reviewStage).to.eql('STAFF_REVIEW');pm.expect(d.revision).to.eql(1);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login real Staff",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-postmerge-newman"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{email}}\",\"password\":\"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Actual Staff JWT',()=>{pm.response.to.have.status(200);pm.collectionVariables.set('flowStaffJwt',pm.response.json().data.accessToken);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PASS newly submitted version through real API-070",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{flowVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-postmerge-newman"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{flowPassKey}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{flowVersionId}}:revision-1\""
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{flowStaffJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"PASS\",\"evidenceRefs\":[\"{{flowEvidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff PASS commits Manager Approval',()=>{pm.response.to.have.status(200);const d=pm.response.json().data;pm.expect(d.reviewStage).to.eql('MANAGER_APPROVAL');pm.expect(d.revision).to.eql(2);pm.variables.set('flowOriginalPassBody',pm.response.text());pm.variables.set('flowOriginalPassEtag',pm.response.headers.get('ETag'));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exact PASS replay",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{flowVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-postmerge-newman"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{flowPassKey}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{flowVersionId}}:revision-1\""
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{flowStaffJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"PASS\",\"evidenceRefs\":[\"{{flowEvidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Replay body and ETag preserved',()=>{pm.response.to.have.status(200);pm.expect(pm.response.text()).to.eql(pm.variables.get('flowOriginalPassBody'));pm.expect(pm.response.headers.get('ETag')).to.eql(pm.variables.get('flowOriginalPassEtag'));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "New key with stale review ETag",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{flowVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-postmerge-newman"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{flowPassKey}}-stale"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{flowVersionId}}:revision-1\""
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{flowStaffJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"PASS\",\"evidenceRefs\":[\"{{flowEvidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Stale revision rejected',()=>{pm.response.to.have.status(412);pm.expect(pm.response.json().code).to.eql('REVISION_CONFLICT');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conflicting decision with old key",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{flowVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-postmerge-newman"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{flowPassKey}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{flowVersionId}}:revision-1\""
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{flowStaffJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"RETURN_FOR_REVISION\",\"feedback\":\"Conflicting replay\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Idempotency conflict rejected',()=>{pm.response.to.have.status(409);pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_CONFLICT');});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08 Live authoring to Staff PASS",
+      "description": "Run with scripts/run_api120_authoring_newman.py. Reuses existing authoring A-C first; no SQL-created Document/Version/Evidence. Requires real Developer and Staff authority.",
+      "item": [
+        {
+          "name": "Login real Staff for authored version",
+          "request": {
+            "method": "POST",
+            "url": "{{s01Url}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-postmerge-newman"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{email}}\",\"password\":\"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Actual Staff JWT',()=>{pm.response.to.have.status(200);pm.collectionVariables.set('authoringStaffJwt',pm.response.json().data.accessToken);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Staff PASS the API-105 authored and submitted version",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{authoringStaffJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{e2eVersionId}}:revision-2\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{authoringStaffPassKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"PASS\", \"evidenceRefs\": [\"{{e2eEvidenceRef}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Real authored Draft reaches Manager Approval\", () => {",
+                  "pm.response.to.have.status(200);",
+                  "const body = pm.response.json(), d = body.data;",
+                  "pm.expect(d.versionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                  "pm.expect(d.state).to.eql(\"IN_REVIEW\"); pm.expect(d.reviewStage).to.eql(\"MANAGER_APPROVAL\");",
+                  "pm.expect(d.revision).to.eql(3);",
+                  "pm.expect(d.sourceBinding.headSha).to.eql(pm.variables.get(\"resolvedSha\"));",
+                  "pm.environment.set(\"authoringPassResponse\", JSON.stringify(body));",
+                  "pm.environment.set(\"authoringPassETag\", pm.response.headers.get(\"ETag\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exact Staff PASS replay on authored version",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{authoringStaffJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{e2eVersionId}}:revision-2\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{authoringStaffPassKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"PASS\", \"evidenceRefs\": [\"{{e2eEvidenceRef}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Authored version PASS replay preserves original receipt\", () => {",
+                  "pm.response.to.have.status(200);",
+                  "pm.expect(pm.response.json()).to.deep.eql(JSON.parse(pm.variables.get(\"authoringPassResponse\")));",
+                  "pm.expect(pm.response.headers.get(\"ETag\")).to.eql(pm.variables.get(\"authoringPassETag\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read authored content and final state after Staff PASS",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{authoringStaffJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Canonical authored content and Manager Approval agree\", () => {",
+                  "pm.response.to.have.status(200); const d = pm.response.json().data;",
+                  "pm.expect(d.versionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                  "pm.expect(d.content).to.eql(pm.variables.get(\"editedContent\"));",
+                  "pm.expect(d.contentRevisionNo).to.eql(2); pm.expect(d.revision).to.eql(3);",
+                  "pm.expect(d.state).to.eql(\"IN_REVIEW\"); pm.expect(d.reviewStage).to.eql(\"MANAGER_APPROVAL\");",
+                  "pm.expect(d.sourceSha).to.eql(pm.variables.get(\"resolvedSha\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
   "variable": [
@@ -2090,6 +2661,34 @@
     },
     {
       "key": "liveStaleEvidenceId",
+      "value": ""
+    },
+    {
+      "key": "developerEmail",
+      "value": ""
+    },
+    {
+      "key": "developerPassword",
+      "value": ""
+    },
+    {
+      "key": "flowVersionId",
+      "value": ""
+    },
+    {
+      "key": "flowEvidenceId",
+      "value": ""
+    },
+    {
+      "key": "flowSubmitKey",
+      "value": ""
+    },
+    {
+      "key": "flowPassKey",
+      "value": ""
+    },
+    {
+      "key": "flowSourceSha",
       "value": ""
     }
   ]
