@@ -35,16 +35,16 @@ jobs:
             db_schema: repository
             app_role: ld_s02_app
             migrator_role: ld_s02_migrator
-            expected_migrations: 1
-            expected_rls_tables: 9
+            expected_migrations: 5
+            expected_rls_tables: 11
 
           - name: S04 Document
             path: backend/document-governance-service
             db_schema: document
             app_role: ld_s04_app
             migrator_role: ld_s04_migrator
-            expected_migrations: 4
-            expected_rls_tables: 13
+            expected_migrations: 9
+            expected_rls_tables: 15
 
     services:
       postgres:
@@ -115,10 +115,29 @@ jobs:
 
       - name: Build and test with PostgreSQL and Flyway
         working-directory: ${{ matrix.path }}
+        shell: bash
         env:
           S04_USE_CI_DATABASE: ${{ matrix.db_schema == 'document' }}
           S04_TEST_ADMIN_PASSWORD: postgres
-        run: ./mvnw -B -ntp clean verify
+        run: |
+          if [[ "$S04_USE_CI_DATABASE" != 'true' ]]; then
+            ./mvnw -B -ntp clean verify
+            exit
+          fi
+
+          maven_log="$RUNNER_TEMP/s04-maven.log"
+          if ./mvnw -B -ntp clean verify 2>&1 | tee "$maven_log"; then
+            exit 0
+          else
+            build_status=$?
+          fi
+
+          if ! grep -Eq '^\[(ERROR|FATAL)\].*from/to central .*HTTP Status: 429' "$maven_log"; then
+            exit "$build_status"
+          fi
+
+          echo '::warning::Maven Central returned HTTP 429. Retrying S04 verify through the Google Cloud Central mirror.'
+          ./mvnw -B -ntp -s "$GITHUB_WORKSPACE/.github/maven-central-mirror.xml" clean verify
 
       - name: Verify Flyway migrations and RLS
         # S01 tests run Flyway against their own PostgreSQL Testcontainers.

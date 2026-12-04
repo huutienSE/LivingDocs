@@ -2,7 +2,7 @@
   "info": {
     "name": "LIV-143 API-113 real Gateway S01 S04",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Run via scripts/test_api113_s01_integration.py --gateway-newman. Real Gateway/S01/S04; Staff Return uses real Service JWT/API-039 with a CONTROLLED SQL VERIFIED-grant fixture. No production grant lifecycle or S02 binding proof. Submit remains API-038 pending its endpoint policy decision. Ephemeral credentials and raw reports remain in temporary files. Anonymous Gateway checks denial/challenge only; global LD-D11 conformance remains a dependency."
+    "description": "LIV-143 API-113 fresh authorization. Run all phases through scripts/test_api113_s01_integration.py --gateway-newman. Real Gateway/S01/S04, API-038 and Service JWT/API-039 for DOCUMENT_AUTHOR; controlled SQL VERIFIED grants only. No production onboarding or S02 proof. Repository-free Submit fails closed. Environments/raw credentials remain temporary.\nCurrent real-service slice: run only folder 06 Live Submit with scripts/run_api113_live_newman.py. Earlier folders remain controlled-fixture regression and are not live onboarding evidence."
   },
   "item": [
     {
@@ -690,6 +690,55 @@
               "script": {
                 "exec": [
                   "pm.test('Gateway requires authenticated identity', () => { pm.response.to.have.status(401); pm.expect(pm.response.headers.get('WWW-Authenticate')).to.include('Bearer'); pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv143-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repository-free Submit fails closed",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{repositoryFreeVersionId}}/submit",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-newman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{repositoryFreeVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm-fresh-failure"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Fresh authorization fails closed', () => { pm.response.to.have.status(503); const b=pm.response.json(); pm.expect(b.code).to.eql('AUTHORIZATION_UNAVAILABLE'); pm.expect(b.status).to.eql(503); });",
+                  "pm.test('Problem media and correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().correlationId).to.eql('liv143-newman'); });"
                 ]
               }
             }
@@ -1489,6 +1538,1841 @@
                 "exec": [
                   "pm.test('Expected review outcome', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_UNAVAILABLE'); });",
                   "pm.test('Problem contract and correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(503); pm.expect(pm.response.json().correlationId).to.eql('liv143-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bad workload denies new Submit",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/submit",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-newman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{newmanVersionId}}:revision-3\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm-fresh-failure"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Fresh authorization fails closed', () => { pm.response.to.have.status(503); const b=pm.response.json(); pm.expect(b.code).to.eql('AUTHORIZATION_UNAVAILABLE'); pm.expect(b.status).to.eql(503); });",
+                  "pm.test('Problem media and correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().correlationId).to.eql('liv143-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bad workload denies Submit replay",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/submit",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-newman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{newmanVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm-first"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Fresh authorization fails closed', () => { pm.response.to.have.status(503); const b=pm.response.json(); pm.expect(b.code).to.eql('AUTHORIZATION_UNAVAILABLE'); pm.expect(b.status).to.eql(503); });",
+                  "pm.test('Problem media and correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().correlationId).to.eql('liv143-newman'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Live Submit",
+      "description": "Real configured Gateway/S01/S02/S04 only. No seed, fixture authority or request skipping. A fresh unused Draft/key is required to prove a new Submit; reruns prove replay. DB/restart/RETURN-resubmit evidence is separate. Requires private live* environment values.",
+      "item": [
+        {
+          "name": "Login real Developer",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-newman"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{liveEmail}}\",\"password\":\"{{livePassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Real S01 login',()=>{pm.response.to.have.status(200); const b=pm.response.json(); pm.expect(b.data.accessToken).to.be.a('string').and.not.empty; pm.collectionVariables.set('liveToken',b.data.accessToken);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inspect effective Developer scope",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/users/me/access-context",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-newman"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Effective author grant',()=>{pm.response.to.have.status(200); const d=pm.response.json().data; pm.expect(d.tenantId).to.eql(pm.environment.get('liveTenantId')); pm.expect(d.workspaceGrants.some(g=>g.workspaceId===pm.environment.get('liveWorkspaceId')&&g.roles.includes('DEVELOPER')&&g.permissions.includes('DOCUMENT_AUTHOR')&&g.repositoryIds.includes(pm.environment.get('liveRepositoryId')))).to.eql(true);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Submit Draft with actual persisted binding",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{liveVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{liveSubmitEtag}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{liveSubmitKey}}"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"note\":\"LIV-143 live Newman\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Submit or exact existing replay',()=>{pm.response.to.have.status(200); const b=pm.response.json(); pm.expect(b.code).to.eql('DOCUMENT_SUBMITTED'); pm.expect(b.data.versionId).to.eql(pm.environment.get('liveVersionId')); pm.expect(b.data.reviewStage).to.eql('STAFF_REVIEW'); pm.expect(b.data.sourceBinding.headSha).to.eql(pm.environment.get('liveHeadSha')); pm.expect(b.data.sourceBinding.configRevision).to.eql(pm.environment.get('liveConfigRevision')); pm.variables.set('liveOriginalBody',pm.response.text()); pm.variables.set('liveOriginalEtag',pm.response.headers.get('ETag'));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exact replay",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{liveVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{liveSubmitEtag}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{liveSubmitKey}}"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"note\":\"LIV-143 live Newman\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Original response and ETag',()=>{pm.response.to.have.status(200); pm.expect(pm.response.text()).to.eql(pm.variables.get('liveOriginalBody')); pm.expect(pm.response.headers.get('ETag')).to.eql(pm.variables.get('liveOriginalEtag'));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Changed payload with same key",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{liveVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{liveSubmitEtag}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{liveSubmitKey}}"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"note\":\"Changed live Newman note\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Idempotency conflict',()=>{pm.response.to.have.status(409); pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_CONFLICT');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "New key with stale ETag",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{liveVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{liveSubmitEtag}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{liveSubmitKey}}-stale"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"note\":\"LIV-143 live Newman\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Stale revision denied',()=>{pm.response.to.have.status(412); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 Live Guards",
+      "description": "Read-only rejection checks against dedicated negative records and real S01/S02/S04. No skip or pre-request scripts. Gateway 401 empty Problem envelope is a known separate contract finding; direct S04 must return typed Problems. Concurrency, DB readback and explicit outages use test_api113_live_guards.py.",
+      "item": [
+        {
+          "name": "Login real Developer",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-newman"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{liveEmail}}\",\"password\":\"{{livePassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Real S01 login',()=>{pm.response.to.have.status(200); const b=pm.response.json(); pm.expect(b.data.accessToken).to.be.a('string').and.not.empty; pm.collectionVariables.set('liveToken',b.data.accessToken);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing JWT",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardBaseVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Authentication denied; Gateway Problem envelope tracked separately',()=>{pm.response.to.have.status(401);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Malformed JWT",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardBaseVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer invalid-local-test"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Authentication denied; Gateway Problem envelope tracked separately',()=>{pm.response.to.have.status(401);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid JWT signature",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardBaseVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer invalid.signature.value"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Authentication denied; Gateway Problem envelope tracked separately',()=>{pm.response.to.have.status(401);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S04 direct missing JWT",
+          "request": {
+            "method": "POST",
+            "url": "{{liveS04Url}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardBaseVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(401); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(401); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S04 direct malformed JWT",
+          "request": {
+            "method": "POST",
+            "url": "{{liveS04Url}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardBaseVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer invalid-local-test"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(401); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(401); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S04 direct invalid JWT",
+          "request": {
+            "method": "POST",
+            "url": "{{liveS04Url}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardBaseVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer invalid.signature.value"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(401); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(401); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing If-Match",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(428); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(428); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Malformed If-Match",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "invalid"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Weak If-Match",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "W/\"etag\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wildcard If-Match",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "*"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ETag from another version",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardNoEvidenceVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(412); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(412); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stale revision",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardBaseVersionId}}:revision-1\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(412); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(412); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing idempotency key",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardBaseVersionId}}:revision-0\""
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid idempotency key",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardBaseVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "bad key"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Oversized idempotency key",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardBaseVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing body",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardBaseVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Malformed JSON",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardBaseVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown field",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardBaseVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"unexpected\":true}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid note type",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardBaseVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"note\":[]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Oversized note",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardBaseVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"note\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unsupported content type",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/plain"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardBaseVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(415); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(415); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Foreign tenant",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardForeignTenantVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardForeignTenantVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(404); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(404); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Foreign workspace",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardForeignWorkspaceVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardForeignWorkspaceVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(403); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(403); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ungranted repository",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardUngrantedRepositoryVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardUngrantedRepositoryVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(403); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(403); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing evidence",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardNoEvidenceVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardNoEvidenceVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(422); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(422); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing source binding config",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardNoBindingVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv143-live-guards"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{guardNoBindingVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv143-guards-postman"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{liveToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Typed denial',()=>{pm.response.to.have.status(422); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(422); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
                 ]
               }
             }

@@ -13,6 +13,8 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
 
 @Entity
 @Table(schema = "identity", name = "workspaces")
@@ -43,6 +45,14 @@ public class Workspace {
 
     @Column(name = "status")
     private String status;
+
+    @CreationTimestamp
+    @Column(name = "created_at", updatable = false)
+    private Instant createdAt;
+
+    @UpdateTimestamp
+    @Column(name = "updated_at")
+    private Instant updatedAt;
 
     // optimistic lock
     //tự tăng rowVersion mỗi khi update bản ghi

@@ -193,8 +193,20 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
         String path = "/api/v1/document-versions/{versionId}/staff-decisions";
         assertThat(runtime.path("openapi").asString()).startsWith("3.0.");
         assertThat(runtime.path("info").path("version").asString()).isEqualTo(reviewed.path("info").path("version").asString());
-        assertThat(runtime.path("paths").propertyNames()).containsExactlyInAnyOrder(path, "/api/v1/document-versions/{versionId}/submit",
-                "/api/v1/approval-queue", "/api/v1/document-versions/{versionId}/approval-context");
+        assertThat(runtime.path("paths").propertyNames()).containsExactlyInAnyOrder(
+                path,
+                "/api/v1/document-versions/{versionId}/submit",
+                "/api/v1/review-queue",
+                "/api/v1/document-versions/{versionId}/review-context",
+                "/api/v1/document-versions/{versionId}/review-history",
+                "/api/v1/document-versions/{versionId}/review-comments",
+                "/api/v1/document-versions/{versionId}/staff-edits",
+                "/api/v1/workspaces/{workspaceId}/documents",
+                "/api/v1/documents/{documentId}",
+                "/api/v1/documents/{documentId}/versions",
+                "/api/v1/document-versions/{versionId}",
+                "/api/v1/document-versions/{versionId}/content",
+                "/api/v1/document-versions/{versionId}/evidence");
         var actual = runtime.path("paths").path(path).path("post");
         var expected = reviewed.path("paths").path(path).path("post");
         assertThat(actual.path("operationId").asString()).isEqualTo(expected.path("operationId").asString());
@@ -398,7 +410,18 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
     @Test
     void pass_shouldPersistDecisionAuditAndNewEtag() throws Exception {
         var f = fixture();
-        var result = review(f, token(f), passBody(f), "pass", VersionEtags.format(f.version, 0));
+        ReviewCommentsApiIntegrationTest.grant(f, f.tenant, f.workspace, List.of("STAFF"),
+                List.of("WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_STAFF_REVIEW"), List.of(f.repository));
+        String jwt = token(f);
+        var evidenceRequest = HttpRequest.newBuilder(URI.create(
+                "http://127.0.0.1:" + port + "/api/v1/document-versions/" + f.version + "/evidence"))
+                .header("Authorization", "Bearer " + jwt).GET().build();
+        var evidence = http.send(evidenceRequest, HttpResponse.BodyHandlers.ofString());
+        assertThat(evidence.statusCode()).as(evidence.body()).isEqualTo(200);
+        String ref = body(evidence).path("data").path("evidence").get(0).path("ref").asString();
+        assertThat(ref).isEqualTo(f.evidence.toString());
+        String pass = json.writeValueAsString(Map.of("decision", "PASS", "evidenceRefs", List.of(ref)));
+        var result = review(f, jwt, pass, "pass", VersionEtags.format(f.version, 0));
         assertThat(result.statusCode()).as(result.body()).isEqualTo(200);
         assertThat(data(result).path("documentId").asString()).isEqualTo(f.document.toString());
         assertThat(data(result).path("sourceBinding").path("repositoryConnectionId").asString()).isEqualTo(f.repository.toString());
@@ -817,22 +840,46 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
     void databaseConstraintsRlsAndAppendOnlyPrivileges_shouldHold() throws Exception {
         var versionColumn = com.livingdocs.document.entity.DocumentAuditEntity.class.getDeclaredField("versionId")
                 .getAnnotation(jakarta.persistence.Column.class);
-        assertThat(versionColumn.nullable()).isFalse();
+        var newStateColumn = com.livingdocs.document.entity.DocumentAuditEntity.class.getDeclaredField("newState")
+                .getAnnotation(jakarta.persistence.Column.class);
+        assertThat(versionColumn.nullable()).isTrue();
+        assertThat(newStateColumn.nullable()).isTrue();
         assertThat(scalar("SELECT is_nullable FROM information_schema.columns WHERE table_schema='document' AND table_name='document_audits' AND column_name='document_version_id'"))
-                .isEqualTo("NO");
+                .isEqualTo("YES");
+        assertThat(scalar("SELECT is_nullable FROM information_schema.columns WHERE table_schema='document' AND table_name='document_audits' AND column_name='new_state'"))
+                .isEqualTo("YES");
         var f = fixture();
+        assertThatThrownBy(() -> execute("INSERT INTO document.document_audits(tenant_id,document_id,document_version_id,workspace_id,actor_ref,action,new_state) VALUES (?,?,NULL,?,'actor','STAFF_REVIEW_PASS','APPROVED')",
+                f.tenant, f.document, f.workspace)).isInstanceOf(SQLException.class);
+        assertThatThrownBy(() -> execute("INSERT INTO document.document_audits(tenant_id,document_id,document_version_id,workspace_id,actor_ref,action,new_state) VALUES (?,?,?,?,'actor','STAFF_REVIEW_PASS',NULL)",
+                f.tenant, f.document, f.version, f.workspace)).isInstanceOf(SQLException.class);
+        assertThatThrownBy(() -> execute("INSERT INTO document.document_audits(tenant_id,document_id,document_version_id,workspace_id,actor_ref,action,new_state) VALUES (?,?,?,?,'actor','DOCUMENT_CREATED',NULL)",
+                f.tenant, f.document, f.version, f.workspace)).isInstanceOf(SQLException.class);
+        assertThatThrownBy(() -> execute("INSERT INTO document.document_audits(tenant_id,document_id,document_version_id,workspace_id,actor_ref,action,new_state) VALUES (?,?,NULL,?,'actor','DOCUMENT_CREATED','DRAFT')",
+                f.tenant, f.document, f.workspace)).isInstanceOf(SQLException.class);
         assertThatThrownBy(() -> execute("UPDATE document.document_versions SET review_stage=NULL WHERE document_version_id=?", f.version))
                 .isInstanceOf(SQLException.class);
         assertThatThrownBy(() -> execute("INSERT INTO document.review_decisions(tenant_id,document_version_id,reviewer_identity_id,decision,round_no) VALUES (?,?,?,'RETURN_FOR_REVISION',1)",
                 f.tenant, f.version, f.actor)).isInstanceOf(SQLException.class);
+        execute("""
+                INSERT INTO document.document_draft_receipts
+                    (document_version_id,tenant_id,document_id,actor_identity_id,idempotency_key,request_sha256,response_snapshot,created_at)
+                VALUES (?,?,?,?,'receipt',repeat('a',64),'{}',CURRENT_TIMESTAMP)
+                """, f.version, f.tenant, f.document, f.actor);
         try (var connection = DriverManager.getConnection(databaseUrl(), "ld_s04_app", runtimePassword())) {
             connection.setAutoCommit(false);
             try (var sql = connection.createStatement()) {
                 try (var rows = sql.executeQuery("SELECT count(*) FROM document.document_versions")) {
                     rows.next(); assertThat(rows.getLong(1)).isZero();
                 }
+                try (var rows = sql.executeQuery("SELECT count(*) FROM document.document_draft_receipts")) {
+                    rows.next(); assertThat(rows.getLong(1)).isZero();
+                }
                 sql.execute("SELECT set_config('app.tenant_id', '" + f.tenant + "', true)");
                 try (var rows = sql.executeQuery("SELECT count(*) FROM document.document_versions")) {
+                    rows.next(); assertThat(rows.getLong(1)).isEqualTo(1);
+                }
+                try (var rows = sql.executeQuery("SELECT count(*) FROM document.document_draft_receipts")) {
                     rows.next(); assertThat(rows.getLong(1)).isEqualTo(1);
                 }
                 assertThatThrownBy(() -> sql.execute("INSERT INTO document.document_collections(tenant_id,workspace_id,name) VALUES ('"
@@ -847,9 +894,18 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
                 connection.rollback();
                 assertThatThrownBy(() -> sql.execute("UPDATE document.document_audits SET action='rewrite'")).isInstanceOf(SQLException.class);
                 connection.rollback();
+                assertThatThrownBy(() -> sql.execute("UPDATE document.document_creation_receipts SET normalized_title='rewrite'")).isInstanceOf(SQLException.class);
+                connection.rollback();
+                assertThatThrownBy(() -> sql.execute("DELETE FROM document.document_creation_receipts")).isInstanceOf(SQLException.class);
+                connection.rollback();
+                assertThatThrownBy(() -> sql.execute("UPDATE document.document_draft_receipts SET idempotency_key='rewrite'"))
+                        .isInstanceOf(SQLException.class);
+                connection.rollback();
+                assertThatThrownBy(() -> sql.execute("DELETE FROM document.document_draft_receipts")).isInstanceOf(SQLException.class);
+                connection.rollback();
             }
         }
-        assertThat(scalar("SELECT count(*) FROM document.flyway_schema_history WHERE success")).isEqualTo(4L);
-        assertThat(scalar("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='document' AND c.relkind='r' AND c.relrowsecurity")).isEqualTo(13L);
+        assertThat(scalar("SELECT count(*) FROM document.flyway_schema_history WHERE success")).isEqualTo(9L);
+        assertThat(scalar("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='document' AND c.relkind='r' AND c.relrowsecurity")).isEqualTo(15L);
     }
 }

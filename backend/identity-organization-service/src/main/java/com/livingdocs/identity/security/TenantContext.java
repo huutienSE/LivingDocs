@@ -53,4 +53,16 @@ public class TenantContext {
             return work.get();
         });
     }
+
+    /** Recipient-only invitation reads do not require an existing Tenant membership. */
+    public <T> T readForIdentity(UUID identityId, Supplier<T> work) {
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        tx.setReadOnly(true);
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return tx.execute(status -> {
+            jdbc.queryForObject("SELECT set_config('app.identity_id', ?, true)", String.class,
+                    identityId.toString());
+            return work.get(); // sẽ chạy đúng cai lambda truyền ở bên ngoài
+        });
+    }
 }
