@@ -74,6 +74,36 @@ class DocumentApprovalQueryServiceImplTest {
     }
 
     @Test
+    void queue_pageStartingExactlyAtTotal_isEmptyWithoutLoadingRows() {
+        // BVA: page * size == total is the first page with nothing on it.
+        when(repository.countQueue(any())).thenReturn(4L);
+        var page = service.queue(manager, 2, 2);
+        assertThat(page.items()).isEmpty();
+        assertThat(page.totalPages()).isEqualTo(2);
+        verify(repository, never()).findQueue(any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void queue_lastPartialPage_loadsThatPage() {
+        when(repository.countQueue(any())).thenReturn(5L);
+        when(repository.findQueue(any(), anyInt(), anyInt())).thenReturn(List.of());
+        var page = service.queue(manager, 2, 2);
+        verify(repository).findQueue(any(), org.mockito.ArgumentMatchers.eq(2), org.mockito.ArgumentMatchers.eq(2));
+        assertThat(page.totalPages()).isEqualTo(3);
+    }
+
+    @Test
+    void context_repositoryFreeVersionInGrantedWorkspace_isReadable() {
+        UUID version = UUID.randomUUID();
+        when(repository.findHeader(tenant, version)).thenReturn(Optional.of(
+                header(version, workspace, null, DocumentState.IN_REVIEW, ReviewStage.MANAGER_APPROVAL)));
+        when(repository.findCurrentContent(tenant, version)).thenReturn(Optional.empty());
+        var context = service.context(version, manager);
+        assertThat(context.awaitingManagerDecision()).isTrue();
+        assertThat(context.workspaceId()).isEqualTo(workspace);
+    }
+
+    @Test
     void context_unknownVersion_isNotFound() {
         when(repository.findHeader(any(), any())).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.context(UUID.randomUUID(), manager))

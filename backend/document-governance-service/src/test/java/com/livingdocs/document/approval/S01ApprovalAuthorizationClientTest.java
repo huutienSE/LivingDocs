@@ -59,6 +59,23 @@ class S01ApprovalAuthorizationClientTest {
     }
 
     @Test
+    void managerRoleWithoutEffectiveRepository_getsNoApprovalGrant() {
+        // Since LIV-162, S01 strips DOCUMENT_* permissions when S02 does not confirm any repository binding,
+        // so a MANAGER role alone (WORKSPACE_VIEW only) must not open the approval queue.
+        when(authority.resolve(any(), any())).thenReturn(new S01AccessContext(identity, tenant, 1, Instant.now(),
+                List.of(new S01AccessContext.Grant(UUID.randomUUID(), Set.of("MANAGER"), Set.of("WORKSPACE_VIEW"), Set.of()))));
+        assertThat(client.resolve(jwt).grants()).isEmpty();
+    }
+
+    @Test
+    void userWithoutTenant_keepsNullTenantSoTheScopeRejectsIt() {
+        when(authority.resolve(any(), any())).thenReturn(new S01AccessContext(identity, null, 0, Instant.now(), List.of()));
+        var actor = client.resolve(jwt);
+        assertThat(actor.tenantId()).isNull();
+        assertThat(actor.grants()).isEmpty();
+    }
+
+    @Test
     void mapsS01FailuresToTypedExceptions() {
         doThrow(S01AuthorityException.unauthenticated()).when(authority).resolve(any(), any());
         assertThatThrownBy(() -> client.resolve(jwt)).isInstanceOf(ReviewAuthenticationRequiredException.class);
