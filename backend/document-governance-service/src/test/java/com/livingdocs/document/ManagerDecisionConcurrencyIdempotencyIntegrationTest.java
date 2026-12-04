@@ -179,8 +179,8 @@ class ManagerDecisionConcurrencyIdempotencyIntegrationTest extends PostgresTestS
 
         assertProblem(decide(f.version(), token(f.manager()), "{\"decision\":\"FINAL_APPROVE\"}", "race-s01", VersionEtags.format(f.version(), 0)),
                 412, "REVISION_CONFLICT");
-        assertThat(scalar("SELECT count(*) FROM document.approval_decisions WHERE document_version_id=?", f.version())).isZero();
-        assertThat(scalar("SELECT count(*) FROM document.document_audits WHERE document_version_id=?", f.version())).isZero();
+        assertThat(scalar("SELECT count(*) FROM document.approval_decisions WHERE document_version_id=?", f.version())).isEqualTo(0L);
+        assertThat(scalar("SELECT count(*) FROM document.document_audits WHERE document_version_id=?", f.version())).isEqualTo(0L);
     }
 
     @Test
