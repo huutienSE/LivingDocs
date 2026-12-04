@@ -14,7 +14,9 @@ import { LoginPage } from "@/features/auth/LoginPage";
 import { RegisterPage } from "@/features/auth/RegisterPage";
 import { LandingPage } from "@/features/landing/LandingPage";
 import { OnboardingPage } from "@/features/onboarding/OnboardingPage";
+import { WorkspaceDocumentsPage } from "@/features/workspace/documents/WorkspaceDocumentsPage";
 import { WorkspaceRepositoriesPage } from "@/features/workspace/repositories/WorkspaceRepositoriesPage";
+import { WorkspaceReviewPage } from "@/features/workspace/review/WorkspaceReviewPage";
 import { WorkspaceOverviewPage } from "@/features/workspace/WorkspaceOverviewPage";
 import { WorkspaceSectionPlaceholder } from "@/features/workspace/WorkspaceSectionPlaceholder";
 import { OnboardingShell } from "@/layouts/OnboardingShell";
@@ -51,24 +53,8 @@ export function AppRoutes() {
         <Route element={<RequireWorkspaceAccessRoute />}>
           <Route path="/workspaces/:workspaceId" element={<WorkspaceShell />}>
             <Route index element={<WorkspaceOverviewPage />} />
-            <Route
-              path="documents"
-              element={
-                <WorkspaceSectionPlaceholder
-                  title="Documents"
-                  description="Create and edit Markdown documentation drafts for your workspace."
-                />
-              }
-            />
-            <Route
-              path="review"
-              element={
-                <WorkspaceSectionPlaceholder
-                  title="Staff Review"
-                  description="Inspect submitted drafts, leave comments, and pass or return reviews."
-                />
-              }
-            />
+            <Route path="documents" element={<WorkspaceDocumentsPage />} />
+            <Route path="review" element={<WorkspaceReviewPage />} />
             <Route
               path="approvals"
               element={

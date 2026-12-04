@@ -51,7 +51,7 @@ import {
   type OpenDocumentFormValues,
   type SubmitForReviewFormValues,
 } from "@/features/workspace/documents/schemas";
-import { formatDateTime, shortId, statusTone, utf8ByteLength } from "@/lib/format";
+import { formatDateTime, formatWorkflowLabel, shortId, statusTone, utf8ByteLength } from "@/lib/format";
 
 type DetailTab = "content" | "evidence";
 
@@ -401,7 +401,9 @@ export function WorkspaceDocumentsPage() {
                           <span className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
                             {doc.title}
                           </span>
-                          <Lozenge tone={statusTone(doc.status)}>{doc.status}</Lozenge>
+                          <Lozenge tone={statusTone(doc.status)}>
+                            {formatWorkflowLabel(doc.status)}
+                          </Lozenge>
                         </div>
                         <span className="font-mono-meta text-[11px] text-[var(--text-muted)]">
                           {shortId(doc.documentId)}
@@ -447,7 +449,7 @@ export function WorkspaceDocumentsPage() {
                         {docQuery.data.title}
                       </h2>
                       <Lozenge tone={statusTone(docQuery.data.status)}>
-                        {docQuery.data.status}
+                        {formatWorkflowLabel(docQuery.data.status)}
                       </Lozenge>
                     </div>
                     <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--text-secondary)]">
@@ -518,11 +520,11 @@ export function WorkspaceDocumentsPage() {
                     {activeVersion ? (
                       <div className="flex items-center gap-1.5">
                         <Lozenge tone={statusTone(activeVersion.state)}>
-                          {activeVersion.state}
+                          {formatWorkflowLabel(activeVersion.state)}
                         </Lozenge>
                         {activeVersion.reviewStage ? (
                           <Lozenge tone={statusTone(activeVersion.reviewStage)}>
-                            {activeVersion.reviewStage}
+                            {formatWorkflowLabel(activeVersion.reviewStage)}
                           </Lozenge>
                         ) : null}
                         <span className="font-mono-meta text-[11px] text-[var(--text-muted)]">
@@ -603,7 +605,10 @@ export function WorkspaceDocumentsPage() {
 
                       {!isDraftEditable ? (
                         <Alert variant="info">
-                          This version is currently <strong>{activeVersion.state}</strong> and locked for editing. Create a new draft or wait for review feedback to edit again.
+                          This version is currently{" "}
+                          <strong>{formatWorkflowLabel(activeVersion.state)}</strong> and locked
+                          for editing. Create a new draft or wait for review feedback to edit
+                          again.
                         </Alert>
                       ) : null}
 
@@ -726,7 +731,7 @@ export function WorkspaceDocumentsPage() {
                               {evidenceQuery.data.evidence.map((ev) => (
                                 <TableRow key={ev.ref}>
                                   <TableCell>
-                                    <Lozenge tone="neutral">{ev.kind}</Lozenge>
+                                    <Lozenge tone="neutral">{formatWorkflowLabel(ev.kind)}</Lozenge>
                                   </TableCell>
                                   <TableCell>
                                     <CopyableId value={ev.ref} />
