@@ -67,6 +67,13 @@ public abstract class PostgresTestSupport {
                 Map.entry("livingdocs.review.authorization-uri", ReviewAuthorityTestServer.base() + "/internal/v1/authorization/evaluate"),
                 Map.entry("livingdocs.review.workload-secret-path", ReviewAuthorityTestServer.SECRET_PATH),
                 Map.entry("livingdocs.review.allow-insecure-http", true),
+                // Isolate shared read/fresh transports from the developer's environment.
+                Map.entry("livingdocs.authorization.access-context-uri", ReviewAuthorityTestServer.uri()),
+                Map.entry("livingdocs.authorization.access-context-allow-insecure-http", true),
+                Map.entry("livingdocs.authorization.service-token-uri", ReviewAuthorityTestServer.base() + "/internal/v1/auth/service-tokens"),
+                Map.entry("livingdocs.authorization.authorization-uri", ReviewAuthorityTestServer.base() + "/internal/v1/authorization/evaluate"),
+                Map.entry("livingdocs.authorization.workload-secret-path", ReviewAuthorityTestServer.SECRET_PATH),
+                Map.entry("livingdocs.authorization.allow-insecure-http", true),
                 Map.entry("spring.jackson.deserialization.fail-on-unknown-properties", true));
     }
 
