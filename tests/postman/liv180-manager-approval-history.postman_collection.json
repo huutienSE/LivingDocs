@@ -1,0 +1,409 @@
+{
+  "info": {
+    "name": "LIV-180 API-122 -> API-123 -> API-124 -> API-125 Manager Approval & History",
+    "description": "End-to-end Postman/Newman collection through API Gateway for Manager Approval Queue (API-122), Approval Context (API-123), Manager Final Approval / Return / Reject + negative guards + idempotency (API-124), and Approval History + pagination + DOCUMENT_SCOPE (API-125). Requires environment variables: gatewayUrl, managerToken, selfAuthorManagerToken, crossTenantManagerToken, versionId, evidenceId.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 Queue and Context",
+      "item": [
+        {
+          "name": "API-122 Manager Approval Queue",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/approval-queue?page=0&size=20",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-newman-queue" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 APPROVAL_QUEUE_LOADED', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().code).to.eql('APPROVAL_QUEUE_LOADED');",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-123 Approval Context and ETag",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-context",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-newman-context" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 APPROVAL_CONTEXT_LOADED with strong ETag', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('APPROVAL_CONTEXT_LOADED');",
+                  "  pm.expect(body.data.awaitingManagerDecision).to.eql(true);",
+                  "  const etag = pm.response.headers.get('ETag');",
+                  "  pm.expect(etag).to.be.a('string').and.not.empty;",
+                  "  pm.environment.set('currentEtag', etag);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 API-124 Negative Guards",
+      "item": [
+        {
+          "name": "API-124 Missing If-Match -> 428 PRECONDITION_REQUIRED",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "Idempotency-Key", "value": "liv180-neg-428" },
+              { "key": "X-Correlation-ID", "value": "liv180-newman-428" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"FINAL_APPROVE\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('428 PRECONDITION_REQUIRED', () => {",
+                  "  pm.response.to.have.status(428);",
+                  "  pm.expect(pm.response.json().code).to.eql('PRECONDITION_REQUIRED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-124 Stale If-Match -> 412 REVISION_CONFLICT",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "\"{{versionId}}:revision-99999\"" },
+              { "key": "Idempotency-Key", "value": "liv180-neg-412" },
+              { "key": "X-Correlation-ID", "value": "liv180-newman-412" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"FINAL_APPROVE\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('412 REVISION_CONFLICT', () => {",
+                  "  pm.response.to.have.status(412);",
+                  "  pm.expect(pm.response.json().code).to.eql('REVISION_CONFLICT');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-124 Self Approval -> 403 SELF_APPROVAL_FORBIDDEN",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{selfAuthorManagerToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-neg-self" },
+              { "key": "X-Correlation-ID", "value": "liv180-newman-self" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"FINAL_APPROVE\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 SELF_APPROVAL_FORBIDDEN', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().code).to.eql('SELF_APPROVAL_FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-124 Missing Return Reason -> 422 RETURN_REASON_REQUIRED",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-neg-422" },
+              { "key": "X-Correlation-ID", "value": "liv180-newman-422" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"RETURN_TO_STAFF\",\"reason\":\"   \"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 RETURN_REASON_REQUIRED', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().code).to.eql('RETURN_REASON_REQUIRED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 API-124 Positive & Idempotency",
+      "item": [
+        {
+          "name": "API-124 FINAL_APPROVE -> 200 APPROVED",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-pos-approve" },
+              { "key": "X-Correlation-ID", "value": "liv180-newman-approve" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"FINAL_APPROVE\",\"reason\":\"Verified against current source\",\"evidenceRefs\":[\"{{evidenceId}}\"]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 MANAGER_DECISION_RECORDED -> APPROVED', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('MANAGER_DECISION_RECORDED');",
+                  "  pm.expect(body.data.state).to.eql('APPROVED');",
+                  "  pm.expect(body.data.reviewStage).to.eql(null);",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                  "  const newEtag = pm.response.headers.get('ETag');",
+                  "  pm.expect(newEtag).to.be.a('string').and.not.eql(pm.environment.get('currentEtag'));",
+                  "  pm.environment.set('approvedEtag', newEtag);",
+                  "  pm.environment.set('approvedBody', pm.response.text());",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-124 Exact Replay -> 200 Same Snapshot & ETag",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-pos-approve" },
+              { "key": "X-Correlation-ID", "value": "liv180-newman-replay" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"FINAL_APPROVE\",\"reason\":\"Verified against current source\",\"evidenceRefs\":[\"{{evidenceId}}\"]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 exact replay matches original response and ETag', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.text()).to.eql(pm.environment.get('approvedBody'));",
+                  "  pm.expect(pm.response.headers.get('ETag')).to.eql(pm.environment.get('approvedEtag'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-124 Idempotency Conflict -> 409 IDEMPOTENCY_CONFLICT",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-pos-approve" },
+              { "key": "X-Correlation-ID", "value": "liv180-newman-idem-conflict" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"REJECT\",\"reason\":\"Changed payload\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 IDEMPOTENCY_CONFLICT', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_CONFLICT');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 API-125 Approval History",
+      "item": [
+        {
+          "name": "API-125 Approval History Page 0 Size 1",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-history?page=0&size=1",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-newman-hist" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 APPROVAL_HISTORY_LOADED without ETag', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('APPROVAL_HISTORY_LOADED');",
+                  "  pm.expect(body.data.currentState).to.eql('APPROVED');",
+                  "  pm.expect(body.data.items.length).to.be.at.least(1);",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                  "  pm.expect(pm.response.headers.has('ETag')).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-125 Invalid Query -> 400 INVALID_REQUEST",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-history?page=-1",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-newman-hist-400" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-125 Cross-Tenant -> 404 DOCUMENT_VERSION_NOT_FOUND",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-history",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{crossTenantManagerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-newman-hist-404" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 DOCUMENT_VERSION_NOT_FOUND', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql('DOCUMENT_VERSION_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
