@@ -21,7 +21,12 @@ FLOW1_CONNECT = (
     "ld_s01_app", "ld_s01_migrator", "ld_s02_app", "ld_s02_migrator",
     "ld_s03_app", "ld_s03_migrator", "ld_s04_app", "ld_s04_migrator",
 )
-OPERATOR_CONNECT = ("ld_operator_flow1_a", "ld_operator_flow1_b", "ld_operator_flow1_c")
+# Canonical S01 NOLOGIN privilege groups; active operators/bootstrap logins
+# inherit CONNECT through membership granted by S01 DBA scripts.
+S01_GROUP_CONNECT = ("ld_s01_provisioner", "ld_s01_bootstrap")
+REQUIRED_VECTOR_VERSION = "0.8.7"
+PSQL_TIMEOUT_SECONDS = 60
+DUMP_TIMEOUT_SECONDS = 600
 PASSWORD_ENV = {
     "ld_s03_app": "FLOW2_S03_DB_PASSWORD",
     "ld_s03_migrator": "FLOW2_S03_FLYWAY_PASSWORD",
@@ -37,11 +42,11 @@ def sql_string(value):
     return "'" + value.replace("'", "''") + "'"
 
 
-def psql(container, admin, database, sql):
+def psql(container, admin, database, sql, timeout=PSQL_TIMEOUT_SECONDS):
     result = subprocess.run(
         ["docker", "exec", "-i", container, "psql", "-U", admin, "-d", database,
          "-X", "-A", "-t", "-v", "ON_ERROR_STOP=1"],
-        input=sql, text=True, capture_output=True, check=False,
+        input=sql, text=True, capture_output=True, check=False, timeout=timeout,
     )
     if result.returncode:
         # psql stderr may contain SQL context; never print it when SQL carries a password.
@@ -49,12 +54,21 @@ def psql(container, admin, database, sql):
     return result.stdout.strip()
 
 
-def docker_bytes(args, data=None):
+def docker_bytes(args, data=None, timeout=DUMP_TIMEOUT_SECONDS):
     result = subprocess.run(["docker", "exec", "-i", *args], input=data,
-                            capture_output=True, check=False)
+                            capture_output=True, check=False, timeout=timeout)
     if result.returncode:
         raise RuntimeError(f"Docker PostgreSQL command failed; exit={result.returncode}")
     return result.stdout
+
+
+def safe_backup_file(target, filename):
+    if Path(filename).name != filename or filename in ("", ".", ".."):
+        raise RuntimeError(f"Unsafe backup filename in manifest: {filename}")
+    candidate = (target / filename).resolve()
+    if candidate.parent != target:
+        raise RuntimeError(f"Manifest path escapes backup directory: {filename}")
+    return candidate
 
 
 def backup(container, admin, directory):
@@ -89,12 +103,15 @@ def backup(container, admin, directory):
 
 def restore(container, admin, directory):
     target = Path(directory).expanduser().resolve()
-    manifest = json.loads((target / "manifest.json").read_text())
+    manifest = json.loads((target / "manifest.json").read_text(encoding="utf-8"))
     names = manifest["databases"]
-    if "postgres" not in names:
+    if not isinstance(names, list) or "postgres" not in names:
         raise RuntimeError("Backup does not contain postgres database")
+    expected_files = {"globals.sql"} | {f"db-{index}.full.dump" for index in range(len(names))}
+    if set(manifest.get("sha256", {}).keys()) != expected_files:
+        raise RuntimeError("Backup manifest sha256 entries do not match expected archives")
     for filename, expected in manifest["sha256"].items():
-        data = (target / filename).read_bytes()
+        data = safe_backup_file(target, filename).read_bytes()
         if hashlib.sha256(data).hexdigest() != expected:
             raise RuntimeError(f"Backup checksum mismatch: {filename}")
     present = psql(container, admin, "postgres",
@@ -102,16 +119,18 @@ def restore(container, admin, directory):
                    "AND datname NOT LIKE 'template%' ORDER BY datname;").splitlines()
     if present != ["postgres"]:
         raise RuntimeError("Restore target must contain only postgres database")
-    source = (target / "globals.sql").read_text()
+    if "livingdocs_ai" in names:
+        verify_pgvector_available(container, admin)
+    source = (target / "globals.sql").read_text(encoding="utf-8")
     lines = [line for line in source.splitlines()
              if not (line.startswith(f"CREATE ROLE {admin};")
                      or line.startswith(f"ALTER ROLE {admin} "))]
     if len(source.splitlines()) - len(lines) != 2:
         raise RuntimeError("Bootstrap admin conflict cannot be resolved safely")
     docker_bytes([container, "psql", "-U", admin, "-d", "postgres", "-X", "-q",
-                  "-v", "ON_ERROR_STOP=1"], ("\n".join(lines) + "\n").encode())
+                  "-v", "ON_ERROR_STOP=1"], ("\n".join(lines) + "\n").encode("utf-8"))
     for index, name in enumerate(names):
-        data = (target / f"db-{index}.full.dump").read_bytes()
+        data = safe_backup_file(target, f"db-{index}.full.dump").read_bytes()
         args = [container, "pg_restore", "-U", admin, "--exit-on-error"]
         if name != "postgres":
             args += ["--create"]
@@ -123,20 +142,43 @@ def one(container, admin, database, sql):
     return psql(container, admin, database, sql).splitlines()[-1]
 
 
+def verify_pgvector_available(container, admin):
+    available = psql(
+        container, admin, "postgres",
+        "SELECT default_version FROM pg_available_extensions WHERE name='vector';",
+    )
+    if available != REQUIRED_VECTOR_VERSION:
+        raise RuntimeError(
+            f"Required pgvector extension {REQUIRED_VECTOR_VERSION} is unavailable "
+            f"(found: {available or 'missing'})"
+        )
+
+
 def role_state(container, admin, name):
     value = psql(container, admin, "postgres",
-                 f"SELECT rolcanlogin,rolsuper,rolbypassrls,rolcreaterole,rolcreatedb "
+                 "SELECT rolcanlogin,rolsuper,rolbypassrls,rolcreaterole,rolcreatedb,rolreplication "
                  f"FROM pg_roles WHERE rolname={sql_string(name)};")
     if not value:
         return None
-    if value != "t|f|f|f|f":
+    if value != "t|f|f|f|f|f":
         raise RuntimeError(f"Unexpected privileges or disabled login for {name}: {value}")
-    if name.startswith("ld_s05_"):
+    if name.startswith("ld_s03_") or name.startswith("ld_s05_"):
         memberships = psql(container, admin, "postgres",
                            "SELECT count(*) FROM pg_auth_members WHERE "
                            f"member=(SELECT oid FROM pg_roles WHERE rolname={sql_string(name)});")
         if memberships != "0":
             raise RuntimeError(f"Unexpected role membership for {name}")
+    return value
+
+
+def group_role_state(container, admin, name):
+    value = psql(container, admin, "postgres",
+                 "SELECT rolcanlogin,rolsuper,rolbypassrls,rolcreaterole,rolcreatedb,rolreplication "
+                 f"FROM pg_roles WHERE rolname={sql_string(name)};")
+    if not value:
+        return None
+    if value != "f|f|f|f|f|f":
+        raise RuntimeError(f"Unexpected privileges on group role {name}: {value}")
     return value
 
 
@@ -169,9 +211,12 @@ def main():
     if args.env_file:
         with open(args.env_file, encoding="utf-8") as source:
             for line in source:
-                if "=" not in line or line.lstrip().startswith("#"):
+                stripped = line.rstrip("\r\n").strip()
+                if "=" not in stripped or stripped.startswith("#"):
                     continue
-                key, value = line.strip().split("=", 1)
+                key, value = stripped.split("=", 1)
+                key = key.strip()
+                value = value.strip()
                 if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
                     value = value[1:-1]
                 local_config[key] = value
@@ -210,10 +255,30 @@ def main():
         restore(args.container, args.admin_user, args.restore_dir)
         return
 
+    server_version = int(one(args.container, args.admin_user, "postgres",
+                             "SHOW server_version_num;"))
+    if server_version < 170000:
+        raise RuntimeError(f"PostgreSQL 17+ required (found server_version_num={server_version})")
+    has_livingdocs = psql(args.container, args.admin_user, "postgres",
+                          "SELECT 1 FROM pg_database WHERE datname='livingdocs';")
+    if has_livingdocs != "1":
+        raise RuntimeError("Target server is missing required 'livingdocs' database")
+    verify_pgvector_available(args.container, args.admin_user)
+
     existing = {role: role_state(args.container, args.admin_user, role) for role in ROLE_NAMES}
     intelligence_owner = schema_owner(args.container, args.admin_user, "livingdocs", "intelligence")
     if intelligence_owner and intelligence_owner != "ld_s03_migrator":
         raise RuntimeError("Unexpected intelligence schema owner")
+    if intelligence_owner and existing["ld_s03_app"]:
+        s03_can_create = psql(args.container, args.admin_user, "livingdocs",
+                              "SELECT has_schema_privilege('ld_s03_app','intelligence','CREATE');")
+        if s03_can_create != "f":
+            raise RuntimeError("S03 app unexpectedly can CREATE in intelligence schema")
+    if existing["ld_s03_app"]:
+        s03_public_create = psql(args.container, args.admin_user, "livingdocs",
+                                 "SELECT has_schema_privilege('ld_s03_app','public','CREATE');")
+        if s03_public_create != "f":
+            raise RuntimeError("S03 app unexpectedly can CREATE in public schema")
     ai_db = psql(args.container, args.admin_user, "postgres",
                  "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='livingdocs_ai';")
     if ai_db and ai_db != "ld_s05_migrator":
@@ -227,9 +292,14 @@ def main():
                               "SELECT has_schema_privilege('ld_s05_app','ai','CREATE');")
             if can_create != "f":
                 raise RuntimeError("S05 app unexpectedly can CREATE in ai schema")
+        if existing["ld_s05_app"]:
+            s05_public_create = psql(args.container, args.admin_user, "livingdocs_ai",
+                                     "SELECT has_schema_privilege('ld_s05_app','public','CREATE');")
+            if s05_public_create != "f":
+                raise RuntimeError("S05 app unexpectedly can CREATE in public schema")
         vector_version = psql(args.container, args.admin_user, "livingdocs_ai",
                               "SELECT extversion FROM pg_extension WHERE extname='vector';")
-        if vector_version and vector_version != "0.8.7":
+        if vector_version and vector_version != REQUIRED_VECTOR_VERSION:
             raise RuntimeError("Unexpected vector extension version")
     print("existing roles:", ", ".join(k for k, v in existing.items() if v) or "none")
     print("intelligence schema:", intelligence_owner or "missing")
@@ -247,6 +317,7 @@ def main():
         psql(args.container, args.admin_user, "livingdocs",
              "CREATE SCHEMA intelligence AUTHORIZATION ld_s03_migrator;")
     psql(args.container, args.admin_user, "livingdocs",
+         "REVOKE CREATE ON SCHEMA public FROM PUBLIC; "
          "GRANT USAGE ON SCHEMA intelligence TO ld_s03_app;")
     if not ai_db:
         psql(args.container, args.admin_user, "postgres",
@@ -263,18 +334,20 @@ def main():
          "REVOKE ALL ON DATABASE livingdocs_ai FROM PUBLIC; "
          "GRANT CONNECT ON DATABASE livingdocs_ai TO ld_s05_app,ld_s05_migrator;")
 
-    # Preserve only approved Flow 1 service logins and the three named, active
-    # operator logins. Do not enable or grant a disabled operator.
+    # Preserve approved Flow 1 service logins and canonical S01 NOLOGIN privilege
+    # groups (ld_s01_provisioner, ld_s01_bootstrap); active operators inherit CONNECT
+    # via S01 group membership without hardcoding operator names or enabling revoked logins.
     grants = [role for role in FLOW1_CONNECT
               if role_state(args.container, args.admin_user, role)]
-    for role in OPERATOR_CONNECT:
-        if role_state(args.container, args.admin_user, role):
-            grants.append(role)
-    psql(args.container, args.admin_user, "postgres",
-         "GRANT CONNECT ON DATABASE livingdocs TO " + ",".join(grants) + "; "
-         "REVOKE CONNECT ON DATABASE livingdocs FROM PUBLIC;")
+    for group_role in S01_GROUP_CONNECT:
+        if group_role_state(args.container, args.admin_user, group_role):
+            grants.append(group_role)
+    if grants:
+        psql(args.container, args.admin_user, "postgres",
+             "GRANT CONNECT ON DATABASE livingdocs TO " + ",".join(grants) + "; "
+             "REVOKE CONNECT ON DATABASE livingdocs FROM PUBLIC;")
     if one(args.container, args.admin_user, "livingdocs_ai",
-           "SELECT extversion FROM pg_extension WHERE extname='vector';") != "0.8.7":
+           "SELECT extversion FROM pg_extension WHERE extname='vector';") != REQUIRED_VECTOR_VERSION:
         raise RuntimeError("vector extension verification failed")
     print("Flow 2 database foundation applied; existing credentials unchanged")
 
@@ -282,6 +355,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (RuntimeError, ValueError, OSError) as exc:
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         sys.exit(1)
