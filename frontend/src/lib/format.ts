@@ -46,6 +46,37 @@ export function utf8ByteLength(value: string): number {
 }
 
 /**
+ * Formats an uppercase enum token into concise human-readable product English.
+ */
+export function formatWorkflowLabel(value: string | null | undefined): string {
+  if (!value) {
+    return "—";
+  }
+  switch (value) {
+    case "IN_REVIEW":
+      return "In Review";
+    case "STAFF_REVIEW":
+      return "Staff Review";
+    case "MANAGER_APPROVAL":
+      return "Manager Approval";
+    case "NEEDS_REVALIDATION":
+      return "Needs Revalidation";
+    case "RETURN_FOR_REVISION":
+      return "Returned for Revision";
+    case "TRACKED_BRANCH":
+      return "Branch";
+    case "PR":
+      return "Pull Request";
+    default:
+      return value
+        .toLowerCase()
+        .split("_")
+        .map((part) => (part.length > 0 ? part[0].toUpperCase() + part.slice(1) : ""))
+        .join(" ");
+  }
+}
+
+/**
  * Maps status and verification strings to semantic Lozenge tones.
  */
 export function statusTone(value: string): "success" | "pending" | "danger" | "neutral" {
