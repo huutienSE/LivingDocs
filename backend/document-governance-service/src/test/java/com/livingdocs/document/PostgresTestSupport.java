@@ -42,6 +42,7 @@ public abstract class PostgresTestSupport {
 
     static Map<String, Object> properties() {
         return Map.ofEntries(
+                Map.entry("livingdocs.source.enabled", false),
                 // Pin the current shared namespace as well as legacy review properties below.
                 // Local configuration must never redirect component tests to real S01 authority.
                 Map.entry("livingdocs.authorization.access-context-uri", ReviewAuthorityTestServer.uri()),
