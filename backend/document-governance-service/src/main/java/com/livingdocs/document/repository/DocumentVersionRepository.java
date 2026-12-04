@@ -25,6 +25,11 @@ public class DocumentVersionRepository {
                 .setParameter("tenant", tenantId.toString()).getSingleResult();
     }
 
+    public void setQueryTimeout(int milliseconds) {
+        entities.createNativeQuery("SELECT set_config('statement_timeout', :timeout, true)", String.class)
+                .setParameter("timeout", Integer.toString(milliseconds)).getSingleResult();
+    }
+
     public Optional<DocumentVersion> find(UUID id, UUID tenantId, boolean forUpdate) {
         // Intentional native SQL: separate UPDATE/SHARE locks also freeze authorization scope.
         var scopes = entities.createNativeQuery("""
@@ -68,5 +73,26 @@ public class DocumentVersionRepository {
         query.setParameter("tenant", tenantId).setParameter("version", versionId);
         query.setParameterList("evidence", evidenceIds);
         return ((Number) query.getSingleResult()).longValue() == evidenceIds.size();
+    }
+
+    public DocumentVersion contentEdited(DocumentVersion before) {
+        return incrementContentRevision(before, DocumentState.IN_REVIEW, ReviewStage.STAFF_REVIEW);
+    }
+
+    public DocumentVersion draftContentEdited(DocumentVersion before) {
+        return incrementContentRevision(before, DocumentState.DRAFT, null);
+    }
+
+    /** Content edits keep workflow unchanged but must advance the optimistic-lock revision. */
+    private DocumentVersion incrementContentRevision(DocumentVersion before, DocumentState state, ReviewStage stage) {
+        var row = versions.findById(before.id()).orElseThrow(DocumentVersionNotFoundException::new);
+        if (!row.getTenantId().equals(before.tenantId()) || row.getRevision() != before.revision()
+                || row.getState() != state || row.getReviewStage() != stage)
+            throw new ReviewRevisionConflictException();
+        // The caller already holds the version/scope locks. Hibernate owns the @Version increment.
+        entities.lock(row, jakarta.persistence.LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        versions.flush();
+        if (row.getRevision() != before.revision() + 1) throw new ReviewRevisionConflictException();
+        return find(before.id(), before.tenantId(), false).orElseThrow(DocumentVersionNotFoundException::new);
     }
 }
