@@ -13,6 +13,27 @@ export const queryKeys = {
     ["tenants", tenantId, "workspaces", workspaceId, "roles"] as const,
   workspaceGrants: (tenantId: string, workspaceId: string) =>
     ["tenants", tenantId, "workspaces", workspaceId, "grants"] as const,
+  documentDetail: (documentId: string) => ["documents", documentId] as const,
+  documentVersions: (documentId: string, page?: number, size?: number) =>
+    page === undefined
+      ? (["documents", documentId, "versions"] as const)
+      : (["documents", documentId, "versions", page, size] as const),
+  documentVersion: (versionId: string) => ["document-versions", versionId] as const,
+  documentEvidence: (versionId: string, page?: number, size?: number) =>
+    page === undefined
+      ? (["document-versions", versionId, "evidence"] as const)
+      : (["document-versions", versionId, "evidence", page, size] as const),
+  reviewQueue: (filters?: Record<string, unknown>) =>
+    filters ? (["review-queue", filters] as const) : (["review-queue"] as const),
+  reviewContext: (versionId: string) => ["document-versions", versionId, "review-context"] as const,
+  reviewComments: (versionId: string, page?: number, size?: number) =>
+    page === undefined
+      ? (["document-versions", versionId, "review-comments"] as const)
+      : (["document-versions", versionId, "review-comments", page, size] as const),
+  reviewHistory: (versionId: string, page?: number, size?: number) =>
+    page === undefined
+      ? (["document-versions", versionId, "review-history"] as const)
+      : (["document-versions", versionId, "review-history", page, size] as const),
 };
 
 /**
