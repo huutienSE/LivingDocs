@@ -264,6 +264,9 @@ services:
       OLLAMA_BASE_URL: http://ollama:11434
       VECTOR_DB_HOST: postgres
       VECTOR_DB_PORT: "5432"
+      VECTOR_DB_NAME: ${FLOW2_S05_DB_NAME:-livingdocs_ai}
+      VECTOR_DB_USER: ${FLOW2_S05_DB_USER:-ld_s05_app}
+      VECTOR_DB_PASSWORD: ${FLOW2_S05_APP_PASSWORD:-}
     healthcheck:
       test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)" ]
       interval: 10s
@@ -286,6 +289,8 @@ services:
 
 volumes:
   postgres_data:
+    name: ${POSTGRES_DATA_VOLUME:-livingdocs_postgres_data}
+    external: true
   kafka_data:
   ollama_models:
     name: livingdocs_phasea_ollama
