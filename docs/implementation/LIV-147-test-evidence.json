@@ -1,0 +1,921 @@
+{
+  "task": "LIV-147",
+  "api": "API-117",
+  "business": "review-comments-read",
+  "verificationStartedAt": "2026-12-04T07:56:32.552732+00:00",
+  "verificationFinalizedAt": "2026-12-04T08:09:20.762673+00:00",
+  "exportedAt": "2026-12-04T08:24:09.767355+00:00",
+  "exportOnlyNoTestsRerun": true,
+  "sharedEvidence": {
+    "file": "staff-review-integration-evidence.json",
+    "sha256": "df40e1a77a16e67b9f0a6c2bed6d937060e5d0aa396bd72d5279398d4d72cc1d",
+    "hashNormalization": "UTF-8, line endings normalized to LF"
+  },
+  "report": "LIV-147-review-comments-read-implementation.md",
+  "baseline": {
+    "branch": "feature/LIV-144-s04-staff-review-queue",
+    "sourceCommit": "324729befe2c6fbbb495a678ee2640abb15aba76",
+    "productionSourceChanges": false,
+    "newWork": "Real-service integration runner, six-API Newman collection, report and evidence; no decision endpoint changes",
+    "componentVerification": {
+      "tests": 255,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "finishedAt": "2026-12-04T14:37:52+07:00",
+      "log": "backend/document-governance-service/target/liv144-149-merged-verify-20261204.log"
+    },
+    "executionPhases": [
+      "Initial complete run including operational faults and Newman",
+      "Supplemental query/media/method/version-isolation and real repository-grant revocation on the same API-created resources"
+    ]
+  },
+  "summary": {
+    "runnerRequests": 30,
+    "responseStatuses": {
+      "200": 10,
+      "401": 4,
+      "403": 6,
+      "404": 1,
+      "400": 4,
+      "503": 1,
+      "500": 1,
+      "406": 1,
+      "405": 2
+    },
+    "endpointChecks": 40,
+    "failedEndpointChecks": 0,
+    "newmanRequests": 4,
+    "newmanAssertions": 18,
+    "failedNewmanAssertions": 0,
+    "componentTests": 14
+  },
+  "requests": [
+    {
+      "sourceRequestIndex": 19,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 200,
+      "code": "REVIEW_COMMENTS_LOADED",
+      "durationMs": 63
+    },
+    {
+      "sourceRequestIndex": 23,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 200,
+      "code": "REVIEW_COMMENTS_LOADED",
+      "durationMs": 62
+    },
+    {
+      "sourceRequestIndex": 24,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments?page=0&size=1",
+      "status": 200,
+      "code": "REVIEW_COMMENTS_LOADED",
+      "durationMs": 63
+    },
+    {
+      "sourceRequestIndex": 25,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments?page=1&size=1",
+      "status": 200,
+      "code": "REVIEW_COMMENTS_LOADED",
+      "durationMs": 62
+    },
+    {
+      "sourceRequestIndex": 26,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments?page=2&size=1",
+      "status": 200,
+      "code": "REVIEW_COMMENTS_LOADED",
+      "durationMs": 47
+    },
+    {
+      "sourceRequestIndex": 30,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 200,
+      "code": "REVIEW_COMMENTS_LOADED",
+      "durationMs": 62
+    },
+    {
+      "sourceRequestIndex": 51,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 401,
+      "code": null,
+      "durationMs": 31
+    },
+    {
+      "sourceRequestIndex": 52,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 401,
+      "code": null,
+      "durationMs": 31
+    },
+    {
+      "sourceRequestIndex": 53,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 401,
+      "code": "UNAUTHENTICATED",
+      "durationMs": 32
+    },
+    {
+      "sourceRequestIndex": 54,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 401,
+      "code": "UNAUTHENTICATED",
+      "durationMs": 15
+    },
+    {
+      "sourceRequestIndex": 55,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 200,
+      "code": "REVIEW_COMMENTS_LOADED",
+      "durationMs": 63
+    },
+    {
+      "sourceRequestIndex": 74,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 109
+    },
+    {
+      "sourceRequestIndex": 81,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 31
+    },
+    {
+      "sourceRequestIndex": 90,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/d6d1dd4b-aac0-4342-bbd1-35d29dd7f289/review-comments",
+      "status": 404,
+      "code": "DOCUMENT_VERSION_NOT_FOUND",
+      "durationMs": 109
+    },
+    {
+      "sourceRequestIndex": 91,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/not-a-uuid/review-comments",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 16
+    },
+    {
+      "sourceRequestIndex": 92,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments?foo=bar",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 31
+    },
+    {
+      "sourceRequestIndex": 93,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments?size=0",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 63
+    },
+    {
+      "sourceRequestIndex": 94,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments?size=1&size=2",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 32
+    },
+    {
+      "sourceRequestIndex": 139,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 94
+    },
+    {
+      "sourceRequestIndex": 149,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 503,
+      "code": "AUTHORIZATION_UNAVAILABLE",
+      "durationMs": 2031
+    },
+    {
+      "sourceRequestIndex": 158,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 1594
+    },
+    {
+      "sourceRequestIndex": 166,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 500,
+      "code": "PERSISTENCE_ERROR",
+      "durationMs": 2187
+    },
+    {
+      "sourceRequestIndex": 176,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 200,
+      "code": "REVIEW_COMMENTS_LOADED",
+      "durationMs": 110
+    },
+    {
+      "sourceRequestIndex": 181,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 200,
+      "code": "REVIEW_COMMENTS_LOADED",
+      "durationMs": 391
+    },
+    {
+      "sourceRequestIndex": 237,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 406,
+      "code": "NOT_ACCEPTABLE",
+      "durationMs": 31
+    },
+    {
+      "sourceRequestIndex": 238,
+      "api": "API-117",
+      "method": "DELETE",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 405,
+      "code": "METHOD_NOT_ALLOWED",
+      "durationMs": 31
+    },
+    {
+      "sourceRequestIndex": 241,
+      "api": "API-117",
+      "method": "DELETE",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 405,
+      "code": "METHOD_NOT_ALLOWED",
+      "durationMs": 16
+    },
+    {
+      "sourceRequestIndex": 251,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/d729e462-2202-4fd9-b5bf-ebe423c01b67/review-comments",
+      "status": 200,
+      "code": "REVIEW_COMMENTS_LOADED",
+      "durationMs": 110
+    },
+    {
+      "sourceRequestIndex": 264,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 187
+    },
+    {
+      "sourceRequestIndex": 274,
+      "api": "API-117",
+      "method": "GET",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/review-comments",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 79
+    }
+  ],
+  "checks": [
+    {
+      "sourceCheckIndex": 20,
+      "name": "API-117 initially empty",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 21,
+      "name": "API-117 empty total",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 29,
+      "name": "API-117 reads API-118 output",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117",
+        "API-118"
+      ]
+    },
+    {
+      "sourceCheckIndex": 30,
+      "name": "API-117 exact message/section/actor/time readback",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 31,
+      "name": "API-117 stable page",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 32,
+      "name": "API-117 page total",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 33,
+      "name": "API-117 stable page",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 34,
+      "name": "API-117 page total",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 35,
+      "name": "API-117 stable page",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 36,
+      "name": "API-117 page total",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 37,
+      "name": "API-117 no duplicate or missing comments",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 43,
+      "name": "API-117 after minor edit",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 44,
+      "name": "API-117 keeps historical anchors without remap",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 79,
+      "name": "API-117 JWT denied at http://127.0.0.1:8080",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 80,
+      "name": "API-117 JWT denied at http://127.0.0.1:8080",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 81,
+      "name": "API-117 JWT denied at https://127.0.0.1:8084",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 82,
+      "name": "API-117 direct authentication Problem",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 83,
+      "name": "API-117 JWT denied at https://127.0.0.1:8084",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 84,
+      "name": "API-117 direct authentication Problem",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 85,
+      "name": "API-117 Developer with document read is allowed",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 110,
+      "name": "API-117 noTenant denied",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 117,
+      "name": "API-117 deniedStaff denied",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 126,
+      "name": "review-comments inaccessible UUID",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 127,
+      "name": "review-comments invalid version UUID",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 128,
+      "name": "review-comments invalid query foo=bar",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 129,
+      "name": "review-comments invalid query size=0",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 130,
+      "name": "review-comments invalid query size=1&size=2",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 177,
+      "name": "API-117 actual revoked role denies existing JWT",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 190,
+      "name": "API-117 fail closed during s01Container",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 191,
+      "name": "API-117 outage Problem",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 205,
+      "name": "API-117 fail closed during s02Container",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 206,
+      "name": "API-117 outage Problem",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 216,
+      "name": "review-comments DB timeout sanitized",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 229,
+      "name": "review-comments persisted after S04 restart",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 280,
+      "name": "API-117 response media rejected",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 281,
+      "name": "API-117 unsupported method direct S04",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 294,
+      "name": "API-117 different version stays empty",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 295,
+      "name": "API-117 no cross-version comment leak",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 311,
+      "name": "API-117 actual revoked role denies existing JWT",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    },
+    {
+      "sourceCheckIndex": 323,
+      "name": "API-117 revoked repository grant denies existing JWT",
+      "result": "PASS",
+      "relatedApis": [
+        "API-117"
+      ]
+    }
+  ],
+  "newmanExecutions": [
+    {
+      "name": "API-117 empty comments",
+      "status": 200,
+      "assertions": [
+        {
+          "name": "HTTP 200",
+          "passed": true
+        },
+        {
+          "name": "Correlation",
+          "passed": true
+        },
+        {
+          "name": "Success envelope",
+          "passed": true
+        },
+        {
+          "name": "No cache",
+          "passed": true
+        },
+        {
+          "name": "Initially empty",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "name": "API-117 read exact feedback",
+      "status": 200,
+      "assertions": [
+        {
+          "name": "HTTP 200",
+          "passed": true
+        },
+        {
+          "name": "Correlation",
+          "passed": true
+        },
+        {
+          "name": "Success envelope",
+          "passed": true
+        },
+        {
+          "name": "No cache",
+          "passed": true
+        },
+        {
+          "name": "Exact API-118 readback",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "name": "API-117 historical anchor preserved after edit",
+      "status": 200,
+      "assertions": [
+        {
+          "name": "HTTP 200",
+          "passed": true
+        },
+        {
+          "name": "Correlation",
+          "passed": true
+        },
+        {
+          "name": "Success envelope",
+          "passed": true
+        },
+        {
+          "name": "No cache",
+          "passed": true
+        },
+        {
+          "name": "Opaque anchor unchanged",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "name": "API-117 rejects invalid page budget",
+      "status": 400,
+      "assertions": [
+        {
+          "name": "HTTP 400",
+          "passed": true
+        },
+        {
+          "name": "Correlation",
+          "passed": true
+        },
+        {
+          "name": "Problem envelope",
+          "passed": true
+        }
+      ]
+    }
+  ],
+  "componentSuites": [
+    {
+      "suite": "ReviewCommentsApiIntegrationTest",
+      "sourceReport": "TEST-com.livingdocs.document.ReviewCommentsApiIntegrationTest.xml",
+      "sourceReportSha256": "0e35d885b77b1298aeb364698139b076c349039c21d9229e6bbf3a7b113c6263",
+      "suiteTimestamp": null,
+      "tests": 13,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "ReviewCommentsRestartIntegrationTest",
+      "sourceReport": "TEST-com.livingdocs.document.ReviewCommentsRestartIntegrationTest.xml",
+      "sourceReportSha256": "0c91132b01fbb7b2cc51b1e3804b125daedbe815d6b0e7ba5a39d1d6ac20f182",
+      "suiteTimestamp": null,
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "upstreamOutageResults": [
+    {
+      "dependency": "s01Container",
+      "dbUnchanged": true,
+      "result": {
+        "api": "API-117",
+        "status": 503,
+        "code": "AUTHORIZATION_UNAVAILABLE"
+      }
+    },
+    {
+      "dependency": "s02Container",
+      "dbUnchanged": true,
+      "result": {
+        "api": "API-117",
+        "status": 403,
+        "code": "REVIEW_FORBIDDEN"
+      }
+    }
+  ],
+  "sharedCheckSourceIndices": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    107,
+    114,
+    159,
+    165,
+    166,
+    167,
+    168,
+    169,
+    170,
+    171,
+    173,
+    174,
+    181,
+    182,
+    183,
+    184,
+    198,
+    199,
+    213,
+    214,
+    219,
+    231,
+    232,
+    233,
+    234,
+    263,
+    264,
+    265,
+    266,
+    298,
+    299,
+    300,
+    301,
+    302,
+    303,
+    304,
+    305,
+    307,
+    308,
+    315,
+    316,
+    317,
+    318,
+    319,
+    320,
+    327,
+    328,
+    329,
+    330,
+    331
+  ],
+  "crossApiCheckSourceIndices": [],
+  "sharedTraceReferences": {
+    "dbReadback": "#/dbReadback",
+    "revocationRollbackRestart": "#/operational",
+    "runtime": "#/runtime",
+    "findings": "#/operationalFindings",
+    "testInput": "#/resources"
+  },
+  "blockersAndLimits": [
+    {
+      "area": "Repository-free",
+      "apis": [
+        "API-115",
+        "API-116",
+        "API-117",
+        "API-118",
+        "API-119",
+        "API-121"
+      ],
+      "status": "OUTSIDE_CURRENT_INPUT_CONTRACT",
+      "missing": "Current authoring and fresh DOCUMENT_* require repository; no live repository-free result claimed"
+    },
+    {
+      "area": "Cross-tenant/repository live data",
+      "apis": [
+        "API-116",
+        "API-117",
+        "API-118",
+        "API-119",
+        "API-121"
+      ],
+      "status": "LIVE_DATA_NOT_AVAILABLE",
+      "missing": "Second actual candidate with independent tenant/repository/binding/grants",
+      "coverage": "Component RLS/pool isolation; live unknown UUID, scope filters, cross-version separation and role/grant revoke verified"
+    },
+    {
+      "area": "Gateway errors",
+      "apis": [
+        "API-115",
+        "API-116",
+        "API-117",
+        "API-118",
+        "API-119",
+        "API-121"
+      ],
+      "status": "EXTERNAL_FINDING",
+      "missing": "RFC9457 body for Gateway 401 and cold JWKS error handling; direct S04 envelope verified"
+    },
+    {
+      "area": "FE/performance/CI/Owner acceptance",
+      "apis": [
+        "API-115",
+        "API-116",
+        "API-117",
+        "API-118",
+        "API-119",
+        "API-121"
+      ],
+      "status": "NOT_RUN",
+      "missing": "Not part of local API evidence; no new remote CI/review/acceptance claim"
+    }
+  ],
+  "countingRules": [
+    "Requests/checks belong to this endpoint based on exact API labels or known producer labels.",
+    "Cross-API assertions are owned by their first named endpoint and referenced by other participating endpoints.",
+    "Shared setup, DB invariants and operational recovery are references, not exclusive endpoint check counts.",
+    "Component suites use controlled test authority/data; they are not real S01/S02 live evidence.",
+    "The shared 255-test S04 regression is not counted as 255 tests for this API.",
+    "All component/live results predate this export; renaming/export did not execute new tests."
+  ]
+}
