@@ -8,6 +8,7 @@ export interface SessionDocumentEntry {
   latestVersionId?: string | null;
 }
 
+const EMPTY_DOCUMENTS: SessionDocumentEntry[] = [];
 const documentsByWorkspace = new Map<string, SessionDocumentEntry[]>();
 const listeners = new Set<() => void>();
 
@@ -21,7 +22,17 @@ function notify(): void {
  * Records or updates a workspace document in memory until S04 API-099 list endpoint is available.
  */
 export function rememberSessionDocument(entry: SessionDocumentEntry): void {
-  const existing = documentsByWorkspace.get(entry.workspaceId) ?? [];
+  const existing = documentsByWorkspace.get(entry.workspaceId) ?? EMPTY_DOCUMENTS;
+  const current = existing[0];
+  if (
+    current &&
+    current.documentId === entry.documentId &&
+    current.title === entry.title &&
+    current.status === entry.status &&
+    current.latestVersionId === entry.latestVersionId
+  ) {
+    return;
+  }
   const next = [entry, ...existing.filter((item) => item.documentId !== entry.documentId)];
   documentsByWorkspace.set(entry.workspaceId, next);
   notify();
@@ -31,7 +42,7 @@ export function rememberSessionDocument(entry: SessionDocumentEntry): void {
  * Lists in-memory session documents for a workspace, newest first.
  */
 export function getSessionDocuments(workspaceId: string): SessionDocumentEntry[] {
-  return documentsByWorkspace.get(workspaceId) ?? [];
+  return documentsByWorkspace.get(workspaceId) ?? EMPTY_DOCUMENTS;
 }
 
 /**
