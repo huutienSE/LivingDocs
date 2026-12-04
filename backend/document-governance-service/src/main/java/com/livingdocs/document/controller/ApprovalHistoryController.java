@@ -12,7 +12,6 @@ import com.livingdocs.document.security.StaffReadAccessResolver;
 import com.livingdocs.document.service.ApprovalHistoryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -46,9 +45,6 @@ public class ApprovalHistoryController {
 
     @GetMapping(value = "/{versionId}/approval-history", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "api125_get", summary = "Approval history and current workflow status within document scope")
-    @Parameter(name = "X-Correlation-ID", in = ParameterIn.HEADER, required = false,
-            description = "1-64 ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit; otherwise a UUID is generated.",
-            schema = @Schema(type = "string"))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Chronological scoped manager approval history and current version status",
                     headers = {
