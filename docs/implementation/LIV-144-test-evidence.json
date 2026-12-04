@@ -1,0 +1,1287 @@
+{
+  "task": "LIV-144",
+  "api": "API-115",
+  "business": "staff-review-queue",
+  "verificationStartedAt": "2026-12-04T07:56:32.552732+00:00",
+  "verificationFinalizedAt": "2026-12-04T08:09:20.762673+00:00",
+  "exportedAt": "2026-12-04T08:24:09.749758+00:00",
+  "exportOnlyNoTestsRerun": true,
+  "sharedEvidence": {
+    "file": "staff-review-integration-evidence.json",
+    "sha256": "df40e1a77a16e67b9f0a6c2bed6d937060e5d0aa396bd72d5279398d4d72cc1d",
+    "hashNormalization": "UTF-8, line endings normalized to LF"
+  },
+  "report": "LIV-144-staff-review-queue-implementation.md",
+  "baseline": {
+    "branch": "feature/LIV-144-s04-staff-review-queue",
+    "sourceCommit": "324729befe2c6fbbb495a678ee2640abb15aba76",
+    "productionSourceChanges": false,
+    "newWork": "Real-service integration runner, six-API Newman collection, report and evidence; no decision endpoint changes",
+    "componentVerification": {
+      "tests": 255,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "finishedAt": "2026-12-04T14:37:52+07:00",
+      "log": "backend/document-governance-service/target/liv144-149-merged-verify-20261204.log"
+    },
+    "executionPhases": [
+      "Initial complete run including operational faults and Newman",
+      "Supplemental query/media/method/version-isolation and real repository-grant revocation on the same API-created resources"
+    ]
+  },
+  "summary": {
+    "runnerRequests": 64,
+    "responseStatuses": {
+      "200": 26,
+      "401": 8,
+      "403": 14,
+      "503": 1,
+      "500": 1,
+      "400": 12,
+      "406": 1,
+      "405": 1
+    },
+    "endpointChecks": 57,
+    "failedEndpointChecks": 0,
+    "newmanRequests": 1,
+    "newmanAssertions": 5,
+    "failedNewmanAssertions": 0,
+    "componentTests": 13
+  },
+  "requests": [
+    {
+      "sourceRequestIndex": 14,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&repositoryConnectionId=06d6e4a7-4c0d-5c22-85e9-66af16d7b50b&page=0&size=100",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 62
+    },
+    {
+      "sourceRequestIndex": 41,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 401,
+      "code": null,
+      "durationMs": 0
+    },
+    {
+      "sourceRequestIndex": 42,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 401,
+      "code": null,
+      "durationMs": 0
+    },
+    {
+      "sourceRequestIndex": 43,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 401,
+      "code": "UNAUTHENTICATED",
+      "durationMs": 31
+    },
+    {
+      "sourceRequestIndex": 44,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 401,
+      "code": "UNAUTHENTICATED",
+      "durationMs": 31
+    },
+    {
+      "sourceRequestIndex": 45,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 63
+    },
+    {
+      "sourceRequestIndex": 72,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 78
+    },
+    {
+      "sourceRequestIndex": 79,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 47
+    },
+    {
+      "sourceRequestIndex": 137,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 47
+    },
+    {
+      "sourceRequestIndex": 147,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 503,
+      "code": "AUTHORIZATION_UNAVAILABLE",
+      "durationMs": 2015
+    },
+    {
+      "sourceRequestIndex": 154,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&size=1",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 2250
+    },
+    {
+      "sourceRequestIndex": 156,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 1578
+    },
+    {
+      "sourceRequestIndex": 163,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&size=1",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 1750
+    },
+    {
+      "sourceRequestIndex": 164,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&size=1",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 171
+    },
+    {
+      "sourceRequestIndex": 168,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 500,
+      "code": "PERSISTENCE_ERROR",
+      "durationMs": 2203
+    },
+    {
+      "sourceRequestIndex": 179,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&size=1",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 2000
+    },
+    {
+      "sourceRequestIndex": 185,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&repositoryConnectionId=06d6e4a7-4c0d-5c22-85e9-66af16d7b50b&sort=REPOSITORY&direction=ASC&size=100",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 187
+    },
+    {
+      "sourceRequestIndex": 186,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&repositoryConnectionId=06d6e4a7-4c0d-5c22-85e9-66af16d7b50b&sort=REPOSITORY&direction=ASC&size=100",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 157
+    },
+    {
+      "sourceRequestIndex": 187,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&repositoryConnectionId=06d6e4a7-4c0d-5c22-85e9-66af16d7b50b&sort=REPOSITORY&direction=DESC&size=100",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 156
+    },
+    {
+      "sourceRequestIndex": 188,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&repositoryConnectionId=06d6e4a7-4c0d-5c22-85e9-66af16d7b50b&sort=REPOSITORY&direction=DESC&size=100",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 156
+    },
+    {
+      "sourceRequestIndex": 189,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&repositoryConnectionId=06d6e4a7-4c0d-5c22-85e9-66af16d7b50b&sort=TEMPLATE&direction=ASC&size=100",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 485
+    },
+    {
+      "sourceRequestIndex": 190,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&repositoryConnectionId=06d6e4a7-4c0d-5c22-85e9-66af16d7b50b&sort=TEMPLATE&direction=ASC&size=100",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 78
+    },
+    {
+      "sourceRequestIndex": 191,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&repositoryConnectionId=06d6e4a7-4c0d-5c22-85e9-66af16d7b50b&sort=TEMPLATE&direction=DESC&size=100",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 93
+    },
+    {
+      "sourceRequestIndex": 192,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&repositoryConnectionId=06d6e4a7-4c0d-5c22-85e9-66af16d7b50b&sort=TEMPLATE&direction=DESC&size=100",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 79
+    },
+    {
+      "sourceRequestIndex": 193,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&repositoryConnectionId=06d6e4a7-4c0d-5c22-85e9-66af16d7b50b&sort=DRIFT_SEVERITY&direction=ASC&size=100",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 62
+    },
+    {
+      "sourceRequestIndex": 194,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&repositoryConnectionId=06d6e4a7-4c0d-5c22-85e9-66af16d7b50b&sort=DRIFT_SEVERITY&direction=ASC&size=100",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 125
+    },
+    {
+      "sourceRequestIndex": 195,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&repositoryConnectionId=06d6e4a7-4c0d-5c22-85e9-66af16d7b50b&sort=DRIFT_SEVERITY&direction=DESC&size=100",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 63
+    },
+    {
+      "sourceRequestIndex": 196,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&repositoryConnectionId=06d6e4a7-4c0d-5c22-85e9-66af16d7b50b&sort=DRIFT_SEVERITY&direction=DESC&size=100",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 93
+    },
+    {
+      "sourceRequestIndex": 197,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&repositoryConnectionId=06d6e4a7-4c0d-5c22-85e9-66af16d7b50b&sort=SUBMISSION_DATE&direction=ASC&size=100",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 94
+    },
+    {
+      "sourceRequestIndex": 198,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&repositoryConnectionId=06d6e4a7-4c0d-5c22-85e9-66af16d7b50b&sort=SUBMISSION_DATE&direction=ASC&size=100",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 188
+    },
+    {
+      "sourceRequestIndex": 199,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&repositoryConnectionId=06d6e4a7-4c0d-5c22-85e9-66af16d7b50b&sort=SUBMISSION_DATE&direction=DESC&size=100",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 78
+    },
+    {
+      "sourceRequestIndex": 200,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=d3de8461-207e-46a2-b952-d383ad1235f7&repositoryConnectionId=06d6e4a7-4c0d-5c22-85e9-66af16d7b50b&sort=SUBMISSION_DATE&direction=DESC&size=100",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 78
+    },
+    {
+      "sourceRequestIndex": 201,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?size=1",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 62
+    },
+    {
+      "sourceRequestIndex": 202,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?size=1&page=1",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 141
+    },
+    {
+      "sourceRequestIndex": 203,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?templateId=6189e6af-b28b-447d-81d3-7ea7abb8c70a",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 125
+    },
+    {
+      "sourceRequestIndex": 204,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?driftSeverity=HIGH&submittedFrom=2026-12-04T07%3A56%3A32.552732%2B00%3A00",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 94
+    },
+    {
+      "sourceRequestIndex": 205,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?submittedFrom=2099-01-01T00%3A00%3A00Z",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 78
+    },
+    {
+      "sourceRequestIndex": 206,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?page=1000000",
+      "status": 200,
+      "code": "REVIEW_QUEUE_LOADED",
+      "durationMs": 110
+    },
+    {
+      "sourceRequestIndex": 207,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?size=0",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 31
+    },
+    {
+      "sourceRequestIndex": 208,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?size=101",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 93
+    },
+    {
+      "sourceRequestIndex": 209,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?page=-1",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 94
+    },
+    {
+      "sourceRequestIndex": 210,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?sort=title",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 125
+    },
+    {
+      "sourceRequestIndex": 211,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?direction=down",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 94
+    },
+    {
+      "sourceRequestIndex": 212,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=bad",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 94
+    },
+    {
+      "sourceRequestIndex": 213,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?submittedFrom=bad",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 109
+    },
+    {
+      "sourceRequestIndex": 214,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?submittedFrom=2099-01-01T00%3A00%3A00Z&submittedTo=2000-01-01T00%3A00%3A00Z",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 125
+    },
+    {
+      "sourceRequestIndex": 215,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?foo=bar",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 47
+    },
+    {
+      "sourceRequestIndex": 216,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?size=1&size=2",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 78
+    },
+    {
+      "sourceRequestIndex": 217,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?templateId=",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 32
+    },
+    {
+      "sourceRequestIndex": 218,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?size=2&page=2147483647",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 125
+    },
+    {
+      "sourceRequestIndex": 219,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?workspaceId=1f94267a-e2bc-49eb-bceb-658e041a3001",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 93
+    },
+    {
+      "sourceRequestIndex": 220,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue?repositoryConnectionId=c45c113b-7f11-4746-9eae-5153cffd3801",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 63
+    },
+    {
+      "sourceRequestIndex": 221,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 47
+    },
+    {
+      "sourceRequestIndex": 223,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 94
+    },
+    {
+      "sourceRequestIndex": 225,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 78
+    },
+    {
+      "sourceRequestIndex": 226,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 401,
+      "code": "UNAUTHENTICATED",
+      "durationMs": 63
+    },
+    {
+      "sourceRequestIndex": 227,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 401,
+      "code": null,
+      "durationMs": 15
+    },
+    {
+      "sourceRequestIndex": 228,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 401,
+      "code": "UNAUTHENTICATED",
+      "durationMs": 79
+    },
+    {
+      "sourceRequestIndex": 229,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 401,
+      "code": null,
+      "durationMs": 31
+    },
+    {
+      "sourceRequestIndex": 231,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 406,
+      "code": "NOT_ACCEPTABLE",
+      "durationMs": 47
+    },
+    {
+      "sourceRequestIndex": 232,
+      "api": "API-115",
+      "method": "DELETE",
+      "path": "/api/v1/review-queue",
+      "status": 405,
+      "code": "METHOD_NOT_ALLOWED",
+      "durationMs": 31
+    },
+    {
+      "sourceRequestIndex": 233,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 46
+    },
+    {
+      "sourceRequestIndex": 262,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 94
+    },
+    {
+      "sourceRequestIndex": 272,
+      "api": "API-115",
+      "method": "GET",
+      "path": "/api/v1/review-queue",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 47
+    }
+  ],
+  "checks": [
+    {
+      "sourceCheckIndex": 11,
+      "name": "scoped queue page 0",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 12,
+      "name": "queue count and canonical scope",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 13,
+      "name": "API-115 submitted versions visible and Draft absent",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 65,
+      "name": "API-115 JWT denied at http://127.0.0.1:8080",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 66,
+      "name": "API-115 JWT denied at http://127.0.0.1:8080",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 67,
+      "name": "API-115 JWT denied at https://127.0.0.1:8084",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 68,
+      "name": "API-115 direct authentication Problem",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 69,
+      "name": "API-115 JWT denied at https://127.0.0.1:8084",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 70,
+      "name": "API-115 direct authentication Problem",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 71,
+      "name": "API-115 Developer denied Staff action",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 108,
+      "name": "API-115 noTenant denied",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 115,
+      "name": "API-115 deniedStaff denied",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 175,
+      "name": "API-115 actual revoked role denies existing JWT",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 186,
+      "name": "API-115 fail closed during s01Container",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 187,
+      "name": "API-115 outage Problem",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 201,
+      "name": "API-115 fail closed during s02Container",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 202,
+      "name": "API-115 outage Problem",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 218,
+      "name": "API-115 DB timeout sanitized",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 235,
+      "name": "REPOSITORY ASC stable repeated read",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 236,
+      "name": "REPOSITORY DESC stable repeated read",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 237,
+      "name": "TEMPLATE ASC stable repeated read",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 238,
+      "name": "TEMPLATE DESC stable repeated read",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 239,
+      "name": "DRIFT_SEVERITY ASC stable repeated read",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 240,
+      "name": "DRIFT_SEVERITY DESC stable repeated read",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 241,
+      "name": "SUBMISSION_DATE ASC stable repeated read",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 242,
+      "name": "SUBMISSION_DATE DESC stable repeated read",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 243,
+      "name": "pagination count and distinct candidates",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 244,
+      "name": "unknown template empty page",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 245,
+      "name": "unknown HIGH severity empty page",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 246,
+      "name": "future submissions empty page",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 247,
+      "name": "page beyond result empty page",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 248,
+      "name": "reject query size=0",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 249,
+      "name": "reject query size=101",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 250,
+      "name": "reject query page=-1",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 251,
+      "name": "reject query sort=title",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 252,
+      "name": "reject query direction=down",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 253,
+      "name": "reject query workspaceId=bad",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 254,
+      "name": "reject query submittedFrom=bad",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 255,
+      "name": "reject query submittedFrom=2099-01-01T00%3A00%3A00Z&submittedTo=2000-01-01T00%3A00%3A00Z",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 256,
+      "name": "reject query foo=bar",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 257,
+      "name": "reject query size=1&size=2",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 258,
+      "name": "reject query templateId=",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 259,
+      "name": "reject query size=2&page=2147483647",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 260,
+      "name": "deny ungranted workspaceId",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 261,
+      "name": "deny ungranted repositoryConnectionId",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 262,
+      "name": "Developer cannot read Staff queue",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 267,
+      "name": "anonymous denied at https://127.0.0.1:8084",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 268,
+      "name": "direct S04 authentication Problem",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 269,
+      "name": "anonymous denied at http://127.0.0.1:8080",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 270,
+      "name": "invalid JWT denied at https://127.0.0.1:8084",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 271,
+      "name": "direct S04 authentication Problem",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 272,
+      "name": "invalid JWT denied at http://127.0.0.1:8080",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 274,
+      "name": "API-115 response media rejected",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 275,
+      "name": "API-115 unsupported method direct S04",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 276,
+      "name": "API-115 role/scope headers cannot elevate Developer",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 309,
+      "name": "API-115 actual revoked role denies existing JWT",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    },
+    {
+      "sourceCheckIndex": 321,
+      "name": "API-115 revoked repository grant denies existing JWT",
+      "result": "PASS",
+      "relatedApis": [
+        "API-115"
+      ]
+    }
+  ],
+  "newmanExecutions": [
+    {
+      "name": "API-115 scoped queue",
+      "status": 200,
+      "assertions": [
+        {
+          "name": "HTTP 200",
+          "passed": true
+        },
+        {
+          "name": "Correlation",
+          "passed": true
+        },
+        {
+          "name": "Success envelope",
+          "passed": true
+        },
+        {
+          "name": "No cache",
+          "passed": true
+        },
+        {
+          "name": "Input visible in scoped Staff queue",
+          "passed": true
+        }
+      ]
+    }
+  ],
+  "componentSuites": [
+    {
+      "suite": "ReviewQueueApiIntegrationTest",
+      "sourceReport": "TEST-com.livingdocs.document.ReviewQueueApiIntegrationTest.xml",
+      "sourceReportSha256": "e5ce9a7263f1d0476f49f64722d63e8d19ee752a7ffd533219ea1cfcf32eaa2a",
+      "suiteTimestamp": null,
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "ReviewQueueServiceTest",
+      "sourceReport": "TEST-com.livingdocs.document.ReviewQueueServiceTest.xml",
+      "sourceReportSha256": "27c828ffe04b1fbcbeae1abbddf5aff9848638e91b1fbe1f204c8ab84abc7fae",
+      "suiteTimestamp": null,
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "upstreamOutageResults": [
+    {
+      "dependency": "s01Container",
+      "dbUnchanged": true,
+      "result": {
+        "api": "API-115",
+        "status": 503,
+        "code": "AUTHORIZATION_UNAVAILABLE"
+      }
+    },
+    {
+      "dependency": "s02Container",
+      "dbUnchanged": true,
+      "result": {
+        "api": "API-115",
+        "status": 403,
+        "code": "REVIEW_FORBIDDEN"
+      }
+    }
+  ],
+  "sharedCheckSourceIndices": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    107,
+    114,
+    159,
+    165,
+    166,
+    167,
+    168,
+    169,
+    170,
+    171,
+    173,
+    174,
+    181,
+    182,
+    183,
+    184,
+    198,
+    199,
+    213,
+    214,
+    219,
+    231,
+    232,
+    233,
+    234,
+    263,
+    264,
+    265,
+    266,
+    298,
+    299,
+    300,
+    301,
+    302,
+    303,
+    304,
+    305,
+    307,
+    308,
+    315,
+    316,
+    317,
+    318,
+    319,
+    320,
+    327,
+    328,
+    329,
+    330,
+    331
+  ],
+  "crossApiCheckSourceIndices": [],
+  "sharedTraceReferences": {
+    "dbReadback": "#/dbReadback",
+    "revocationRollbackRestart": "#/operational",
+    "runtime": "#/runtime",
+    "findings": "#/operationalFindings",
+    "testInput": "#/resources"
+  },
+  "blockersAndLimits": [
+    {
+      "area": "S03 severity",
+      "apis": [
+        "API-115"
+      ],
+      "status": "WAITING_INTEGRATION",
+      "missing": "Runtime producer/read/event contract and candidate/version/source mapping",
+      "currentBehavior": "NULL, manual Staff flow works; no fake severity"
+    },
+    {
+      "area": "Repository-free",
+      "apis": [
+        "API-115",
+        "API-116",
+        "API-117",
+        "API-118",
+        "API-119",
+        "API-121"
+      ],
+      "status": "OUTSIDE_CURRENT_INPUT_CONTRACT",
+      "missing": "Current authoring and fresh DOCUMENT_* require repository; no live repository-free result claimed"
+    },
+    {
+      "area": "Gateway errors",
+      "apis": [
+        "API-115",
+        "API-116",
+        "API-117",
+        "API-118",
+        "API-119",
+        "API-121"
+      ],
+      "status": "EXTERNAL_FINDING",
+      "missing": "RFC9457 body for Gateway 401 and cold JWKS error handling; direct S04 envelope verified"
+    },
+    {
+      "area": "FE/performance/CI/Owner acceptance",
+      "apis": [
+        "API-115",
+        "API-116",
+        "API-117",
+        "API-118",
+        "API-119",
+        "API-121"
+      ],
+      "status": "NOT_RUN",
+      "missing": "Not part of local API evidence; no new remote CI/review/acceptance claim"
+    }
+  ],
+  "countingRules": [
+    "Requests/checks belong to this endpoint based on exact API labels or known producer labels.",
+    "Cross-API assertions are owned by their first named endpoint and referenced by other participating endpoints.",
+    "Shared setup, DB invariants and operational recovery are references, not exclusive endpoint check counts.",
+    "Component suites use controlled test authority/data; they are not real S01/S02 live evidence.",
+    "The shared 255-test S04 regression is not counted as 255 tests for this API.",
+    "All component/live results predate this export; renaming/export did not execute new tests."
+  ]
+}

@@ -46,7 +46,7 @@ Lệnh từ repository root sau khi build JAR S01/S04/Gateway:
 python -X utf8 scripts/test_api119_s01_integration.py --newman-cli "$env:TEMP/livingdocs-newman/node_modules/newman/bin/newman.js"
 ```
 
-Xem [report LIV-149](../../docs/implementation/LIV-149-implementation-report.md) và
+Xem [Staff Minor Edit and Editor History](../../docs/implementation/LIV-149-staff-minor-edits-implementation.md) và
 [collection](../../tests/postman/liv149-staff-minor-edits.postman_collection.json).
 
 ## API-118 — Add Review Feedback
@@ -73,7 +73,7 @@ python -X utf8 scripts/test_api118_s01_integration.py --newman-cli "$env:TEMP/li
 ```
 
 Chạy từ repository root sau khi build JAR S01/S04/Gateway. Xem
-[report LIV-148](../../docs/implementation/LIV-148-implementation-report.md) và
+[Create Review Comment](../../docs/implementation/LIV-148-review-comments-create-implementation.md) và
 [collection](../../tests/postman/liv148-review-comments-create.postman_collection.json).
 
 ## API-117 — Read Review Comments
@@ -109,7 +109,7 @@ python -X utf8 scripts/test_api117_s01_integration.py --newman-cli "$env:TEMP/li
 
 Runner dùng Gateway/S01/S04/PostgreSQL/Redis và restart process thật; comments/content/
 grants là SQL fixtures có ghi nhãn, không phải API-118 create/readback hoặc FE/AI proof.
-Xem [report LIV-147](../../docs/implementation/LIV-147-implementation-report.md).
+Xem [Read Review Comments](../../docs/implementation/LIV-147-review-comments-read-implementation.md).
 
 ## API-121 — Review History
 
@@ -147,7 +147,7 @@ python -X utf8 scripts/test_api121_s01_integration.py --newman-cli "$env:TEMP/li
 Runner dùng DB/service tạm, có restart S04 thật; grant/content SQL fixtures được
 ghi nhãn. Không coi protected PASS fail-closed khi thiếu S02 là PASS thành công,
 hoặc coi API history đã nghiệm thu FE/AI/authoring. Chi tiết xem
-[report LIV-146](../../docs/implementation/LIV-146-implementation-report.md).
+[Review History](../../docs/implementation/LIV-146-review-history-implementation.md).
 
 ## API-116 — Staff Review Context
 
@@ -195,7 +195,7 @@ python -X utf8 scripts/test_api116_s01_integration.py --newman-cli "$env:TEMP/li
 Runner tái sử dụng bootstrap cô lập của queue, dùng collection riêng
 `tests/postman/liv145-review-context.postman_collection.json`. Chi tiết kiểm chứng,
 contract còn chờ owner/FE và giới hạn service khác được ghi trong
-[report LIV-145](../../docs/implementation/LIV-145-implementation-report.md).
+[Staff Review Context](../../docs/implementation/LIV-145-staff-review-context-implementation.md).
 
 ## API-115 — Staff Review Queue
 
@@ -224,7 +224,7 @@ Migration V5 thêm view chỉ đọc và severity nullable, không sửa V1–V4
 không được suy đoán: severity thiếu trả NULL; submission lấy receipt mới nhất,
 không dùng ngày tạo version thay ngày Submit. Luồng nhận severity từ S03 chưa
 được tích hợp trong API đọc này. Chi tiết và evidence:
-[LIV-144 implementation report](../../docs/implementation/LIV-144-implementation-report.md).
+[Staff Review Queue](../../docs/implementation/LIV-144-staff-review-queue-implementation.md).
 
 Chạy test S04 từ thư mục service: `mvn -B -ntp verify`.
 Chạy integration/Newman từ repository root, sau khi build S01/S04/Gateway JARs:

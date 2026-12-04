@@ -1,0 +1,369 @@
+{
+  "info": {
+    "name": "LIV-144 API-115 Real Review Queue",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Real runtime reads. Run scripts/test_api115_live_flow.py --newman to create candidates via APIs and acquire a real Staff JWT. No credentials or SQL authority fixtures in this collection."
+  },
+  "item": [
+    {
+      "name": "Current scoped queue",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "liv144-live-newman"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/review-queue?workspaceId={{workspaceId}}&repositoryConnectionId={{repositoryConnectionId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation propagated', () => pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv144-live-newman'));",
+              "pm.test('Success envelope and no cache', () => {pm.expect(b.code).to.eql('REVIEW_QUEUE_LOADED');pm.expect(b.data.items).to.be.an('array');pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');});",
+              "pm.test('Canonical state and workspace', () => b.data.items.forEach(x=>{pm.expect(x.state).to.eql('IN_REVIEW');pm.expect(x.reviewStage).to.eql('STAFF_REVIEW');pm.expect(x.workspaceId).to.eql(pm.environment.get('workspaceId'));}));",
+              "pm.test('API-created resubmitted candidate visible', () => pm.expect(b.data.items.map(x=>x.versionId)).to.include(pm.environment.get('versionId')));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Submission ascending",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "liv144-live-newman"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/review-queue?workspaceId={{workspaceId}}&sort=SUBMISSION_DATE&direction=ASC"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation propagated', () => pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv144-live-newman'));",
+              "pm.test('Success envelope and no cache', () => {pm.expect(b.code).to.eql('REVIEW_QUEUE_LOADED');pm.expect(b.data.items).to.be.an('array');pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');});",
+              "pm.test('Canonical state and workspace', () => b.data.items.forEach(x=>{pm.expect(x.state).to.eql('IN_REVIEW');pm.expect(x.reviewStage).to.eql('STAFF_REVIEW');pm.expect(x.workspaceId).to.eql(pm.environment.get('workspaceId'));}));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Repository descending",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "liv144-live-newman"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/review-queue?workspaceId={{workspaceId}}&sort=REPOSITORY&direction=DESC"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation propagated', () => pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv144-live-newman'));",
+              "pm.test('Success envelope and no cache', () => {pm.expect(b.code).to.eql('REVIEW_QUEUE_LOADED');pm.expect(b.data.items).to.be.an('array');pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');});",
+              "pm.test('Canonical state and workspace', () => b.data.items.forEach(x=>{pm.expect(x.state).to.eql('IN_REVIEW');pm.expect(x.reviewStage).to.eql('STAFF_REVIEW');pm.expect(x.workspaceId).to.eql(pm.environment.get('workspaceId'));}));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Template ascending",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "liv144-live-newman"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/review-queue?workspaceId={{workspaceId}}&sort=TEMPLATE&direction=ASC"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation propagated', () => pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv144-live-newman'));",
+              "pm.test('Success envelope and no cache', () => {pm.expect(b.code).to.eql('REVIEW_QUEUE_LOADED');pm.expect(b.data.items).to.be.an('array');pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');});",
+              "pm.test('Canonical state and workspace', () => b.data.items.forEach(x=>{pm.expect(x.state).to.eql('IN_REVIEW');pm.expect(x.reviewStage).to.eql('STAFF_REVIEW');pm.expect(x.workspaceId).to.eql(pm.environment.get('workspaceId'));}));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Severity descending",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "liv144-live-newman"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/review-queue?workspaceId={{workspaceId}}&sort=DRIFT_SEVERITY&direction=DESC"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation propagated', () => pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv144-live-newman'));",
+              "pm.test('Success envelope and no cache', () => {pm.expect(b.code).to.eql('REVIEW_QUEUE_LOADED');pm.expect(b.data.items).to.be.an('array');pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');});",
+              "pm.test('Canonical state and workspace', () => b.data.items.forEach(x=>{pm.expect(x.state).to.eql('IN_REVIEW');pm.expect(x.reviewStage).to.eql('STAFF_REVIEW');pm.expect(x.workspaceId).to.eql(pm.environment.get('workspaceId'));}));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "One item page",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "liv144-live-newman"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/review-queue?size=1"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation propagated', () => pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv144-live-newman'));",
+              "pm.test('Success envelope and no cache', () => {pm.expect(b.code).to.eql('REVIEW_QUEUE_LOADED');pm.expect(b.data.items).to.be.an('array');pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');});",
+              "pm.test('Canonical state and workspace', () => b.data.items.forEach(x=>{pm.expect(x.state).to.eql('IN_REVIEW');pm.expect(x.reviewStage).to.eql('STAFF_REVIEW');pm.expect(x.workspaceId).to.eql(pm.environment.get('workspaceId'));}));",
+              "pm.test('Page size applied before return', () => {pm.expect(b.data.size).to.eql(1);pm.expect(b.data.items).to.have.length(1);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Unknown template empty",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "liv144-live-newman"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/review-queue?templateId={{unknownTemplateId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation propagated', () => pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv144-live-newman'));",
+              "pm.test('Success envelope and no cache', () => {pm.expect(b.code).to.eql('REVIEW_QUEUE_LOADED');pm.expect(b.data.items).to.be.an('array');pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');});",
+              "pm.test('Canonical state and workspace', () => b.data.items.forEach(x=>{pm.expect(x.state).to.eql('IN_REVIEW');pm.expect(x.reviewStage).to.eql('STAFF_REVIEW');pm.expect(x.workspaceId).to.eql(pm.environment.get('workspaceId'));}));",
+              "pm.test('Empty valid result', () => {pm.expect(b.data.items).to.eql([]);pm.expect(b.data.totalElements).to.eql(0);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject invalid size",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "liv144-live-newman"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/review-queue?size=0"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation propagated', () => pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv144-live-newman'));",
+              "pm.test('RFC9457 query error', () => {pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(b.status).to.eql(400);pm.expect(b.code).to.be.a('string');pm.expect(b.correlationId).to.eql('liv144-live-newman');});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject repeated parameter",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "liv144-live-newman"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/review-queue?size=1&size=2"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation propagated', () => pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv144-live-newman'));",
+              "pm.test('RFC9457 query error', () => {pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(b.status).to.eql(400);pm.expect(b.code).to.be.a('string');pm.expect(b.correlationId).to.eql('liv144-live-newman');});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject unknown parameter",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "liv144-live-newman"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/review-queue?foo=bar"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation propagated', () => pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv144-live-newman'));",
+              "pm.test('RFC9457 query error', () => {pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(b.status).to.eql(400);pm.expect(b.code).to.be.a('string');pm.expect(b.correlationId).to.eql('liv144-live-newman');});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
