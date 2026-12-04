@@ -2,7 +2,8 @@ name: livingdocs
 
 services:
   postgres:
-    image: postgres:17
+    # Keep the existing image until a backup/restore check approves the pgvector image.
+    image: ${POSTGRES_IMAGE:-postgres:17}
 
     environment:
       POSTGRES_DB: livingdocs
@@ -260,6 +261,9 @@ services:
       - "127.0.0.1:${AI_SERVICE_HOST_PORT:-8000}:8000"
     environment:
       PYTHONUNBUFFERED: "1"
+      OLLAMA_BASE_URL: http://ollama:11434
+      VECTOR_DB_HOST: postgres
+      VECTOR_DB_PORT: "5432"
     healthcheck:
       test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)" ]
       interval: 10s
@@ -267,6 +271,21 @@ services:
       start_period: 10s
       retries: 5
 
+  ollama:
+    profiles: ["ai"]
+    image: ollama/ollama@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
+    ports:
+      - "127.0.0.1:${FLOW2_OLLAMA_HOST_PORT:-11434}:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
 volumes:
   postgres_data:
   kafka_data:
+  ollama_models:
+    name: livingdocs_phasea_ollama

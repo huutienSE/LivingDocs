@@ -25,6 +25,9 @@ Copy-Item .env.example .env
 ```
 
 Nếu `.env` đã tồn tại, **không ghi đè**. Chỉnh `POSTGRES_PASSWORD` và mật khẩu S01/S02/S04 theo các database roles thực tế; giữ mật khẩu hiện hành nếu đã có database/volume. Không commit `.env`.
+Các lệnh `psql -U postgres` phía dưới áp dụng cho DB mới tạo từ mẫu; nếu volume
+đang dùng `POSTGRES_USER` khác (máy Owner là `livingdocs_admin`), thay đúng user
+hiện hữu trong lệnh. Không đổi `POSTGRES_USER` trong `.env` để chữa kết nối.
 
 Fresh clone LIV-138 PR 1: xem [runbook S01](../../docs/implementation/authorization/LIV-138-s01-authority-and-testing.md) để tạo JWT PEM/pepper ngoài Git, đăng ký Identity A/B/C, bootstrap một lần, tạo manifest CLI và chạy Postman/Newman trên database mới. File này chỉ giữ phần hạ tầng chung để không lặp lại toàn bộ fixture nghiệp vụ.
 
@@ -36,13 +39,22 @@ Fresh clone LIV-138 PR 1: xem [runbook S01](../../docs/implementation/authorizat
 
 | Profile | Services được định nghĩa | Mục đích |
 | --- | --- | --- |
-| Mặc định (không profile) | `postgres` | Database local |
+| Mặc định (không profile) | `postgres` | Một PostgreSQL local, volume Flow 1 hiện có |
 | `platform` | `kafka`, `redis`, `ai-service` | Nền tảng Kafka KRaft, Redis, S05 FastAPI |
+| `ai` | `ollama` | Runtime BGE-M3/Qwen cho Flow 2; không bật mặc định |
 | `services` | `identity-organization-service` (S01), `repository-integration-service` (S02), `source-intelligence-service` (S03), `document-governance-service` (S04) | Domain backend; S01/S02/S04 cần roles/Flyway |
 | `gateway` | `api-gateway` | Gateway ingress; yêu cầu cấu hình S01 JWT issuer/audience thật |
 | `operator` | `s01-provisioner` | CLI một lần, không có HTTP port; yêu cầu manifest và DB role riêng |
 
 Các profile có thể kết hợp; `postgres` không có profile và thường được Compose khởi động cùng tập services. Chạy `--profile services` **không tự kích hoạt** `gateway`. `api-gateway` cũng không khai báo `depends_on` tới S01–S04: khởi động Gateway không có nghĩa downstream đã chạy.
+
+Flow 2 dùng **cùng `compose.yaml`, Kafka và PostgreSQL**. Ollama nằm trong profile
+`ai` và tái sử dụng volume `livingdocs_phasea_ollama`. S05 nhận địa chỉ nội bộ
+`ollama:11434` và `postgres:5432`; `/health` không chứng minh model hoặc DB
+S05 đã sẵn sàng. `POSTGRES_IMAGE` mặc định vẫn là `postgres:17` để không đổi
+container Flow 1 ngoài ý muốn. Chỉ chuyển sang image PostgreSQL 17/pgvector
+sau khi backup, restore thử và kiểm tra dữ liệu/RLS trên bản sao; xem
+[runbook Phase A](../../docs/implementation/flow2-phasea-infrastructure-readiness.md).
 
 ### 2.1 Kiểm tra cú pháp cấu hình (không khởi động container)
 
