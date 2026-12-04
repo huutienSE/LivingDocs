@@ -4,6 +4,8 @@ import com.livingdocs.document.client.S01FreshApprovalAuthorizationClient;
 import com.livingdocs.document.exception.DocumentVersionNotFoundException;
 import com.livingdocs.document.exception.ReviewErrorCode;
 import com.livingdocs.document.exception.ReviewEvidenceInvalidException;
+import com.livingdocs.document.exception.ReviewIdempotencyConflictException;
+import com.livingdocs.document.exception.ReviewReplaySnapshotUnavailableException;
 import com.livingdocs.document.exception.ReviewRequestException;
 import com.livingdocs.document.exception.ReviewRevisionConflictException;
 import com.livingdocs.document.model.ApprovalScope;
@@ -25,6 +27,7 @@ import com.livingdocs.document.service.ApprovalSnapshotCodec;
 import com.livingdocs.document.service.DocumentApprovalDecisionService;
 import com.livingdocs.document.service.SourceReviewGuard;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -73,7 +76,7 @@ public class DocumentApprovalDecisionServiceImpl implements DocumentApprovalDeci
         // Read transaction is closed before S01 fresh authorization HTTP call (also fails closed on D3 repo-free).
         var authorization = freshAuthorization.requireAllowed(scopeVersion, userAccessToken, correlationId);
 
-        // Short transaction validates preconditions under row lock before S02 network I/O.
+        // Short transaction checks idempotent replay and preconditions under row lock before S02 network I/O.
         var prepared = new TransactionTemplate(transactions).execute(status -> {
             versions.setTenant(actor.tenantId());
             var before = versions.find(versionId, actor.tenantId(), true)
@@ -82,18 +85,25 @@ public class DocumentApprovalDecisionServiceImpl implements DocumentApprovalDeci
                 throw new ReviewRevisionConflictException();
             }
             initialScope.require(actor.tenantId(), before.workspaceId(), before.repositoryConnectionId());
+            var replay = replay(before, command, expectedRevision, idempotencyKey, actor);
+            if (replay != null) {
+                return new PreparedDecision(before, replay);
+            }
             requireNewDecision(before, command, expectedRevision, actor);
-            return before;
+            return new PreparedDecision(before, null);
         });
+        if (prepared.replay() != null) {
+            return prepared.replay();
+        }
 
         // D2: Only FINAL_APPROVE validates source freshness against S02; returns/reject proceed even if source drifted.
         var validation = command.decision() == ManagerDecisionAction.FINAL_APPROVE
-                ? sourceGuard.requireCurrent(prepared, correlationId)
+                ? sourceGuard.requireCurrent(prepared.version(), correlationId)
                 : null;
 
         return new TransactionTemplate(transactions).execute(status ->
                 record(versionId, command, expectedRevision, idempotencyKey, actor, correlationId,
-                        authorization, prepared, validation));
+                        authorization, prepared.version(), validation));
     }
 
     private ManagerDecisionResult record(UUID versionId, ManagerDecisionCommand command, long expectedRevision,
@@ -108,6 +118,10 @@ public class DocumentApprovalDecisionServiceImpl implements DocumentApprovalDeci
             throw new ReviewRevisionConflictException();
         }
         scope.require(actor.tenantId(), before.workspaceId(), before.repositoryConnectionId());
+        var replay = replay(before, command, expectedRevision, idempotencyKey, actor);
+        if (replay != null) {
+            return replay;
+        }
         if (!before.equals(prepared)) {
             throw new ReviewRevisionConflictException();
         }
@@ -130,6 +144,23 @@ public class DocumentApprovalDecisionServiceImpl implements DocumentApprovalDeci
         return result;
     }
 
+    private ManagerDecisionResult replay(DocumentVersion version, ManagerDecisionCommand command,
+                                         long expectedRevision, String key, ActorContext actor) {
+        var previous = decisions.findRequest(actor.tenantId(), version.id(), actor.identityId(), key);
+        if (previous.isEmpty()) {
+            return null;
+        }
+        var d = previous.get();
+        if (d.expectedRevision() != expectedRevision || d.decision() != command.decision()
+                || !Objects.equals(d.reason(), command.reason())
+                || !d.evidenceRefs().equals(command.evidenceRefs())) {
+            throw new ReviewIdempotencyConflictException();
+        }
+        var snapshot = decisions.responseSnapshot(d.tenantId(), d.id())
+                .orElseThrow(ReviewReplaySnapshotUnavailableException::new);
+        return snapshots.decode(snapshot);
+    }
+
     private void requireNewDecision(DocumentVersion before, ManagerDecisionCommand command,
                                     long expectedRevision, ActorContext actor) {
         if (before.revision() != expectedRevision) {
@@ -143,4 +174,6 @@ public class DocumentApprovalDecisionServiceImpl implements DocumentApprovalDeci
             throw new ReviewEvidenceInvalidException();
         }
     }
+
+    private record PreparedDecision(DocumentVersion version, ManagerDecisionResult replay) {}
 }
