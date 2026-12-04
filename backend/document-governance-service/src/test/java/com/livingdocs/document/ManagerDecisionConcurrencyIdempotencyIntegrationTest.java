@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.annotation.DirtiesContext;
 import tools.jackson.databind.json.JsonMapper;
 import static com.livingdocs.document.ManagerDecisionApiIntegrationTest.*;
 import static com.livingdocs.document.ReviewApiIntegrationTest.execute;
@@ -25,8 +26,9 @@ import static com.livingdocs.document.ReviewApiIntegrationTest.scalar;
 import static org.assertj.core.api.Assertions.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "spring.config.import=")
+        properties = {"spring.config.import=", "spring.datasource.hikari.maximum-pool-size=2"})
 @Import(ReviewSourceValidationTestConfiguration.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ManagerDecisionConcurrencyIdempotencyIntegrationTest extends PostgresTestSupport {
     @LocalServerPort
     int port;

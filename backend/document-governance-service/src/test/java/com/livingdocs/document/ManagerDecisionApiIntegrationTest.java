@@ -27,6 +27,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.annotation.DirtiesContext;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import tools.jackson.databind.JsonNode;
@@ -37,8 +38,9 @@ import static org.assertj.core.api.Assertions.*;
 
 /** PostgreSQL/RLS is real; S01/S02/JWT are test-only authorities. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"springdoc.api-docs.enabled=true", "spring.config.import="})
+        properties = {"springdoc.api-docs.enabled=true", "spring.config.import=", "spring.datasource.hikari.maximum-pool-size=1"})
 @Import(ReviewSourceValidationTestConfiguration.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ManagerDecisionApiIntegrationTest extends PostgresTestSupport {
     static final String SHA_A = "a".repeat(40);
     static final String SHA_B = "b".repeat(40);
@@ -398,7 +400,8 @@ class ManagerDecisionApiIntegrationTest extends PostgresTestSupport {
         grantManager(otherTenantManager, UUID.randomUUID(), f.workspace, List.of(f.repository));
         problem(decide(f.version, token(otherTenantManager), "{\"decision\":\"FINAL_APPROVE\"}", "auth-xtenant", VersionEtags.format(f.version, 0)),
                 404, "DOCUMENT_VERSION_NOT_FOUND");
-        problem(decide(UUID.randomUUID(), token(f.manager), "{\"decision\":\"FINAL_APPROVE\"}", "auth-absent", VersionEtags.format(UUID.randomUUID(), 0)),
+        UUID absent = UUID.randomUUID();
+        problem(decide(absent, token(f.manager), "{\"decision\":\"FINAL_APPROVE\"}", "auth-absent", VersionEtags.format(absent, 0)),
                 404, "DOCUMENT_VERSION_NOT_FOUND");
 
         assertThat(snapshot(f.version)).isEqualTo(before);
