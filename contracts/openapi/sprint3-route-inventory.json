@@ -635,7 +635,7 @@
     "method": "POST",
     "path": "/api/v1/workspaces/{workspaceId}/documents",
     "business": "Tạo document",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -770,7 +770,7 @@
     "method": "GET",
     "path": "/api/v1/review-queue",
     "business": "Hàng chờ Staff Review",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -779,7 +779,7 @@
     "method": "GET",
     "path": "/api/v1/document-versions/{versionId}/review-context",
     "business": "Review context và ETag",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -788,7 +788,7 @@
     "method": "GET",
     "path": "/api/v1/document-versions/{versionId}/review-comments",
     "business": "Review comments",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -797,7 +797,7 @@
     "method": "POST",
     "path": "/api/v1/document-versions/{versionId}/review-comments",
     "business": "Thêm review comment",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -806,7 +806,7 @@
     "method": "PATCH",
     "path": "/api/v1/document-versions/{versionId}/staff-edits",
     "business": "Staff minor edits",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -824,7 +824,7 @@
     "method": "GET",
     "path": "/api/v1/document-versions/{versionId}/review-history",
     "business": "Review history",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {

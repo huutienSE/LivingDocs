@@ -1,0 +1,1031 @@
+{
+  "info": {
+    "name": "LIV-164 | Nghiệm thu Developer Document APIs",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Chạy với S01, S02, S04, Gateway và GitHub App thật. Dùng environment local, điền tenantId, workspaceId, repositoryConnectionId, collectionId của collection ACTIVE cùng workspace, s04WorkloadSecret và developerJwt có DOCUMENT_AUTHOR. Giữ s01Base và s02Base trỏ trực tiếp, s04Base trỏ tới Gateway. Giữ HEAD ổn định. Chạy A → B → C → D. B tạo Document và Draft mới. C Submit Draft. D dùng outOfScopeDeveloperJwt của Developer có DOCUMENT_READ ở scope khác và thiếu quyền trên repository test. Giữ JWT, secret và report thô trên máy local."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{developerJwt}}",
+        "type": "text"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "s01Base",
+      "value": "http://127.0.0.1:8081",
+      "type": "string"
+    },
+    {
+      "key": "s02Base",
+      "value": "http://127.0.0.1:8082",
+      "type": "string"
+    },
+    {
+      "key": "s04Base",
+      "value": "http://127.0.0.1:8080",
+      "type": "string"
+    },
+    {
+      "key": "targetKind",
+      "value": "TRACKED_BRANCH",
+      "type": "string"
+    },
+    {
+      "key": "targetRef",
+      "value": "refs/heads/main",
+      "type": "string"
+    },
+    {
+      "key": "s04WorkloadSecret",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "developerJwt",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "tenantId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "workspaceId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "repositoryConnectionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "collectionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "outOfScopeDeveloperJwt",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "draftContent",
+      "value": "# LIV-164 Draft ban đầu",
+      "type": "string"
+    },
+    {
+      "key": "editedContent",
+      "value": "# LIV-164 Draft đã chỉnh sửa",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "A · S01 cấp token và S02 trả snapshot",
+      "item": [
+        {
+          "name": "01 · Xin Service JWT source:resolve",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "s04",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{s04WorkloadSecret}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json",
+                "type": "text"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv164-postman-token",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{s01Base}}/internal/v1/auth/service-tokens",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"audience\": \"livingdocs-s02-internal\",\n  \"operation\": \"source:resolve\",\n  \"method\": \"POST\",\n  \"path\": \"/internal/v1/source/resolve\",\n  \"tenantId\": \"{{tenantId}}\",\n  \"workspaceId\": \"{{workspaceId}}\",\n  \"repositoryConnectionId\": \"{{repositoryConnectionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.unset(\"s04ResolveJwt\");",
+                  "pm.environment.unset(\"resolvedSha\");",
+                  "pm.environment.unset(\"resolvedConfigRevision\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.unset(\"s04ResolveJwt\");",
+                  "pm.test(\"200 SERVICE_TOKEN_ISSUED\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"SERVICE_TOKEN_ISSUED\");",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    const { code, data } = pm.response.json();",
+                  "    pm.test(\"Bearer token hợp lệ trong tối đa 60 giây\", () => {",
+                  "        pm.expect(data.tokenType).to.eql(\"Bearer\");",
+                  "        pm.expect(data.expiresIn).to.be.within(1, 60);",
+                  "        pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
+                  "    });",
+                  "    if (code === \"SERVICE_TOKEN_ISSUED\" && data.tokenType === \"Bearer\" && data.accessToken) {",
+                  "        pm.environment.set(\"s04ResolveJwt\", data.accessToken);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 · API-069 resolve target bằng JWT của S04",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{s04ResolveJwt}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json",
+                "type": "text"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv164-postman-snapshot",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{s02Base}}/internal/v1/source/resolve",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"repositoryConnectionId\": \"{{repositoryConnectionId}}\",\n  \"targetKind\": \"{{targetKind}}\",\n  \"targetRef\": \"{{targetRef}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "for (const name of [\"s04ResolveJwt\", \"resolvedSha\", \"resolvedConfigRevision\"]) pm.environment.unset(name);",
+                  "pm.test(\"200 SOURCE_RESOLVED\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"SOURCE_RESOLVED\");",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    const { code, data } = pm.response.json();",
+                  "    pm.test(\"Snapshot có đúng scope, target, SHA và config revision\", () => {",
+                  "        for (const field of [\"tenantId\", \"workspaceId\", \"repositoryConnectionId\", \"targetKind\", \"targetRef\"]) {",
+                  "            pm.expect(data[field], field).to.eql(pm.variables.get(field));",
+                  "        }",
+                  "        pm.expect(data.resolvedSha).to.match(/^[0-9a-f]{40}$/i);",
+                  "        pm.expect(data.configRevision).to.be.a(\"string\").and.not.empty;",
+                  "        if (code === \"SOURCE_RESOLVED\") {",
+                  "            pm.environment.set(\"resolvedSha\", data.resolvedSha);",
+                  "            pm.environment.set(\"resolvedConfigRevision\", data.configRevision);",
+                  "        }",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "B · Tạo Document, Draft và đọc lại binding",
+      "item": [
+        {
+          "name": "03 · API-100 Tạo Document test",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.unset(\"e2eDocumentId\");",
+                  "pm.environment.unset(\"e2eVersionId\");",
+                  "pm.environment.unset(\"e2eInitialETag\");",
+                  "pm.environment.unset(\"e2eCurrentETag\");",
+                  "pm.environment.unset(\"e2eCapturedAt\");",
+                  "pm.environment.unset(\"e2eEvidenceRef\");",
+                  "if (!pm.variables.get(\"collectionId\")) throw new Error(\"Thiếu biến collectionId. Kiểm tra bước trước và environment.\");",
+                  "if (!pm.variables.get(\"developerJwt\")) throw new Error(\"Thiếu biến developerJwt. Kiểm tra bước trước và environment.\");",
+                  "if (!pm.variables.get(\"resolvedSha\")) throw new Error(\"Thiếu biến resolvedSha. Kiểm tra bước trước và environment.\");",
+                  "if (!pm.variables.get(\"resolvedConfigRevision\")) throw new Error(\"Thiếu biến resolvedConfigRevision. Kiểm tra bước trước và environment.\");",
+                  "pm.variables.set(\"createKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 DOCUMENT_CREATED\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    const { code, data } = pm.response.json();",
+                  "    pm.expect(code).to.eql(\"DOCUMENT_CREATED\");",
+                  "    pm.expect(data.workspaceId).to.eql(pm.variables.get(\"workspaceId\"));",
+                  "    pm.expect(data.collectionId).to.eql(pm.variables.get(\"collectionId\"));",
+                  "    pm.expect(data.repositoryConnectionId).to.eql(pm.variables.get(\"repositoryConnectionId\"));",
+                  "    pm.expect(data.status).to.eql(\"ACTIVE\");",
+                  "    pm.expect(data.documentId).to.match(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);",
+                  "    pm.expect(pm.response.headers.get(\"Location\")).to.eql(\"/api/v1/documents/\" + data.documentId);",
+                  "    pm.environment.set(\"e2eDocumentId\", data.documentId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{createKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{s04Base}}/api/v1/workspaces/{{workspaceId}}/documents",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"LIV-164 E2E {{createKey}}\",\n  \"collectionId\": \"{{collectionId}}\",\n  \"repositoryConnectionId\": \"{{repositoryConnectionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "04 · API-101 Đọc Document mới",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 DOCUMENT_LOADED\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const { code, data } = pm.response.json();",
+                  "    pm.expect(code).to.eql(\"DOCUMENT_LOADED\");",
+                  "    pm.expect(data.workspaceId).to.eql(pm.variables.get(\"workspaceId\"));",
+                  "    pm.expect(data.collectionId).to.eql(pm.variables.get(\"collectionId\"));",
+                  "    pm.expect(data.repositoryConnectionId).to.eql(pm.variables.get(\"repositoryConnectionId\"));",
+                  "    pm.expect(data.status).to.eql(\"ACTIVE\");",
+                  "    pm.expect(data.documentId).to.eql(pm.variables.get(\"e2eDocumentId\"));",
+                  "    pm.expect(data.latestVersionId).to.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json",
+                "type": "text"
+              }
+            ],
+            "url": "{{s04Base}}/api/v1/documents/{{e2eDocumentId}}"
+          }
+        },
+        {
+          "name": "05 · API-105 Tạo Draft và ghim SHA",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.unset(\"e2eVersionId\");",
+                  "pm.environment.unset(\"e2eInitialETag\");",
+                  "pm.environment.unset(\"e2eCurrentETag\");",
+                  "pm.environment.unset(\"e2eCapturedAt\");",
+                  "pm.environment.unset(\"e2eEvidenceRef\");",
+                  "if (!pm.variables.get(\"e2eDocumentId\")) throw new Error(\"Thiếu biến e2eDocumentId. Kiểm tra bước trước và environment.\");",
+                  "if (!pm.variables.get(\"resolvedSha\")) throw new Error(\"Thiếu biến resolvedSha. Kiểm tra bước trước và environment.\");",
+                  "pm.variables.set(\"draftKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 DOCUMENT_DRAFT_CREATED\", () => {",
+                  "    pm.response.to.have.status(201);",
+                  "    const { code, data } = pm.response.json();",
+                  "    pm.expect(code).to.eql(\"DOCUMENT_DRAFT_CREATED\");",
+                  "    pm.expect(data.documentId).to.eql(pm.variables.get(\"e2eDocumentId\"));",
+                  "    pm.expect(data.state).to.eql(\"DRAFT\");",
+                  "    pm.expect(data.revision).to.eql(0);",
+                  "    pm.expect(data.sourceSha).to.eql(pm.variables.get(\"resolvedSha\"));",
+                  "    pm.expect(data.versionId).to.match(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);",
+                  "    pm.expect(pm.response.headers.get(\"Location\")).to.eql(\"/api/v1/document-versions/\" + data.versionId);",
+                  "    pm.environment.set(\"e2eVersionId\", data.versionId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{draftKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{s04Base}}/api/v1/documents/{{e2eDocumentId}}/versions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"{{draftContent}}\",\n  \"targetKind\": \"{{targetKind}}\",\n  \"targetRef\": \"{{targetRef}}\",\n  \"explicitSha\": \"{{resolvedSha}}\",\n  \"sourceRelationship\": \"CODE_RELATED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "06 · API-105 Từ chối explicitSha khác HEAD",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get(\"e2eDocumentId\")) throw new Error(\"Thiếu biến e2eDocumentId. Kiểm tra bước trước và environment.\");",
+                  "if (!pm.variables.get(\"e2eVersionId\")) throw new Error(\"Thiếu biến e2eVersionId. Kiểm tra bước trước và environment.\");",
+                  "if (!pm.variables.get(\"resolvedSha\")) throw new Error(\"Thiếu biến resolvedSha. Kiểm tra bước trước và environment.\");",
+                  "const sha = pm.variables.get(\"resolvedSha\");",
+                  "if (!/^[0-9a-f]{40}$/i.test(sha)) throw new Error(\"resolvedSha phải là SHA 40 ký tự.\");",
+                  "pm.variables.set(\"mismatchedSha\", (sha[0] === \"a\" ? \"b\" : \"a\") + sha.slice(1));",
+                  "pm.variables.set(\"staleDraftKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"409 STALE_SHA\", () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    const { code } = pm.response.json();",
+                  "    pm.expect(code).to.eql(\"STALE_SHA\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{staleDraftKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{s04Base}}/api/v1/documents/{{e2eDocumentId}}/versions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"{{draftContent}}\",\n  \"targetKind\": \"{{targetKind}}\",\n  \"targetRef\": \"{{targetRef}}\",\n  \"explicitSha\": \"{{mismatchedSha}}\",\n  \"sourceRelationship\": \"CODE_RELATED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Dùng một SHA hợp lệ về định dạng và khác SHA vừa resolve. Chạy khi HEAD ổn định."
+          }
+        },
+        {
+          "name": "07 · API-101 Kiểm latestVersionId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 DOCUMENT_LOADED\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const { code, data } = pm.response.json();",
+                  "    pm.expect(code).to.eql(\"DOCUMENT_LOADED\");",
+                  "    pm.expect(data.workspaceId).to.eql(pm.variables.get(\"workspaceId\"));",
+                  "    pm.expect(data.collectionId).to.eql(pm.variables.get(\"collectionId\"));",
+                  "    pm.expect(data.repositoryConnectionId).to.eql(pm.variables.get(\"repositoryConnectionId\"));",
+                  "    pm.expect(data.status).to.eql(\"ACTIVE\");",
+                  "    pm.expect(data.documentId).to.eql(pm.variables.get(\"e2eDocumentId\"));",
+                  "    pm.expect(data.latestVersionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json",
+                "type": "text"
+              }
+            ],
+            "url": "{{s04Base}}/api/v1/documents/{{e2eDocumentId}}"
+          }
+        },
+        {
+          "name": "08 · API-104 Kiểm lịch sử chỉ có Draft đã tạo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 DOCUMENT_VERSIONS_LOADED\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const { code, data } = pm.response.json();",
+                  "    pm.expect(code).to.eql(\"DOCUMENT_VERSIONS_LOADED\");",
+                  "    pm.expect(data.documentId).to.eql(pm.variables.get(\"e2eDocumentId\"));",
+                  "    pm.expect(data.totalElements).to.eql(1);",
+                  "    pm.expect(data.items).to.have.lengthOf(1);",
+                  "    pm.expect(data.items[0].versionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                  "    pm.expect(data.items[0].state).to.eql(\"DRAFT\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json",
+                "type": "text"
+              }
+            ],
+            "url": "{{s04Base}}/api/v1/documents/{{e2eDocumentId}}/versions?page=0&size=20"
+          }
+        },
+        {
+          "name": "09 · API-106 Đọc nội dung và lấy ETag gốc",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.unset(\"e2eInitialETag\");",
+                  "pm.environment.unset(\"e2eCapturedAt\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 DOCUMENT_VERSION_LOADED\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const { code, data } = pm.response.json();",
+                  "    pm.expect(code).to.eql(\"DOCUMENT_VERSION_LOADED\");",
+                  "    pm.expect(data.versionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                  "    pm.expect(data.documentId).to.eql(pm.variables.get(\"e2eDocumentId\"));",
+                  "    pm.expect(data.sourceSha).to.eql(pm.variables.get(\"resolvedSha\"));",
+                  "    pm.expect(data.sourceTargetKind).to.eql(pm.variables.get(\"targetKind\"));",
+                  "    pm.expect(data.sourceTargetRef).to.eql(pm.variables.get(\"targetRef\"));",
+                  "    pm.expect(data.sourceConfigRevision).to.eql(pm.variables.get(\"resolvedConfigRevision\"));",
+                  "    pm.expect(data.state).to.eql(\"DRAFT\");",
+                  "    pm.expect(data.content).to.eql(pm.variables.get(\"draftContent\"));",
+                  "    pm.expect(data.contentFormat).to.eql(\"MARKDOWN\");",
+                  "    pm.expect(data.contentRevisionNo).to.eql(1);",
+                  "    pm.expect(data.revision).to.eql(0);",
+                  "    pm.expect(Number.isFinite(Date.parse(data.sourceCapturedAt))).to.be.true;",
+                  "    const etag = pm.response.headers.get(\"ETag\");",
+                  "    pm.expect(etag).to.be.a(\"string\");",
+                  "    pm.expect(etag).to.match(new RegExp(`^\"${data.versionId}:revision-${data.revision}(?::context-[0-9a-f]{64})?\"$`));",
+                  "    pm.environment.set(\"e2eInitialETag\", etag);",
+                  "    pm.environment.set(\"e2eCapturedAt\", data.sourceCapturedAt);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json",
+                "type": "text"
+              }
+            ],
+            "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "C · Sửa Draft, đọc evidence và Submit",
+      "item": [
+        {
+          "name": "10 · API-107 Sửa nội dung Draft",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get(\"e2eVersionId\")) throw new Error(\"Thiếu biến e2eVersionId. Kiểm tra bước trước và environment.\");",
+                  "if (!pm.variables.get(\"e2eInitialETag\")) throw new Error(\"Thiếu biến e2eInitialETag. Kiểm tra bước trước và environment.\");",
+                  "if (!pm.variables.get(\"editedContent\")) throw new Error(\"Thiếu biến editedContent. Kiểm tra bước trước và environment.\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 DOCUMENT_DRAFT_CONTENT_UPDATED\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const { code, data } = pm.response.json();",
+                  "    pm.expect(code).to.eql(\"DOCUMENT_DRAFT_CONTENT_UPDATED\");",
+                  "    pm.expect(data.versionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                  "    pm.expect(data.state).to.eql(\"DRAFT\");",
+                  "    pm.expect(data.revision).to.eql(1);",
+                  "    const etag = pm.response.headers.get(\"ETag\");",
+                  "    pm.expect(etag).to.be.a(\"string\");",
+                  "    pm.expect(etag).to.match(new RegExp(`^\"${data.versionId}:revision-${data.revision}(?::context-[0-9a-f]{64})?\"$`));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json",
+                "type": "text"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{e2eInitialETag}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}/content",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"{{editedContent}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "11 · API-107 Từ chối ETag cũ",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get(\"e2eVersionId\")) throw new Error(\"Thiếu biến e2eVersionId. Kiểm tra bước trước và environment.\");",
+                  "if (!pm.variables.get(\"e2eInitialETag\")) throw new Error(\"Thiếu biến e2eInitialETag. Kiểm tra bước trước và environment.\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"412 REVISION_CONFLICT\", () => {",
+                  "    pm.response.to.have.status(412);",
+                  "    const { code } = pm.response.json();",
+                  "    pm.expect(code).to.eql(\"REVISION_CONFLICT\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json",
+                "type": "text"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{e2eInitialETag}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}/content",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"# Nội dung của request dùng ETag cũ\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "12 · API-106 Kiểm nội dung mới và lấy ETag hiện tại",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.unset(\"e2eCurrentETag\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 DOCUMENT_VERSION_LOADED\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const { code, data } = pm.response.json();",
+                  "    pm.expect(code).to.eql(\"DOCUMENT_VERSION_LOADED\");",
+                  "    pm.expect(data.versionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                  "    pm.expect(data.documentId).to.eql(pm.variables.get(\"e2eDocumentId\"));",
+                  "    pm.expect(data.sourceSha).to.eql(pm.variables.get(\"resolvedSha\"));",
+                  "    pm.expect(data.sourceTargetKind).to.eql(pm.variables.get(\"targetKind\"));",
+                  "    pm.expect(data.sourceTargetRef).to.eql(pm.variables.get(\"targetRef\"));",
+                  "    pm.expect(data.sourceConfigRevision).to.eql(pm.variables.get(\"resolvedConfigRevision\"));",
+                  "    pm.expect(data.sourceCapturedAt).to.eql(pm.variables.get(\"e2eCapturedAt\"));",
+                  "    pm.expect(data.content).to.eql(pm.variables.get(\"editedContent\"));",
+                  "    pm.expect(data.contentRevisionNo).to.eql(2);",
+                  "    pm.expect(data.state).to.eql(\"DRAFT\");",
+                  "    pm.expect(data.revision).to.eql(1);",
+                  "    const etag = pm.response.headers.get(\"ETag\");",
+                  "    pm.expect(etag).to.be.a(\"string\");",
+                  "    pm.expect(etag).to.match(new RegExp(`^\"${data.versionId}:revision-${data.revision}(?::context-[0-9a-f]{64})?\"$`));",
+                  "    pm.expect(etag).not.to.eql(pm.variables.get(\"e2eInitialETag\"));",
+                  "    pm.environment.set(\"e2eCurrentETag\", etag);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json",
+                "type": "text"
+              }
+            ],
+            "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}"
+          }
+        },
+        {
+          "name": "13 · API-108 Đọc binding và evidence của Draft",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.unset(\"e2eEvidenceRef\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 DOCUMENT_EVIDENCE_LOADED\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const { code, data } = pm.response.json();",
+                  "    pm.expect(code).to.eql(\"DOCUMENT_EVIDENCE_LOADED\");",
+                  "    pm.expect(data.versionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                  "    pm.expect(data.sourceBinding.repositoryConnectionId).to.eql(pm.variables.get(\"repositoryConnectionId\"));",
+                  "    pm.expect(data.sourceBinding.headSha).to.eql(pm.variables.get(\"resolvedSha\"));",
+                  "    pm.expect(data.sourceBinding.targetKind).to.eql(pm.variables.get(\"targetKind\"));",
+                  "    pm.expect(data.sourceBinding.targetRef).to.eql(pm.variables.get(\"targetRef\"));",
+                  "    pm.expect(data.sourceBinding.configRevision).to.eql(pm.variables.get(\"resolvedConfigRevision\"));",
+                  "    pm.expect(data.totalElements).to.eql(1);",
+                  "    pm.expect(data.evidence).to.have.lengthOf(1);",
+                  "    const [evidence] = data.evidence;",
+                  "    pm.expect(evidence.kind).to.eql(\"MANUAL_DRAFT_CODE_COMMIT\");",
+                  "    pm.expect(evidence.ref).to.match(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);",
+                  "    pm.expect(evidence.sourceRef).to.include(pm.variables.get(\"repositoryConnectionId\"));",
+                  "    pm.expect(evidence.sourceRef).to.match(new RegExp(\":commit:\" + pm.variables.get(\"resolvedSha\") + \"$\"));",
+                  "    pm.expect(evidence.artifactRef).to.be.null;",
+                  "    pm.environment.set(\"e2eEvidenceRef\", evidence.ref);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json",
+                "type": "text"
+              }
+            ],
+            "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}/evidence?page=0&size=20"
+          }
+        },
+        {
+          "name": "14 · API-113 Submit sang Staff Review",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get(\"e2eVersionId\")) throw new Error(\"Thiếu biến e2eVersionId. Kiểm tra bước trước và environment.\");",
+                  "if (!pm.variables.get(\"e2eCurrentETag\")) throw new Error(\"Thiếu biến e2eCurrentETag. Kiểm tra bước trước và environment.\");",
+                  "if (!pm.variables.get(\"e2eEvidenceRef\")) throw new Error(\"Thiếu biến e2eEvidenceRef. Kiểm tra bước trước và environment.\");",
+                  "pm.variables.set(\"submitKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 DOCUMENT_SUBMITTED\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const { code, data } = pm.response.json();",
+                  "    pm.expect(code).to.eql(\"DOCUMENT_SUBMITTED\");",
+                  "    pm.expect(data.versionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                  "    pm.expect(data.state).to.eql(\"IN_REVIEW\");",
+                  "    pm.expect(data.reviewStage).to.eql(\"STAFF_REVIEW\");",
+                  "    pm.expect(data.revision).to.eql(2);",
+                  "    pm.expect(data.sourceBinding.headSha).to.eql(pm.variables.get(\"resolvedSha\"));",
+                  "    const etag = pm.response.headers.get(\"ETag\");",
+                  "    pm.expect(etag).to.be.a(\"string\");",
+                  "    pm.expect(etag).to.match(new RegExp(`^\"${data.versionId}:revision-${data.revision}(?::context-[0-9a-f]{64})?\"$`));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json",
+                "type": "text"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{e2eCurrentETag}}",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{submitKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}/submit",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "15 · API-106 Xác nhận trạng thái sau Submit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 DOCUMENT_VERSION_LOADED\", () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    const { code, data } = pm.response.json();",
+                  "    pm.expect(code).to.eql(\"DOCUMENT_VERSION_LOADED\");",
+                  "    pm.expect(data.versionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                  "    pm.expect(data.documentId).to.eql(pm.variables.get(\"e2eDocumentId\"));",
+                  "    pm.expect(data.sourceSha).to.eql(pm.variables.get(\"resolvedSha\"));",
+                  "    pm.expect(data.sourceTargetKind).to.eql(pm.variables.get(\"targetKind\"));",
+                  "    pm.expect(data.sourceTargetRef).to.eql(pm.variables.get(\"targetRef\"));",
+                  "    pm.expect(data.sourceConfigRevision).to.eql(pm.variables.get(\"resolvedConfigRevision\"));",
+                  "    pm.expect(data.sourceCapturedAt).to.eql(pm.variables.get(\"e2eCapturedAt\"));",
+                  "    pm.expect(data.content).to.eql(pm.variables.get(\"editedContent\"));",
+                  "    pm.expect(data.contentRevisionNo).to.eql(2);",
+                  "    pm.expect(data.state).to.eql(\"IN_REVIEW\");",
+                  "    pm.expect(data.reviewStage).to.eql(\"STAFF_REVIEW\");",
+                  "    pm.expect(data.revision).to.eql(2);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json",
+                "type": "text"
+              }
+            ],
+            "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "D · Kiểm quyền ngoài scope",
+      "item": [
+        {
+          "name": "16 · API-108 Ẩn evidence với Developer ngoài scope",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get(\"e2eVersionId\")) throw new Error(\"Thiếu biến e2eVersionId. Kiểm tra bước trước và environment.\");",
+                  "if (!pm.variables.get(\"outOfScopeDeveloperJwt\")) throw new Error(\"Thiếu biến outOfScopeDeveloperJwt. Kiểm tra bước trước và environment.\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 DOCUMENT_VERSION_NOT_FOUND\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    const { code } = pm.response.json();",
+                  "    pm.expect(code).to.eql(\"DOCUMENT_VERSION_NOT_FOUND\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json",
+                "type": "text"
+              }
+            ],
+            "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}/evidence",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{outOfScopeDeveloperJwt}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "description": "JWT còn hạn của Developer có DOCUMENT_READ ở scope khác và không có quyền trên repository của Document vừa tạo."
+          }
+        }
+      ]
+    }
+  ]
+}

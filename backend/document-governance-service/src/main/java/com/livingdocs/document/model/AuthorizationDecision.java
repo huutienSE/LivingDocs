@@ -11,8 +11,14 @@ public record AuthorizationDecision(UUID decisionId, String action, UUID tenantI
         return appliesTo(version, "DOCUMENT_STAFF_REVIEW");
     }
     public boolean appliesTo(DocumentVersion version, String expectedAction) {
-        return expectedAction.equals(action) && tenantId.equals(version.tenantId())
-                && workspaceId.equals(version.workspaceId())
-                && Objects.equals(repositoryConnectionId, version.repositoryConnectionId());
+        return version != null && appliesTo(
+                version.tenantId(), version.workspaceId(), version.repositoryConnectionId(), expectedAction);
+    }
+
+    public boolean appliesTo(UUID expectedTenantId, UUID expectedWorkspaceId,
+                             UUID expectedRepositoryConnectionId, String expectedAction) {
+        return expectedAction.equals(action) && tenantId.equals(expectedTenantId)
+                && workspaceId.equals(expectedWorkspaceId)
+                && Objects.equals(repositoryConnectionId, expectedRepositoryConnectionId);
     }
 }
