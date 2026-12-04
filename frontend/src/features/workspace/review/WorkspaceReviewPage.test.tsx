@@ -1,0 +1,287 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as authApi from "@/api/authApi";
+import type { AccessContext } from "@/api/authApi";
+import { ApiProblemError } from "@/api/client/problem";
+import * as reviewApi from "@/api/reviewApi";
+import { AppProviders } from "@/app/App";
+import { AppRoutes } from "@/app/router";
+import { clearSession } from "@/auth/session";
+
+const STAFF_ID = "88888888-8888-4888-8888-888888888888";
+const TENANT_ID = "22222222-2222-4222-8222-222222222222";
+const WS_ID = "33333333-3333-4333-8333-333333333333";
+const DOC_ID = "66666666-6666-4666-8666-666666666666";
+const VER_ID = "77777777-7777-4777-8777-777777777777";
+const EV_ID = "99999999-9999-4999-8999-999999999999";
+
+async function signInReviewer() {
+  const ctx: AccessContext = {
+    identityId: STAFF_ID,
+    tenantId: TENANT_ID,
+    authzRevision: 1,
+    evaluatedAt: "2026-12-05T03:00:00Z",
+    tenantRoles: [],
+    tenantPermissions: [],
+    workspaceGrants: [
+      {
+        workspaceId: WS_ID,
+        roles: ["STAFF_ENGINEER"],
+        permissions: ["WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_STAFF_REVIEW"],
+        repositoryIds: [],
+        repositoryGrantStatuses: [],
+      },
+    ],
+  };
+
+  vi.spyOn(authApi, "loginWithPassword").mockResolvedValue({
+    accessToken: "jwt-staff",
+    tokenType: "Bearer",
+    expiresIn: 900,
+  });
+  vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(ctx);
+
+  render(
+    <AppProviders>
+      <MemoryRouter initialEntries={["/login"]}>
+        <AppRoutes />
+      </MemoryRouter>
+    </AppProviders>,
+  );
+
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Email"), "staff@livingdocs.io");
+  await user.type(screen.getByLabelText("Password"), "ValidPassword-1234");
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+  await screen.findByText("Workspace Overview");
+  await user.click(screen.getByRole("link", { name: "Staff Review" }));
+  return user;
+}
+
+describe("WorkspaceReviewPage", () => {
+  afterEach(() => {
+    clearSession();
+    vi.restoreAllMocks();
+  });
+
+  it("loads queue, posts comment, applies unique UTF-16 minor edit, and records PASS decision", async () => {
+    let revision = 3;
+    let contentRevisionNo = 2;
+    let stage: "STAFF_REVIEW" | "MANAGER_APPROVAL" = "STAFF_REVIEW";
+    let bodyText = "This endpoint uses teh legacy token header.";
+
+    vi.spyOn(reviewApi, "listReviewQueue").mockResolvedValue({
+      items: [
+        {
+          versionId: VER_ID,
+          documentId: DOC_ID,
+          documentTitle: "Gateway Auth Guide",
+          versionNo: 1,
+          state: "IN_REVIEW",
+          reviewStage: "STAFF_REVIEW",
+          workspaceId: WS_ID,
+          repositoryConnectionId: null,
+          templateId: null,
+          templateVersionId: null,
+          sourceSha: "c".repeat(40),
+          driftSeverity: "MEDIUM",
+          submittedAt: "2026-12-05T03:10:00Z",
+          submittedBy: STAFF_ID,
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+    });
+
+    vi.spyOn(reviewApi, "getReviewContext").mockImplementation(async () => ({
+      etag: `"${VER_ID}:${revision}:ctx"`,
+      data: {
+        version: {
+          documentId: DOC_ID,
+          versionId: VER_ID,
+          state: "IN_REVIEW",
+          reviewStage: stage,
+          revision,
+          sourceBinding: {
+            repositoryConnectionId: "repo-1",
+            targetKind: "TRACKED_BRANCH",
+            targetRef: "refs/heads/main",
+            headSha: "c".repeat(40),
+            comparisonSha: null,
+            configRevision: null,
+            capturedAt: "2026-12-05T03:10:00Z",
+          },
+        },
+        documentTitle: "Gateway Auth Guide",
+        versionNo: 1,
+        content: bodyText,
+        contentFormat: "MARKDOWN",
+        contentRef: null,
+        contentRevisionNo,
+        submittedBy: STAFF_ID,
+        submittedAt: "2026-12-05T03:10:00Z",
+        reviewRound: 0,
+        template: null,
+        baseline: null,
+        evidence: [
+          {
+            ref: EV_ID,
+            kind: "MANUAL_DRAFT_CODE_COMMIT",
+            sourceRef: "refs/heads/main",
+            artifactRef: null,
+            attachedAt: "2026-12-05T03:10:00Z",
+          },
+        ],
+      },
+    }));
+
+    vi.spyOn(reviewApi, "listReviewComments").mockResolvedValue({
+      versionId: VER_ID,
+      items: [],
+      page: 0,
+      size: 50,
+      totalElements: 0,
+    });
+
+    vi.spyOn(reviewApi, "listReviewHistory").mockResolvedValue({
+      versionId: VER_ID,
+      documentId: DOC_ID,
+      state: "IN_REVIEW",
+      reviewStage: stage,
+      revision,
+      items: [],
+      page: 0,
+      size: 50,
+      totalElements: 0,
+    });
+
+    const commentSpy = vi.spyOn(reviewApi, "createReviewComment").mockResolvedValue({
+      id: "comment-1",
+      versionId: VER_ID,
+      actorIdentityId: STAFF_ID,
+      sectionRef: "Authentication",
+      message: "Clarify header expiration behavior.",
+      createdAt: "2026-12-05T03:15:00Z",
+    });
+
+    const editSpy = vi.spyOn(reviewApi, "applyStaffMinorEdit").mockImplementation(async () => {
+      revision = 4;
+      contentRevisionNo = 3;
+      bodyText = "This endpoint uses the legacy token header.";
+      return {
+        etag: `"${VER_ID}:4"`,
+        data: {
+          documentId: DOC_ID,
+          versionId: VER_ID,
+          state: "IN_REVIEW",
+          reviewStage: "STAFF_REVIEW",
+          revision: 4,
+          sourceBinding: null,
+        },
+      };
+    });
+
+    const decisionSpy = vi
+      .spyOn(reviewApi, "recordStaffDecision")
+      .mockImplementation(async () => {
+        revision = 5;
+        stage = "MANAGER_APPROVAL";
+        return {
+          etag: `"${VER_ID}:5"`,
+          data: {
+            documentId: DOC_ID,
+            versionId: VER_ID,
+            state: "IN_REVIEW",
+            reviewStage: "MANAGER_APPROVAL",
+            revision: 5,
+            sourceBinding: null,
+          },
+        };
+      });
+
+    const user = await signInReviewer();
+
+    expect(await screen.findByText("Review Queue (1)")).toBeInTheDocument();
+    expect(await screen.findByText("Submitted Content")).toBeInTheDocument();
+
+    // 1. Post comment
+    await user.click(screen.getByRole("button", { name: "Comments" }));
+    await user.type(screen.getByLabelText("Section (optional)"), "Authentication");
+    await user.type(
+      screen.getByLabelText("Feedback Comment"),
+      "Clarify header expiration behavior.",
+    );
+    await user.click(screen.getByRole("button", { name: "Post Comment" }));
+
+    expect(await screen.findByText("Review comment added.")).toBeInTheDocument();
+    expect(commentSpy).toHaveBeenCalledWith(VER_ID, {
+      sectionRef: "Authentication",
+      message: "Clarify header expiration behavior.",
+    });
+
+    // 2. Apply unique minor prose correction ("teh legacy" starts at offset 19)
+    await user.click(screen.getByRole("button", { name: "Minor Prose Edit" }));
+    await user.type(screen.getByLabelText("Exact Prose Phrase to Replace"), "teh legacy");
+    await user.type(screen.getByLabelText("Corrected Text"), "the legacy");
+    await user.type(screen.getByLabelText("Edit Reason"), "Fix typo");
+    await user.click(screen.getByRole("button", { name: "Apply Prose Correction" }));
+
+    expect(await screen.findByText("Minor prose correction saved.")).toBeInTheDocument();
+    expect(editSpy).toHaveBeenCalledWith(
+      VER_ID,
+      {
+        baseContentRevisionNo: 2,
+        corrections: [
+          {
+            startOffset: 19,
+            endOffset: 29,
+            expectedText: "teh legacy",
+            replacementText: "the legacy",
+          },
+        ],
+        reason: "Fix typo",
+      },
+      `"${VER_ID}:3:ctx"`,
+    );
+
+    // 3. Validate RETURN_FOR_REVISION requires feedback, then PASS with evidenceRefs
+    await user.click(screen.getByLabelText("Return for Author Revision"));
+    await user.click(screen.getByRole("button", { name: "Return for Revision" }));
+    expect(
+      await screen.findByText("Explain what needs revision before returning this draft."),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText("Pass to Manager Approval"));
+    await user.click(screen.getByRole("button", { name: "Pass Review" }));
+
+    expect(
+      await screen.findByText("Review passed and forwarded to Manager Approval."),
+    ).toBeInTheDocument();
+    expect(decisionSpy).toHaveBeenCalledWith(
+      VER_ID,
+      {
+        decision: "PASS",
+        feedback: null,
+        evidenceRefs: [EV_ID],
+      },
+      `"${VER_ID}:4:ctx"`,
+      expect.any(String),
+    );
+  });
+
+  it("displays clean product error when review access is denied (403 REVIEW_FORBIDDEN)", async () => {
+    vi.spyOn(reviewApi, "listReviewQueue").mockRejectedValue(
+      new ApiProblemError({ status: 403, code: "REVIEW_FORBIDDEN" }),
+    );
+
+    await signInReviewer();
+
+    expect(
+      await screen.findByText("You do not have reviewer permissions in this workspace."),
+    ).toBeInTheDocument();
+  });
+});
