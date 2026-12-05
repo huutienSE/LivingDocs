@@ -1,6 +1,6 @@
-# C1 — RepositorySourceChanged v1 (CANDIDATE, LIV-185)
+# C1 — RepositorySourceChanged v1 (FROZEN, LIV-185)
 
-Đây là hợp đồng đề xuất cho **S02 → Kafka → S03**, chưa FROZEN và chưa có producer/consumer nghiệp vụ. JSON Schema [v1](repository-source-event.v1.schema.json) dùng Draft 2020-12, đóng mọi object. Topic đề xuất `livingdocs.repository.events.v1`; S02 sở hữu topic và outbox, S03 dùng group `livingdocs.s03.repository-events.v1`. Không tạo topic nghiệp vụ trong LIV-185. Retention/partition count production chưa chốt. Retry/DLT đề xuất có namespace cùng version, tên và retention phải duyệt khi triển khai LIV-124/125.
+Owner chốt **C1 v1 ngày 06/12/2026** cho boundary **S02 → Kafka → S03**: taxonomy, envelope/payload, topic `livingdocs.repository.events.v1`, partition key, consumer group `livingdocs.s03.repository-events.v1` và identity rules trong tài liệu này. JSON Schema [v1](repository-source-event.v1.schema.json) dùng Draft 2020-12, đóng mọi object. S02 sở hữu topic và outbox; chưa có producer/consumer nghiệp vụ và không tạo topic nghiệp vụ trong LIV-185. Freeze C1 không chốt production retention/partition count hoặc DLT implementation; retry/DLT naming và retention phải duyệt khi triển khai LIV-124/125. C2 vẫn phải chốt PR comparison baseline và cách S02 cấp authoritative target generation trước khi hoàn thành producer/consumer.
 
 ## Từ GitHub sang intent
 
@@ -39,7 +39,7 @@ SHA là 40 ký tự hex lowercase, không nhận zero SHA. Ref giữ nguyên cas
 
 Canonical JSON dùng thứ tự trên, UTF-8, `ensure_ascii=false`, không khoảng trắng, `null` cho base thiếu; SHA/UUID lowercase, ref case-sensitive. Không nối chuỗi bằng delimiter. Vector trong `tests/contracts/test_flow2_c1_contract.py` là đầu vào kiểm tương thích Java/Python. `partitionKey` dùng `v1:` + SHA-256 của array `[tenantId, workspaceId, repositoryConnectionId, targetKind, targetRef]`: cùng target vào cùng partition, PR và tracked branch khác key. Kafka chỉ giữ ordering **trong một partition**; outbox concurrency và worker completion vẫn có thể lệch thứ tự. Stale fencing dựa authoritative revision/SHA, không dựa Kafka order.
 
-**Refinement LD-DEC-018:** key EventType+Repo+SHA cũ chưa đủ phân biệt PR/official, base/head comparison và recurring transition. Hợp đồng trên mở rộng identity theo target lifecycle; Owner cần ghi nhận refinement khi freeze, không sửa GOV-04 trong LIV-185.
+**Refinement LD-DEC-018 đã được chốt trong C1:** key EventType+Repo+SHA cũ chưa đủ phân biệt PR/official, base/head comparison và recurring transition. Hợp đồng trên mở rộng identity theo target lifecycle; cập nhật GOV-04 là công việc quản trị riêng, không sửa Confluence trong LIV-185.
 
 ## Reliability và trust boundary
 
@@ -61,13 +61,13 @@ Correlation dự kiến: `deliveryId → S02 receipt → eventId/outbox → Kafk
 
 Targeted read-only inspection `origin/feature/LIV-127-drift-classification`: V1 có `analysis_jobs` unique `(tenant_id, external_job_key)`, trạng thái khởi tạo `CLAIMED` cần attempt/lease và tenant RLS; V2 có `target_analysis_fences` unique `(tenant, connection, targetKind, targetRef)` với `latest_source_revision`. **Reuse**, không tạo V1/V2 cạnh tranh.
 
-| C1 candidate | LIV-127 artifact | Việc cần làm ở LIV-125/C2 |
+| C1 v1 | LIV-127 artifact | Việc cần làm ở LIV-125/C2 |
 | --- | --- | --- |
 | tenant/workspace/connection | `analysis_jobs` cùng scope, S03 tenant RLS | Map trực tiếp, set transaction-local tenant context |
 | `PULL_REQUEST`, `refs/pull/N/head` | `target_kind`, `target_ref` | Map tường minh S02 `PR` → S03 `PULL_REQUEST` |
 | PR_BASE_HEAD / PUSH_BEFORE_AFTER | `REVISION_COMPARISON`, `comparison_before_sha`, `authoritative_target_sha` | Map base/head, đối chiếu exact snapshot C2 |
 | INITIAL_ASSESSMENT | `INITIAL_ASSESSMENT`, before SHA null | Không suy toàn bộ source mới/actionable |
-| occurrence key | `external_job_key` unique per tenant, max 160 | 64 hex là candidate; reconcile durable admission với `CLAIMED`/attempt/lease, không tạo job trùng |
+| occurrence key | `external_job_key` unique per tenant, max 160 | 64 hex là phương án mapping cho LIV-125; reconcile durable admission với `CLAIMED`/attempt/lease, không tạo job trùng |
 | targetGeneration | V2 `latest_source_revision` fence | Revalidate authoritative revision/SHA rồi mới fence; không copy Kafka value mù |
 | policy/binding revision | `config_revision`, `declared_scope_completeness` | Không đồng nhất các field này; C2 chốt config/scope semantics |
 

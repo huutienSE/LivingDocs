@@ -37,7 +37,7 @@ jobs:
           python -m pip install -r ../../tests/requirements-flow2.txt
           python -m pip check
 
-      - name: Validate candidate C1 schema and lab safety
+      - name: Validate C1 v1 schema and lab safety
         run: |
           python ../../scripts/validate_flow2_c1.py
           python -m unittest discover -s ../../tests/contracts -p 'test_flow2_c1_contract.py'

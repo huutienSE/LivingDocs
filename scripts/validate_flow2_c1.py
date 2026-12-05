@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate candidate C1 fixtures and compute language-neutral identity vectors."""
+"""Validate frozen C1 v1 fixtures and compute language-neutral identity vectors."""
 
 from __future__ import annotations
 

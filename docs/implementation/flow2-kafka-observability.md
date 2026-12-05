@@ -1,6 +1,6 @@
-# LIV-185 — Kafka UI, lab thực hành và C1 candidate
+# LIV-185 — Kafka UI, lab thực hành và C1 v1
 
-Tài liệu này giúp thành viên mới **khởi động đúng broker Kafka hiện có**, quan sát message/offset/lag bằng Kafbat UI và chạy lab có kiểm chứng. Lab dùng dữ liệu giả trên topic riêng; **không** tạo AnalysisJob, outbox/inbox hoặc event nghiệp vụ. C1 candidate và các quy tắc kỹ thuật nằm tại [contracts/events/README.md](../../contracts/events/README.md).
+Tài liệu này giúp thành viên mới **khởi động đúng broker Kafka hiện có**, quan sát message/offset/lag bằng Kafbat UI và chạy lab có kiểm chứng. Lab dùng dữ liệu giả trên topic riêng; **không** tạo AnalysisJob, outbox/inbox hoặc event nghiệp vụ. C1 v1 đã được Owner chốt; contract và các phụ thuộc C2 nằm tại [contracts/events/README.md](../../contracts/events/README.md).
 
 | Thành phần | Chạy ở đâu | Cần cài trên máy? |
 | --- | --- | --- |
@@ -225,4 +225,4 @@ $lab = Join-Path $env:LOCALAPPDATA 'LivingDocs\flow2-py312-venv\Scripts\python.e
 | `setup` báo state đã tồn tại | Chạy `status`/`cleanup` cho run cũ; không ghi đè active run. |
 | `pip` hoặc `py -3.12` không chạy | Kiểm PATH/Python §1; cài đúng Python 3.12, tạo lại venv riêng. |
 
-**Evidence ở branch LIV-185 (06/12/2026):** Agent kiểm Python 3.12 fresh venv, `pip check`, Compose config, schema fixtures, 11 C1 tests và 7 lab safety tests: **PASS**. Owner báo đã chạy đầy đủ runbook trên local, gồm Kafka UI và lab: **PASS theo xác nhận của Owner**; transcript/runtime output chưa được lưu kèm trong repository và agent không truy cập được Docker socket để kiểm độc lập. Việc UI từ chối một mutation quản trị, JVM options/memory thực tế và CI trên PR cần evidence riêng trước khi ghi PASS cho các gate tương ứng. C1 vẫn **CANDIDATE** cho đến Owner review/freeze; lab không chứng minh production S02→Kafka→S03 hoặc LIV-124/125 đã hoàn thành.
+**Evidence ở branch LIV-185 (06/12/2026):** Agent kiểm Python 3.12 fresh venv, `pip check`, Compose config, schema fixtures, 11 C1 tests và 7 lab safety tests: **PASS**. Owner báo đã chạy đầy đủ runbook trên local, gồm Kafka UI và lab: **PASS theo xác nhận của Owner**; transcript/runtime output chưa được lưu kèm trong repository và agent không truy cập được Docker socket để kiểm độc lập. Việc UI từ chối một mutation quản trị, JVM options/memory thực tế và CI trên PR cần evidence riêng trước khi ghi PASS cho các gate tương ứng. **C1 v1 FROZEN theo quyết định Owner**; C2 còn các quyết định riêng. Lab không chứng minh production S02→Kafka→S03 hoặc LIV-124/125 đã hoàn thành.
