@@ -2,7 +2,7 @@
 
 Kiểm chứng local **05/12/2026, Asia/Bangkok (UTC+7)** trên nhánh `feature/LIV-180-s04-manager-approval-history`, baseline HEAD `992e414` (đã merge `origin/develop` tại `e460077`).
 Phạm vi tài liệu: **API-124 — Manager Final Approval** và **API-125 — Approval History**.
-[Evidence riêng](LIV-180-test-evidence.json) · [Báo cáo nghiệm thu chi tiết](LIV-180-api124-125-manager-approval-report.md) · [Kịch bản & Cơ chế bảo mật](LIV-180-api124-125-scenarios-and-security-controls.md).
+[Evidence riêng](LIV-180-test-evidence.json) · [Proposal D1–D5](../ai-agent/S04/S04-LIV-180-Proposal-API-124-125.md).
 
 ---
 
@@ -116,6 +116,6 @@ python scripts/run_liv180_postman.py
 ```
 
 - Proposal & Kế hoạch: [S04-LIV-180-Proposal-API-124-125.md](../ai-agent/S04/S04-LIV-180-Proposal-API-124-125.md) · [LIV-180_Vertical_Slice_Implementation_Plan.md](../ai-agent/S04/LIV-180_Vertical_Slice_Implementation_Plan.md)
-- Tài liệu liên quan: [Báo cáo nghiệm thu LIV-180](LIV-180-api124-125-manager-approval-report.md) · [Kịch bản & Cơ chế bảo mật](LIV-180-api124-125-scenarios-and-security-controls.md)
+- Evidence JSON: [LIV-180-test-evidence.json](LIV-180-test-evidence.json)
 - Contracts: [s04-document.yaml](../../contracts/openapi/s04-document.yaml) · [s04-document-review.yaml](../../contracts/openapi/s04-document-review.yaml) · [sprint3-route-inventory.json](../../contracts/openapi/sprint3-route-inventory.json)
 - Runner & Postman: [run_liv180_postman.py](../../scripts/run_liv180_postman.py) · [Collection (71 requests)](../../tests/postman/liv180-manager-approval-history.postman_collection.json) *(environment `PRIVATE.postman_environment.json` được `run_liv180_postman.py` sinh cục bộ dưới `backend/document-governance-service/target/liv180-postman/`)*
