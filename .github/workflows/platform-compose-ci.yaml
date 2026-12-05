@@ -30,36 +30,36 @@ jobs:
       - name: Prepare local environment
         run: |
           cp .env.example .env
-          sed -i 's/CHANGE_ME_POSTGRES_PASSWORD/ci_local_password/' .env
+          sed -i "s/CHANGE_ME_POSTGRES_PASSWORD/$(openssl rand -hex 24)/g" .env
+          for key in FLOW2_S03_DB_PASSWORD FLOW2_S03_FLYWAY_PASSWORD FLOW2_S05_APP_PASSWORD FLOW2_S05_MIGRATOR_PASSWORD; do
+            echo "$key=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          done
+          docker volume create livingdocs_postgres_data
 
       - name: Validate Compose
-        run: docker compose --profile platform config --quiet
+        run: |
+          docker compose config --quiet
+          docker compose --profile platform config --quiet
+          docker compose --profile platform --profile ai config --quiet
+          docker compose --profile services --profile gateway config --quiet
+          docker compose --profile operator config --quiet
 
       - name: Start platform
         run: |
           docker compose --profile platform up \
             -d --build --wait --wait-timeout 240
 
-      - name: Verify FastAPI health
-        run: curl --fail --silent --show-error http://127.0.0.1:8000/health
-
-      - name: Verify OpenAPI
-        run: curl --fail --silent --show-error http://127.0.0.1:8000/openapi.json -o /dev/null
-
-      - name: Verify metrics
+      - name: Provision Flow 2 databases and verify rerun
         run: |
-          curl --fail --silent --show-error \
-            http://127.0.0.1:8000/metrics | grep livingdocs_ai_health_requests_total
+          python3 flow2-db-provision.py --admin-user postgres --apply
+          python3 flow2-db-provision.py --admin-user postgres --apply
 
-      - name: Verify Redis
+      - name: Run automated F2A infrastructure and isolation suite
         run: |
-          docker compose --profile platform exec -T redis redis-cli ping | grep PONG
-
-      - name: Verify Kafka
-        run: |
-          docker compose --profile platform exec -T kafka \
-            /opt/kafka/bin/kafka-topics.sh \
-            --bootstrap-server kafka:19092 --list
+          python3 ../../tests/infrastructure/test_flow2_infrastructure.py \
+            --mode ci \
+            --admin-user postgres \
+            --evidence-out "$RUNNER_TEMP/f2a-ci-evidence.json"
 
       - name: Show container status
         if: always()
