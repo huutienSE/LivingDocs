@@ -240,6 +240,19 @@ services:
       start_period: 30s
       retries: 12
 
+  kafka-ui:
+    image: ghcr.io/kafbat/kafka-ui:v1.5.1@sha256:c0585fdfed6a9b8adedc3b0965113d4a84f292d61e58a2c7dcc603394defb7d1
+    profiles: ["observability"]
+    environment:
+      KAFKA_CLUSTERS_0_NAME: livingdocs-local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
+      KAFKA_CLUSTERS_0_READONLY: "true"
+      DYNAMIC_CONFIG_ENABLED: "false"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx384m"
+    mem_limit: 768m
+    ports:
+      - "127.0.0.1:${KAFKA_UI_HOST_PORT:-8091}:8080"
+
   redis:
     image: redis:8.2-alpine
     profiles: ["services", "platform"]

@@ -41,6 +41,7 @@ Fresh clone LIV-138 PR 1: xem [runbook S01](../../docs/implementation/authorizat
 | --- | --- | --- |
 | Mặc định (không profile) | `postgres` | Một PostgreSQL local, volume Flow 1 hiện có |
 | `platform` | `kafka`, `redis`, `ai-service` | Nền tảng Kafka KRaft, Redis, S05 FastAPI |
+| `observability` | `kafka-ui` | Kafbat UI đọc Kafka local tại `http://127.0.0.1:8091`; chỉ bật khi thực hành LIV-185 |
 | `ai` | `ollama` | Runtime BGE-M3/Qwen cho Flow 2; không bật mặc định |
 | `services` | `identity-organization-service` (S01), `repository-integration-service` (S02), `source-intelligence-service` (S03), `document-governance-service` (S04) | Domain backend; S01/S02/S04 cần roles/Flyway |
 | `gateway` | `api-gateway` | Gateway ingress; yêu cầu cấu hình S01 JWT issuer/audience thật |
@@ -58,6 +59,8 @@ Compose fallback image vẫn là `postgres:17` để bảo vệ máy cũ chưa c
 `POSTGRES_IMAGE=postgres:17` trong `.env` riêng cho đến khi backup/restore,
 kiểm dữ liệu/RLS và cutover được duyệt hoàn tất. Xem
 [runbook Phase A](../../docs/implementation/flow2-phasea-infrastructure-readiness.md).
+
+Kafka UI v1.5.1 dùng cùng broker `kafka:19092`, cấu hình read-only và tắt dynamic config; profile này không tự khởi động broker. Khi broker đã healthy, chỉ chạy `docker compose --profile observability up -d --no-deps kafka-ui`; không restart platform. Xem [lab Kafka và C1](../../docs/implementation/flow2-kafka-observability.md) để cài Python dependencies, quan sát messages/lag và dọn lab topic an toàn. UI chỉ bind localhost, không thay broker ACL hoặc giao diện nghiệp vụ LivingDocs.
 
 `compose.yaml` cũng hỗ trợ Flow 2 (`platform`, `ai`, `pgvector` 0.8.7 và DB `livingdocs_ai`/schema `intelligence`). Khởi tạo DB Flow 2 dùng `flow2-db-provision.py --apply` và kiểm chứng tự động bằng `tests/infrastructure/test_flow2_infrastructure.py` (`verify-flow2-db.sql`, `verify-flow2-vector.sql`) theo hướng dẫn chi tiết tại [runbook Phase A](../../docs/implementation/flow2-phasea-infrastructure-readiness.md).
 
