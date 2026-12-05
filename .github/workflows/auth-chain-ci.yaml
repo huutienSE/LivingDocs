@@ -39,6 +39,12 @@ jobs:
           umask 077
           cp .env.example .env
           sed -i 's/CHANGE_ME_POSTGRES_PASSWORD/ci_local_password/g' .env
+          ci_volume="livingdocs_auth_ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
+          echo "AUTH_CI_POSTGRES_VOLUME=$ci_volume" >> "$GITHUB_ENV"
+          sed -i "s|^POSTGRES_DATA_VOLUME=.*|POSTGRES_DATA_VOLUME=$ci_volume|" .env
+          grep -Fx "POSTGRES_DATA_VOLUME=$ci_volume" .env >/dev/null
+          docker volume create "$ci_volume" >/dev/null
+          docker volume inspect "$ci_volume" >/dev/null
           secret_dir="$(mktemp -d "${RUNNER_TEMP}/liv137-secrets.XXXXXX")"
           openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 \
             -out "$secret_dir/s01_jwt_private.pem"
@@ -163,4 +169,8 @@ jobs:
       - name: Stop isolated CI containers
         if: always()
         working-directory: infrastructure/docker
-        run: if [ -f .env ]; then docker compose --profile services --profile gateway down -v; fi
+        run: |
+          if [ -f .env ]; then docker compose --profile services --profile gateway down -v; fi
+          if [ -n "${AUTH_CI_POSTGRES_VOLUME:-}" ] && docker volume inspect "$AUTH_CI_POSTGRES_VOLUME" >/dev/null 2>&1; then
+            docker volume rm "$AUTH_CI_POSTGRES_VOLUME"
+          fi
