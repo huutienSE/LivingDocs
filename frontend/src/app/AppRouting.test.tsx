@@ -1,0 +1,150 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as authApi from "@/api/authApi";
+import type { AccessContext } from "@/api/authApi";
+import { AppProviders } from "@/app/App";
+import { AppRoutes } from "@/app/router";
+import { clearSession, getAccessToken } from "@/auth/session";
+
+function renderApp(initialEntry = "/login") {
+  return render(
+    <AppProviders>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <AppRoutes />
+      </MemoryRouter>
+    </AppProviders>,
+  );
+}
+
+async function submitLoginForm(email = "user@livingdocs.io", password = "ValidPassword-1234") {
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Email"), email);
+  await user.type(screen.getByLabelText("Password"), password);
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  return user;
+}
+
+describe("3-Shell routing from AccessContext", () => {
+  afterEach(() => {
+    clearSession();
+    vi.restoreAllMocks();
+  });
+
+  it("redirects unauthenticated access to /admin back to /login", () => {
+    renderApp("/admin");
+    expect(screen.getByRole("heading", { name: "Sign in to LivingDocs" })).toBeInTheDocument();
+  });
+
+  it("routes identity with tenantId: null to OnboardingShell", async () => {
+    const context: AccessContext = {
+      identityId: "11111111-1111-4111-8111-111111111111",
+      tenantId: null,
+      authzRevision: 0,
+      evaluatedAt: "2026-12-05T02:00:00Z",
+      tenantRoles: [],
+      tenantPermissions: [],
+      workspaceGrants: [],
+    };
+
+    vi.spyOn(authApi, "loginWithPassword").mockResolvedValue({
+      accessToken: "jwt-unassigned",
+      tokenType: "Bearer",
+      expiresIn: 900,
+    });
+    vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(context);
+
+    renderApp("/login");
+    await submitLoginForm();
+
+    expect(
+      await screen.findByRole("heading", { name: "You're not in an organization yet" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("11111111-1111-4111-8111-111111111111")).toBeInTheDocument();
+  });
+
+  it("routes TENANT_OWNER with workspace grant to Admin and supports switching to Workspace", async () => {
+    const context: AccessContext = {
+      identityId: "5c94a297-169d-4fea-8582-a22f82dd799e",
+      tenantId: "22222222-2222-4222-8222-222222222222",
+      authzRevision: 8,
+      evaluatedAt: "2026-12-05T02:00:00Z",
+      tenantRoles: ["TENANT_OWNER"],
+      tenantPermissions: ["TENANT_ADMIN"],
+      workspaceGrants: [
+        {
+          workspaceId: "33333333-3333-4333-8333-333333333333",
+          roles: ["DEVELOPER", "TECHNICAL_LEAD"],
+          permissions: ["WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_AUTHOR"],
+          repositoryIds: [],
+          repositoryGrantStatuses: [
+            {
+              grantId: "gr-1",
+              repositoryConnectionId: "rc-frontend",
+              status: "ACTIVE",
+              verificationStatus: "VERIFIED",
+              effective: true,
+              effectiveReason: null,
+            },
+          ],
+        },
+      ],
+    };
+
+    vi.spyOn(authApi, "loginWithPassword").mockResolvedValue({
+      accessToken: "jwt-owner",
+      tokenType: "Bearer",
+      expiresIn: 900,
+    });
+    vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(context);
+
+    renderApp("/login");
+    const user = await submitLoginForm("owner@livingdocs.io");
+
+    expect(await screen.findByRole("heading", { name: "Organization Overview" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Open Workspace/ }));
+
+    expect(await screen.findByRole("heading", { name: "Workspace Overview" })).toBeInTheDocument();
+    expect(screen.getByText("rc-frontend")).toBeInTheDocument();
+    expect(screen.getByText("Ready for authoring and review")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(getAccessToken()).toBeNull();
+    expect(await screen.findByRole("heading", { name: "Sign in to LivingDocs" })).toBeInTheDocument();
+  });
+
+  it("routes workspace-only member directly to WorkspaceShell without Admin button", async () => {
+    const context: AccessContext = {
+      identityId: "id-dev",
+      tenantId: "22222222-2222-4222-8222-222222222222",
+      authzRevision: 4,
+      evaluatedAt: "2026-12-05T02:00:00Z",
+      tenantRoles: [],
+      tenantPermissions: [],
+      workspaceGrants: [
+        {
+          workspaceId: "44444444-4444-4444-8444-444444444444",
+          roles: ["DEVELOPER"],
+          permissions: ["WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_AUTHOR"],
+          repositoryIds: [],
+          repositoryGrantStatuses: [],
+        },
+      ],
+    };
+
+    vi.spyOn(authApi, "loginWithPassword").mockResolvedValue({
+      accessToken: "jwt-dev",
+      tokenType: "Bearer",
+      expiresIn: 900,
+    });
+    vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(context);
+
+    renderApp("/login");
+    await submitLoginForm("dev@livingdocs.io");
+
+    expect(await screen.findByRole("heading", { name: "Workspace Overview" })).toBeInTheDocument();
+    expect(screen.getByText("No repositories linked yet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Admin Console" })).not.toBeInTheDocument();
+  });
+});

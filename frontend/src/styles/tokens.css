@@ -1,0 +1,51 @@
+:root {
+  --bg-canvas: #F6F8FA;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F4F5F7;
+  --bg-hover: #F3F4F6;
+  --bg-selected: #EEF5FD;
+
+  --border-default: #D0D7DE;
+  --border-hairline: #E5E9EF;
+
+  --text-primary: #1F2328;
+  --text-secondary: #59636E;
+  --text-muted: #6E7781;
+
+  --accent-primary: #0969DA;
+  --accent-hover: #0550AE;
+  --accent-tint: #EFF6FF;
+  --accent-border: #B6D4FE;
+
+  --pending-bg: #FFF8C5;
+  --pending-text: #9A6700;
+  --pending-border: #D4A72C;
+
+  --success-bg: #DAFBE1;
+  --success-text: #116329;
+  --success-border: #4AC26B;
+
+  --danger-bg: #FFEBE9;
+  --danger-text: #CF222E;
+  --danger-border: #FF8182;
+
+  --neutral-bg: #EFF1F3;
+  --neutral-text: #1F2328;
+  --neutral-border: #D0D7DE;
+
+  --radius-panel: 6px;
+  --radius-control: 4px;
+  --radius-lozenge: 3px;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "IBM Plex Sans", Helvetica, Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
