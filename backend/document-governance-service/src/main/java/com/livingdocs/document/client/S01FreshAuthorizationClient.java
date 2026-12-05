@@ -56,7 +56,7 @@ public class S01FreshAuthorizationClient {
     @Transactional(propagation = Propagation.NEVER)
     public AuthorizationDecision requireAllowed(UUID tenantId, UUID workspaceId, UUID repositoryConnectionId,
                                                        String userAccessToken, String correlationId, String action) {
-        if (!Set.of("DOCUMENT_AUTHOR", "DOCUMENT_STAFF_REVIEW").contains(action)) throw unavailable();
+        if (!Set.of("DOCUMENT_AUTHOR", "DOCUMENT_STAFF_REVIEW", "DOCUMENT_FINAL_APPROVE").contains(action)) throw unavailable();
         // PR2 DOCUMENT_* requires a repository. Do not invent one or bypass fresh authorization.
         if (tenantId == null || workspaceId == null || repositoryConnectionId == null
                 || tokenEndpoint == null || evaluationEndpoint == null
