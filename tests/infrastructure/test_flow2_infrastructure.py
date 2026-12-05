@@ -592,7 +592,7 @@ def check_inf06_models(
         st_emb, _, emb_doc = http_json(
             f"{base}/api/embed",
             method="POST",
-            body={"model": "bge-m3", "input": "LivingDocs source change"},
+            body={"model": "bge-m3", "input": "LivingDocs source change", "keep_alive": "0"},
             timeout=max(timeout, 90.0),
         )
         if st_emb != 200 or not isinstance(emb_doc, dict) or not emb_doc.get("embeddings"):
@@ -668,6 +668,7 @@ def check_inf07_structured_json(
                 "prompt": 'Return only JSON with status "ok" and count 1.',
                 "format": "json",
                 "stream": False,
+                "keep_alive": "0",
                 "options": {"num_predict": 64},
             },
             timeout=max(timeout, 90.0),

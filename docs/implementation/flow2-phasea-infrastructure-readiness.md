@@ -34,6 +34,10 @@ C1–C3 contracts, or Flow 2 business E2E.
 
 - Docker Desktop: reserve at least 8 GB RAM and verify free VM disk before
   pulling models, backups, or restore.
+- Stop any isolated rehearsal database and one-off S02/S04 containers before
+  checking the full Compose stack. Keep their volumes for review. The local
+  verifier unloads BGE-M3 after embedding and Qwen after structured output so
+  the two models do not remain resident together on an 8 GB Docker VM.
 - Python 3.10+ (standard library only for `flow2-db-provision.py` and
   `test_flow2_infrastructure.py`) and Docker Compose v2.
 - Keep `infrastructure/docker/.env` private. On an existing machine, **never copy
@@ -223,8 +227,8 @@ python3 flow2-db-provision.py --admin-user livingdocs_admin --env-file .env
 
 ## 6. Final gate evidence & known limitations (05/12/2026)
 
-Final Owner-verified local run of `python3 tests/infrastructure/test_flow2_infrastructure.py --mode local`
-(PostgreSQL 17.12, volume `livingdocs_f2a_cutover_data`, `Summary: PASS=10, PARTIAL=1 | overall=PASS`):
+Latest local rerun of `python3 tests/infrastructure/test_flow2_infrastructure.py --mode local`
+(PostgreSQL 17.12, volume `livingdocs_f2a_cutover_data`, `Summary: PASS=11 | overall=PASS`):
 
 | Gate | Result | Observed evidence / limitation |
 | --- | --- | --- |
@@ -233,12 +237,12 @@ Final Owner-verified local run of `python3 tests/infrastructure/test_flow2_infra
 | INF-03 | PASS | Temporary Kafka topic produced, consumed, and deleted cleanly (`--include-kafka-restart` skipped by default; broker restart persistence verified separately during Owner cutover). |
 | INF-04 | PASS | Redis `PING` -> `PONG`. |
 | INF-05 | PASS | S05 `/health` 200 (`status=ok`), `/openapi.json` valid, `/metrics` exposes `livingdocs_ai_health_requests_total`. |
-| INF-06 | PASS | `bge-m3` returned 1024 finite float dimensions; `qwen2.5-coder:7b-instruct` returned non-empty generation. |
-| INF-07 | PASS | Qwen `format=json` returned parseable `{"status": "ok", "count": 1}`; malformed/schema-invalid test payloads rejected. |
+| INF-06 | PASS | `bge-m3` returned 1024 finite float dimensions and unloaded; `qwen2.5-coder:7b-instruct` returned non-empty generation. |
+| INF-07 | PASS | Qwen `format=json` returned parseable `{"status": "ok", "count": 1}` and unloaded; malformed/schema-invalid test payloads rejected. |
 | INF-08 | PASS | `verify-flow2-vector.sql` passed as `ld_s05_app` on `livingdocs_ai` (`vector` `0.8.7`, 1024-dim ranking `1,3,2`, mismatch guard passed). |
 | INF-09 | PASS | S05 container authenticated as `ld_s05_app` on `livingdocs_ai`; DDL on `ai` and access to `livingdocs` denied; internal Ollama `/api/tags` HTTP 200 (2 models). |
 | INF-10 | PASS | `verify-flow2-db.sql` PASS; S03 (`ld_s03_app`, `ld_s03_migrator`) and S05 (`ld_s05_migrator`) authenticated positive/negative tests PASS after resolving local `.env` `ld_s05_migrator` credential mismatch. |
-| INF-11 | PARTIAL (accepted for F2A) | Flow 1 DB auth & cross-DB isolation PASS (`S01`, `S02`, `S04`); `identity` Flyway `9/9`; S01 `/actuator/health` & JWKS UP. `repository` (`1/5`) and `document` (`1/9`) have pending source migrations and S02/S04 intentionally remain stopped to avoid mutating the shared local DB; full business runtime regression is deferred to the integration phase. |
+| INF-11 | PASS | Flow 1 DB auth & cross-DB isolation PASS (`S01`, `S02`, `S04`); Flyway `identity` 9/9, `repository` 5/5, `document` 9/9; S01/S02/S04 `/actuator/health` UP and S01 JWKS valid. Authenticated business API regression remains a separate integration test. |
 
 Known non-run / deferred items:
 - **Windows PowerShell runtime:** `NOT RUN` (verified on macOS only).
