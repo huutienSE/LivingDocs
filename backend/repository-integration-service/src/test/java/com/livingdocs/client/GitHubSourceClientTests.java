@@ -258,6 +258,23 @@ class GitHubSourceClientTests {
                 .andExpect(jsonPath("$.variables.repoNodeId").value(NODE_ID));
     }
 
+    @Test
+    void exactBlobOidMustMatchAndTruncatedTextIsExplicit() {
+        graphql().andExpect(jsonPath("$.variables.blobOid").value(SHA))
+                .andRespond(withSuccess(response("\"object\":{\"__typename\":\"Blob\",\"oid\":\"" + SHA
+                        + "\",\"byteSize\":8,\"isBinary\":false,\"text\":\"short\"}"), MediaType.APPLICATION_JSON));
+        var blob = github.readBlobBySha(access, SHA, "src/A.java");
+        assertEquals("TRUNCATED", blob.availability());
+        assertNull(blob.content());
+    }
+
+    @Test
+    void exactBlobDoesNotAcceptAnotherOid() {
+        graphql().andRespond(withSuccess(response("\"object\":{\"__typename\":\"Blob\",\"oid\":\"" + MERGE_SHA
+                + "\",\"byteSize\":5,\"isBinary\":false,\"text\":\"hello\"}"), MediaType.APPLICATION_JSON));
+        assertThrows(SourceApiException.class, () -> github.readBlobBySha(access, SHA, "src/A.java"));
+    }
+
     private static String response(String field) {
         return """
                 {"data":{"node":{"__typename":"Repository","fullDatabaseId":"%d",%s}}}

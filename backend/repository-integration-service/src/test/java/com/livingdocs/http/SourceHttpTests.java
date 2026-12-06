@@ -403,6 +403,72 @@ class SourceHttpTests {
                 + (config == null ? "" : ",\"boundHeadSha\":\"" + A + "\",\"configRevision\":\"" + config + "\"") + "}";
     }
 
+    @Test
+    void manifestPagesPinTheOccurrenceAndRetainRenameDeletionAndExactBlobIdentities() throws Exception {
+        UUID[] f = fixture();
+        String bearer = token(f, List.of("source:resolve", "source:content"));
+        var snapshot = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        String base = "b".repeat(40), oldBlob = "c".repeat(40), newBlob = "d".repeat(40);
+        when(github.compare(any(), eq(base), eq(A))).thenReturn(new GitHubSourceClient.Comparison(base, A, base, true, List.of(
+                new GitHubSourceClient.ChangedFile("src/New.java", "src/Old.java", "renamed"),
+                new GitHubSourceClient.ChangedFile("src/Deleted.java", null, "removed"))));
+        when(github.inspectBlob(any(), eq(base), anyString())).thenReturn(new GitHubSourceClient.BlobMetadata(oldBlob, 3L, "AVAILABLE"));
+        when(github.inspectBlob(any(), eq(A), anyString())).thenReturn(new GitHubSourceClient.BlobMetadata(newBlob, 4L, "AVAILABLE"));
+        var request = json.createObjectNode().put("repositoryConnectionId", f[2].toString())
+                .put("targetKind", "TRACKED_BRANCH").put("targetRef", "refs/heads/main").put("headSha", A)
+                .put("baseSha", base).put("targetGeneration", snapshot.path("targetGeneration").asLong())
+                .put("configRevision", snapshot.path("configRevision").asString())
+                .put("snapshotFingerprint", snapshot.path("snapshotFingerprint").asString())
+                .put("mode", "MANIFEST").put("page", 0).put("size", 1);
+        var first = send("content", request.toString(), bearer);
+        assertEquals(200, first.statusCode(), first.body());
+        var page = json.readTree(first.body()).path("data");
+        assertEquals("COMPLETE", page.path("completeness").asString());
+        assertTrue(page.path("hasMore").asBoolean());
+        assertEquals(2, page.path("totalFiles").asInt());
+        assertEquals("src/Old.java", page.at("/files/0/previousPath").asString());
+        assertEquals(oldBlob, page.at("/files/0/baseBlob/blobSha").asString());
+        assertEquals(newBlob, page.at("/files/0/headBlob/blobSha").asString());
+        request.put("page", 1);
+        var second = json.readTree(send("content", request.toString(), bearer).body()).path("data");
+        assertFalse(second.path("hasMore").asBoolean());
+        assertEquals("removed", second.at("/files/0/status").asString());
+        assertEquals(oldBlob, second.at("/files/0/baseBlob/blobSha").asString());
+        assertTrue(second.at("/files/0/headBlob").isNull());
+        when(github.readBlobBySha(any(), eq(newBlob), eq("src/New.java")))
+                .thenReturn(new GitHubSourceClient.ExactBlob("src/New.java", newBlob, "text", 4, "AVAILABLE"));
+        request.put("mode", "FILE").put("page", 0).put("afterPath", "src/New.java").put("afterBlobSha", newBlob);
+        var blob = send("content", request.toString(), bearer);
+        assertEquals(200, blob.statusCode(), blob.body());
+        assertEquals("text", json.readTree(blob.body()).at("/data/after/content").asString());
+        request.put("afterBlobSha", oldBlob);
+        assertProblem(send("content", request.toString(), bearer), 400, "INVALID_REQUEST");
+        request.put("afterBlobSha", newBlob).put("targetGeneration", 99);
+        assertProblem(send("content", request.toString(), bearer), 409, "STALE_SHA");
+    }
+
+    @Test
+    void unresolvedManifestContentCannotBecomeComplete() throws Exception {
+        UUID[] f = fixture();
+        String bearer = token(f, List.of("source:resolve", "source:content"));
+        var snapshot = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        String base = "b".repeat(40);
+        when(github.compare(any(), eq(base), eq(A))).thenReturn(new GitHubSourceClient.Comparison(base, A, base, true,
+                List.of(new GitHubSourceClient.ChangedFile("data.bin", null, "added"))));
+        when(github.inspectBlob(any(), eq(A), eq("data.bin")))
+                .thenReturn(new GitHubSourceClient.BlobMetadata("c".repeat(40), 100L, "BINARY"));
+        String request = json.createObjectNode().put("repositoryConnectionId", f[2].toString())
+                .put("targetKind", "TRACKED_BRANCH").put("targetRef", "refs/heads/main").put("headSha", A)
+                .put("baseSha", base).put("targetGeneration", 1)
+                .put("configRevision", snapshot.path("configRevision").asString())
+                .put("snapshotFingerprint", snapshot.path("snapshotFingerprint").asString())
+                .put("mode", "MANIFEST").toString();
+        var response = send("content", request, bearer);
+        assertEquals(200, response.statusCode(), response.body());
+        assertEquals("PARTIAL", json.readTree(response.body()).at("/data/completeness").asString());
+        assertEquals("BINARY", json.readTree(response.body()).at("/data/files/0/headBlob/availability").asString());
+    }
+
     private UUID[] fixture() {
         UUID tenant = UUID.randomUUID(), workspace = UUID.randomUUID();
         tenants.add(tenant);
