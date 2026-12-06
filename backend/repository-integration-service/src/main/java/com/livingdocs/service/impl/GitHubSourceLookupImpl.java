@@ -60,6 +60,13 @@ public class GitHubSourceLookupImpl implements GitHubSourceLookup {
                 case BRANCH -> github.readBranch(access, ref);
                 case PR -> github.readPullRequest(access, Integer.parseInt(ref));
             };
+            if (kind == TargetKind.PR && observation.isPresent()) {
+                String baseRef = observation.get().getBaseRef();
+                if (baseRef == null || !connections.findTarget(scope, connectionId, TargetKind.BRANCH, baseRef)
+                        .map(JpaConnectionLookup.TargetContext::isAllowed).orElse(false)) {
+                    return failure(Outcome.UNKNOWN_REF);
+                }
+            }
             Outcome outcome = observation.isPresent() ? Outcome.OBSERVED : Outcome.REF_ABSENT;
             return new Result(outcome, connection, observation.orElse(null),
                     target.getExternalRepoId(), target.getObservationVersion());
