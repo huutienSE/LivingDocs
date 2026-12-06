@@ -43,6 +43,11 @@ public class SourceRequestExecutor implements AutoCloseable {
     }
 
     public <T> T execute(Supplier<T> operation) {
+        if (SourceRequestDeadline.remainingMillis() != null) {
+            T result = operation.get();
+            SourceRequestDeadline.check();
+            return result;
+        }
         if (!slots.tryAcquire()) {
             throw unavailable();
         }

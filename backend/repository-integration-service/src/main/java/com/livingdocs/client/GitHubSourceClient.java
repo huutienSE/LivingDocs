@@ -8,6 +8,11 @@ import java.util.Locale;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Map;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.CharacterCodingException;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
@@ -78,15 +83,28 @@ public final class GitHubSourceClient {
               }
             }
             """;
-    private static final String EXACT_BLOB = """
-            query ReadExactBlob($repoNodeId: ID!, $expression: String!) {
+    private static final String BLOB_METADATA = """
+            query InspectPinnedBlob($repoNodeId: ID!, $expression: String!) {
               node(id: $repoNodeId) {
                 __typename
                 ... on Repository {
                   fullDatabaseId
                   object(expression: $expression) {
-                    __typename
-                    oid
+                    __typename oid
+                    ... on Blob { byteSize isBinary }
+                  }
+                }
+              }
+            }
+            """;
+    private static final String BLOB_BY_OID = """
+            query ReadBlobByOid($repoNodeId: ID!, $blobOid: GitObjectID!) {
+              node(id: $repoNodeId) {
+                __typename
+                ... on Repository {
+                  fullDatabaseId
+                  object(oid: $blobOid) {
+                    __typename oid
                     ... on Blob { byteSize isBinary text }
                   }
                 }
@@ -96,13 +114,21 @@ public final class GitHubSourceClient {
     private final GitHubInstallationTokenProvider tokens;
     private final ObjectMapper json;
     private final RestClient client;
+    private final int maxBlobBytes;
 
     @Autowired
-    public GitHubSourceClient(GitHubInstallationTokenProvider tokens, ObjectMapper json) {
-        this(tokens, json, GitHubHttp.clientBuilder());
+    public GitHubSourceClient(GitHubInstallationTokenProvider tokens, ObjectMapper json,
+            @org.springframework.beans.factory.annotation.Value("${livingdocs.source.content.max-blob-bytes:65536}") int maxBlobBytes) {
+        this(tokens, json, GitHubHttp.clientBuilder(), maxBlobBytes);
     }
 
     GitHubSourceClient(GitHubInstallationTokenProvider tokens, ObjectMapper json, RestClient.Builder builder) {
+        this(tokens, json, builder, 65536);
+    }
+
+    private GitHubSourceClient(GitHubInstallationTokenProvider tokens, ObjectMapper json, RestClient.Builder builder, int maxBlobBytes) {
+        if (maxBlobBytes < 1) throw new IllegalArgumentException("Positive source content limit required");
+        this.maxBlobBytes = maxBlobBytes;
         this.tokens = tokens;
         this.json = json;
         this.client = builder.baseUrl(GitHubHttp.BASE_URL)
@@ -163,19 +189,44 @@ public final class GitHubSourceClient {
                 baseRef, baseSha, headRef, comparison.mergeBaseSha()));
     }
 
-    /** Reads an exact text blob. Null is a verified missing path, never a substitute for an unavailable response. */
-    public Optional<ExactBlob> readBlob(RepositoryAccess access, String commitSha, String path) {
-        String sha = normalizeSha(commitSha);
+    public BlobMetadata inspectBlob(RepositoryAccess access, String commitSha, String path) {
         if (!validPath(path)) throw unavailable();
-        JsonNode blob = readRepository(access, EXACT_BLOB, Map.of("repoNodeId", access.getNodeId(),
-                "expression", sha + ":" + path)).path("object");
-        if (blob.isNull()) return Optional.empty();
+        JsonNode blob = readRepository(access, BLOB_METADATA, Map.of("repoNodeId", access.getNodeId(),
+                "expression", normalizeSha(commitSha) + ":" + path)).path("object");
+        if (blob.isNull()) return new BlobMetadata(null, null, "MISSING");
+        return metadata(blob);
+    }
+
+    public ExactBlob readBlobBySha(RepositoryAccess access, String blobSha, String path) {
+        String expected = normalizeSha(blobSha);
+        if (!validPath(path)) throw unavailable();
+        JsonNode blob = readRepository(access, BLOB_BY_OID, Map.of("repoNodeId", access.getNodeId(),
+                "blobOid", expected)).path("object");
+        if (blob.isNull()) return new ExactBlob(path, expected, null, 0, "MISSING");
+        BlobMetadata info = metadata(blob);
+        if (!expected.equals(info.getBlobSha())) throw unavailable();
+        if (!"AVAILABLE".equals(info.getAvailability())) {
+            return new ExactBlob(path, expected, null, info.getByteSize(), info.getAvailability());
+        }
+        String content = blob.path("text").isString() ? blob.path("text").asString() : null;
+        if (content == null) return new ExactBlob(path, expected, null, info.getByteSize(), "TRUNCATED");
+        try {
+            ByteBuffer bytes = StandardCharsets.UTF_8.newEncoder().onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT).encode(CharBuffer.wrap(content));
+            if (bytes.remaining() != info.getByteSize()) return new ExactBlob(path, expected, null, info.getByteSize(), "TRUNCATED");
+        } catch (CharacterCodingException invalid) {
+            return new ExactBlob(path, expected, null, info.getByteSize(), "UNAVAILABLE");
+        }
+        return new ExactBlob(path, expected, content, info.getByteSize(), "AVAILABLE");
+    }
+
+    private BlobMetadata metadata(JsonNode blob) {
         if (!"Blob".equals(text(blob.path("__typename"))) || !blob.path("byteSize").isIntegralNumber()
-                || blob.path("byteSize").asLong() < 0 || blob.path("byteSize").asLong() > 64 * 1024
-                || !blob.path("isBinary").isBoolean() || blob.path("isBinary").asBoolean()
-                || !blob.path("text").isString()) throw unavailable();
-        return Optional.of(new ExactBlob(path, normalizeSha(text(blob.path("oid"))),
-                blob.path("text").asString(), blob.path("byteSize").asLong()));
+                || !blob.path("byteSize").canConvertToLong() || blob.path("byteSize").asLong() < 0
+                || !blob.path("isBinary").isBoolean()) throw unavailable();
+        long size = blob.path("byteSize").asLong();
+        String availability = blob.path("isBinary").asBoolean() ? "BINARY" : size > maxBlobBytes ? "TOO_LARGE" : "AVAILABLE";
+        return new BlobMetadata(normalizeSha(text(blob.path("oid"))), size, availability);
     }
 
     /** GitHub Compare exposes at most 300 files. A full 300-item response cannot prove completeness. */
@@ -339,7 +390,13 @@ public final class GitHubSourceClient {
         private final String mergeBaseSha;
     }
 
-    public record ExactBlob(String path, String blobSha, String content, long byteSize) {}
+    @lombok.Value
+    public static class BlobMetadata {
+        private final String blobSha;
+        private final Long byteSize;
+        private final String availability;
+    }
+    public record ExactBlob(String path, String blobSha, String content, long byteSize, String availability) {}
     public record ChangedFile(String path, String previousPath, String status) {}
     public record Comparison(String baseSha, String headSha, String mergeBaseSha, boolean complete,
                              List<ChangedFile> files) {}
