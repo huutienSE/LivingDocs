@@ -23,6 +23,7 @@ import com.livingdocs.service.SourceResolveService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.sql.SQLException;
+import java.sql.DriverManager;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -33,7 +34,9 @@ import java.util.concurrent.TimeUnit;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -53,10 +56,44 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-@SpringBootTest(properties = "livingdocs.source.lookup.github-ready-statuses=CONNECTED")
+@SpringBootTest(properties = {"livingdocs.source.lookup.github-ready-statuses=CONNECTED",
+        "livingdocs.source.http.allow-insecure-transport=true"})
 @ActiveProfiles("db")
-@EnabledIfEnvironmentVariable(named = "DB_URL", matches = "jdbc:postgresql:.*")
 class SourceObservationPersistenceTests {
+    private static final boolean EXTERNAL_DB = System.getenv().getOrDefault("DB_URL", "").startsWith("jdbc:postgresql:");
+    private static final PostgreSQLContainer DATABASE = EXTERNAL_DB ? null
+            : new PostgreSQLContainer("postgres:17").withDatabaseName("s02_c2_test")
+                    .withUsername("postgres").withPassword("test-only");
+
+    static {
+        if (DATABASE != null) {
+            DATABASE.start();
+            try (var connection = DriverManager.getConnection(DATABASE.getJdbcUrl(), "postgres", "test-only");
+                 var statement = connection.createStatement()) {
+                statement.execute("CREATE ROLE ld_s02_migrator LOGIN PASSWORD 'test-only'");
+                statement.execute("CREATE ROLE ld_s02_app LOGIN PASSWORD 'test-only'");
+                statement.execute("GRANT CONNECT ON DATABASE s02_c2_test TO ld_s02_migrator, ld_s02_app");
+                statement.execute("CREATE SCHEMA repository AUTHORIZATION ld_s02_migrator");
+                statement.execute("GRANT USAGE ON SCHEMA repository TO ld_s02_app");
+            } catch (SQLException failure) {
+                throw new ExceptionInInitializerError(failure);
+            }
+        }
+    }
+
+    @DynamicPropertySource
+    static void databaseProperties(DynamicPropertyRegistry properties) {
+        if (DATABASE == null) return;
+        properties.add("spring.datasource.url", DATABASE::getJdbcUrl);
+        properties.add("spring.datasource.username", () -> "ld_s02_app");
+        properties.add("spring.datasource.password", () -> "test-only");
+        properties.add("spring.flyway.url", DATABASE::getJdbcUrl);
+        properties.add("spring.flyway.user", () -> "ld_s02_migrator");
+        properties.add("spring.flyway.password", () -> "test-only");
+        properties.add("spring.flyway.schemas", () -> "repository");
+        properties.add("spring.flyway.default-schema", () -> "repository");
+        properties.add("spring.flyway.create-schemas", () -> false);
+    }
     @Test
     void databaseLockWaitExpiresAndKeepsTheAcceptedObservation() throws Exception {
         SourceTargetKey target = fixture(TargetKind.BRANCH);
@@ -326,18 +363,22 @@ class SourceObservationPersistenceTests {
         var first = write(target, before, Observation.present(AUTHORITY, A));
         assertEquals(Outcome.ACCEPTED, first.getOutcome());
         assertEquals(1, first.getHead().getSourceRevision());
+        assertEquals(1, first.getHead().getTargetGeneration());
         assertEquals(Outcome.OBSERVATION_CONFLICT, write(target, before, Observation.present(AUTHORITY, B)).getOutcome());
 
         var firstRead = read(target);
         var same = write(target, firstRead, Observation.present(AUTHORITY, A));
         assertEquals(2, same.getHead().getObservationVersion());
         assertEquals(1, same.getHead().getSourceRevision());
+        assertEquals(1, same.getHead().getTargetGeneration());
         var later = write(target, read(target), Observation.present(AUTHORITY, B));
         assertEquals(2, later.getHead().getSourceRevision());
+        assertEquals(2, later.getHead().getTargetGeneration());
         assertEquals(Outcome.OBSERVATION_CONFLICT, write(target, firstRead, Observation.present(AUTHORITY, A)).getOutcome());
 
         var back = write(target, read(target), Observation.present(AUTHORITY, A));
         assertEquals(3, back.getHead().getSourceRevision());
+        assertEquals(3, back.getHead().getTargetGeneration());
         assertEquals(4, back.getHead().getObservationVersion());
         assertEquals(A, read(target).getObservedHead().getHeadSha());
     }
@@ -365,6 +406,26 @@ class SourceObservationPersistenceTests {
             assertEquals(winner, read(target).getObservedHead().getHeadSha());
             assertEquals(1, read(target).getObservationVersion());
         }
+    }
+
+    @Test
+    void prBaseMovementChangesGenerationEvenWhenHeadShaDoesNot() {
+        SourceTargetKey target = fixture(TargetKind.PR);
+        new TransactionTemplate(transactions).execute(tx -> {
+            tenant(target.getTenantId());
+            entityManager.persist(new TrackedBranchEntity(target.getTenantId(),
+                    target.getRepositoryConnectionId(), REF));
+            return null;
+        });
+        var first = write(target, read(target), Observation.present(AUTHORITY, A, REF, B));
+        assertEquals(Outcome.ACCEPTED, first.getOutcome());
+        assertEquals(1, first.getHead().getTargetGeneration());
+        var repeated = write(target, read(target), Observation.present(AUTHORITY, A, REF, B));
+        assertEquals(1, repeated.getHead().getTargetGeneration());
+        var moved = write(target, read(target), Observation.present(AUTHORITY, A, REF, "c".repeat(40)));
+        assertEquals(2, moved.getHead().getTargetGeneration());
+        assertEquals(2, moved.getHead().getSourceRevision());
+        assertEquals("c".repeat(40), moved.getHead().getBaseSha());
     }
 
     @Test

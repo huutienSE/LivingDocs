@@ -5,6 +5,8 @@ import com.livingdocs.exception.SourceApiException;
 import com.livingdocs.exception.SourceApiException.UnavailableReason;
 import com.livingdocs.model.TargetKind;
 import java.util.Locale;
+import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -59,6 +61,8 @@ public final class GitHubSourceClient {
                   pullRequest(number: $prNumber) {
                     number
                     baseRepository { fullDatabaseId }
+                    baseRefName
+                    baseRefOid
                     headRepository { fullDatabaseId }
                     headRefOid
                     headRef {
@@ -68,6 +72,21 @@ public final class GitHubSourceClient {
                         oid
                       }
                     }
+                  }
+                }
+              }
+            }
+            """;
+    private static final String EXACT_BLOB = """
+            query ReadExactBlob($repoNodeId: ID!, $expression: String!) {
+              node(id: $repoNodeId) {
+                __typename
+                ... on Repository {
+                  fullDatabaseId
+                  object(expression: $expression) {
+                    __typename
+                    oid
+                    ... on Blob { byteSize isBinary text }
                   }
                 }
               }
@@ -127,11 +146,75 @@ public final class GitHubSourceClient {
         if (repositoryId(head.path("repository")) != sourceId) {
             throw unavailable();
         }
+        String baseRef = BRANCH_PREFIX + text(pullRequest.path("baseRefName"));
+        if (!TargetKind.BRANCH.isValidRef(baseRef)) {
+            throw unavailable();
+        }
+        String baseSha = normalizeSha(text(pullRequest.path("baseRefOid")));
         CommitObservation commit = readCommit(head.path("target"), access.getRepositoryId(), sourceId);
         if (!commit.getSha().equals(normalizeSha(text(pullRequest.path("headRefOid"))))) {
             throw unavailable();
         }
-        return Optional.of(commit);
+        return Optional.of(new CommitObservation(commit.getQueriedRepositoryId(), sourceId, commit.getSha(),
+                baseRef, baseSha));
+    }
+
+    /** Reads an exact text blob. Null is a verified missing path, never a substitute for an unavailable response. */
+    public Optional<ExactBlob> readBlob(RepositoryAccess access, String commitSha, String path) {
+        String sha = normalizeSha(commitSha);
+        if (!validPath(path)) throw unavailable();
+        JsonNode blob = readRepository(access, EXACT_BLOB, Map.of("repoNodeId", access.getNodeId(),
+                "expression", sha + ":" + path)).path("object");
+        if (blob.isNull()) return Optional.empty();
+        if (!"Blob".equals(text(blob.path("__typename"))) || !blob.path("byteSize").isIntegralNumber()
+                || blob.path("byteSize").asLong() < 0 || blob.path("byteSize").asLong() > 64 * 1024
+                || !blob.path("isBinary").isBoolean() || blob.path("isBinary").asBoolean()
+                || !blob.path("text").isString()) throw unavailable();
+        return Optional.of(new ExactBlob(path, normalizeSha(text(blob.path("oid"))),
+                blob.path("text").asString(), blob.path("byteSize").asLong()));
+    }
+
+    /** GitHub Compare exposes at most 300 files. A full 300-item response cannot prove completeness. */
+    public Comparison compare(RepositoryAccess access, String baseSha, String headSha) {
+        String base = normalizeSha(baseSha), head = normalizeSha(headSha);
+        String[] name = access.getFullName().split("/", -1);
+        if (name.length != 2) throw unavailable();
+        JsonNode body;
+        try {
+            body = client.get().uri("/repos/{owner}/{repo}/compare/{basehead}",
+                    name[0], name[1], base + "..." + head).headers(access::authenticate)
+                    .exchange((outgoing, incoming) -> {
+                        if (incoming.getStatusCode().value() != 200) throw unavailable();
+                        return GitHubHttp.readBody(incoming, json);
+                    });
+        } catch (RestClientException | JacksonException failure) {
+            throw unavailable();
+        }
+        if (body == null || !body.isObject()
+                || !base.equals(normalizeSha(text(body.path("base_commit").path("sha"))))) throw unavailable();
+        String mergeBase = normalizeSha(text(body.path("merge_base_commit").path("sha")));
+        JsonNode files = body.path("files");
+        if (!files.isArray() || files.size() > 300) throw unavailable();
+        List<ChangedFile> changed = new ArrayList<>();
+        for (JsonNode file : files) {
+            String path = text(file.path("filename"));
+            String status = text(file.path("status"));
+            String previous = "renamed".equals(status) ? text(file.path("previous_filename")) : null;
+            if (!validPath(path) || (previous != null && !validPath(previous))
+                    || !List.of("added", "removed", "modified", "renamed", "copied", "changed")
+                    .contains(status)) throw unavailable();
+            changed.add(new ChangedFile(path, previous, status));
+        }
+        return new Comparison(base, head, mergeBase, files.size() < 300, List.copyOf(changed));
+    }
+
+    private static boolean validPath(String path) {
+        if (path == null || path.isBlank() || path.length() > 1024 || path.startsWith("/")
+                || path.indexOf('\\') >= 0 || path.indexOf('\0') >= 0) return false;
+        for (String segment : path.split("/", -1)) {
+            if (segment.isEmpty() || segment.equals(".") || segment.equals("..")) return false;
+        }
+        return true;
     }
 
     private JsonNode readRepository(RepositoryAccess access, String query, Map<String, ?> variables) {
@@ -221,7 +304,7 @@ public final class GitHubSourceClient {
             throw unavailable();
         }
         String sha = normalizeSha(text(object.path("oid")));
-        return new CommitObservation(queriedRepositoryId, sourceRepositoryId, sha);
+        return new CommitObservation(queriedRepositoryId, sourceRepositoryId, sha, null, null);
     }
 
     private static String text(JsonNode node) {
@@ -246,5 +329,12 @@ public final class GitHubSourceClient {
         private final long queriedRepositoryId;
         private final long sourceRepositoryId;
         private final String sha;
+        private final String baseRef;
+        private final String baseSha;
     }
+
+    public record ExactBlob(String path, String blobSha, String content, long byteSize) {}
+    public record ChangedFile(String path, String previousPath, String status) {}
+    public record Comparison(String baseSha, String headSha, String mergeBaseSha, boolean complete,
+                             List<ChangedFile> files) {}
 }

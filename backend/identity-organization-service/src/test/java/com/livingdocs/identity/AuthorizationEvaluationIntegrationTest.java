@@ -271,6 +271,49 @@ class AuthorizationEvaluationIntegrationTest {
         assertThat(validationClaims.getStringClaim("operation")).isEqualTo("source:validate");
     }
 
+    @Test void s03ReceivesScopedValidationAndContentTokensOnlyWhenRegistryAllowsThem() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        String hash = new BCryptPasswordEncoder().encode("test-workload-secret");
+        Files.writeString(REGISTRY, json.writeValueAsString(List.of(
+                Map.of("id", "s03", "secretHash", hash, "audiences", List.of("livingdocs-s02-internal"),
+                        "operations", List.of("source:validate", "source:content"),
+                        "tenantIds", List.of(tenant.toString())),
+                Map.of("id", "s04", "secretHash", hash, "audiences", List.of("livingdocs-s02-internal"),
+                        "operations", List.of("source:content"), "tenantIds", List.of(tenant.toString())))));
+        ObjectNode request = resolveTokenRequest(tenant);
+        request.put("operation", "source:validate").put("path", "/internal/v1/source/validate");
+        mvc.perform(requestSourceToken("s03", request)).andExpect(status().isOk());
+        request.put("operation", "source:content").put("path", "/internal/v1/source/content");
+        mvc.perform(requestSourceToken("s03", request)).andExpect(status().isOk());
+        expectResolveDenied("s04", request);
+        expectResolveDenied("s03", request.deepCopy().put("path", "/internal/v1/source/resolve"));
+        expectResolveDenied("s03", request.deepCopy().put("method", "GET"));
+        expectResolveDenied("s03", request.deepCopy().put("repositoryConnectionId", UUID.randomUUID().toString())
+                .put("tenantId", UUID.randomUUID().toString()));
+    }
+
+    @Test void s03MappingTokenRequiresFreshActiveRepositoryBinding() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        String hash = new BCryptPasswordEncoder().encode("test-workload-secret");
+        Files.writeString(REGISTRY, json.writeValueAsString(List.of(Map.of(
+                "id", "s03", "secretHash", hash, "audiences", List.of("livingdocs-s04-internal"),
+                "operations", List.of("document-mapping:lookup"), "tenantIds", List.of(tenant.toString())))));
+        var request = resolveTokenRequest(tenant);
+        request.put("audience", "livingdocs-s04-internal");
+        request.put("operation", "document-mapping:lookup");
+        request.put("path", "/internal/v1/documents/source-links/lookup");
+        UUID workspace = UUID.fromString(request.path("workspaceId").asText());
+        UUID repository = UUID.fromString(request.path("repositoryConnectionId").asText());
+        when(binding.lookup(tenant, workspace, repository)).thenReturn(null);
+        mvc.perform(requestSourceToken("s03", request)).andExpect(status().isForbidden());
+        when(binding.lookup(tenant, workspace, repository)).thenReturn(new RepositoryBindingClient.BindingEvidence(
+                tenant, workspace, repository, "ACTIVE", 1, Instant.now()));
+        mvc.perform(requestSourceToken("s03", request)).andExpect(status().isOk());
+        when(binding.lookup(tenant, workspace, repository)).thenReturn(new RepositoryBindingClient.BindingEvidence(
+                tenant, workspace, repository, "DISCONNECTED", 2, Instant.now()));
+        mvc.perform(requestSourceToken("s03", request)).andExpect(status().isForbidden());
+    }
+
     @Test void s04ReceivesItsOwnRepositoryScopedResolveToken() throws Exception {
         UUID tenant = UUID.randomUUID();
         writeSourceWorkloads(tenant, List.of("source:resolve", "source:validate"));

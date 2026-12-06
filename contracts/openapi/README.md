@@ -4,7 +4,7 @@
 
 - Thiết kế nghiệp vụ: [LD-API-001 v0.4](https://huutiense25.atlassian.net/wiki/spaces/LPKB/pages/11337744), LIV-80.
 - Chuẩn hóa và phối hợp tích hợp: [LIV-133](https://huutiense25.atlassian.net/browse/LIV-133), parent LIV-100.
-- Danh mục máy đọc được: `sprint3-route-inventory.json` (112 API; 91 public method/path được allowlist).
+- Danh mục máy đọc được: `sprint3-route-inventory.json` (130 API; 105 public method/path được allowlist, gồm API-170/171 của C2).
 - Sai khác FE–Gateway–Service: `sprint3-inventory.md` và `docs/implementation/LIV-133-contract-alignment.md`.
 
 **Lưu ý:** `CANDIDATE`, `PLANNED`, `IN_PROGRESS` không đồng nghĩa với đã có controller. `x-contract-state` đánh dấu tình trạng. Tên DTO có trong LD-API-001 chưa chắc đã có schema field-level; các operation như vậy sử dụng `CandidateObject` và bắt buộc owner xác nhận DTO trước khi codegen/đánh dấu API stable. Không tự nhận một YAML rộng với schema placeholder là hợp đồng đã hoàn tất.
@@ -86,7 +86,7 @@ for p in sorted(Path('contracts/openapi').glob('*.yaml')):
 '@ | py -3.12 -
 ```
 
-**Kỳ vọng ở baseline LIV-133:** `PASS: 112 catalogued APIs; 91 exact Gateway method+path entries; 19 route groups; no internal exposure.`
+**Kỳ vọng sau LIV-186:** validator báo `130 catalogued APIs` và `105 exact Gateway method+path entries`; số route groups lấy từ Gateway hiện hành.
 
 Validator tĩnh kiểm tra inventory/route names/OpenAPI paths, các dấu hiệu CORS được xác định trong source và Compose S03 DNS. **Không** kiểm chứng controller đã tồn tại, JWT issuer/JWKS, effective CORS runtime, authorization resource-level hoặc E2E.
 

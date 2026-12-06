@@ -44,6 +44,18 @@ public class SourceTargetHeadEntity {
     @Column(name = "source_revision", nullable = false)
     private long sourceRevision;
 
+    @Column(name = "target_generation", nullable = false)
+    private long targetGeneration;
+
+    @Column(name = "base_ref", length = 512)
+    private String baseRef;
+
+    @Column(name = "base_sha", length = 40)
+    private String baseSha;
+
+    @Column(name = "config_revision", length = 255)
+    private String configRevision;
+
     @Column(name = "observed_at", nullable = false)
     private Instant observedAt;
 }

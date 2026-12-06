@@ -134,6 +134,34 @@ class GitHubSourceClientTests {
         assertEquals(REPO, result.getQueriedRepositoryId());
         assertEquals(FORK, result.getSourceRepositoryId());
         assertEquals(SHA, result.getSha());
+        assertEquals("refs/heads/main", result.getBaseRef());
+        assertEquals(MERGE_SHA, result.getBaseSha());
+    }
+
+    @Test
+    void exactBlobReadUsesPinnedShaAndRejectsUnavailableBinaryContent() {
+        graphql().andExpect(jsonPath("$.variables.expression").value(SHA + ":src/A.java"))
+                .andRespond(withSuccess(response("\"object\":{\"__typename\":\"Blob\",\"oid\":\""
+                        + MERGE_SHA + "\",\"byteSize\":5,\"isBinary\":false,\"text\":\"hello\"}"),
+                        MediaType.APPLICATION_JSON));
+        var blob = github.readBlob(access, SHA, "src/A.java").orElseThrow();
+        assertEquals("hello", blob.content());
+        assertEquals(MERGE_SHA, blob.blobSha());
+        assertThrows(SourceApiException.class, () -> github.readBlob(access, SHA, "../private"));
+    }
+
+    @Test
+    void compareRetainsRenameWithExactPinnedShas() {
+        when(access.getFullName()).thenReturn("example/repo");
+        server.expect(requestTo("https://api.github.com/repos/example/repo/compare/" + SHA + "..." + MERGE_SHA))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("{\"base_commit\":{\"sha\":\"" + SHA
+                        + "\"},\"merge_base_commit\":{\"sha\":\"" + SHA
+                        + "\"},\"files\":[{\"filename\":\"src/New.java\",\"previous_filename\":\"src/Old.java\",\"status\":\"renamed\"}]}"
+                        , MediaType.APPLICATION_JSON));
+        var comparison = github.compare(access, SHA, MERGE_SHA);
+        assertTrue(comparison.complete());
+        assertEquals("src/Old.java", comparison.files().getFirst().previousPath());
     }
 
     @Test
@@ -193,7 +221,9 @@ class GitHubSourceClientTests {
                 Arguments.of("Sai kho gốc", pullRequest(42, FORK, FORK, FORK, SHA, commit(SHA))),
                 Arguments.of("Nhánh nguồn thuộc kho khác", pullRequest(42, REPO, FORK, REPO, SHA, commit(SHA))),
                 Arguments.of("Hai SHA đầu PR khác nhau", pullRequest(42, REPO, FORK, FORK, SHA, commit(MERGE_SHA))),
-                Arguments.of("Nhánh nguồn không đọc được", pullRequest(42, REPO, FORK, FORK, SHA, "null")));
+                Arguments.of("Nhánh nguồn không đọc được", pullRequest(42, REPO, FORK, FORK, SHA, "null")),
+                Arguments.of("Thiếu pinned base SHA", pullRequest(42, REPO, FORK, FORK, SHA, commit(SHA))
+                        .replace("\"baseRefOid\":\"" + MERGE_SHA + "\",", "")));
     }
 
     @ParameterizedTest
@@ -236,10 +266,11 @@ class GitHubSourceClientTests {
 
     private static String pullRequest(int number, long base, long head, long headRef, String headSha, String target) {
         return """
-                {"number":%d,"baseRepository":{"fullDatabaseId":%d},"headRepository":{"fullDatabaseId":%d},
+                {"number":%d,"baseRepository":{"fullDatabaseId":%d},
+                 "baseRefName":"main","baseRefOid":"%s","headRepository":{"fullDatabaseId":%d},
                  "headRefOid":"%s","headRef":{"repository":{"fullDatabaseId":%d},"target":%s},
                  "mergeCommit":{"oid":"%s"}}
-                """.formatted(number, base, head, headSha, headRef, target, MERGE_SHA);
+                """.formatted(number, base, MERGE_SHA, head, headSha, headRef, target, MERGE_SHA);
     }
 
     private static String commit(String sha) {
