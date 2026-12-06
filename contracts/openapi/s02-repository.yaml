@@ -3206,19 +3206,19 @@ paths:
       tags:
         - S02 Internal
       operationId: api071_post
-      summary: Đọc source content theo SHA
-      description: 'LD-API-001 API-071. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
-        có controller/CI và xác nhận owner.'
+      summary: Read pinned source comparison and bounded content
+      description: 'S03 workload only. Reads exact pinned SHAs, brackets reads with fresh source authority,
+        and reports PARTIAL when compare evidence is incomplete or merge base differs from the pinned base.'
       x-api-id: API-071
-      x-contract-state: INTERNAL_CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Exact source result; PARTIAL is not no-impact evidence.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CandidateObject'
+                $ref: '#/components/schemas/SuccessResponseSourceContentResult'
         '400': *id001
         '401': *id001
         '403': *id001
@@ -3228,11 +3228,11 @@ paths:
       security:
         - serviceAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              $ref: '#/components/schemas/SourceContentRequest'
   /internal/v1/repository-bindings/verify:
     post:
       operationId: repositoryBindingVerify
@@ -3605,6 +3605,72 @@ components:
       x-error-codes:
       - UPSTREAM_TIMEOUT
   schemas:
+    SourceContentRequest:
+      type: object
+      additionalProperties: false
+      required: [repositoryConnectionId, targetKind, targetRef, headSha, mode]
+      properties:
+        repositoryConnectionId: {type: string, format: uuid}
+        targetKind: {type: string, enum: [TRACKED_BRANCH, PR]}
+        targetRef: {type: string, minLength: 1, maxLength: 512}
+        headSha: {type: string, pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'}
+        baseSha: {type: string, pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'}
+        mode: {type: string, enum: [MANIFEST, FILE]}
+        page: {type: integer, minimum: 0, default: 0}
+        size: {type: integer, minimum: 1, maximum: 100, default: 50}
+        beforePath: {type: string, maxLength: 1024}
+        afterPath: {type: string, maxLength: 1024}
+    SourceChangedFile:
+      type: object
+      additionalProperties: false
+      required: [path, status]
+      properties:
+        path: {type: string}
+        previousPath: {type: string, nullable: true}
+        status: {type: string, enum: [added, removed, modified, renamed, copied, changed]}
+    SourceExactBlob:
+      type: object
+      additionalProperties: false
+      required: [path, blobSha, content, byteSize]
+      properties:
+        path: {type: string}
+        blobSha: {type: string, pattern: '^[0-9a-f]{40}$'}
+        content: {type: string}
+        byteSize: {type: integer, format: int64, minimum: 0, maximum: 65536}
+    SourceContentResult:
+      type: object
+      additionalProperties: false
+      required: [repositoryConnectionId, targetKind, targetRef, headSha, sourceRepositoryId,
+        configRevision, targetGeneration,
+        completeness, page, size, totalFiles, files]
+      properties:
+        repositoryConnectionId: {type: string, format: uuid}
+        targetKind: {type: string, enum: [BRANCH, PR]}
+        targetRef: {type: string}
+        headSha: {type: string, pattern: '^[0-9a-f]{40}$'}
+        sourceRepositoryId: {type: string, pattern: '^[1-9][0-9]*$'}
+        configRevision: {type: string, minLength: 1}
+        baseRef: {type: string, nullable: true}
+        baseSha: {type: string, nullable: true}
+        mergeBaseSha: {type: string, nullable: true}
+        targetGeneration: {type: integer, format: int64, minimum: 1}
+        completeness: {type: string, enum: [COMPLETE, PARTIAL]}
+        page: {type: integer, minimum: 0}
+        size: {type: integer, minimum: 1, maximum: 100}
+        totalFiles: {type: integer, minimum: 0}
+        files:
+          type: array
+          items: {$ref: '#/components/schemas/SourceChangedFile'}
+        before: {$ref: '#/components/schemas/SourceExactBlob', nullable: true}
+        after: {$ref: '#/components/schemas/SourceExactBlob', nullable: true}
+    SuccessResponseSourceContentResult:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [SOURCE_CONTENT_READ]}
+        message: {type: string, enum: [Exact source content read]}
+        data: {$ref: '#/components/schemas/SourceContentResult'}
     RepositoryBindingRequest:
       type: object
       additionalProperties: false

@@ -9,6 +9,7 @@ import com.livingdocs.model.ValidationReason;
 import com.livingdocs.model.ValidationStatus;
 import com.livingdocs.security.SourceServiceAuthentication;
 import com.livingdocs.service.SourceResolveService;
+import com.livingdocs.service.SourceContentService;
 import com.livingdocs.service.SourceValidationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -17,6 +18,7 @@ import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -28,8 +30,21 @@ import org.springframework.web.bind.annotation.*;
 public class SourceController {
     private final SourceResolveService resolver;
     private final SourceValidationService validator;
+    private final SourceContentService content;
     private final SourceHttpMapper mapper;
 
+
+    /**
+     * API-069: Xác định phiên bản mã nguồn hiện tại của Branch hoặc Pull Request.
+     *
+     * Được S03 và S04 gọi để lấy commit SHA và thông tin nguồn
+     * đã được S02 xác minh và ghi nhận.
+     *
+     */
+    //xác định phiên bản mã nguồn hiện tại của một Branch hoặc Pull Request trên GitHub, cho s03 và s04 sử dụng cho việc tạo check docs và thu thập evidence để chuân bị bước phân tich docs driff
+    // xác minh code hiện tại thuộc commit nào
+    // API-069: S03/S04 gọi để xác định commit HEAD hiện hành của PR/Branch,
+    // xác minh và ghi nhận trạng thái source trước khi sử dụng.
     @PostMapping(value = "/resolve", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "api069_post", summary = "Resolve authoritative source head",
             description = "Accepts scoped S01 Service JWTs from workload:s03 or workload:s04 with source:resolve.")
@@ -43,6 +58,9 @@ public class SourceController {
         return ResponseEntity.ok(SuccessResponse.of(SuccessCode.SOURCE_RESOLVED, mapper.toSnapshot(result)));
     }
 
+    // API-070: S03/S04 gọi để kiểm tra SHA và cấu hình nguồn đã ghi nhận
+    // có còn hợp lệ hay không; trả bằng chứng xác minh có thời hạn.
+    // có nhiều phiên bản commit. có thể code đã có commit mới nhưng vẫn đã gửi request phân tích commit cũ. validate để xác định biệt đó
     @PostMapping(value = "/validate", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "api070_post", summary = "Validate bound source head")
     public ResponseEntity<SuccessResponse<SourceValidationReceipt>> validate(@Valid @RequestBody SourceValidateHttpRequest body,
@@ -56,6 +74,23 @@ public class SourceController {
         log.atInfo().addKeyValue("operation", "validate").addKeyValue("outcome", "CURRENT")
                 .addKeyValue("validationId", result.validationId()).log("Source request completed");
         return ResponseEntity.ok(SuccessResponse.of(SuccessCode.SOURCE_VALIDATED, mapper.toReceipt(result)));
+    }
+
+    // API-071 (C2): S03 gọi để lấy danh sách file thay đổi hoặc nội dung code
+    // tại các SHA được ghim; trả PARTIAL nếu chưa đủ bằng chứng so sánh.
+    // chủ yếu phục vụ cho s03 để tiến hành phân tích nội dung code thay đổi
+    @PostMapping(value = "/content", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(operationId = "api071_post", summary = "Read exact source comparison and bounded content",
+            description = "S03 workload only. Incomplete comparison is explicitly PARTIAL and cannot prove no impact.")
+    public ResponseEntity<SuccessResponse<SourceContentService.Result>> content(
+            @Valid @RequestBody SourceContentHttpRequest body, SourceServiceAuthentication identity) {
+        checkTarget(body.getTargetKind(), body.getTargetRef());
+        var request = new SourceContentService.Request(body.getRepositoryConnectionId(),
+                body.getTargetKind().toDomain(), body.getTargetRef(), body.getHeadSha(), body.getBaseSha(),
+                body.getMode(), body.getPage(), body.getSize(), body.getBeforePath(), body.getAfterPath());
+        var result = content.read(identity.authorize(request.repositoryConnectionId()), request);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(SuccessResponse.of(SuccessCode.SOURCE_CONTENT_READ, result));
     }
 
     private static void checkTarget(SourceTargetKind kind, String ref) {
