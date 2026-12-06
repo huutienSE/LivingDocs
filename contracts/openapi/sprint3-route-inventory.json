@@ -419,7 +419,7 @@
     "method": "POST",
     "path": "/internal/v1/source/resolve",
     "business": "Resolve snapshot theo authoritative SHA",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -428,7 +428,7 @@
     "method": "POST",
     "path": "/internal/v1/source/validate",
     "business": "Validate source currentness",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -437,7 +437,7 @@
     "method": "POST",
     "path": "/internal/v1/source/content",
     "business": "Đọc source content theo SHA",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -662,7 +662,7 @@
     "method": "GET",
     "path": "/api/v1/documents/{documentId}/source-links",
     "business": "Document-source links",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -1068,6 +1068,24 @@
     "path": "/internal/v1/ai/index-sync",
     "business": "AI index sync internal",
     "state": "INTERNAL_CANDIDATE",
+    "gatewayEnabled": false
+  },
+  {
+    "apiId": "API-170",
+    "service": "S04",
+    "method": "PUT",
+    "path": "/api/v1/documents/{documentId}/source-links",
+    "business": "Thay thế explicit document-source links",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-171",
+    "service": "S04",
+    "method": "POST",
+    "path": "/internal/v1/documents/source-links/lookup",
+    "business": "Tra cứu ngược source links cho S03",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
