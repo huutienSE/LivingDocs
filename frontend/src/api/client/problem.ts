@@ -146,6 +146,7 @@ const USER_ERROR_MESSAGES: Record<string, string> = {
   GRANT_CONFLICT: "This repository access request conflicts with the current grant or repository status.",
   BINDING_UNAVAILABLE: "Repository verification service is temporarily unavailable. Please try again shortly.",
   REVIEW_FORBIDDEN: "You do not have reviewer permissions in this workspace.",
+  FORBIDDEN_SCOPE: "You do not have permission to submit drafts for this document.",
   APPROVAL_FORBIDDEN: "You do not have final approval permissions in this workspace.",
   DOCUMENT_CREATION_FORBIDDEN: "You do not have permission to create documents for this repository.",
   COLLECTION_NOT_FOUND: "The selected collection could not be found in this workspace.",
@@ -161,9 +162,12 @@ const USER_ERROR_MESSAGES: Record<string, string> = {
   REVISION_CONFLICT: "This item changed while you were editing. Refresh and try again.",
   PRECONDITION_FAILED: "This item changed while you were editing. Refresh and try again.",
   PRECONDITION_REQUIRED: "Refresh the latest version before saving changes.",
+  INVALID_IF_MATCH: "Refresh the latest version before saving changes.",
   IDEMPOTENCY_CONFLICT: "A matching request is already being processed with different data.",
+  REPLAY_SNAPSHOT_UNAVAILABLE: "The previous submission receipt is unavailable. Refresh and verify the current status.",
   SOURCE_CHANGED_REVALIDATION_REQUIRED: "The repository changed since last review. Revalidate before continuing.",
   RETURN_REASON_REQUIRED: "Provide feedback explaining what needs revision before returning this draft.",
+  SUBMIT_EVIDENCE_REQUIRED: "Source evidence is required before submitting this draft for review.",
   REVIEW_EVIDENCE_REQUIRED: "Attach or capture source evidence before passing this review.",
   REVIEW_EVIDENCE_INVALID: "One or more selected evidence items are invalid for this version.",
   SOURCE_EVIDENCE_INSUFFICIENT: "Source verification evidence is incomplete for submission or review.",
@@ -177,6 +181,7 @@ const USER_ERROR_MESSAGES: Record<string, string> = {
   SELF_APPROVAL_FORBIDDEN: "You cannot approve your own submission. Ask another manager.",
   AUTHORIZATION_UNAVAILABLE: "Access verification is temporarily unavailable. Please try again shortly.",
   AUTHORITY_UNAVAILABLE: "Access service is temporarily unavailable. Please try again shortly.",
+  PERSISTENCE_ERROR: "A server error occurred while saving changes. Please try again.",
   RATE_LIMITED: "Too many attempts. Please wait a moment and try again.",
   INVALID_REQUEST: "Please check your input and try again.",
   NETWORK_ERROR: "Unable to connect to the server. Please try again.",
@@ -222,6 +227,9 @@ export function describeError(input: ApiProblem | ApiProblemError | unknown): st
     return mapped;
   }
 
+  if (problem.status === 400) {
+    return USER_ERROR_MESSAGES.INVALID_REQUEST;
+  }
   if (problem.status === 401) {
     return USER_ERROR_MESSAGES.UNAUTHORIZED;
   }
@@ -242,6 +250,9 @@ export function describeError(input: ApiProblem | ApiProblemError | unknown): st
   }
   if (problem.status === 503) {
     return USER_ERROR_MESSAGES.AUTHORIZATION_UNAVAILABLE;
+  }
+  if (problem.status >= 500) {
+    return "Something went wrong on the server. Please try again.";
   }
 
   return problem.detail ?? "Something went wrong. Please try again.";

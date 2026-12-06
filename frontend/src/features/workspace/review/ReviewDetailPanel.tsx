@@ -41,13 +41,14 @@ type ReviewTab = "content" | "comments" | "minor-edit" | "history";
 
 export interface ReviewDetailPanelProps {
   versionId: string;
+  canReview?: boolean;
 }
 
 /**
  * Detailed Staff Review workspace for inspecting context, baseline, evidence, comments,
  * prose minor edits, and recording PASS / RETURN_FOR_REVISION decisions.
  */
-export function ReviewDetailPanel({ versionId }: ReviewDetailPanelProps) {
+export function ReviewDetailPanel({ versionId, canReview = true }: ReviewDetailPanelProps) {
   const { refreshAccessContext } = useAuth();
   const queryClient = useQueryClient();
 
@@ -59,6 +60,7 @@ export function ReviewDetailPanel({ versionId }: ReviewDetailPanelProps) {
     text: string;
   } | null>(null);
 
+  const initializedEvidenceVersionRef = React.useRef<string | null>(null);
   const decisionIdempotencyRef = React.useRef<{ payloadKey: string; key: string } | null>(null);
 
   const commentForm = useForm<ReviewCommentFormValues>({
@@ -97,17 +99,20 @@ export function ReviewDetailPanel({ versionId }: ReviewDetailPanelProps) {
   React.useEffect(() => {
     setBanner(null);
     setSelectedEvidenceRefs([]);
+    initializedEvidenceVersionRef.current = null;
     decisionIdempotencyRef.current = null;
   }, [versionId]);
 
   React.useEffect(() => {
     if (contextQuery.data) {
       setActiveEtag(contextQuery.data.etag);
-      if (contextQuery.data.data.evidence.length > 0 && selectedEvidenceRefs.length === 0) {
+      const loadedVersionId = contextQuery.data.data.version.versionId;
+      if (initializedEvidenceVersionRef.current !== loadedVersionId) {
+        initializedEvidenceVersionRef.current = loadedVersionId;
         setSelectedEvidenceRefs(contextQuery.data.data.evidence.map((item) => item.ref));
       }
     }
-  }, [contextQuery.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [contextQuery.data]);
 
   const refreshContextAndRelated = async () => {
     await Promise.all([
@@ -198,6 +203,11 @@ export function ReviewDetailPanel({ versionId }: ReviewDetailPanelProps) {
       }
       const trimmedFeedback = values.feedback?.trim() ?? "";
       const evidenceRefs = values.decision === "PASS" ? selectedEvidenceRefs : [];
+      if (values.decision === "PASS" && evidenceRefs.length === 0) {
+        throw new Error(
+          "Select at least one evidence item in Content & Evidence to pass this review.",
+        );
+      }
       const payloadKey = JSON.stringify({
         versionId,
         etag: activeEtag,
@@ -260,7 +270,9 @@ export function ReviewDetailPanel({ versionId }: ReviewDetailPanelProps) {
 
   const isStaffReviewActive =
     context.version.state === "IN_REVIEW" && context.version.reviewStage === "STAFF_REVIEW";
+  const canActOnReview = isStaffReviewActive && canReview;
   const selectedDecision = decisionForm.watch("decision");
+  const missingPassEvidence = selectedDecision === "PASS" && selectedEvidenceRefs.length === 0;
 
   const toggleEvidenceRef = (ref: string) => {
     setSelectedEvidenceRefs((prev) =>
@@ -271,6 +283,12 @@ export function ReviewDetailPanel({ versionId }: ReviewDetailPanelProps) {
   return (
     <div className="space-y-4">
       {banner ? <Alert variant={banner.variant}>{banner.text}</Alert> : null}
+
+      {isStaffReviewActive && !canReview ? (
+        <Alert variant="info">
+          You have read-only access for this review. Staff reviewer permissions are required to comment, edit prose, or record decisions.
+        </Alert>
+      ) : null}
 
       <Card>
         <CardHeader className="flex flex-wrap items-start justify-between gap-3">
@@ -392,7 +410,7 @@ export function ReviewDetailPanel({ versionId }: ReviewDetailPanelProps) {
                             <input
                               type="checkbox"
                               checked={checked}
-                              disabled={!isStaffReviewActive}
+                              disabled={!canActOnReview}
                               onChange={() => toggleEvidenceRef(ev.ref)}
                             />
                             <Lozenge tone="neutral">{formatWorkflowLabel(ev.kind)}</Lozenge>
@@ -412,7 +430,7 @@ export function ReviewDetailPanel({ versionId }: ReviewDetailPanelProps) {
 
           {activeTab === "comments" ? (
             <div className="space-y-4">
-              {isStaffReviewActive ? (
+              {canActOnReview ? (
                 <form
                   onSubmit={commentForm.handleSubmit((values) => commentMutation.mutate(values))}
                   className="space-y-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3"
@@ -497,9 +515,11 @@ export function ReviewDetailPanel({ versionId }: ReviewDetailPanelProps) {
           ) : null}
 
           {activeTab === "minor-edit" ? (
-            !isStaffReviewActive ? (
+            !canActOnReview ? (
               <Alert variant="info">
-                Minor prose edits are only permitted while this version is in active Staff Review.
+                {!canReview
+                  ? "Staff reviewer permissions are required to edit prose during review."
+                  : "Minor prose edits are only permitted while this version is in active Staff Review."}
               </Alert>
             ) : (
               <form
@@ -612,7 +632,7 @@ export function ReviewDetailPanel({ versionId }: ReviewDetailPanelProps) {
         </CardContent>
       </Card>
 
-      {isStaffReviewActive ? (
+      {canActOnReview ? (
         <Card>
           <CardHeader>
             <CardTitle>Record Staff Decision</CardTitle>
@@ -666,15 +686,23 @@ export function ReviewDetailPanel({ versionId }: ReviewDetailPanelProps) {
               </div>
 
               <div className="flex items-center justify-between gap-3">
-                <span className="text-xs text-[var(--text-muted)]">
+                <span
+                  className={
+                    missingPassEvidence
+                      ? "text-xs text-[var(--danger-text)]"
+                      : "text-xs text-[var(--text-muted)]"
+                  }
+                >
                   {selectedDecision === "PASS"
-                    ? `${selectedEvidenceRefs.length} evidence item(s) selected`
-                    : "Returning sends the exact draft back to DRAFT status."}
+                    ? missingPassEvidence
+                      ? "Select at least one evidence item in Content & Evidence to pass this review."
+                      : `${selectedEvidenceRefs.length} evidence item(s) selected`
+                    : "Returning sends the exact draft back to Draft status."}
                 </span>
                 <Button
                   type="submit"
                   variant={selectedDecision === "PASS" ? "primary" : "dangerOutline"}
-                  disabled={decisionMutation.isPending || !activeEtag}
+                  disabled={decisionMutation.isPending || !activeEtag || missingPassEvidence}
                 >
                   {selectedDecision === "PASS" ? (
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />

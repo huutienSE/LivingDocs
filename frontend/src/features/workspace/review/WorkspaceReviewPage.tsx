@@ -8,6 +8,7 @@ import type { DriftSeverity } from "@/api/authoringApi";
 import { describeError } from "@/api/client/problem";
 import { queryKeys } from "@/api/queryKeys";
 import { listReviewQueue } from "@/api/reviewApi";
+import { useAuth } from "@/auth/AuthProvider";
 import { CopyableId } from "@/components/shared/CopyableId";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -48,6 +49,7 @@ function driftTone(severity: DriftSeverity | null): "neutral" | "pending" | "dan
  */
 export function WorkspaceReviewPage() {
   const { workspaceId = "" } = useParams<{ workspaceId: string }>();
+  const { accessContext } = useAuth();
   const [scopeCurrentOnly, setScopeCurrentOnly] = React.useState(true);
   const [driftFilter, setDriftFilter] = React.useState<DriftSeverity | "">("");
   const [selectedVersionId, setSelectedVersionId] = React.useState<string>("");
@@ -82,6 +84,18 @@ export function WorkspaceReviewPage() {
   React.useEffect(() => {
     setSelectedVersionId("");
   }, [workspaceId]);
+
+  const selectedQueueItem = queueQuery.data?.items.find(
+    (item) => item.versionId === selectedVersionId,
+  );
+  const targetWorkspaceId = selectedQueueItem?.workspaceId ?? workspaceId;
+  const canReview = Boolean(
+    accessContext?.workspaceGrants.some(
+      (g) =>
+        g.workspaceId === targetWorkspaceId &&
+        g.permissions.includes("DOCUMENT_STAFF_REVIEW"),
+    ),
+  );
 
   return (
     <div className="space-y-4">
@@ -236,7 +250,9 @@ export function WorkspaceReviewPage() {
         </CardContent>
       </Card>
 
-      {selectedVersionId ? <ReviewDetailPanel versionId={selectedVersionId} /> : null}
+      {selectedVersionId ? (
+        <ReviewDetailPanel versionId={selectedVersionId} canReview={canReview} />
+      ) : null}
     </div>
   );
 }

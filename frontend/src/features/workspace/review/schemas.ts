@@ -22,21 +22,47 @@ export const reviewCommentSchema = z.object({
     .refine((val) => val.length <= 10_000, "Comment cannot exceed 10,000 characters."),
 });
 
-export const staffMinorEditSchema = z.object({
-  expectedText: z
-    .string()
-    .refine((val) => val.trim().length >= 1, "Enter the exact text to replace.")
-    .refine((val) => val.length <= 2000, "Text to replace cannot exceed 2,000 characters."),
-  replacementText: z
-    .string()
-    .refine((val) => val.trim().length >= 1, "Replacement text is required.")
-    .refine((val) => val.length <= 2000, "Replacement text cannot exceed 2,000 characters."),
-  reason: z
-    .string()
-    .refine((val) => !val.includes("\0"), "Reason contains invalid characters.")
-    .refine((val) => val.trim().length >= 1, "Provide a brief reason for this prose edit.")
-    .refine((val) => val.length <= 2000, "Reason cannot exceed 2,000 characters."),
-});
+const STAFF_EDIT_DISALLOWED_CHARS = /[\r\n\t\\`*_[\]<>#|~${}\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+
+export const staffMinorEditSchema = z
+  .object({
+    expectedText: z
+      .string()
+      .refine((val) => val.trim().length >= 1, "Enter the exact text to replace.")
+      .refine((val) => val.length <= 2000, "Text to replace cannot exceed 2,000 characters."),
+    replacementText: z
+      .string()
+      .refine((val) => val.trim().length >= 1, "Replacement text is required.")
+      .refine((val) => val.length <= 2000, "Replacement text cannot exceed 2,000 characters."),
+    reason: z
+      .string()
+      .refine((val) => !val.includes("\0"), "Reason contains invalid characters.")
+      .refine((val) => val.trim().length >= 1, "Provide a brief reason for this prose edit.")
+      .refine((val) => val.length <= 2000, "Reason cannot exceed 2,000 characters."),
+  })
+  .superRefine((values, ctx) => {
+    if (STAFF_EDIT_DISALLOWED_CHARS.test(values.expectedText)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["expectedText"],
+        message: "Use plain prose without line breaks or Markdown formatting characters.",
+      });
+    }
+    if (STAFF_EDIT_DISALLOWED_CHARS.test(values.replacementText)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["replacementText"],
+        message: "Use plain prose without line breaks or Markdown formatting characters.",
+      });
+    }
+    if (values.expectedText === values.replacementText) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["replacementText"],
+        message: "Replacement text must differ from the original text.",
+      });
+    }
+  });
 
 export const staffDecisionSchema = z
   .object({

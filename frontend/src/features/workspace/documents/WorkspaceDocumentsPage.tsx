@@ -3,7 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FilePlus2, FolderOpen, RefreshCw, Save, Send } from "lucide-react";
 import { useForm } from "react-hook-form";
-import { useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   getDocument,
   getDocumentVersion,
@@ -61,8 +61,17 @@ type DetailTab = "content" | "evidence";
  */
 export function WorkspaceDocumentsPage() {
   const { workspaceId = "" } = useParams<{ workspaceId: string }>();
-  const { refreshAccessContext } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { accessContext, refreshAccessContext } = useAuth();
   const queryClient = useQueryClient();
+
+  const workspaceGrant = React.useMemo(
+    () => accessContext?.workspaceGrants.find((g) => g.workspaceId === workspaceId),
+    [accessContext, workspaceId],
+  );
+  const canAuthor = Boolean(workspaceGrant?.permissions.includes("DOCUMENT_AUTHOR"));
+  const verifiedRepositoryIds = workspaceGrant?.repositoryIds ?? [];
 
   const sessionDocs = React.useSyncExternalStore(
     subscribeSessionDocuments,
@@ -80,11 +89,17 @@ export function WorkspaceDocumentsPage() {
   const [editorText, setEditorText] = React.useState("");
   const [activeEtag, setActiveEtag] = React.useState<string | null>(null);
   const [editorDirty, setEditorDirty] = React.useState(false);
+  const [hasServerUpdate, setHasServerUpdate] = React.useState(false);
   const [banner, setBanner] = React.useState<{
     variant: "success" | "danger" | "info";
     text: string;
   } | null>(null);
 
+  const syncedVersionIdRef = React.useRef<string>("");
+  const editorDirtyRef = React.useRef(false);
+  editorDirtyRef.current = editorDirty;
+  const editorTextRef = React.useRef("");
+  editorTextRef.current = editorText;
   const submitIdempotencyRef = React.useRef<{ payloadKey: string; key: string } | null>(null);
 
   const openForm = useForm<OpenDocumentFormValues>({
@@ -98,13 +113,16 @@ export function WorkspaceDocumentsPage() {
   });
 
   React.useEffect(() => {
-    setSelectedDocumentId("");
+    const requestedDocId = (location.state as { openDocumentId?: string } | null)?.openDocumentId ?? "";
+    setSelectedDocumentId(requestedDocId);
     setSelectedVersionId("");
     setEditorText("");
     setActiveEtag(null);
     setEditorDirty(false);
+    setHasServerUpdate(false);
+    syncedVersionIdRef.current = "";
     setBanner(null);
-  }, [workspaceId]);
+  }, [workspaceId, location.state]);
 
   React.useEffect(() => {
     if (!selectedDocumentId && sessionDocs.length > 0) {
@@ -172,13 +190,58 @@ export function WorkspaceDocumentsPage() {
       return;
     }
     setActiveEtag(res.etag);
-    setEditorText(res.data.content ?? "");
-    setEditorDirty(false);
+    const serverContent = res.data.content ?? "";
+
+    if (syncedVersionIdRef.current !== res.data.versionId) {
+      syncedVersionIdRef.current = res.data.versionId;
+      setEditorText(serverContent);
+      setEditorDirty(false);
+      setHasServerUpdate(false);
+      return;
+    }
+
+    if (!editorDirtyRef.current) {
+      setEditorText(serverContent);
+      setHasServerUpdate(false);
+      return;
+    }
+
+    if (serverContent !== editorTextRef.current) {
+      setHasServerUpdate(true);
+    }
   }, [versionQuery.data]);
 
   const openDocumentMutation = useMutation({
     mutationFn: (documentId: string) => getDocument(documentId),
     onSuccess: (doc) => {
+      if (doc.workspaceId !== workspaceId) {
+        const hasTargetGrant = Boolean(
+          accessContext?.workspaceGrants.some((g) => g.workspaceId === doc.workspaceId),
+        );
+        if (!hasTargetGrant) {
+          setBanner({
+            variant: "danger",
+            text: "This document belongs to a different workspace.",
+          });
+          return;
+        }
+        rememberSessionDocument({
+          documentId: doc.documentId,
+          workspaceId: doc.workspaceId,
+          collectionId: doc.collectionId,
+          repositoryConnectionId: doc.repositoryConnectionId,
+          title: doc.title,
+          status: doc.status,
+          latestVersionId: doc.latestVersionId,
+        });
+        openForm.reset();
+        setBanner(null);
+        navigate(`/workspaces/${doc.workspaceId}/documents`, {
+          state: { openDocumentId: doc.documentId },
+        });
+        return;
+      }
+
       rememberSessionDocument({
         documentId: doc.documentId,
         workspaceId: doc.workspaceId,
@@ -225,6 +288,7 @@ export function WorkspaceDocumentsPage() {
         setActiveEtag(updated.etag);
       }
       setEditorDirty(false);
+      setHasServerUpdate(false);
       setBanner({ variant: "success", text: "Draft content saved." });
       await Promise.all([
         queryClient.invalidateQueries({
@@ -352,12 +416,23 @@ export function WorkspaceDocumentsPage() {
             </Button>
           </form>
 
-          <Button variant="primary" onClick={() => setCreateDocOpen(true)}>
+          <Button
+            variant="primary"
+            onClick={() => setCreateDocOpen(true)}
+            disabled={!canAuthor}
+            title={!canAuthor ? "Author permissions are required" : undefined}
+          >
             <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
             New Document
           </Button>
         </div>
       </div>
+
+      {!canAuthor ? (
+        <Alert variant="info">
+          You have read-only access in this workspace. Creating, editing, and submitting drafts require author permissions.
+        </Alert>
+      ) : null}
 
       {openForm.formState.errors.documentId ? (
         <Alert variant="danger">{openForm.formState.errors.documentId.message}</Alert>
@@ -425,7 +500,12 @@ export function WorkspaceDocumentsPage() {
                   title="Select or create a document"
                   description="Choose a document from the left list, paste a Document ID, or create a new document to start drafting."
                   action={
-                    <Button variant="primary" onClick={() => setCreateDocOpen(true)}>
+                    <Button
+                      variant="primary"
+                      onClick={() => setCreateDocOpen(true)}
+                      disabled={!canAuthor}
+                      title={!canAuthor ? "Author permissions are required" : undefined}
+                    >
                       New Document
                     </Button>
                   }
@@ -480,7 +560,12 @@ export function WorkspaceDocumentsPage() {
                       <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                       Refresh
                     </Button>
-                    <Button variant="primary" onClick={() => setCreateDraftOpen(true)}>
+                    <Button
+                      variant="primary"
+                      onClick={() => setCreateDraftOpen(true)}
+                      disabled={!canAuthor}
+                      title={!canAuthor ? "Author permissions are required" : undefined}
+                    >
                       New Draft
                     </Button>
                   </div>
@@ -509,8 +594,8 @@ export function WorkspaceDocumentsPage() {
                         ) : (
                           versionsQuery.data?.items.map((v) => (
                             <option key={v.versionId} value={v.versionId}>
-                              v{v.versionNo} · {v.state}
-                              {v.reviewStage ? ` (${v.reviewStage})` : ""}
+                              v{v.versionNo} · {formatWorkflowLabel(v.state)}
+                              {v.reviewStage ? ` (${formatWorkflowLabel(v.reviewStage)})` : ""}
                             </option>
                           ))
                         )}
@@ -570,7 +655,12 @@ export function WorkspaceDocumentsPage() {
                       title="No draft versions yet"
                       description="Create a draft linked to a tracked branch or pull request to begin writing."
                       action={
-                        <Button variant="primary" onClick={() => setCreateDraftOpen(true)}>
+                        <Button
+                          variant="primary"
+                          onClick={() => setCreateDraftOpen(true)}
+                          disabled={!canAuthor}
+                          title={!canAuthor ? "Author permissions are required" : undefined}
+                        >
                           New Draft
                         </Button>
                       }
@@ -591,7 +681,7 @@ export function WorkspaceDocumentsPage() {
                           </span>
                           {activeVersion.sourceTargetRef ? (
                             <span className="font-mono-meta">
-                              {activeVersion.sourceTargetKind}: {activeVersion.sourceTargetRef}
+                              {formatWorkflowLabel(activeVersion.sourceTargetKind)}: {activeVersion.sourceTargetRef}
                             </span>
                           ) : null}
                           {activeVersion.sourceSha ? (
@@ -609,6 +699,26 @@ export function WorkspaceDocumentsPage() {
                           <strong>{formatWorkflowLabel(activeVersion.state)}</strong> and locked
                           for editing. Create a new draft or wait for review feedback to edit
                           again.
+                        </Alert>
+                      ) : null}
+
+                      {hasServerUpdate && isDraftEditable && canAuthor ? (
+                        <Alert variant="warning" className="items-center justify-between">
+                          <span>
+                            A newer version was saved on the server while you have unsaved edits.
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => {
+                              setEditorText(activeVersion.content ?? "");
+                              setEditorDirty(false);
+                              setHasServerUpdate(false);
+                              setBanner(null);
+                            }}
+                          >
+                            Discard &amp; reload server content
+                          </Button>
                         </Alert>
                       ) : null}
 
@@ -630,7 +740,7 @@ export function WorkspaceDocumentsPage() {
                           rows={14}
                           className="font-mono text-xs leading-relaxed"
                           value={editorText}
-                          readOnly={!isDraftEditable}
+                          readOnly={!isDraftEditable || !canAuthor}
                           onChange={(e) => {
                             setEditorText(e.target.value);
                             setEditorDirty(true);
@@ -638,7 +748,7 @@ export function WorkspaceDocumentsPage() {
                         />
                       </div>
 
-                      {isDraftEditable ? (
+                      {isDraftEditable && canAuthor ? (
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                           <span className="text-xs text-[var(--text-muted)]">
                             {editorDirty
@@ -689,7 +799,9 @@ export function WorkspaceDocumentsPage() {
                             <div>
                               <span className="text-[var(--text-muted)]">Target</span>
                               <p className="font-mono-meta mt-0.5 text-[var(--text-primary)]">
-                                {evidenceQuery.data.sourceBinding.targetKind ?? "—"}{" "}
+                                {evidenceQuery.data.sourceBinding.targetKind
+                                  ? formatWorkflowLabel(evidenceQuery.data.sourceBinding.targetKind)
+                                  : "—"}{" "}
                                 {evidenceQuery.data.sourceBinding.targetRef ?? ""}
                               </p>
                             </div>
@@ -760,6 +872,7 @@ export function WorkspaceDocumentsPage() {
       <CreateDocumentDialog
         open={createDocOpen}
         workspaceId={workspaceId}
+        repositoryIds={verifiedRepositoryIds}
         onClose={() => setCreateDocOpen(false)}
         onCreated={(created) => {
           setSelectedDocumentId(created.documentId);

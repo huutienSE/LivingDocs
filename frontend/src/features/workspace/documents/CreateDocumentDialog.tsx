@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import {
   createDocumentSchema,
   type CreateDocumentFormValues,
@@ -19,6 +20,7 @@ import {
 export interface CreateDocumentDialogProps {
   open: boolean;
   workspaceId: string;
+  repositoryIds?: string[];
   onClose: () => void;
   onCreated: (doc: DocumentCreatedResponse) => void;
 }
@@ -29,10 +31,12 @@ export interface CreateDocumentDialogProps {
 export function CreateDocumentDialog({
   open,
   workspaceId,
+  repositoryIds = [],
   onClose,
   onCreated,
 }: CreateDocumentDialogProps) {
   const idempotencyRef = React.useRef<{ payloadKey: string; key: string } | null>(null);
+  const [selectedRepoPreset, setSelectedRepoPreset] = React.useState("");
 
   const form = useForm<CreateDocumentFormValues>({
     resolver: zodResolver(createDocumentSchema),
@@ -65,6 +69,7 @@ export function CreateDocumentDialog({
         status: created.status,
       });
       form.reset();
+      setSelectedRepoPreset("");
       onCreated(created);
       onClose();
     },
@@ -72,6 +77,7 @@ export function CreateDocumentDialog({
 
   React.useEffect(() => {
     if (!open) {
+      setSelectedRepoPreset("");
       mutation.reset();
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -123,6 +129,27 @@ export function CreateDocumentDialog({
 
         <div className="space-y-1.5">
           <Label htmlFor="doc-repo-connection-id">Repository Connection ID</Label>
+          {repositoryIds.length > 0 ? (
+            <Select
+              aria-label="Verified repositories"
+              value={selectedRepoPreset}
+              onChange={(event) => {
+                const value = event.target.value;
+                setSelectedRepoPreset(value);
+                if (value) {
+                  form.setValue("repositoryConnectionId", value, { shouldValidate: true });
+                }
+              }}
+              className="mb-1.5 font-mono text-xs"
+            >
+              <option value="">Select a verified repository or enter ID below...</option>
+              {repositoryIds.map((repoId) => (
+                <option key={repoId} value={repoId}>
+                  {repoId}
+                </option>
+              ))}
+            </Select>
+          ) : null}
           <Input
             id="doc-repo-connection-id"
             placeholder="00000000-0000-0000-0000-000000000000"
