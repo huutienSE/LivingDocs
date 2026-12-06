@@ -3249,6 +3249,9 @@ paths:
               targetRef: refs/heads/main
               headSha: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
               baseSha: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+              targetGeneration: 1
+              configRevision: 'v1:1:1'
+              snapshotFingerprint: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
               mode: MANIFEST
               page: 0
               size: 50
@@ -3627,7 +3630,12 @@ components:
     SourceContentRequest:
       type: object
       additionalProperties: false
-      required: [repositoryConnectionId, targetKind, targetRef, headSha, mode]
+      required: [repositoryConnectionId, targetKind, targetRef, headSha, baseSha, targetGeneration, configRevision, snapshotFingerprint, mode]
+      description: >-
+        Pin the exact API-069 occurrence, configuration and fingerprint. FILE also requires the expected
+        beforeBlobSha/afterBlobSha for every requested side from the manifest. PR reads compare the stored
+        merge base to head; baseSha remains the pinned PR base. Manifest order is ascending path; hasMore
+        must be exhausted and all pages verified before a consumer claims whole-snapshot coverage.
       properties:
         repositoryConnectionId: {type: string, format: uuid}
         targetKind: {type: string, enum: [TRACKED_BRANCH, PR]}
@@ -3639,6 +3647,11 @@ components:
         size: {type: integer, minimum: 1, maximum: 100, default: 50}
         beforePath: {type: string, maxLength: 1024}
         afterPath: {type: string, maxLength: 1024}
+        targetGeneration: {type: integer, format: int64, minimum: 1}
+        configRevision: {type: string, minLength: 1, maxLength: 255}
+        snapshotFingerprint: {type: string, pattern: '^[0-9a-f]{64}$'}
+        beforeBlobSha: {type: string, pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'}
+        afterBlobSha: {type: string, pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'}
     SourceChangedFile:
       type: object
       additionalProperties: false
@@ -3647,21 +3660,32 @@ components:
         path: {type: string}
         previousPath: {type: string, nullable: true}
         status: {type: string, enum: [added, removed, modified, renamed, copied, changed]}
+        baseBlob: {$ref: '#/components/schemas/SourceBlobMetadata', nullable: true}
+        headBlob: {$ref: '#/components/schemas/SourceBlobMetadata', nullable: true}
+    SourceBlobMetadata:
+      type: object
+      additionalProperties: false
+      required: [availability]
+      properties:
+        blobSha: {type: string, nullable: true, pattern: '^[0-9a-f]{40}$'}
+        byteSize: {type: integer, format: int64, nullable: true, minimum: 0}
+        availability: {type: string, enum: [AVAILABLE, MISSING, BINARY, TOO_LARGE, TRUNCATED, UNAVAILABLE, DENIED]}
     SourceExactBlob:
       type: object
       additionalProperties: false
-      required: [path, blobSha, content, byteSize]
+      required: [path, blobSha, byteSize, availability]
       properties:
         path: {type: string}
         blobSha: {type: string, pattern: '^[0-9a-f]{40}$'}
-        content: {type: string}
-        byteSize: {type: integer, format: int64, minimum: 0, maximum: 65536}
+        content: {type: string, nullable: true}
+        byteSize: {type: integer, format: int64, minimum: 0}
+        availability: {type: string, enum: [AVAILABLE, MISSING, BINARY, TOO_LARGE, TRUNCATED, UNAVAILABLE, DENIED]}
     SourceContentResult:
       type: object
       additionalProperties: false
       required: [repositoryConnectionId, targetKind, targetRef, headSha, sourceRepositoryId,
         configRevision, targetGeneration,
-        completeness, page, size, totalFiles, files]
+        completeness, page, size, totalFiles, hasMore, snapshotFingerprint, files]
       properties:
         repositoryConnectionId: {type: string, format: uuid}
         targetKind: {type: string, enum: [BRANCH, PR]}
@@ -3677,6 +3701,8 @@ components:
         page: {type: integer, minimum: 0}
         size: {type: integer, minimum: 1, maximum: 100}
         totalFiles: {type: integer, minimum: 0}
+        hasMore: {type: boolean}
+        snapshotFingerprint: {type: string, pattern: '^[0-9a-f]{64}$'}
         files:
           type: array
           items: {$ref: '#/components/schemas/SourceChangedFile'}
