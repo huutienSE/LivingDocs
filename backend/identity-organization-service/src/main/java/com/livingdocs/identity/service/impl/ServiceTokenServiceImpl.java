@@ -7,6 +7,8 @@ import com.livingdocs.identity.security.WorkloadCredentialRegistry;
 import com.livingdocs.identity.security.WorkloadCredentialRegistry.InvalidWorkloadException;
 import com.livingdocs.identity.service.RepositoryBindingClient;
 import com.livingdocs.identity.service.ServiceTokenService;
+import com.livingdocs.identity.repository.RepositoryGrantRepository;
+import com.livingdocs.identity.security.TenantContext;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Set;
@@ -20,6 +22,9 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
     private final WorkloadCredentialRegistry registry;
     private final ServiceJwtIssuer issuer;
     private final RepositoryBindingClient bindings;
+    private final RepositoryGrantRepository grants;
+    private final TenantContext tenants;
+    private final AuthorityInvariants checks;
 
     @Override
     public ServiceTokenResponse issue(String basicAuthorization, ServiceTokenRequest request) {
@@ -118,15 +123,43 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
                     && "/internal/v1/documents/source-links/lookup".equals(request.getPath())
                     && request.getWorkspaceId() != null && request.getRepositoryConnectionId() != null
                     && request.getAction() == null && request.getActorTokenSha256() == null;
-            if (allowed) {
-                var binding = bindings.lookup(request.getTenantId(), request.getWorkspaceId(),
-                        request.getRepositoryConnectionId());
-                allowed = binding != null && binding.activeFor(request.getTenantId(),
-                        request.getWorkspaceId(), request.getRepositoryConnectionId(), 0);
-            }
         } else allowed = false;
         if (!allowed) throw new WorkloadScopeException();
+        if (!"authorization:evaluate".equals(request.getOperation())) {
+            var binding = bindings.lookup(request.getTenantId(), request.getWorkspaceId(),
+                    request.getRepositoryConnectionId());
+            if (binding == null || !binding.activeFor(request.getTenantId(), request.getWorkspaceId(),
+                    request.getRepositoryConnectionId(), 1)) throw new WorkloadScopeException();
+            // Read after the remote lookup so a grant revoked while S02 responds cannot authorize issuance.
+            Long revision = tenants.readInTenant(request.getTenantId(), () -> authorizationRevision(request, binding.revision()));
+            return new ServiceTokenResponse(issuer.issue(workload.id(), request, binding.revision(), revision), "Bearer", 60);
+        }
         return new ServiceTokenResponse(issuer.issue(workload.id(), request), "Bearer", 60);
+    }
+
+    private Long authorizationRevision(ServiceTokenRequest request, long bindingRevision) {
+        try {
+            var tenant = checks.activeTenant(request.getTenantId());
+            checks.activeWorkspace(request.getTenantId(), request.getWorkspaceId());
+            boolean valid = grants.findScoped(request.getTenantId(), request.getWorkspaceId()).stream()
+                    .filter(grant -> request.getRepositoryConnectionId().equals(grant.getRepositoryConnectionId())
+                            && grant.isEffectiveCandidate() && grant.getEndedAt() == null
+                            && grant.getVerifiedBindingRevision() == bindingRevision)
+                    .anyMatch(grant -> {
+                        try {
+                            var member = checks.activeWorkspaceMember(request.getTenantId(), request.getWorkspaceId(),
+                                    grant.getWorkspaceMembershipId());
+                            checks.activeIdentity(member.getIdentityId());
+                            return true;
+                        } catch (IllegalArgumentException inactive) {
+                            return false;
+                        }
+                    });
+            if (!valid) throw new WorkloadScopeException();
+            return tenant.getAuthzRevision();
+        } catch (IllegalArgumentException inactive) {
+            throw new WorkloadScopeException();
+        }
     }
 
     public static class WorkloadScopeException extends RuntimeException {}

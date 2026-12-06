@@ -33,6 +33,7 @@ public class ServiceTokenController {
     // nhận JSON và trả JSON
     @PostMapping(value = "/internal/v1/auth/service-tokens", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "issueServiceToken", summary = "Issue short-lived scoped service JWT",
+            description = "Source and mapping operations require a fresh ACTIVE S02 binding and at least one ACTIVE, VERIFIED grant for its exact revision and active recipient. Tokens include binding_revision and authz_revision, expire in 60 seconds, and do not prove later immediate revocation.",
             security = @SecurityRequirement(name = "workloadBasic"),
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = "application/json",

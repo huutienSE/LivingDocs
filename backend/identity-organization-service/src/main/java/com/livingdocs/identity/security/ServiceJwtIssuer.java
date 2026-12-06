@@ -29,6 +29,10 @@ public class ServiceJwtIssuer {
     // GIỚI HẠN QUYỀN SỬ DỤNG
     // KÝ JWT BẰNG PRIVATEKEY CỦA S01, CÁC SERVICE CÓ THÊ RDUNGF PUBLIC KEY CỦA S01 ĐẺ XÁC THỰC
     public String issue(String workloadId, ServiceTokenRequest request) {
+        return issue(workloadId, request, null, null);
+    }
+
+    public String issue(String workloadId, ServiceTokenRequest request, Long bindingRevision, Long authorizationRevision) {
         Instant now = Instant.now();
         var builder = JwtClaimsSet.builder().issuer(issuer).subject("workload:" + workloadId)
                 .audience(List.of(request.getAudience())).issuedAt(now).notBefore(now)
@@ -40,6 +44,8 @@ public class ServiceJwtIssuer {
         if (request.getRepositoryConnectionId() != null) builder.claim("repository_connection_id", request.getRepositoryConnectionId().toString());
         if (request.getAction() != null) builder.claim("action", request.getAction());
         if (request.getActorTokenSha256() != null) builder.claim("actor_token_sha256", request.getActorTokenSha256());
+        if (bindingRevision != null) builder.claim("binding_revision", bindingRevision);
+        if (authorizationRevision != null) builder.claim("authz_revision", authorizationRevision);
 
         // NỘI DUNG ĐƯỢC XÁC NHẬN TRONG TOKEN
         var claims = builder.build();
