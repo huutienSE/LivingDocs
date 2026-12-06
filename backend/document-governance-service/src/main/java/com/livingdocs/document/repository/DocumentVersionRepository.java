@@ -47,7 +47,9 @@ public class DocumentVersionRepository {
         return Optional.of(new DocumentVersion(version.getId(), version.getTenantId(), version.getDocumentId(),
                 (UUID) scope[0], (UUID) scope[1], version.getSourceSha(), version.getState(),
                 version.getReviewStage(), version.getRevision(), version.getSourceTargetKind(),
-                version.getSourceTargetRef(), version.getSourceConfigRevision()));
+                version.getSourceTargetRef(), version.getSourceConfigRevision(),
+                version.getSourceComparisonSha(), version.getSourceCapturedAt(),
+                version.getCreatorActorRef(), version.getInitiatedByIdentityId()));
     }
 
     public void update(DocumentVersion before, DocumentVersion after) {
@@ -59,6 +61,19 @@ public class DocumentVersionRepository {
         }
         version.review(after.state(), after.reviewStage());
         // Flush @Version update before appending history; outer service transaction owns rollback.
+        versions.flush();
+        if (version.getRevision() != after.revision()) throw new ReviewRevisionConflictException();
+    }
+
+    public void updateManagerDecision(DocumentVersion before, DocumentVersion after) {
+        var version = versions.findById(before.id()).orElse(null);
+        if (version == null || !version.getTenantId().equals(before.tenantId())
+                || version.getRevision() != before.revision() || version.getState() != DocumentState.IN_REVIEW
+                || version.getReviewStage() != ReviewStage.MANAGER_APPROVAL) {
+            throw new ReviewRevisionConflictException();
+        }
+        version.review(after.state(), after.reviewStage());
+        // Flush @Version update before appending approval decision and audit; outer transaction owns rollback.
         versions.flush();
         if (version.getRevision() != after.revision()) throw new ReviewRevisionConflictException();
     }

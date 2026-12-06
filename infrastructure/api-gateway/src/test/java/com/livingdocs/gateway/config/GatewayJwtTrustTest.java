@@ -90,7 +90,9 @@ class GatewayJwtTrustTest {
         assertRejected(expired);
         String valid = token("current", "urn:livingdocs:s01", "livingdocs-api", UUID.randomUUID().toString(),
                 Instant.now().minusSeconds(1), Instant.now().plusSeconds(900));
-        assertRejected(valid.substring(0, valid.length() - 2) + "xx");
+        int signatureStart = valid.lastIndexOf('.') + 1;
+        char replacement = valid.charAt(signatureStart) == 'A' ? 'B' : 'A';
+        assertRejected(valid.substring(0, signatureStart) + replacement + valid.substring(signatureStart + 1));
         server.stop(0);
         ReactiveJwtDecoder unavailable = new GatewayJwtTrustConfig().jwtDecoder(
                 "http://127.0.0.1:" + server.getAddress().getPort() + "/.well-known/jwks.json",
