@@ -145,15 +145,15 @@ class GitHubSourceClientTests {
     }
 
     @Test
-    void exactBlobReadUsesPinnedShaAndRejectsUnavailableBinaryContent() {
+    void pinnedPathInspectionReturnsTheBlobIdentityWithoutReadingLatest() {
         graphql().andExpect(jsonPath("$.variables.expression").value(SHA + ":src/A.java"))
                 .andRespond(withSuccess(response("\"object\":{\"__typename\":\"Blob\",\"oid\":\""
                         + MERGE_SHA + "\",\"byteSize\":5,\"isBinary\":false,\"text\":\"hello\"}"),
                         MediaType.APPLICATION_JSON));
-        var blob = github.readBlob(access, SHA, "src/A.java").orElseThrow();
-        assertEquals("hello", blob.content());
-        assertEquals(MERGE_SHA, blob.blobSha());
-        assertThrows(SourceApiException.class, () -> github.readBlob(access, SHA, "../private"));
+        var blob = github.inspectBlob(access, SHA, "src/A.java");
+        assertEquals("AVAILABLE", blob.getAvailability());
+        assertEquals(MERGE_SHA, blob.getBlobSha());
+        assertThrows(SourceApiException.class, () -> github.inspectBlob(access, SHA, "../private"));
     }
 
     @Test

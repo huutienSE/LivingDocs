@@ -410,7 +410,7 @@ class SourceHttpTests {
         var snapshot = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
         String base = "b".repeat(40), oldBlob = "c".repeat(40), newBlob = "d".repeat(40);
         when(github.compare(any(), eq(base), eq(A))).thenReturn(new GitHubSourceClient.Comparison(base, A, base, true, List.of(
-                new GitHubSourceClient.ChangedFile("src/New.java", "src/Old.java", "renamed"),
+                new GitHubSourceClient.ChangedFile("src/A-New.java", "src/Old.java", "renamed"),
                 new GitHubSourceClient.ChangedFile("src/Deleted.java", null, "removed"))));
         when(github.inspectBlob(any(), eq(base), anyString())).thenReturn(new GitHubSourceClient.BlobMetadata(oldBlob, 3L, "AVAILABLE"));
         when(github.inspectBlob(any(), eq(A), anyString())).thenReturn(new GitHubSourceClient.BlobMetadata(newBlob, 4L, "AVAILABLE"));
@@ -435,9 +435,9 @@ class SourceHttpTests {
         assertEquals("removed", second.at("/files/0/status").asString());
         assertEquals(oldBlob, second.at("/files/0/baseBlob/blobSha").asString());
         assertTrue(second.at("/files/0/headBlob").isNull());
-        when(github.readBlobBySha(any(), eq(newBlob), eq("src/New.java")))
-                .thenReturn(new GitHubSourceClient.ExactBlob("src/New.java", newBlob, "text", 4, "AVAILABLE"));
-        request.put("mode", "FILE").put("page", 0).put("afterPath", "src/New.java").put("afterBlobSha", newBlob);
+        when(github.readBlobBySha(any(), eq(newBlob), eq("src/A-New.java")))
+                .thenReturn(new GitHubSourceClient.ExactBlob("src/A-New.java", newBlob, "text", 4, "AVAILABLE"));
+        request.put("mode", "FILE").put("page", 0).put("afterPath", "src/A-New.java").put("afterBlobSha", newBlob);
         var blob = send("content", request.toString(), bearer);
         assertEquals(200, blob.statusCode(), blob.body());
         assertEquals("text", json.readTree(blob.body()).at("/data/after/content").asString());
