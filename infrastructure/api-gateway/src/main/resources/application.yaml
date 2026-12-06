@@ -172,6 +172,11 @@ spring:
             predicates:
               - Path=/api/v1/documents/{documentId}/metadata,/api/v1/document-versions/{versionId}/content,/api/v1/document-versions/{versionId}/staff-edits,/api/v1/collections/{collectionId}
               - Method=PATCH
+          - id: s04-put-api-170
+            uri: ${S04_SERVICE_URI:http://127.0.0.1:8084}
+            predicates:
+              - Path=/api/v1/documents/{documentId}/source-links
+              - Method=PUT
           httpclient:
             connect-timeout: ${GATEWAY_CONNECT_TIMEOUT_MS:2000}
             response-timeout: ${GATEWAY_RESPONSE_TIMEOUT:5s}
