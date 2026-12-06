@@ -16,11 +16,11 @@ public class SourceSnapshotView {
     @Schema(minLength = 1, maxLength = 512) private final String targetRef;
     @Schema(pattern = SourceWirePatterns.SHA) private final String resolvedSha;
     @Schema(minLength = 1, maxLength = 255, pattern = "\\S") private final String configRevision;
-    private final String sourceRevision;
-    private final Long targetGeneration;
-    private final String sourceRepositoryId;
-    private final String baseRef;
-    private final String baseSha;
+    @Schema(pattern = "^[1-9][0-9]*$", example = "1") private final String sourceRevision;
+    @Schema(minimum = "1", example = "1") private final Long targetGeneration;
+    @Schema(pattern = "^[1-9][0-9]*$", example = "123456789") private final String sourceRepositoryId;
+    @Schema(nullable = true, example = "refs/heads/main") private final String baseRef;
+    @Schema(nullable = true, pattern = "^[0-9a-f]{40}$", example = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") private final String baseSha;
 
     public SourceSnapshotView(UUID tenantId, UUID workspaceId, UUID repositoryConnectionId, SourceTargetKind targetKind,
                               String targetRef, String resolvedSha, String configRevision,

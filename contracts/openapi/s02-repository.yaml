@@ -2713,7 +2713,7 @@ paths:
         and operation source:resolve. The token binds the method, path, tenant, workspace and repository connection.
         Missing JWKS trust denies requests. Maximum request body 16 KiB; unknown/duplicate JSON fields are rejected.'
       x-api-id: API-069
-      x-contract-state: INTERNAL_CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
       security:
       - serviceAuth: []
@@ -2723,6 +2723,10 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/SourceResolveRequest'
+            example:
+              repositoryConnectionId: 33333333-3333-4333-8333-333333333333
+              targetKind: TRACKED_BRANCH
+              targetRef: refs/heads/main
       responses:
         '200':
           description: Authoritative source result
@@ -2958,11 +2962,11 @@ paths:
       - S02 Internal
       operationId: api070_post
       summary: Validate bound source head
-      description: 'LD-API-001 API-070. Requires an S01 Service JWT for workload:s04, audience livingdocs-s02-internal
+      description: 'LD-API-001 API-070. Requires an S01 Service JWT for workload:s03 or workload:s04, audience livingdocs-s02-internal
         and operation source:validate. The token binds the method, path, tenant, workspace and repository connection.
         Missing JWKS trust denies requests. Maximum request body 16 KiB; unknown/duplicate JSON fields are rejected.'
       x-api-id: API-070
-      x-contract-state: INTERNAL_CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
       security:
       - serviceAuth: []
@@ -2972,6 +2976,12 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/SourceValidationRequest'
+            example:
+              repositoryConnectionId: 33333333-3333-4333-8333-333333333333
+              targetKind: TRACKED_BRANCH
+              targetRef: refs/heads/main
+              boundHeadSha: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              configRevision: 'v1:1:1'
       responses:
         '200':
           description: Authoritative source result
@@ -3233,6 +3243,15 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/SourceContentRequest'
+            example:
+              repositoryConnectionId: 33333333-3333-4333-8333-333333333333
+              targetKind: TRACKED_BRANCH
+              targetRef: refs/heads/main
+              headSha: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              baseSha: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+              mode: MANIFEST
+              page: 0
+              size: 50
   /internal/v1/repository-bindings/verify:
     post:
       operationId: repositoryBindingVerify

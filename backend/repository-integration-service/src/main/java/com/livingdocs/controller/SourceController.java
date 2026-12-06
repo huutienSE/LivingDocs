@@ -12,6 +12,9 @@ import com.livingdocs.service.SourceResolveService;
 import com.livingdocs.service.SourceContentService;
 import com.livingdocs.service.SourceValidationService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import java.time.Instant;
@@ -47,7 +50,12 @@ public class SourceController {
     // xác minh và ghi nhận trạng thái source trước khi sử dụng.
     @PostMapping(value = "/resolve", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "api069_post", summary = "Resolve authoritative source head",
-            description = "Accepts scoped S01 Service JWTs from workload:s03 or workload:s04 with source:resolve.")
+            description = "Accepts scoped S01 Service JWTs from workload:s03 or workload:s04 with source:resolve.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(schema = @Schema(implementation = SourceResolveHttpRequest.class),
+                            examples = @ExampleObject(value = """
+                                    {"repositoryConnectionId":"33333333-3333-4333-8333-333333333333","targetKind":"TRACKED_BRANCH","targetRef":"refs/heads/main"}
+                                    """))))
     public ResponseEntity<SuccessResponse<SourceSnapshotView>> resolve(@Valid @RequestBody SourceResolveHttpRequest body,
                                                                      SourceServiceAuthentication identity) {
         checkTarget(body.getTargetKind(), body.getTargetRef());
@@ -62,7 +70,12 @@ public class SourceController {
     // có còn hợp lệ hay không; trả bằng chứng xác minh có thời hạn.
     // có nhiều phiên bản commit. có thể code đã có commit mới nhưng vẫn đã gửi request phân tích commit cũ. validate để xác định biệt đó
     @PostMapping(value = "/validate", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(operationId = "api070_post", summary = "Validate bound source head")
+    @Operation(operationId = "api070_post", summary = "Validate bound source head",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(schema = @Schema(implementation = SourceValidateHttpRequest.class),
+                            examples = @ExampleObject(value = """
+                                    {"repositoryConnectionId":"33333333-3333-4333-8333-333333333333","targetKind":"TRACKED_BRANCH","targetRef":"refs/heads/main","boundHeadSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","configRevision":"v1:1:1"}
+                                    """))))
     public ResponseEntity<SuccessResponse<SourceValidationReceipt>> validate(@Valid @RequestBody SourceValidateHttpRequest body,
                                                                           SourceServiceAuthentication identity) {
         checkTarget(body.getTargetKind(), body.getTargetRef());
@@ -81,7 +94,12 @@ public class SourceController {
     // chủ yếu phục vụ cho s03 để tiến hành phân tích nội dung code thay đổi
     @PostMapping(value = "/content", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "api071_post", summary = "Read exact source comparison and bounded content",
-            description = "S03 workload only. Incomplete comparison is explicitly PARTIAL and cannot prove no impact.")
+            description = "S03 workload only. Incomplete comparison is explicitly PARTIAL and cannot prove no impact.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(schema = @Schema(implementation = SourceContentHttpRequest.class),
+                            examples = @ExampleObject(value = """
+                                    {"repositoryConnectionId":"33333333-3333-4333-8333-333333333333","targetKind":"TRACKED_BRANCH","targetRef":"refs/heads/main","headSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","baseSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","mode":"MANIFEST","page":0,"size":50}
+                                    """))))
     public ResponseEntity<SuccessResponse<SourceContentService.Result>> content(
             @Valid @RequestBody SourceContentHttpRequest body, SourceServiceAuthentication identity) {
         checkTarget(body.getTargetKind(), body.getTargetRef());
