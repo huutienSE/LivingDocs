@@ -323,7 +323,7 @@ paths:
                     documentVersionId: 55555555-5555-4555-8555-555555555555
                     sourcePath: src/main/java/com/example/OrderService.java
                     symbol: OrderService
-                    sectionRef: overview
+                    sectionRef: null
         '400': *id001
         '401': *id001
         '403': *id001
@@ -345,8 +345,8 @@ paths:
       x-api-id: API-170
       x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
-      summary: Replace explicit document source links
-      description: Requires fresh DOCUMENT_AUTHOR authority; replacement and audit are atomic.
+      summary: Replace explicit source links for an exact Draft version
+      description: Requires fresh DOCUMENT_AUTHOR authority; version-scoped replacement, completeness assessment and audit are atomic. Historical version mappings remain immutable.
       security:
         - bearerAuth: []
       parameters:
@@ -360,11 +360,13 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/DocumentSourceLinksRequest'}
             example:
+              documentVersionId: 55555555-5555-4555-8555-555555555555
+              completeness: COMPLETE
               links:
                 - documentVersionId: 55555555-5555-4555-8555-555555555555
                   sourcePath: src/main/java/com/example/OrderService.java
                   symbol: OrderService
-                  sectionRef: overview
+                  sectionRef: null
       responses:
         '200':
           description: Replaced links, or existing links when the requested set is unchanged.
@@ -380,7 +382,7 @@ paths:
                     documentVersionId: 55555555-5555-4555-8555-555555555555
                     sourcePath: src/main/java/com/example/OrderService.java
                     symbol: OrderService
-                    sectionRef: overview
+                    sectionRef: null
         '400': *id001
         '401': *id001
         '403': *id001
@@ -2917,7 +2919,7 @@ paths:
       x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
       summary: Reverse lookup explicit source links for S03
-      description: Scoped S01 workload token required. COMPLETE_EMPTY only follows a complete zero-match lookup.
+      description: Scoped S01 workload token required. Returns batch coverage with pagination and scope fingerprint. Only S03 can conclude whole-snapshot COMPLETE_EMPTY after source and version mapping coverage is fully verified.
       security:
         - serviceAuth: []
       requestBody:
@@ -2943,17 +2945,21 @@ paths:
                 code: DOCUMENT_SOURCE_LINKS_MATCHED
                 message: Document source links matched
                 data:
-                  status: COMPLETE_MATCHES
+                  status: COMPLETE
                   repositoryConnectionId: 33333333-3333-4333-8333-333333333333
                   page: 0
                   size: 50
+                  hasMore: false
+                  evaluatedVersionCount: 1
+                  incompleteVersionCount: 0
+                  mappingFingerprint: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                   matches:
                     - sourceLinkId: 66666666-6666-4666-8666-666666666666
                       documentId: 44444444-4444-4444-8444-444444444444
                       documentVersionId: 55555555-5555-4555-8555-555555555555
                       sourcePath: src/main/java/com/example/OrderService.java
                       symbol: OrderService
-                      sectionRef: overview
+                      sectionRef: null
                       sourceSha: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                       versionState: DRAFT
                       documentStatus: ACTIVE
@@ -2983,8 +2989,10 @@ components:
     DocumentSourceLinksRequest:
       type: object
       additionalProperties: false
-      required: [links]
+      required: [documentVersionId, completeness, links]
       properties:
+        documentVersionId: {type: string, format: uuid, description: 'Exact Draft version being assessed; every link must name this version. Other version mappings are preserved.'}
+        completeness: {type: string, enum: [COMPLETE, UNMAPPED, INCOMPLETE], description: 'COMPLETE requires links. UNMAPPED explicitly declares no links. Missing assessment is INCOMPLETE.'}
         links:
           type: array
           maxItems: 100
@@ -2996,7 +3004,7 @@ components:
               documentVersionId: {type: string, format: uuid}
               sourcePath: {type: string, minLength: 1, maxLength: 1024}
               symbol: {type: string, maxLength: 255}
-              sectionRef: {type: string, maxLength: 255}
+              sectionRef: {type: string, maxLength: 255, description: 'Optional hint. Until S04 can verify section membership for this exact version, mapping is stored and returned at document level.'}
     DocumentSourceLink:
       type: object
       additionalProperties: false
@@ -3038,7 +3046,7 @@ components:
         repositoryConnectionId: {type: string, format: uuid}
         changedPaths:
           type: array
-          minItems: 1
+          minItems: 0
           maxItems: 100
           items: {type: string, minLength: 1, maxLength: 1024}
         symbol: {type: string, maxLength: 255, description: 'Optional exact symbol for all paths in this request; file-level links also match.'}
@@ -3068,12 +3076,16 @@ components:
         data:
           type: object
           additionalProperties: false
-          required: [status, repositoryConnectionId, page, size, matches]
+          required: [status, repositoryConnectionId, page, size, hasMore, evaluatedVersionCount, incompleteVersionCount, mappingFingerprint, matches]
           properties:
-            status: {type: string, enum: [COMPLETE_MATCHES, COMPLETE_EMPTY, PARTIAL]}
+            status: {type: string, enum: [COMPLETE, PARTIAL], description: 'Coverage of all relevant versions for this path batch. Does not declare whole-snapshot impact; only S03 can conclude COMPLETE_MATCHES/COMPLETE_EMPTY after consuming all source and mapping pages.'}
             repositoryConnectionId: {type: string, format: uuid}
             page: {type: integer, minimum: 0}
             size: {type: integer, minimum: 1, maximum: 100}
+            hasMore: {type: boolean}
+            evaluatedVersionCount: {type: integer, format: int64, minimum: 0}
+            incompleteVersionCount: {type: integer, format: int64, minimum: 0}
+            mappingFingerprint: {type: string, pattern: '^[0-9a-f]{64}$', description: 'Scope fingerprint across all relevant versions, assessments and mapping rows in one repeatable database snapshot. Consumers reject differing fingerprints between pages/batches.'}
             matches:
               type: array
               items: {$ref: '#/components/schemas/SourceLinkMatch'}
