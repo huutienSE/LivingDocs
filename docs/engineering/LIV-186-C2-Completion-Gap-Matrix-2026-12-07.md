@@ -36,3 +36,16 @@ Mỗi slice: commit test trước → contract/migration riêng nếu cần → 
 - S03 durable job/fence không có trên HEAD. Không được chứng minh complete snapshot commit bằng adapter đơn lẻ. Ghi rõ blocker này trong nghiệm thu nếu chưa có dependency tương thích.
 - Không đọc private `.env` hay nội dung credential. Chưa xác minh dữ liệu DB triển khai thực tế; migration phải kiểm bằng upgrade fixture trước nghiệm thu.
 - Chưa chạy test. Chưa có evidence GitHub thật, toàn luồng S01→S02→S03→S04, CI trên HEAD mới hoặc reviewer độc lập.
+
+## Tiến độ mã (chưa nghiệm thu)
+
+| Slice | Commit production | Bằng chứng đã có | Chưa chứng minh |
+|---|---|---|---|
+| 1 | `4083049` | Test-first `6cb955c`; contract `d095280`; fresh binding + current applicable grants, active recipient, revision claims | Test chưa chạy; immediate revocation tại execution boundary cần kiểm cùng typed caller S03. |
+| 2 | `e652cc3` | Test-first `2f0a084`; migration `1ac6715`; contract `3473464`; PR facts/fingerprint, một counter, ABSENT | Test chưa chạy; upgrade dữ liệu generation lệch và concurrency cần xác minh thật. |
+| 3 | `6c50b11` | Test-first `085bc66`, `b8a5364`; fixture `f94d962`; contract `80371a0`; exact OID blob + page metadata/availability/fence | Test chưa chạy; compare GitHub đạt giới hạn hoặc base không phải merge-base vẫn PARTIAL; chưa có GitHub thật. |
+| 4 | `1a93447` | Test-first `0ab1b40`; migration `e2d7116`; contract `d4022aa`; assessment exact Draft, lịch sử mapping, repeatable coverage fingerprint | Test chưa chạy; migration/RLS/đổi scope giữa trang phải kiểm khi chạy cuối. |
+| 5 | Chưa commit production | Test hash F3 `f5ef496`; đang bổ sung provenance và guard | Chưa hoàn tất origin/actor/evidence, lineage, history DTO, review/approval guards và fixture. |
+| 6 | Chưa triển khai | Đã xác minh S03 chỉ có scaffold tại HEAD; branch LIV-127 chỉ đọc | Typed adapters, tổng hợp các trang/lô, generation fence và tích hợp durable job còn thiếu. |
+
+Chưa chạy bất kỳ bộ test nào theo yêu cầu chỉ chạy sau cả sáu slice. Chưa push. LIV-186 chưa hoàn tất. CI cần cập nhật số migration/RLS table sau khi chốt migration Slice 5; không sửa số đếm trong CI trước khi biết schema cuối.
