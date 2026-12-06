@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /** Real S04 HTTP, Flyway, PostgreSQL and RLS; S01 authority is a controlled test receiver. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"spring.config.import=", "spring.datasource.hikari.maximum-pool-size=1"})
+        properties = {"spring.config.import=", "spring.datasource.hikari.maximum-pool-size=1", "springdoc.api-docs.enabled=true"})
 class DocumentSourceLinkIntegrationTest extends PostgresTestSupport {
     @LocalServerPort int port;
     private final HttpClient http = HttpClient.newHttpClient();
@@ -85,6 +85,28 @@ class DocumentSourceLinkIntegrationTest extends PostgresTestSupport {
         finally { ReviewAuthorityTestServer.FRESH_DECISIONS.remove(owner.actor()); }
         assertThat(scalar("select count(*) from document.source_links where document_id=?", owner.document()))
                 .isEqualTo(0L);
+    }
+
+    @Test void runtimeOpenApiShowsImplementedSourceLinkOperationsAndExamples() throws Exception {
+        var f = readable();
+        var response = send("GET", "/v3/api-docs", tokenFor(f), null);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        var paths = json.readTree(response.body()).path("paths");
+        String publicPath = "/api/v1/documents/{documentId}/source-links";
+        assertThat(paths.path(publicPath).path("get").path("operationId").asString()).isEqualTo("api103_get");
+        assertThat(paths.path(publicPath).path("put").path("operationId").asString()).isEqualTo("api170_put");
+        assertThat(paths.path("/internal/v1/documents/source-links/lookup").path("post").path("operationId").asString())
+                .isEqualTo("api171_post");
+        var replaceExample = paths.path(publicPath).path("put").path("requestBody")
+                .path("content").path("application/json").path("example");
+        if (replaceExample.isTextual()) replaceExample = json.readTree(replaceExample.asString());
+        assertThat(replaceExample.at("/links/0/sourcePath").asString())
+                .isEqualTo("src/main/java/com/example/OrderService.java");
+        var lookupExample = paths.path("/internal/v1/documents/source-links/lookup").path("post")
+                .path("requestBody").path("content").path("application/json").path("example");
+        if (lookupExample.isTextual()) lookupExample = json.readTree(lookupExample.asString());
+        assertThat(lookupExample.at("/changedPaths/0").asString())
+                .isEqualTo("src/main/java/com/example/OrderService.java");
     }
 
     private HttpResponse<String> send(String method, String path, String bearer, String body) throws Exception {
