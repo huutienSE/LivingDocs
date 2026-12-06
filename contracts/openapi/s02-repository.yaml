@@ -3774,17 +3774,22 @@ components:
     SourceSnapshotView:
       type: object
       additionalProperties: false
+      description: >-
+        Authoritative pinned target occurrence. targetGeneration is the numeric alias of sourceRevision,
+        backed by one persisted counter. Config-only changes do not advance generation. PR baseSha,
+        resolvedSha (head) and mergeBaseSha remain distinct. ABSENT has no source/head SHA and fences old work.
       required:
       - tenantId
       - workspaceId
       - repositoryConnectionId
       - targetKind
       - targetRef
-      - resolvedSha
+      - targetState
       - configRevision
       - sourceRevision
       - targetGeneration
-      - sourceRepositoryId
+      - baseRepositoryId
+      - snapshotFingerprint
       properties:
         tenantId:
           type: string
@@ -3811,6 +3816,7 @@ components:
             zero.'
         resolvedSha:
           type: string
+          nullable: true
           pattern: ^(?!0{40}$)[0-9a-fA-F]{40}$
         configRevision:
           type: string
@@ -3819,9 +3825,14 @@ components:
           pattern: \S
         sourceRevision: {type: string, pattern: '^[1-9][0-9]*$'}
         targetGeneration: {type: integer, format: int64, minimum: 1}
-        sourceRepositoryId: {type: string, pattern: '^[1-9][0-9]*$'}
+        sourceRepositoryId: {type: string, nullable: true, pattern: '^[1-9][0-9]*$'}
         baseRef: {type: string, nullable: true}
         baseSha: {type: string, nullable: true, pattern: '^[0-9a-f]{40}$'}
+        targetState: {type: string, enum: [PRESENT, ABSENT]}
+        baseRepositoryId: {type: string, pattern: '^[1-9][0-9]*$'}
+        headRef: {type: string, nullable: true, maxLength: 512}
+        mergeBaseSha: {type: string, nullable: true, pattern: '^[0-9a-f]{40}$'}
+        snapshotFingerprint: {type: string, pattern: '^[0-9a-f]{64}$'}
     SuccessResponseSourceSnapshotView:
       type: object
       additionalProperties: false
