@@ -126,9 +126,13 @@ class GitHubSourceClientTests {
 
     @Test
     void readsForkHeadShaForTheExactPullRequest() {
+        when(access.getFullName()).thenReturn("example/repo");
         graphql().andExpect(jsonPath("$.variables.prNumber").value(42))
                 .andRespond(withSuccess(response("\"pullRequest\":" + pullRequest(42, REPO, FORK, FORK, SHA,
                         commit(SHA))), MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.github.com/repos/example/repo/compare/" + MERGE_SHA + "..." + SHA))
+                .andRespond(withSuccess("{\"base_commit\":{\"sha\":\"" + MERGE_SHA
+                        + "\"},\"merge_base_commit\":{\"sha\":\"" + "c".repeat(40) + "\"},\"files\":[]}", MediaType.APPLICATION_JSON));
 
         var result = github.readPullRequest(access, 42).orElseThrow();
         assertEquals(REPO, result.getQueriedRepositoryId());
@@ -136,6 +140,8 @@ class GitHubSourceClientTests {
         assertEquals(SHA, result.getSha());
         assertEquals("refs/heads/main", result.getBaseRef());
         assertEquals(MERGE_SHA, result.getBaseSha());
+        assertEquals("c".repeat(40), result.getMergeBaseSha());
+        assertEquals("refs/heads/topic", result.getHeadRef());
     }
 
     @Test
@@ -268,7 +274,7 @@ class GitHubSourceClientTests {
         return """
                 {"number":%d,"baseRepository":{"fullDatabaseId":%d},
                  "baseRefName":"main","baseRefOid":"%s","headRepository":{"fullDatabaseId":%d},
-                 "headRefOid":"%s","headRef":{"repository":{"fullDatabaseId":%d},"target":%s},
+                 "headRefName":"topic","headRefOid":"%s","headRef":{"repository":{"fullDatabaseId":%d},"target":%s},
                  "mergeCommit":{"oid":"%s"}}
                 """.formatted(number, base, MERGE_SHA, head, headSha, headRef, target, MERGE_SHA);
     }

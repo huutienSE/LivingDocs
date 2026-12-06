@@ -328,6 +328,75 @@ class SourceHttpTests {
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    @Test
+    void snapshotLifecyclePreservesDuplicateGenerationAndExposesAbsenceAndRecreation() throws Exception {
+        UUID[] f = fixture();
+        String bearer = token(f, List.of("source:resolve"));
+        var first = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        assertEquals("PRESENT", first.path("targetState").asString());
+        assertEquals(1, first.path("targetGeneration").asLong());
+        var duplicate = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        assertEquals(first.path("snapshotFingerprint"), duplicate.path("snapshotFingerprint"));
+        assertEquals("1", duplicate.path("sourceRevision").asString());
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            entities.createNativeQuery("select set_config('app.tenant_id', :tenant, true)")
+                    .setParameter("tenant", f[0].toString()).getSingleResult();
+            entities.createNativeQuery("update repository.repository_connections set default_branch='stable' where repository_connection_id=:id")
+                    .setParameter("id", f[2]).executeUpdate();
+        });
+        var configured = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        assertNotEquals(first.path("configRevision"), configured.path("configRevision"));
+        assertEquals(1, configured.path("targetGeneration").asLong());
+        when(github.readBranch(any(), eq("refs/heads/main"))).thenReturn(Optional.empty());
+        var absentResponse = send("resolve", body(f[2], null), bearer);
+        assertEquals(200, absentResponse.statusCode(), absentResponse.body());
+        var absent = json.readTree(absentResponse.body()).path("data");
+        assertEquals("ABSENT", absent.path("targetState").asString());
+        assertEquals("2", absent.path("sourceRevision").asString());
+        assertEquals(2, absent.path("targetGeneration").asLong());
+        assertTrue(absent.path("resolvedSha").isNull());
+        assertEquals(2, json.readTree(send("resolve", body(f[2], null), bearer).body()).at("/data/targetGeneration").asLong());
+        var restored = mock(CommitObservation.class);
+        when(restored.getQueriedRepositoryId()).thenReturn(100L);
+        when(restored.getSourceRepositoryId()).thenReturn(100L);
+        when(restored.getSha()).thenReturn(A);
+        when(github.readBranch(any(), eq("refs/heads/main"))).thenReturn(Optional.of(restored));
+        var recreated = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        assertEquals("3", recreated.path("sourceRevision").asString());
+        assertEquals(3, recreated.path("targetGeneration").asLong());
+        assertEquals(first.path("snapshotFingerprint"), recreated.path("snapshotFingerprint"));
+    }
+
+    @Test
+    void prSnapshotKeepsBaseHeadMergeBaseAndForkRefDistinct() throws Exception {
+        UUID[] f = fixture();
+        var pr = mock(CommitObservation.class);
+        when(pr.getQueriedRepositoryId()).thenReturn(100L);
+        when(pr.getSourceRepositoryId()).thenReturn(200L);
+        when(pr.getSha()).thenReturn(A);
+        when(pr.getBaseRef()).thenReturn("refs/heads/main");
+        when(pr.getBaseSha()).thenReturn("b".repeat(40));
+        when(pr.getMergeBaseSha()).thenReturn("c".repeat(40));
+        when(pr.getHeadRef()).thenReturn("refs/heads/topic");
+        when(github.readPullRequest(any(), eq(42))).thenReturn(Optional.of(pr));
+        String request = "{\"repositoryConnectionId\":\"" + f[2] + "\",\"targetKind\":\"PR\",\"targetRef\":\"42\"}";
+        String bearer = token(f, List.of("source:resolve"));
+        var response = send("resolve", request, bearer);
+        assertEquals(200, response.statusCode(), response.body());
+        var snapshot = json.readTree(response.body()).path("data");
+        assertEquals(A, snapshot.path("resolvedSha").asString());
+        assertEquals("b".repeat(40), snapshot.path("baseSha").asString());
+        assertEquals("c".repeat(40), snapshot.path("mergeBaseSha").asString());
+        assertEquals("100", snapshot.path("baseRepositoryId").asString());
+        assertEquals("200", snapshot.path("sourceRepositoryId").asString());
+        assertEquals("refs/heads/topic", snapshot.path("headRef").asString());
+        when(pr.getHeadRef()).thenReturn("refs/heads/renamed-topic");
+        var moved = json.readTree(send("resolve", request, bearer).body()).path("data");
+        assertEquals("2", moved.path("sourceRevision").asString());
+        assertEquals(2, moved.path("targetGeneration").asLong());
+        assertNotEquals(snapshot.path("snapshotFingerprint"), moved.path("snapshotFingerprint"));
+    }
+
     private static String body(UUID connection, String config) {
         return "{\"repositoryConnectionId\":\"" + connection + "\",\"targetKind\":\"TRACKED_BRANCH\","
                 + "\"targetRef\":\"refs/heads/main\""
