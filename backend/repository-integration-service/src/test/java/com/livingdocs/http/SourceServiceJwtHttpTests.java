@@ -103,7 +103,8 @@ class SourceServiceJwtHttpTests {
     void canResolveItsBoundRepository(String workload) throws Exception {
         var scope = new SourceScope(TENANT, WORKSPACE);
         when(resolver.resolve(eq(scope), any())).thenReturn(new SourceResolveResult(
-                scope, REPOSITORY, TargetKind.BRANCH, REF, ValidationReason.CURRENT, SHA, "v1:1:1", "1"));
+                scope, REPOSITORY, TargetKind.BRANCH, REF, ValidationReason.CURRENT, SHA, "v1:1:1", "1",
+                1L, "123456", null, null));
 
         request(RESOLVE, token(workload, "source:resolve", RESOLVE, claims -> {}), REPOSITORY)
                 .andExpect(status().isOk())
