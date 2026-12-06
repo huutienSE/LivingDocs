@@ -1,0 +1,108 @@
+{
+  "mutations": [
+    {
+      "name": "missing-event-id",
+      "base": "pr",
+      "op": "remove",
+      "path": "eventId"
+    },
+    {
+      "name": "wrong-version",
+      "base": "pr",
+      "op": "set",
+      "path": "schemaVersion",
+      "value": 2
+    },
+    {
+      "name": "zero-sha",
+      "base": "push",
+      "op": "set",
+      "path": "source.comparison.headSha",
+      "value": "0000000000000000000000000000000000000000"
+    },
+    {
+      "name": "invalid-sha",
+      "base": "pr",
+      "op": "set",
+      "path": "source.comparison.baseSha",
+      "value": "abcd"
+    },
+    {
+      "name": "invalid-uuid",
+      "base": "pr",
+      "op": "set",
+      "path": "scope.tenantId",
+      "value": "tenant"
+    },
+    {
+      "name": "missing-pr-context",
+      "base": "pr",
+      "op": "remove",
+      "path": "source.pullRequest"
+    },
+    {
+      "name": "pr-mode-on-branch",
+      "base": "pr",
+      "op": "set",
+      "path": "source.targetKind",
+      "value": "TRACKED_BRANCH"
+    },
+    {
+      "name": "push-with-pr-context",
+      "base": "push",
+      "op": "set",
+      "path": "source.pullRequest",
+      "value": {
+        "number": 42,
+        "baseRef": "refs/heads/main",
+        "headRepository": {
+          "providerRepositoryId": "12345",
+          "owner": "example",
+          "name": "repository"
+        }
+      }
+    },
+    {
+      "name": "bad-ref",
+      "base": "push",
+      "op": "set",
+      "path": "source.targetRef",
+      "value": "refs/tags/v1"
+    },
+    {
+      "name": "initial-with-base",
+      "base": "initial",
+      "op": "set",
+      "path": "source.comparison.baseSha",
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "secret-field",
+      "base": "pr",
+      "op": "set",
+      "path": "installationToken",
+      "value": "DO_NOT_PUBLISH"
+    },
+    {
+      "name": "raw-content",
+      "base": "push",
+      "op": "set",
+      "path": "source.content",
+      "value": "source text"
+    },
+    {
+      "name": "bad-timestamp",
+      "base": "pr",
+      "op": "set",
+      "path": "occurredAt",
+      "value": "not-a-date"
+    },
+    {
+      "name": "unsupported-type",
+      "base": "pr",
+      "op": "set",
+      "path": "eventType",
+      "value": "RawWebhook"
+    }
+  ]
+}
