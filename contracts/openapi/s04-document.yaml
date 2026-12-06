@@ -303,18 +303,17 @@ paths:
         - S04 Public
       operationId: api103_get
       summary: Document-source links
-      description: 'LD-API-001 API-103. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      description: Read persisted explicit source links after fresh S01 scoped read authorization.
       x-api-id: API-103
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Authorized document source links.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CandidateObject'
+                $ref: '#/components/schemas/SourceLinksReadResponse'
         '400': *id001
         '401': *id001
         '403': *id001
@@ -330,7 +329,38 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+    put:
+      tags: [S04 Public]
+      operationId: api170_put
+      x-api-id: API-170
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      summary: Replace explicit document source links
+      description: Requires fresh DOCUMENT_AUTHOR authority; replacement and audit are atomic.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocumentSourceLinksRequest'}
+      responses:
+        '200':
+          description: Replaced links, or existing links when the requested set is unchanged.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SourceLinksWriteResponse'}
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
   /api/v1/documents/{documentId}/versions:
     get:
       tags:
@@ -2853,6 +2883,32 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CandidateObject'
+  /internal/v1/documents/source-links/lookup:
+    post:
+      tags: [S04 Internal]
+      operationId: api171_post
+      x-api-id: API-171
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: not-enabled
+      summary: Reverse lookup explicit source links for S03
+      description: Scoped S01 workload token required. COMPLETE_EMPTY only follows a complete zero-match lookup.
+      security:
+        - serviceAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SourceLinkLookupRequest'}
+      responses:
+        '200':
+          description: Scoped mapping matches and explicit completeness.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SourceLinkLookupResponse'}
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '503': *id001
 components:
   securitySchemes:
     bearerAuth:
@@ -2872,6 +2928,103 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    DocumentSourceLinksRequest:
+      type: object
+      additionalProperties: false
+      required: [links]
+      properties:
+        links:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [documentVersionId, sourcePath]
+            properties:
+              documentVersionId: {type: string, format: uuid}
+              sourcePath: {type: string, minLength: 1, maxLength: 1024}
+              symbol: {type: string, maxLength: 255}
+              sectionRef: {type: string, maxLength: 255}
+    DocumentSourceLink:
+      type: object
+      additionalProperties: false
+      required: [id, documentId, documentVersionId, sourcePath]
+      properties:
+        id: {type: string, format: uuid}
+        documentId: {type: string, format: uuid}
+        documentVersionId: {type: string, format: uuid}
+        sourcePath: {type: string}
+        symbol: {type: string, nullable: true}
+        sectionRef: {type: string, nullable: true}
+    SourceLinksReadResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [DOCUMENT_SOURCE_LINKS_LOADED]}
+        message: {type: string, enum: [Document source links loaded]}
+        data:
+          type: array
+          items: {$ref: '#/components/schemas/DocumentSourceLink'}
+    SourceLinksWriteResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [DOCUMENT_SOURCE_LINKS_UPDATED]}
+        message: {type: string, enum: [Document source links updated]}
+        data:
+          type: array
+          items: {$ref: '#/components/schemas/DocumentSourceLink'}
+    SourceLinkLookupRequest:
+      type: object
+      additionalProperties: false
+      required: [tenantId, workspaceId, repositoryConnectionId, changedPaths]
+      properties:
+        tenantId: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        repositoryConnectionId: {type: string, format: uuid}
+        changedPaths:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: {type: string, minLength: 1, maxLength: 1024}
+        symbol: {type: string, maxLength: 255, description: 'Optional exact symbol for all paths in this request; file-level links also match.'}
+        page: {type: integer, minimum: 0, default: 0}
+        size: {type: integer, minimum: 1, maximum: 100, default: 50}
+    SourceLinkMatch:
+      type: object
+      additionalProperties: false
+      required: [sourceLinkId, documentId, documentVersionId, sourcePath, versionState, documentStatus]
+      properties:
+        sourceLinkId: {type: string, format: uuid}
+        documentId: {type: string, format: uuid}
+        documentVersionId: {type: string, format: uuid}
+        sourcePath: {type: string}
+        symbol: {type: string, nullable: true}
+        sectionRef: {type: string, nullable: true}
+        sourceSha: {type: string, nullable: true}
+        versionState: {type: string}
+        documentStatus: {type: string}
+    SourceLinkLookupResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [DOCUMENT_SOURCE_LINKS_MATCHED]}
+        message: {type: string, enum: [Document source links matched]}
+        data:
+          type: object
+          additionalProperties: false
+          required: [status, repositoryConnectionId, page, size, matches]
+          properties:
+            status: {type: string, enum: [COMPLETE_MATCHES, COMPLETE_EMPTY, PARTIAL]}
+            repositoryConnectionId: {type: string, format: uuid}
+            page: {type: integer, minimum: 0}
+            size: {type: integer, minimum: 1, maximum: 100}
+            matches:
+              type: array
+              items: {$ref: '#/components/schemas/SourceLinkMatch'}
     Problem:
       type: object
       description: RFC 9457 Problem Details + extension code/correlationId.
