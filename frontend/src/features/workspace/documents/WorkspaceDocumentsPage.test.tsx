@@ -13,12 +13,17 @@ import { clearSession } from "@/auth/session";
 const DEV_ID = "11111111-1111-4111-8111-111111111111";
 const TENANT_ID = "22222222-2222-4222-8222-222222222222";
 const WS_ID = "33333333-3333-4333-8333-333333333333";
+const OTHER_WS_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const COL_ID = "44444444-4444-4444-8444-444444444444";
 const REPO_ID = "55555555-5555-4555-8555-555555555555";
 const DOC_ID = "66666666-6666-4666-8666-666666666666";
+const OTHER_DOC_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const VER_ID = "77777777-7777-4777-8777-777777777777";
 
-async function signInAuthor() {
+async function signInAuthor(options?: {
+  permissions?: string[];
+  extraWorkspaceGrants?: AccessContext["workspaceGrants"];
+}) {
   const ctx: AccessContext = {
     identityId: DEV_ID,
     tenantId: TENANT_ID,
@@ -30,10 +35,11 @@ async function signInAuthor() {
       {
         workspaceId: WS_ID,
         roles: ["DEVELOPER"],
-        permissions: ["WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_AUTHOR"],
+        permissions: options?.permissions ?? ["WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_AUTHOR"],
         repositoryIds: [REPO_ID],
         repositoryGrantStatuses: [],
       },
+      ...(options?.extraWorkspaceGrants ?? []),
     ],
   };
 
@@ -68,7 +74,7 @@ describe("WorkspaceDocumentsPage", () => {
     vi.restoreAllMocks();
   });
 
-  it("completes Create Document -> Create Draft -> Edit Content -> 412 recovery -> Submit", async () => {
+  it("completes Create Document (verified repo select) -> Create Draft -> preserves edits on 412 -> Submit", async () => {
     let versionState: "DRAFT" | "IN_REVIEW" = "DRAFT";
     let versionRev = 1;
     let storedContent = "# Initial Runbook";
@@ -161,18 +167,23 @@ describe("WorkspaceDocumentsPage", () => {
 
     const patchSpy = vi
       .spyOn(authoringApi, "patchDraftContent")
-      .mockRejectedValueOnce(new ApiProblemError({ status: 412, code: "REVISION_CONFLICT" }))
-      .mockImplementationOnce(async (_verId, newContent) => {
+      .mockImplementationOnce(async () => {
+        // Simulate concurrent update on server before 412 conflict refetch
         versionRev = 2;
+        storedContent = "# Concurrent Server Edit";
+        throw new ApiProblemError({ status: 412, code: "REVISION_CONFLICT" });
+      })
+      .mockImplementationOnce(async (_verId, newContent) => {
+        versionRev = 3;
         storedContent = newContent;
         return {
-          etag: `"${VER_ID}:2"`,
+          etag: `"${VER_ID}:3"`,
           data: {
             documentId: DOC_ID,
             versionId: VER_ID,
             state: "DRAFT",
             reviewStage: null,
-            revision: 2,
+            revision: 3,
             sourceBinding: null,
           },
         };
@@ -180,15 +191,15 @@ describe("WorkspaceDocumentsPage", () => {
 
     const submitSpy = vi.spyOn(authoringApi, "submitForReview").mockImplementation(async () => {
       versionState = "IN_REVIEW";
-      versionRev = 3;
+      versionRev = 4;
       return {
-        etag: `"${VER_ID}:3"`,
+        etag: `"${VER_ID}:4"`,
         data: {
           documentId: DOC_ID,
           versionId: VER_ID,
           state: "IN_REVIEW",
           reviewStage: "STAFF_REVIEW",
-          revision: 3,
+          revision: 4,
           sourceBinding: null,
         },
       };
@@ -196,12 +207,12 @@ describe("WorkspaceDocumentsPage", () => {
 
     const user = await signInAuthor();
 
-    // 1. Create document
+    // 1. Create document using verified repository quick-select
     const newDocButtons = await screen.findAllByRole("button", { name: /New Document/i });
     await user.click(newDocButtons[0]);
     await user.type(screen.getByLabelText("Document Title"), "Billing Service Runbook");
     await user.type(screen.getByLabelText("Collection ID"), COL_ID);
-    await user.type(screen.getByLabelText("Repository Connection ID"), REPO_ID);
+    await user.selectOptions(screen.getByLabelText("Verified repositories"), REPO_ID);
     await user.click(screen.getByRole("button", { name: "Create Document" }));
 
     expect(await screen.findByRole("heading", { name: "Billing Service Runbook" })).toBeInTheDocument();
@@ -211,20 +222,23 @@ describe("WorkspaceDocumentsPage", () => {
     await user.click(newDraftButtons[0]);
     await user.click(screen.getByRole("button", { name: "Create Draft" }));
 
-    const editor = await screen.findByLabelText("Markdown Content");
+    const editor = (await screen.findByLabelText("Markdown Content")) as HTMLTextAreaElement;
     expect(editor).toBeInTheDocument();
 
-    // 3. Edit content -> first save hits 412 conflict, second succeeds
+    // 3. Edit content -> first save hits 412 conflict, unsaved edits remain intact, second save uses new ETag
     await user.clear(editor);
     await user.type(editor, "# Billing Updated");
     await user.click(screen.getByRole("button", { name: "Save Draft" }));
     expect(await screen.findByText(/changed while you were editing/i)).toBeInTheDocument();
+    expect(editor.value).toBe("# Billing Updated");
+    expect(
+      await screen.findByRole("button", { name: "Discard & reload server content" }),
+    ).toBeInTheDocument();
 
-    await user.clear(editor);
-    await user.type(editor, "# Billing Updated");
     await user.click(screen.getByRole("button", { name: "Save Draft" }));
     expect(await screen.findByText("Draft content saved.")).toBeInTheDocument();
     expect(patchSpy).toHaveBeenCalledTimes(2);
+    expect(patchSpy).toHaveBeenNthCalledWith(2, VER_ID, "# Billing Updated", `"${VER_ID}:2"`);
 
     // 4. Submit for Staff Review with rotated ETag
     await user.click(screen.getByRole("button", { name: "Submit for Review" }));
@@ -234,10 +248,90 @@ describe("WorkspaceDocumentsPage", () => {
     expect(await screen.findByText("Draft submitted for Staff Review.")).toBeInTheDocument();
     expect(submitSpy).toHaveBeenCalledWith(
       VER_ID,
-      `"${VER_ID}:2"`,
+      `"${VER_ID}:3"`,
       "Ready for checks",
       expect.any(String),
     );
     expect(screen.getByLabelText("Markdown Content")).toHaveAttribute("readonly");
+  }, 15_000);
+
+  it("navigates across workspaces when opening a document by ID or blocks ungranted workspace", async () => {
+    vi.spyOn(authoringApi, "getDocument").mockImplementation(async (docId) => {
+      if (docId === OTHER_DOC_ID) {
+        return {
+          documentId: OTHER_DOC_ID,
+          workspaceId: OTHER_WS_ID,
+          collectionId: COL_ID,
+          repositoryConnectionId: REPO_ID,
+          title: "Cross Workspace Doc",
+          ownershipRef: DEV_ID,
+          status: "ACTIVE",
+          createdAt: "2026-12-05T03:00:00Z",
+          updatedAt: "2026-12-05T03:00:00Z",
+          latestVersionId: null,
+        };
+      }
+      return {
+        documentId: DOC_ID,
+        workspaceId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        collectionId: COL_ID,
+        repositoryConnectionId: REPO_ID,
+        title: "Ungranted Workspace Doc",
+        ownershipRef: DEV_ID,
+        status: "ACTIVE",
+        createdAt: "2026-12-05T03:00:00Z",
+        updatedAt: "2026-12-05T03:00:00Z",
+        latestVersionId: null,
+      };
+    });
+
+    vi.spyOn(authoringApi, "getDocumentVersions").mockResolvedValue({
+      documentId: OTHER_DOC_ID,
+      items: [],
+      page: 0,
+      size: 20,
+      totalElements: 0,
+    });
+
+    const user = await signInAuthor({
+      extraWorkspaceGrants: [
+        {
+          workspaceId: OTHER_WS_ID,
+          roles: ["DEVELOPER"],
+          permissions: ["WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_AUTHOR"],
+          repositoryIds: [REPO_ID],
+          repositoryGrantStatuses: [],
+        },
+      ],
+    });
+
+    const openInput = await screen.findByLabelText("Open document by ID");
+    await user.type(openInput, OTHER_DOC_ID);
+    await user.click(screen.getByRole("button", { name: "Open" }));
+
+    expect(await screen.findByRole("heading", { name: "Cross Workspace Doc" })).toBeInTheDocument();
+    expect((screen.getByLabelText("Workspace") as HTMLSelectElement).value).toBe(OTHER_WS_ID);
+
+    const openInputAfterNav = screen.getByLabelText("Open document by ID");
+    await user.type(openInputAfterNav, DOC_ID);
+    await user.click(screen.getByRole("button", { name: "Open" }));
+
+    expect(await screen.findByText("This document belongs to a different workspace.")).toBeInTheDocument();
+  }, 15_000);
+
+  it("enforces read-only mode when DOCUMENT_AUTHOR permission is absent", async () => {
+    await signInAuthor({
+      permissions: ["WORKSPACE_VIEW", "DOCUMENT_READ"],
+    });
+
+    expect(
+      await screen.findByText(
+        "You have read-only access in this workspace. Creating, editing, and submitting drafts require author permissions.",
+      ),
+    ).toBeInTheDocument();
+
+    for (const button of screen.getAllByRole("button", { name: /New Document/i })) {
+      expect(button).toBeDisabled();
+    }
   });
 });

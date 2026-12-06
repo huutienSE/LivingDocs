@@ -17,7 +17,7 @@ const DOC_ID = "66666666-6666-4666-8666-666666666666";
 const VER_ID = "77777777-7777-4777-8777-777777777777";
 const EV_ID = "99999999-9999-4999-8999-999999999999";
 
-async function signInReviewer() {
+async function signInReviewer(permissions = ["WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_STAFF_REVIEW"]) {
   const ctx: AccessContext = {
     identityId: STAFF_ID,
     tenantId: TENANT_ID,
@@ -28,8 +28,8 @@ async function signInReviewer() {
     workspaceGrants: [
       {
         workspaceId: WS_ID,
-        roles: ["STAFF_ENGINEER"],
-        permissions: ["WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_STAFF_REVIEW"],
+        roles: ["STAFF"],
+        permissions,
         repositoryIds: [],
         repositoryGrantStatuses: [],
       },
@@ -67,7 +67,7 @@ describe("WorkspaceReviewPage", () => {
     vi.restoreAllMocks();
   });
 
-  it("loads queue, posts comment, applies unique UTF-16 minor edit, and records PASS decision", async () => {
+  it("loads queue, validates Markdown/evidence guards, applies minor edit, and records PASS decision", async () => {
     let revision = 3;
     let contentRevisionNo = 2;
     let stage: "STAFF_REVIEW" | "MANAGER_APPROVAL" = "STAFF_REVIEW";
@@ -208,7 +208,18 @@ describe("WorkspaceReviewPage", () => {
     expect(await screen.findByText("Review Queue (1)")).toBeInTheDocument();
     expect(await screen.findByText("Submitted Content")).toBeInTheDocument();
 
-    // 1. Post comment
+    // 1. Validate unchecking evidence stays unchecked across refetch and blocks PASS
+    const evidenceCheckbox = screen.getByRole("checkbox", { name: /refs\/heads\/main/i });
+    expect(evidenceCheckbox).toBeChecked();
+    await user.click(evidenceCheckbox);
+    expect(evidenceCheckbox).not.toBeChecked();
+
+    expect(screen.getByRole("button", { name: "Pass Review" })).toBeDisabled();
+    expect(
+      screen.getByText("Select at least one evidence item in Content & Evidence to pass this review."),
+    ).toBeInTheDocument();
+
+    // Post comment triggers refetch; checkbox must stay unchecked
     await user.click(screen.getByRole("button", { name: "Comments" }));
     await user.type(screen.getByLabelText("Section (optional)"), "Authentication");
     await user.type(
@@ -223,10 +234,28 @@ describe("WorkspaceReviewPage", () => {
       message: "Clarify header expiration behavior.",
     });
 
-    // 2. Apply unique minor prose correction ("teh legacy" starts at offset 19)
+    await user.click(screen.getByRole("button", { name: "Content & Evidence" }));
+    const checkboxAfterRefetch = await screen.findByRole("checkbox", { name: /refs\/heads\/main/i });
+    expect(checkboxAfterRefetch).not.toBeChecked();
+    await user.click(checkboxAfterRefetch);
+    expect(checkboxAfterRefetch).toBeChecked();
+
+    // 2. Reject Markdown formatting chars and identical text client-side, then apply valid prose correction
     await user.click(screen.getByRole("button", { name: "Minor Prose Edit" }));
+    await user.type(screen.getByLabelText("Exact Prose Phrase to Replace"), "**teh**");
+    await user.type(screen.getByLabelText("Corrected Text"), "the");
+    await user.type(screen.getByLabelText("Edit Reason"), "Fix");
+    await user.click(screen.getByRole("button", { name: "Apply Prose Correction" }));
+    expect(
+      await screen.findByText("Use plain prose without line breaks or Markdown formatting characters."),
+    ).toBeInTheDocument();
+    expect(editSpy).not.toHaveBeenCalled();
+
+    await user.clear(screen.getByLabelText("Exact Prose Phrase to Replace"));
     await user.type(screen.getByLabelText("Exact Prose Phrase to Replace"), "teh legacy");
+    await user.clear(screen.getByLabelText("Corrected Text"));
     await user.type(screen.getByLabelText("Corrected Text"), "the legacy");
+    await user.clear(screen.getByLabelText("Edit Reason"));
     await user.type(screen.getByLabelText("Edit Reason"), "Fix typo");
     await user.click(screen.getByRole("button", { name: "Apply Prose Correction" }));
 
@@ -271,6 +300,67 @@ describe("WorkspaceReviewPage", () => {
       `"${VER_ID}:4:ctx"`,
       expect.any(String),
     );
+  }, 15_000);
+
+  it("displays read-only review notice when DOCUMENT_STAFF_REVIEW permission is absent", async () => {
+    vi.spyOn(reviewApi, "listReviewQueue").mockResolvedValue({
+      items: [
+        {
+          versionId: VER_ID,
+          documentId: DOC_ID,
+          documentTitle: "Gateway Auth Guide",
+          versionNo: 1,
+          state: "IN_REVIEW",
+          reviewStage: "STAFF_REVIEW",
+          workspaceId: WS_ID,
+          repositoryConnectionId: null,
+          templateId: null,
+          templateVersionId: null,
+          sourceSha: "c".repeat(40),
+          driftSeverity: "LOW",
+          submittedAt: "2026-12-05T03:10:00Z",
+          submittedBy: STAFF_ID,
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+    });
+
+    vi.spyOn(reviewApi, "getReviewContext").mockResolvedValue({
+      etag: `"${VER_ID}:1:ctx"`,
+      data: {
+        version: {
+          documentId: DOC_ID,
+          versionId: VER_ID,
+          state: "IN_REVIEW",
+          reviewStage: "STAFF_REVIEW",
+          revision: 1,
+          sourceBinding: null,
+        },
+        documentTitle: "Gateway Auth Guide",
+        versionNo: 1,
+        content: "Sample prose",
+        contentFormat: "MARKDOWN",
+        contentRef: null,
+        contentRevisionNo: 1,
+        submittedBy: STAFF_ID,
+        submittedAt: "2026-12-05T03:10:00Z",
+        reviewRound: 0,
+        template: null,
+        baseline: null,
+        evidence: [],
+      },
+    });
+
+    await signInReviewer(["WORKSPACE_VIEW", "DOCUMENT_READ"]);
+
+    expect(
+      await screen.findByText(
+        "You have read-only access for this review. Staff reviewer permissions are required to comment, edit prose, or record decisions.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pass Review" })).not.toBeInTheDocument();
   });
 
   it("displays clean product error when review access is denied (403 REVIEW_FORBIDDEN)", async () => {

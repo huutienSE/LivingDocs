@@ -314,19 +314,43 @@ describe("Phase 3 S04 API clients & error mapping", () => {
   it("translates S04 error codes into clean product English without raw enums", () => {
     const cases: Array<[number, string]> = [
       [403, "REVIEW_FORBIDDEN"],
+      [403, "FORBIDDEN_SCOPE"],
       [403, "DOCUMENT_CREATION_FORBIDDEN"],
       [409, "STALE_SHA"],
       [409, "EDIT_BASE_CHANGED"],
+      [409, "REPLAY_SNAPSHOT_UNAVAILABLE"],
+      [400, "INVALID_IF_MATCH"],
       [412, "REVISION_CONFLICT"],
       [422, "RETURN_REASON_REQUIRED"],
+      [422, "SUBMIT_EVIDENCE_REQUIRED"],
       [422, "EDIT_SCOPE_INVALID"],
       [428, "PRECONDITION_REQUIRED"],
+      [500, "PERSISTENCE_ERROR"],
     ];
 
     for (const [status, code] of cases) {
       const msg = describeError({ status, code });
       expect(msg.length).toBeGreaterThan(10);
       expect(msg).not.toContain(code);
+      expect(msg).not.toMatch(/ETag|S01|S04/);
     }
+  });
+
+  it("never exposes unmapped 400/500 backend detail strings mentioning internal terms", () => {
+    const msg400 = describeError({
+      status: 400,
+      code: "UNMAPPED_BAD_REQUEST",
+      detail: "Use the exact strong ETag returned for this version.",
+    });
+    expect(msg400).toBe("Please check your input and try again.");
+    expect(msg400).not.toContain("ETag");
+
+    const msg500 = describeError({
+      status: 500,
+      code: "UNMAPPED_SERVER_ERROR",
+      detail: "S01 downstream SQL exception",
+    });
+    expect(msg500).toBe("Something went wrong on the server. Please try again.");
+    expect(msg500).not.toContain("S01");
   });
 });
