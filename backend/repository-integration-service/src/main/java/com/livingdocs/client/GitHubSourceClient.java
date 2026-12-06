@@ -64,6 +64,7 @@ public final class GitHubSourceClient {
                     baseRefName
                     baseRefOid
                     headRepository { fullDatabaseId }
+                    headRefName
                     headRefOid
                     headRef {
                       repository { fullDatabaseId }
@@ -155,8 +156,11 @@ public final class GitHubSourceClient {
         if (!commit.getSha().equals(normalizeSha(text(pullRequest.path("headRefOid"))))) {
             throw unavailable();
         }
+        String headRef = BRANCH_PREFIX + text(pullRequest.path("headRefName"));
+        if (!TargetKind.BRANCH.isValidRef(headRef)) throw unavailable();
+        Comparison comparison = compare(access, baseSha, commit.getSha());
         return Optional.of(new CommitObservation(commit.getQueriedRepositoryId(), sourceId, commit.getSha(),
-                baseRef, baseSha));
+                baseRef, baseSha, headRef, comparison.mergeBaseSha()));
     }
 
     /** Reads an exact text blob. Null is a verified missing path, never a substitute for an unavailable response. */
@@ -304,7 +308,7 @@ public final class GitHubSourceClient {
             throw unavailable();
         }
         String sha = normalizeSha(text(object.path("oid")));
-        return new CommitObservation(queriedRepositoryId, sourceRepositoryId, sha, null, null);
+        return new CommitObservation(queriedRepositoryId, sourceRepositoryId, sha, null, null, null, null);
     }
 
     private static String text(JsonNode node) {
@@ -331,6 +335,8 @@ public final class GitHubSourceClient {
         private final String sha;
         private final String baseRef;
         private final String baseSha;
+        private final String headRef;
+        private final String mergeBaseSha;
     }
 
     public record ExactBlob(String path, String blobSha, String content, long byteSize) {}

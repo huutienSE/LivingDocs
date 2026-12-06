@@ -61,7 +61,7 @@ public class SourceController {
         checkTarget(body.getTargetKind(), body.getTargetRef());
         var request = mapper.toDomain(body);
         var result = resolver.resolve(identity.authorize(request.repositoryConnectionId()), request);
-        requireCurrent(result.reason());
+        if (!"ABSENT".equals(result.targetState())) requireCurrent(result.reason());
         log.atInfo().addKeyValue("operation", "resolve").addKeyValue("outcome", "CURRENT").log("Source request completed");
         return ResponseEntity.ok(SuccessResponse.of(SuccessCode.SOURCE_RESOLVED, mapper.toSnapshot(result)));
     }

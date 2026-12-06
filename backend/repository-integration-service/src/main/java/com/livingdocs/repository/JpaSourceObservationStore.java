@@ -13,6 +13,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -36,25 +41,19 @@ public class JpaSourceObservationStore {
             insert into repository.source_target_heads
                 (tenant_id, workspace_id, repository_connection_id, target_kind, target_ref, authority_repository_id,
                  head_state, source_repository_id, head_sha, observation_version, source_revision,
-                 target_generation, base_ref, base_sha, config_revision)
+                 base_ref, base_sha, config_revision, head_ref, merge_base_sha, snapshot_fingerprint)
             values (:tenant, :workspace, :connection, :kind, :ref, :authority, :state, :source, :sha, 1, 1,
-                    1, :baseRef, :baseSha, :config)
+                    :baseRef, :baseSha, :config, :headRef, :mergeBase, :fingerprint)
             on conflict on constraint pk_source_target_heads do nothing
             """;
     private static final String UPDATE_HEAD = """
             update repository.source_target_heads set
                 source_revision = source_revision + case
-                    when head_state is distinct from :state or source_repository_id is distinct from :source
-                        or head_sha is distinct from :sha or base_ref is distinct from :baseRef
-                        or base_sha is distinct from :baseSha then 1 else 0 end,
-                target_generation = target_generation + case
-                    when head_state is distinct from :state or source_repository_id is distinct from :source
-                        or head_sha is distinct from :sha or base_ref is distinct from :baseRef
-                        or base_sha is distinct from :baseSha or config_revision is distinct from :config
-                    then 1 else 0 end,
+                    when snapshot_fingerprint is distinct from :fingerprint then 1 else 0 end,
                 observation_version = observation_version + 1,
                 head_state = :state, source_repository_id = :source, head_sha = :sha,
                 base_ref = :baseRef, base_sha = :baseSha, config_revision = :config,
+                head_ref = :headRef, merge_base_sha = :mergeBase, snapshot_fingerprint = :fingerprint,
                 observed_at = statement_timestamp()
             where authority_repository_id = :authority and observation_version = :expected and
             """ + TARGET_KEY;
@@ -86,6 +85,9 @@ public class JpaSourceObservationStore {
                 .setParameter("sha", observation.sha)
                 .setParameter("baseRef", observation.baseRef)
                 .setParameter("baseSha", observation.baseSha)
+                .setParameter("headRef", observation.headRef)
+                .setParameter("mergeBase", observation.mergeBaseSha)
+                .setParameter("fingerprint", fingerprint(target, authorityId, observation))
                 .setParameter("config", expectedConfigRevision);
         if (expectedVersion != 0) {
             mutation.setParameter("expected", expectedVersion);
@@ -190,18 +192,44 @@ public class JpaSourceObservationStore {
         private final String sha;
         private final String baseRef;
         private final String baseSha;
+        private final String headRef;
+        private final String mergeBaseSha;
         public static Observation present(String sourceRepositoryId, String sha) {
             return new Observation(SourceTargetHeadEntity.HeadState.PRESENT, Objects.requireNonNull(sourceRepositoryId),
-                    Objects.requireNonNull(sha), null, null);
+                    Objects.requireNonNull(sha), null, null, null, null);
         }
 
         public static Observation present(String sourceRepositoryId, String sha, String baseRef, String baseSha) {
             return new Observation(SourceTargetHeadEntity.HeadState.PRESENT, Objects.requireNonNull(sourceRepositoryId),
-                    Objects.requireNonNull(sha), baseRef, baseSha);
+                    Objects.requireNonNull(sha), baseRef, baseSha, null, null);
+        }
+
+        public static Observation present(String sourceRepositoryId, String sha, String baseRef, String baseSha,
+                                          String headRef, String mergeBaseSha) {
+            return new Observation(SourceTargetHeadEntity.HeadState.PRESENT, Objects.requireNonNull(sourceRepositoryId),
+                    Objects.requireNonNull(sha), baseRef, baseSha, headRef, mergeBaseSha);
         }
 
         public static Observation absent() {
-            return new Observation(SourceTargetHeadEntity.HeadState.ABSENT, null, null, null, null);
+            return new Observation(SourceTargetHeadEntity.HeadState.ABSENT, null, null, null, null, null, null);
+        }
+    }
+
+    private static String fingerprint(SourceTargetKey target, String authority, Observation observation) {
+        try {
+            MessageDigest hash = MessageDigest.getInstance("SHA-256");
+            // Length framing preserves exact ref identities and distinguishes a missing fact from an empty one.
+            for (String fact : new String[]{"LD-SOURCE-v1", target.getTenantId().toString(), target.getWorkspaceId().toString(),
+                    target.getRepositoryConnectionId().toString(), target.getTargetKind().name(), target.getTargetRef(),
+                    authority, observation.state.name(), observation.sourceRepositoryId, observation.sha,
+                    observation.baseRef, observation.baseSha, observation.headRef, observation.mergeBaseSha}) {
+                byte[] bytes = fact == null ? null : fact.getBytes(StandardCharsets.UTF_8);
+                hash.update(ByteBuffer.allocate(4).putInt(bytes == null ? -1 : bytes.length).array());
+                if (bytes != null) hash.update(bytes);
+            }
+            return HexFormat.of().formatHex(hash.digest());
+        } catch (NoSuchAlgorithmException unavailable) {
+            throw new IllegalStateException("SHA-256 is required", unavailable);
         }
     }
 }
