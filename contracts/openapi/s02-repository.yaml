@@ -3697,6 +3697,9 @@ components:
       - targetRef
       - resolvedSha
       - configRevision
+      - sourceRevision
+      - targetGeneration
+      - sourceRepositoryId
       properties:
         tenantId:
           type: string
@@ -3729,6 +3732,11 @@ components:
           minLength: 1
           maxLength: 255
           pattern: \S
+        sourceRevision: {type: string, pattern: '^[1-9][0-9]*$'}
+        targetGeneration: {type: integer, format: int64, minimum: 1}
+        sourceRepositoryId: {type: string, pattern: '^[1-9][0-9]*$'}
+        baseRef: {type: string, nullable: true}
+        baseSha: {type: string, nullable: true, pattern: '^[0-9a-f]{40}$'}
     SuccessResponseSourceSnapshotView:
       type: object
       additionalProperties: false
