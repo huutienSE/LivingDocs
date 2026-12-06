@@ -46,6 +46,14 @@ public class ServiceTokenController {
                                             value = """
                                                     {"audience":"livingdocs-s02-internal","operation":"source:resolve","method":"POST","path":"/internal/v1/source/resolve","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
                                                     """),
+                                    @ExampleObject(name = "s03SourceContent", summary = "S03 reads an exact source comparison",
+                                            value = """
+                                                    {"audience":"livingdocs-s02-internal","operation":"source:content","method":"POST","path":"/internal/v1/source/content","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
+                                                    """),
+                                    @ExampleObject(name = "s03DocumentMappingLookup", summary = "S03 resolves links for changed source paths",
+                                            value = """
+                                                    {"audience":"livingdocs-s04-internal","operation":"document-mapping:lookup","method":"POST","path":"/internal/v1/documents/source-links/lookup","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
+                                                    """),
                                     @ExampleObject(name = "s04SourceResolve", summary = "S04 requests a scoped resolve token for manual draft creation",
                                             description = "Authenticate as workload s04 with source:resolve enabled in the workload registry.",
                                             value = """
