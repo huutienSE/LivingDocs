@@ -186,7 +186,7 @@ class GitHubSourceClientTests {
                 treeEntry("changed.md", "blob", "100755", "2".repeat(40)),
                 treeEntry("unchanged.md", "blob", "100644", "3".repeat(40)));
         var result = github.compare(access, SHA, MERGE_SHA);
-        assertTrue(result.complete());
+        assertFalse(result.complete(), "All paths are known, but the unrelated added/removed objects cannot prove rename metadata");
         assertEquals("c".repeat(40), result.mergeBaseSha());
         assertEquals(List.of("base-only.md:removed", "changed.md:modified", "head-only.md:added"),
                 result.files().stream().map(file -> file.path() + ":" + file.status()).toList());
@@ -228,6 +228,60 @@ class GitHubSourceClientTests {
         assertEquals("renamed", result.files().getFirst().status());
         assertEquals("docs/old.md", result.files().getFirst().previousPath());
         assertEquals("docs/new.md", result.files().getFirst().path());
+    }
+
+    @Test
+    void exactTreeRenameAllowsExecutableModeToChangeWithoutLosingObjectIdentity() {
+        expectComparison("c".repeat(40), "[]");
+        expectCommitTree(SHA, "d".repeat(40));
+        expectCommitTree(MERGE_SHA, "e".repeat(40));
+        expectTree("d".repeat(40), false, treeEntry("old.sh", "blob", "100644", "1".repeat(40)));
+        expectTree("e".repeat(40), false, treeEntry("new.sh", "blob", "100755", "1".repeat(40)));
+        var result = github.compare(access, SHA, MERGE_SHA);
+        assertTrue(result.complete());
+        assertEquals(1, result.files().size());
+        assertEquals("renamed", result.files().getFirst().status());
+        assertEquals("old.sh", result.files().getFirst().previousPath());
+    }
+
+    @Test
+    void unverifiedRenameWithChangedContentRemainsPartialWithBothPaths() {
+        expectComparison("c".repeat(40), "[]");
+        expectCommitTree(SHA, "d".repeat(40));
+        expectCommitTree(MERGE_SHA, "e".repeat(40));
+        expectTree("d".repeat(40), false, treeEntry("old.md", "blob", "100644", "1".repeat(40)));
+        expectTree("e".repeat(40), false, treeEntry("new.md", "blob", "100644", "2".repeat(40)));
+        var result = github.compare(access, SHA, MERGE_SHA);
+        assertFalse(result.complete());
+        assertEquals(List.of("new.md:added", "old.md:removed"),
+                result.files().stream().map(file -> file.path() + ":" + file.status()).toList());
+    }
+
+    @Test
+    void oversizedCompareBodyDoesNotPreventAnExactTreeManifest() {
+        when(access.getFullName()).thenReturn("example/repo");
+        server.expect(requestTo("https://api.github.com/repos/example/repo/compare/" + SHA + "..." + MERGE_SHA))
+                .andRespond(withSuccess("{\"patchPayload\":\"" + "x".repeat(300000) + "\"}", MediaType.APPLICATION_JSON));
+        expectCommitTree(SHA, "d".repeat(40));
+        expectCommitTree(MERGE_SHA, "e".repeat(40));
+        expectTree("d".repeat(40), false);
+        expectTree("e".repeat(40), false, treeEntry("new.md", "blob", "100644", "1".repeat(40)));
+        var result = github.compare(access, SHA, MERGE_SHA);
+        assertTrue(result.complete());
+        assertEquals("new.md", result.files().getFirst().path());
+        assertNull(result.mergeBaseSha(), "Tree comparison must not invent unavailable merge-base metadata");
+    }
+
+    @Test
+    void divergentTreeDiffWithOnlyADeletionCanBeComplete() {
+        expectComparison("c".repeat(40), "[]");
+        expectCommitTree(SHA, "d".repeat(40));
+        expectCommitTree(MERGE_SHA, "e".repeat(40));
+        expectTree("d".repeat(40), false, treeEntry("base-only.md", "blob", "100644", "1".repeat(40)));
+        expectTree("e".repeat(40), false);
+        var result = github.compare(access, SHA, MERGE_SHA);
+        assertTrue(result.complete());
+        assertEquals("removed", result.files().getFirst().status());
     }
 
     @ParameterizedTest
