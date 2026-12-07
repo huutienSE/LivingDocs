@@ -311,6 +311,16 @@ class GitHubSourceClientTests {
         assertNull(result.getContent());
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {401, 403, 404, 429, 500})
+    void inaccessibleExactBlobIsUnavailableWithoutLeakingProviderResponse(int status) {
+        graphql().andRespond(withStatus(HttpStatus.valueOf(status)).body(SECRET));
+        var failure = assertThrows(SourceApiException.class, () -> github.readBlobBySha(access, SHA, "docs/a.md"));
+        assertTrue(failure.isSourceUnavailable());
+        assertFalse(failure.getMessage().contains(SECRET));
+        assertNull(failure.getCause());
+    }
+
     private void expectComparison(String mergeBase, String files) {
         when(access.getFullName()).thenReturn("example/repo");
         server.expect(requestTo("https://api.github.com/repos/example/repo/compare/" + SHA + "..." + MERGE_SHA))

@@ -82,7 +82,7 @@ class C2SourceMappingIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"partial,INCONCLUSIVE","binary,INCONCLUSIVE","missing_page,INCONCLUSIVE","wrong_blob,INCONCLUSIVE",
+    @CsvSource({"partial,INCONCLUSIVE","source_partial,INCONCLUSIVE","binary,INCONCLUSIVE","missing_page,INCONCLUSIVE","wrong_blob,INCONCLUSIVE",
             "mapping_changed,INCONCLUSIVE","stale,STALE","revoked,DENIED","unavailable,UNAVAILABLE","absent,STALE"})
     void incompleteUnverifiedOrStaleEvidenceNeverBecomesCompleteEmpty(String failure,C2Models.Outcome expected) {
         scenario=failure;
@@ -131,7 +131,7 @@ class C2SourceMappingIntegrationTest {
                 int page=request.path("page").asInt(), size=request.path("size").asInt();
                 Map<String,Object> result=new LinkedHashMap<>(Map.of("repositoryConnectionId",connection,"targetKind","BRANCH",
                         "targetRef","refs/heads/main","headSha",A,"baseSha",B,"sourceRepositoryId","100",
-                        "configRevision","cfg-1","snapshotFingerprint",F,"targetGeneration",1,"completeness","COMPLETE"));
+                        "configRevision","cfg-1","snapshotFingerprint",F,"targetGeneration",1,"completeness",scenario.equals("source_partial")?"PARTIAL":"COMPLETE"));
                 result.put("page",page);result.put("size",size);result.put("totalFiles",101);result.put("hasMore",page==0);
                 List<Map<String,Object>> files=new ArrayList<>();
                 for(int i=page*size;i<Math.min((page+1)*size,101);i++)files.add(Map.of("path","src/F"+i+".java","status","added",

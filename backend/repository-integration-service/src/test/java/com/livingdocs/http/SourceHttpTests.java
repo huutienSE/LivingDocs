@@ -543,6 +543,42 @@ class SourceHttpTests {
         verify(github, never()).readBlobBySha(any(), anyString(), anyString());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"added", "removed", "modified", "renamed"})
+    void fileChangesRetainTheRequiredExactBeforeAndAfterContent(String status) throws Exception {
+        UUID[] f = fixture();
+        String bearer = token(f, List.of("source:resolve", "source:content"));
+        var snapshot = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        String base = "b".repeat(40), oldBlob = "c".repeat(40), newBlob = "d".repeat(40);
+        String path = "src/New.java", previous = "renamed".equals(status) ? "src/Old.java" : null;
+        when(github.compare(any(), eq(base), eq(A))).thenReturn(new GitHubSourceClient.Comparison(base, A, base, true,
+                List.of(new GitHubSourceClient.ChangedFile(path, previous, status))));
+        String beforePath = previous == null ? path : previous;
+        when(github.inspectBlob(any(), eq(base), eq(beforePath))).thenReturn(new GitHubSourceClient.BlobMetadata(oldBlob, 3L, "AVAILABLE"));
+        when(github.inspectBlob(any(), eq(A), eq(path))).thenReturn(new GitHubSourceClient.BlobMetadata(newBlob, 4L, "AVAILABLE"));
+        when(github.readBlobBySha(any(), eq(oldBlob), eq(beforePath))).thenReturn(new GitHubSourceClient.ExactBlob(beforePath, oldBlob, "old", 3, "AVAILABLE"));
+        when(github.readBlobBySha(any(), eq(newBlob), eq(path))).thenReturn(new GitHubSourceClient.ExactBlob(path, newBlob, "text", 4, "AVAILABLE"));
+        var request = contentRequest(f[2], base, snapshot).put("mode", "FILE");
+        if (!"added".equals(status)) request.put("beforePath", beforePath).put("beforeBlobSha", oldBlob);
+        if (!"removed".equals(status)) request.put("afterPath", path).put("afterBlobSha", newBlob);
+        var response = send("content", request.toString(), bearer);
+        assertEquals(200, response.statusCode(), response.body());
+        var data = json.readTree(response.body()).path("data");
+        assertEquals("COMPLETE", data.path("completeness").asString());
+        if ("added".equals(status)) assertTrue(data.path("before").isNull());
+        else {
+            assertEquals(beforePath, data.at("/before/path").asString());
+            assertEquals(oldBlob, data.at("/before/blobSha").asString());
+            assertEquals("old", data.at("/before/content").asString());
+        }
+        if ("removed".equals(status)) assertTrue(data.path("after").isNull());
+        else {
+            assertEquals(path, data.at("/after/path").asString());
+            assertEquals(newBlob, data.at("/after/blobSha").asString());
+            assertEquals("text", data.at("/after/content").asString());
+        }
+    }
+
     private tools.jackson.databind.node.ObjectNode contentRequest(UUID connection, String base, tools.jackson.databind.JsonNode snapshot) {
         return json.createObjectNode().put("repositoryConnectionId", connection.toString())
                 .put("targetKind", "TRACKED_BRANCH").put("targetRef", "refs/heads/main").put("headSha", A)
