@@ -35,6 +35,9 @@ $$;
 ALTER TABLE repository.github_authorization_contexts
     ADD COLUMN consumed_at TIMESTAMPTZ;
 
+ALTER TABLE repository.github_authorization_contexts
+    DROP CONSTRAINT ck_gh_authorization_context_payload;
+
 DO $$
 DECLARE
     constraint_name text;
@@ -44,8 +47,8 @@ BEGIN
     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
     WHERE c.conrelid = 'repository.github_authorization_contexts'::regclass
       AND c.contype = 'c'
-      AND a.attname = 'status'
-      AND pg_get_constraintdef(c.oid) LIKE '%EXCHANGING%';
+      AND array_length(c.conkey, 1) = 1
+      AND a.attname = 'status';
     IF constraint_name IS NOT NULL THEN
         EXECUTE format('ALTER TABLE repository.github_authorization_contexts DROP CONSTRAINT %I', constraint_name);
     END IF;
@@ -55,9 +58,6 @@ $$;
 ALTER TABLE repository.github_authorization_contexts
     ADD CONSTRAINT ck_gh_authorization_context_status
         CHECK (status IN ('PENDING', 'EXCHANGING', 'AUTHORIZED', 'CONSUMED', 'FAILED', 'CANCELLED', 'EXPIRED'));
-
-ALTER TABLE repository.github_authorization_contexts
-    DROP CONSTRAINT ck_gh_authorization_context_payload;
 
 ALTER TABLE repository.github_authorization_contexts
     ADD CONSTRAINT ck_gh_authorization_context_payload CHECK (
