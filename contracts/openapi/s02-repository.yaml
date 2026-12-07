@@ -3314,7 +3314,10 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Internal service identity; không public qua Gateway.
+      description: >-
+        Internal service identity; không public qua Gateway. Source operations require a positive integer
+        binding_revision issued by S01, checked against the current S02 binding on reads and before
+        observation writes. Repository-binding verification bootstrap is exempt.
   responses:
     Problem:
       description: RFC 9457 + LivingDocs code/correlationId

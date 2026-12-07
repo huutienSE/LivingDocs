@@ -20,7 +20,7 @@ import org.springdoc.core.customizers.OpenApiCustomizer;
 
 @Configuration(proxyBeanMethods = false)
 @SecurityScheme(name = "serviceAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT",
-        description = "S01 service JWT: RS256, urn:livingdocs:s01, livingdocs-s02-internal; exact operation, method, path and resource scope")
+        description = "S01 service JWT: RS256, urn:livingdocs:s01, livingdocs-s02-internal; exact operation, method, path and resource scope. Source operations require positive integer binding_revision, checked against the current S02 binding on reads and before observation writes; binding verification bootstrap is exempt.")
 public class SourceHttpConfiguration {
     @Bean
     JsonMapperBuilderCustomizer sourceJsonContract() {
