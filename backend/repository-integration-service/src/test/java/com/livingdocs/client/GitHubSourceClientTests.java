@@ -265,7 +265,7 @@ class GitHubSourceClientTests {
                         + "\",\"byteSize\":8,\"isBinary\":false,\"text\":\"short\"}"), MediaType.APPLICATION_JSON));
         var blob = github.readBlobBySha(access, SHA, "src/A.java");
         assertEquals("TRUNCATED", blob.getAvailability());
-        assertNull(blob.content());
+        assertNull(blob.getContent());
     }
 
     @Test
