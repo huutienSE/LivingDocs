@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.slf4j.MDC;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
@@ -31,6 +32,7 @@ class C2SourceMappingIntegrationTest {
     private final AtomicInteger tokens=new AtomicInteger(), resolutions=new AtomicInteger();
     private final Set<Integer> mappingPages=new HashSet<>();
     private final Set<String> batches=new HashSet<>();
+    private final Set<String> correlations=new HashSet<>();
     private HttpServer server;
     private Path secret;
     private SourceMappingServiceImpl service;
@@ -69,6 +71,14 @@ class C2SourceMappingIntegrationTest {
         assertThat(result.getMatches().getFirst().getDocumentVersionId()).isNotNull();
     }
 
+    @Test void correlationIsPropagatedToTokenAndAuthorityRequests() {
+        String correlation=UUID.randomUUID().toString();
+        try(var ignored=MDC.putCloseable("correlationId",correlation)) {
+            assertThat(service.inspect(target()).getOutcome()).isEqualTo(C2Models.Outcome.COMPLETE_EMPTY);
+        }
+        assertThat(correlations).containsExactly(correlation);
+    }
+
     @ParameterizedTest
     @CsvSource({"partial,INCONCLUSIVE","binary,INCONCLUSIVE","missing_page,INCONCLUSIVE","wrong_blob,INCONCLUSIVE",
             "mapping_changed,INCONCLUSIVE","stale,STALE","revoked,DENIED","unavailable,UNAVAILABLE","absent,STALE"})
@@ -88,6 +98,7 @@ class C2SourceMappingIntegrationTest {
 
     private void receive(HttpExchange exchange) {
         try {
+            correlations.add(exchange.getRequestHeaders().getFirst("X-Correlation-ID"));
             JsonNode request=json.readTree(exchange.getRequestBody().readAllBytes());
             String path=exchange.getRequestURI().getPath();
             if(path.equals("/internal/v1/auth/service-tokens")) {
