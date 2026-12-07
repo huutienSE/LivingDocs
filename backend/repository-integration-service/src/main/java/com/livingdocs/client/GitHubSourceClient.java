@@ -5,6 +5,7 @@ import com.livingdocs.exception.SourceApiException;
 import com.livingdocs.exception.SourceApiException.UnavailableReason;
 import com.livingdocs.model.TargetKind;
 import com.livingdocs.model.SourceRequestDeadline;
+import com.livingdocs.config.SourceContentProperties;
 import java.util.Locale;
 import java.util.List;
 import java.util.ArrayList;
@@ -28,6 +29,7 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -39,6 +41,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Đọc đối tượng Git từ kho đã xác thực và kiểm chứng danh tính trong từng phản hồi. */
 @Component
+@EnableConfigurationProperties(SourceContentProperties.class)
 public final class GitHubSourceClient {
     private static final Logger LOG = LoggerFactory.getLogger(GitHubSourceClient.class);
     private static final Pattern ID = Pattern.compile("[1-9][0-9]{0,18}");
@@ -141,27 +144,22 @@ public final class GitHubSourceClient {
     private final int maxPrMetadataResponseBytes;
 
     @Autowired
-    public GitHubSourceClient(GitHubInstallationTokenProvider tokens, ObjectMapper json,
-            @org.springframework.beans.factory.annotation.Value("${livingdocs.source.content.max-blob-bytes:65536}") int maxBlobBytes,
-            @org.springframework.beans.factory.annotation.Value("${livingdocs.source.content.max-tree-entries:100000}") int maxTreeEntries,
-            @org.springframework.beans.factory.annotation.Value("${livingdocs.source.content.max-tree-response-bytes:7000000}") int maxTreeResponseBytes,
-            @org.springframework.beans.factory.annotation.Value("${livingdocs.source.content.max-pr-metadata-response-bytes:7000000}") int maxPrMetadataResponseBytes) {
-        this(tokens, json, GitHubHttp.clientBuilder(), maxBlobBytes, maxTreeEntries, maxTreeResponseBytes, maxPrMetadataResponseBytes);
+    public GitHubSourceClient(GitHubInstallationTokenProvider tokens, ObjectMapper json, SourceContentProperties limits) {
+        this(tokens, json, GitHubHttp.clientBuilder(), limits);
     }
 
     GitHubSourceClient(GitHubInstallationTokenProvider tokens, ObjectMapper json, RestClient.Builder builder) {
-        this(tokens, json, builder, 65536, 100000, 7000000, 7000000);
+        this(tokens, json, builder, new SourceContentProperties());
     }
 
-    private GitHubSourceClient(GitHubInstallationTokenProvider tokens, ObjectMapper json, RestClient.Builder builder,
-            int maxBlobBytes, int maxTreeEntries, int maxTreeResponseBytes, int maxPrMetadataResponseBytes) {
+    GitHubSourceClient(GitHubInstallationTokenProvider tokens, ObjectMapper json, RestClient.Builder builder, SourceContentProperties limits) {
+        maxBlobBytes = limits.getMaxBlobBytes();
+        maxTreeEntries = limits.getMaxTreeEntries();
+        maxTreeResponseBytes = limits.getMaxTreeResponseBytes();
+        maxPrMetadataResponseBytes = limits.getMaxPrMetadataResponseBytes();
         if (maxBlobBytes < 1 || maxTreeEntries < 1 || maxTreeResponseBytes < 1 || maxTreeResponseBytes == Integer.MAX_VALUE
                 || maxPrMetadataResponseBytes < 1 || maxPrMetadataResponseBytes == Integer.MAX_VALUE)
             throw new IllegalArgumentException("Positive bounded source content limits required");
-        this.maxBlobBytes = maxBlobBytes;
-        this.maxTreeEntries = maxTreeEntries;
-        this.maxTreeResponseBytes = maxTreeResponseBytes;
-        this.maxPrMetadataResponseBytes = maxPrMetadataResponseBytes;
         this.tokens = tokens;
         this.json = json;
         this.client = builder.baseUrl(GitHubHttp.BASE_URL)
