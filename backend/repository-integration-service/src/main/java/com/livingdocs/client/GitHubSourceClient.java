@@ -414,7 +414,8 @@ public final class GitHubSourceClient {
 
     private static Map<ObjectIdentity, List<String>> pathsByObject(Map<String, TreeEntry> entries) {
         var result = new HashMap<ObjectIdentity, List<String>>();
-        entries.forEach((path, object) -> result.computeIfAbsent(new ObjectIdentity(object.getType(), object.getSha()),
+        entries.forEach((path, object) -> result.computeIfAbsent(new ObjectIdentity(object.getType(),
+                "100755".equals(object.getMode()) ? "100644" : object.getMode(), object.getSha()),
                 ignored -> new ArrayList<>()).add(path));
         return result;
     }
@@ -422,7 +423,7 @@ public final class GitHubSourceClient {
     @lombok.Value
     private static class TreeEntry { private final String type; private final String mode; private final String sha; }
     @lombok.Value
-    private static class ObjectIdentity { private final String type; private final String sha; }
+    private static class ObjectIdentity { private final String type; private final String modeKind; private final String sha; }
     @lombok.Value
     private static class TreePair { private final String prefix; private final String before; private final String after; }
     private static class TreeBudget {
