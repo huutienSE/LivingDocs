@@ -171,6 +171,115 @@ class GitHubSourceClientTests {
     }
 
     @Test
+    void divergentComparisonUsesBothPinnedTreesIncludingBaseOnlyChanges() {
+        expectComparison("c".repeat(40), "[]");
+        expectCommitTree(SHA, "d".repeat(40));
+        expectCommitTree(MERGE_SHA, "e".repeat(40));
+        expectTree("d".repeat(40), false,
+                treeEntry("base-only.md", "blob", "100644", "1".repeat(40)),
+                treeEntry("changed.md", "blob", "100644", "2".repeat(40)),
+                treeEntry("unchanged.md", "blob", "100644", "3".repeat(40)));
+        expectTree("e".repeat(40), false,
+                treeEntry("head-only.md", "blob", "100644", "4".repeat(40)),
+                treeEntry("changed.md", "blob", "100755", "2".repeat(40)),
+                treeEntry("unchanged.md", "blob", "100644", "3".repeat(40)));
+        var result = github.compare(access, SHA, MERGE_SHA);
+        assertTrue(result.complete());
+        assertEquals("c".repeat(40), result.mergeBaseSha());
+        assertEquals(List.of("base-only.md:removed", "changed.md:modified", "head-only.md:added"),
+                result.files().stream().map(file -> file.path() + ":" + file.status()).toList());
+    }
+
+    @Test
+    void comparisonBeyondTheProviderFileCapIncludesEveryPinnedTreeChange() {
+        String capped = java.util.stream.IntStream.range(0, 300)
+                .mapToObj(i -> "{\"filename\":\"F" + i + "\",\"status\":\"added\"}")
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+        expectComparison(SHA, capped);
+        expectCommitTree(SHA, "d".repeat(40));
+        expectCommitTree(MERGE_SHA, "e".repeat(40));
+        expectTree("d".repeat(40), false);
+        expectTree("e".repeat(40), false, java.util.stream.IntStream.range(0, 301)
+                .mapToObj(i -> treeEntry("F" + i, "blob", "100644", "1".repeat(40))).toArray(String[]::new));
+        var result = github.compare(access, SHA, MERGE_SHA);
+        assertTrue(result.complete());
+        assertEquals(301, result.files().size());
+        assertTrue(result.files().stream().anyMatch(file -> file.path().equals("F300")));
+    }
+
+    @Test
+    void exactTreeWalkSkipsUnchangedSubtreesAndRetainsRenamePaths() {
+        expectComparison("c".repeat(40), "[]");
+        expectCommitTree(SHA, "d".repeat(40));
+        expectCommitTree(MERGE_SHA, "e".repeat(40));
+        expectTree("d".repeat(40), false,
+                treeEntry("unchanged", "tree", "040000", "1".repeat(40)),
+                treeEntry("docs", "tree", "040000", "2".repeat(40)));
+        expectTree("e".repeat(40), false,
+                treeEntry("unchanged", "tree", "040000", "1".repeat(40)),
+                treeEntry("docs", "tree", "040000", "3".repeat(40)));
+        expectTree("2".repeat(40), false, treeEntry("old.md", "blob", "100644", "4".repeat(40)));
+        expectTree("3".repeat(40), false, treeEntry("new.md", "blob", "100644", "4".repeat(40)));
+        var result = github.compare(access, SHA, MERGE_SHA);
+        assertTrue(result.complete());
+        assertEquals(1, result.files().size());
+        assertEquals("renamed", result.files().getFirst().status());
+        assertEquals("docs/old.md", result.files().getFirst().previousPath());
+        assertEquals("docs/new.md", result.files().getFirst().path());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"truncated", "wrong-tree", "duplicate-path", "wrong-mode", "unsafe-path"})
+    void incompleteOrUnverifiedTreesCannotProveACompleteManifest(String scenario) {
+        expectComparison("c".repeat(40), "[]");
+        expectCommitTree(SHA, "d".repeat(40));
+        expectCommitTree(MERGE_SHA, "e".repeat(40));
+        String entry = treeEntry(scenario.equals("unsafe-path") ? "../secret" : "doc.md", "blob",
+                scenario.equals("wrong-mode") ? "040000" : "100644", "1".repeat(40));
+        String entries = scenario.equals("duplicate-path") ? entry + "," + entry : entry;
+        server.expect(requestTo("https://api.github.com/repos/example/repo/git/trees/" + "d".repeat(40)))
+                .andRespond(withSuccess("{\"sha\":\"" + (scenario.equals("wrong-tree") ? "f" : "d").repeat(40)
+                        + "\",\"truncated\":" + scenario.equals("truncated") + ",\"tree\":[" + entries + "]}", MediaType.APPLICATION_JSON));
+        assertThrows(SourceApiException.class, () -> github.compare(access, SHA, MERGE_SHA));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BINARY", "TOO_LARGE", "MISSING"})
+    void exactBlobHasExplicitUnavailableContentOutcomes(String outcome) {
+        String blob = outcome.equals("MISSING") ? "null" : "{\"__typename\":\"Blob\",\"oid\":\"" + SHA
+                + "\",\"byteSize\":" + (outcome.equals("TOO_LARGE") ? 70000 : 8)
+                + ",\"isBinary\":" + outcome.equals("BINARY") + ",\"text\":null}";
+        graphql().andRespond(withSuccess(response("\"object\":" + blob), MediaType.APPLICATION_JSON));
+        var result = github.readBlobBySha(access, SHA, "docs/a.md");
+        assertEquals(outcome, result.getAvailability());
+        assertNull(result.getContent());
+    }
+
+    private void expectComparison(String mergeBase, String files) {
+        when(access.getFullName()).thenReturn("example/repo");
+        server.expect(requestTo("https://api.github.com/repos/example/repo/compare/" + SHA + "..." + MERGE_SHA))
+                .andRespond(withSuccess("{\"base_commit\":{\"sha\":\"" + SHA
+                        + "\"},\"merge_base_commit\":{\"sha\":\"" + mergeBase + "\"},\"files\":" + files + "}", MediaType.APPLICATION_JSON));
+    }
+
+    private void expectCommitTree(String commit, String tree) {
+        graphql().andExpect(jsonPath("$.variables.commitOid").value(commit))
+                .andRespond(withSuccess(response("\"object\":{\"__typename\":\"Commit\",\"oid\":\"" + commit
+                        + "\",\"tree\":{\"oid\":\"" + tree + "\"}}"), MediaType.APPLICATION_JSON));
+    }
+
+    private void expectTree(String tree, boolean truncated, String... entries) {
+        server.expect(requestTo("https://api.github.com/repos/example/repo/git/trees/" + tree))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + SECRET))
+                .andRespond(withSuccess("{\"sha\":\"" + tree + "\",\"truncated\":" + truncated
+                        + ",\"tree\":[" + String.join(",", entries) + "]}", MediaType.APPLICATION_JSON));
+    }
+
+    private static String treeEntry(String path, String type, String mode, String sha) {
+        return "{\"path\":\"" + path + "\",\"type\":\"" + type + "\",\"mode\":\"" + mode + "\",\"sha\":\"" + sha + "\"}";
+    }
+
+    @Test
     void returnsAbsenceForAnExplicitNullRefOnlyOnTheVerifiedRepository() {
         graphql().andRespond(withSuccess(response("\"ref\":null"), MediaType.APPLICATION_JSON));
         assertTrue(github.readBranch(access, REF).isEmpty());

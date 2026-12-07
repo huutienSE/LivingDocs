@@ -505,6 +505,52 @@ class SourceHttpTests {
         assertEquals(2, calls.get());
     }
 
+    @Test
+    void branchManifestUsesExactBaseToHeadDiffWhenMergeBaseDiffers() throws Exception {
+        UUID[] f = fixture();
+        String bearer = token(f, List.of("source:resolve", "source:content"));
+        var snapshot = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        String base = "b".repeat(40), merge = "c".repeat(40), blob = "d".repeat(40);
+        when(github.compare(any(), eq(base), eq(A))).thenReturn(new GitHubSourceClient.Comparison(base, A, merge, true,
+                List.of(new GitHubSourceClient.ChangedFile("base-only.md", null, "removed"))));
+        when(github.inspectBlob(any(), eq(base), eq("base-only.md")))
+                .thenReturn(new GitHubSourceClient.BlobMetadata(blob, 4L, "AVAILABLE"));
+        var request = contentRequest(f[2], base, snapshot).put("mode", "MANIFEST");
+        var response = send("content", request.toString(), bearer);
+        assertEquals(200, response.statusCode(), response.body());
+        assertEquals("COMPLETE", json.readTree(response.body()).at("/data/completeness").asString());
+        assertEquals(blob, json.readTree(response.body()).at("/data/files/0/baseBlob/blobSha").asString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BINARY", "TOO_LARGE"})
+    void unavailableFileContentReturnsMetadataWithoutFetchingKnownUnreadableBlobs(String availability) throws Exception {
+        UUID[] f = fixture();
+        String bearer = token(f, List.of("source:resolve", "source:content"));
+        var snapshot = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        String base = "b".repeat(40), blob = "d".repeat(40);
+        when(github.compare(any(), eq(base), eq(A))).thenReturn(new GitHubSourceClient.Comparison(base, A, base, true,
+                List.of(new GitHubSourceClient.ChangedFile("large.bin", null, "added"))));
+        when(github.inspectBlob(any(), eq(A), eq("large.bin")))
+                .thenReturn(new GitHubSourceClient.BlobMetadata(blob, 70000L, availability));
+        var request = contentRequest(f[2], base, snapshot).put("mode", "FILE")
+                .put("afterPath", "large.bin").put("afterBlobSha", blob);
+        var response = send("content", request.toString(), bearer);
+        assertEquals(200, response.statusCode(), response.body());
+        assertEquals("PARTIAL", json.readTree(response.body()).at("/data/completeness").asString());
+        assertEquals(availability, json.readTree(response.body()).at("/data/after/availability").asString());
+        assertTrue(json.readTree(response.body()).at("/data/after/content").isNull());
+        verify(github, never()).readBlobBySha(any(), anyString(), anyString());
+    }
+
+    private tools.jackson.databind.node.ObjectNode contentRequest(UUID connection, String base, tools.jackson.databind.JsonNode snapshot) {
+        return json.createObjectNode().put("repositoryConnectionId", connection.toString())
+                .put("targetKind", "TRACKED_BRANCH").put("targetRef", "refs/heads/main").put("headSha", A)
+                .put("baseSha", base).put("targetGeneration", snapshot.path("targetGeneration").asLong())
+                .put("configRevision", snapshot.path("configRevision").asString())
+                .put("snapshotFingerprint", snapshot.path("snapshotFingerprint").asString());
+    }
+
     private UUID[] fixture() {
         UUID tenant = UUID.randomUUID(), workspace = UUID.randomUUID();
         tenants.add(tenant);
