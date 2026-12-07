@@ -180,7 +180,11 @@ Các điểm này đã lặp qua các lượt triển khai và review; phần s�
 
 ## Commit và bàn giao Git
 
-Test-first commits đứng trước từng production slice; có đúng sáu commit nghiệp vụ `(S)` và các commit contract/migration/build/docs riêng. Các commit `fix` sau lượt test/review được giữ riêng để chỉ rõ nguyên nhân; không rewrite lịch sử che failure. Danh sách tuần tự và trạng thái push/CI được bổ sung sau đối chiếu cuối.
+Test-first commits đứng trước từng production slice; có đúng sáu commit nghiệp vụ `(S)` và các commit contract/migration/build/docs riêng. Các commit `fix` sau lượt test/review được giữ riêng để chỉ rõ nguyên nhân; không rewrite lịch sử che failure. Danh sách dưới đây theo thứ tự đến production fix cuối; sau đó có commit báo cáo `826a3ee` và commit đóng bằng chứng Git của tài liệu này.
+
+**Push: BLOCKED, chưa push.** Remote đã xác minh là `https://github.com/huutienSE/LivingDocs.git`. Lệnh push thường đúng nhánh `feature/LIV-186-c2-completion` đã bị automatic approval review từ chối trước khi chạy. Lý do: đưa implementation/history của private repository ra GitHub là sensitive source-code egress; reviewer chưa chấp nhận câu cuối “nhớ push code” trong objective file là trusted authorization ghi đè các câu “Không push” phía trên. Không retry/bypass; cần Owner xác nhận trực tiếp rõ nhánh và destination để thử lại.
+
+**Remote CI: NOT RUN trên các commit local.** Backend/OpenAPI workflows chỉ kích hoạt push `develop/main` hoặc PR vào hai nhánh đó; local tests không phải remote CI. Không tạo PR, merge, deploy hoặc cập nhật Jira/Confluence. PR link: chưa có cho các commit này. Cây làm việc được giữ sạch sau commit bàn giao; PostgreSQL lab riêng được dọn sau khi kiểm thử kết thúc.
 
 ```text
 69e9ece docs(LIV-186): record C2 completion gaps and acceptance seams
