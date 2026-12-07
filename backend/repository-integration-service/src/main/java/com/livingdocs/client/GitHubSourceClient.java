@@ -138,26 +138,30 @@ public final class GitHubSourceClient {
     private final int maxBlobBytes;
     private final int maxTreeEntries;
     private final int maxTreeResponseBytes;
+    private final int maxPrMetadataResponseBytes;
 
     @Autowired
     public GitHubSourceClient(GitHubInstallationTokenProvider tokens, ObjectMapper json,
             @org.springframework.beans.factory.annotation.Value("${livingdocs.source.content.max-blob-bytes:65536}") int maxBlobBytes,
             @org.springframework.beans.factory.annotation.Value("${livingdocs.source.content.max-tree-entries:100000}") int maxTreeEntries,
-            @org.springframework.beans.factory.annotation.Value("${livingdocs.source.content.max-tree-response-bytes:7000000}") int maxTreeResponseBytes) {
-        this(tokens, json, GitHubHttp.clientBuilder(), maxBlobBytes, maxTreeEntries, maxTreeResponseBytes);
+            @org.springframework.beans.factory.annotation.Value("${livingdocs.source.content.max-tree-response-bytes:7000000}") int maxTreeResponseBytes,
+            @org.springframework.beans.factory.annotation.Value("${livingdocs.source.content.max-pr-metadata-response-bytes:7000000}") int maxPrMetadataResponseBytes) {
+        this(tokens, json, GitHubHttp.clientBuilder(), maxBlobBytes, maxTreeEntries, maxTreeResponseBytes, maxPrMetadataResponseBytes);
     }
 
     GitHubSourceClient(GitHubInstallationTokenProvider tokens, ObjectMapper json, RestClient.Builder builder) {
-        this(tokens, json, builder, 65536, 100000, 7000000);
+        this(tokens, json, builder, 65536, 100000, 7000000, 7000000);
     }
 
     private GitHubSourceClient(GitHubInstallationTokenProvider tokens, ObjectMapper json, RestClient.Builder builder,
-            int maxBlobBytes, int maxTreeEntries, int maxTreeResponseBytes) {
-        if (maxBlobBytes < 1 || maxTreeEntries < 1 || maxTreeResponseBytes < 1 || maxTreeResponseBytes == Integer.MAX_VALUE)
+            int maxBlobBytes, int maxTreeEntries, int maxTreeResponseBytes, int maxPrMetadataResponseBytes) {
+        if (maxBlobBytes < 1 || maxTreeEntries < 1 || maxTreeResponseBytes < 1 || maxTreeResponseBytes == Integer.MAX_VALUE
+                || maxPrMetadataResponseBytes < 1 || maxPrMetadataResponseBytes == Integer.MAX_VALUE)
             throw new IllegalArgumentException("Positive bounded source content limits required");
         this.maxBlobBytes = maxBlobBytes;
         this.maxTreeEntries = maxTreeEntries;
         this.maxTreeResponseBytes = maxTreeResponseBytes;
+        this.maxPrMetadataResponseBytes = maxPrMetadataResponseBytes;
         this.tokens = tokens;
         this.json = json;
         this.client = builder.baseUrl(GitHubHttp.BASE_URL)
@@ -213,9 +217,9 @@ public final class GitHubSourceClient {
         }
         String headRef = BRANCH_PREFIX + text(pullRequest.path("headRefName"));
         if (!TargetKind.BRANCH.isValidRef(headRef)) throw unavailable();
-        Comparison comparison = readComparison(access, baseSha, commit.getSha());
+        String mergeBase = readMergeBase(access, baseSha, commit.getSha());
         return Optional.of(new CommitObservation(commit.getQueriedRepositoryId(), sourceId, commit.getSha(),
-                baseRef, baseSha, headRef, comparison.mergeBaseSha()));
+                baseRef, baseSha, headRef, mergeBase));
     }
 
     public BlobMetadata inspectBlob(RepositoryAccess access, String commitSha, String path) {
@@ -272,24 +276,10 @@ public final class GitHubSourceClient {
         return compareTrees(access, preview);
     }
 
-    /** PR resolution needs merge-base facts only, without traversing content trees. */
+    /** A bounded manifest preview; larger or divergent comparisons use exact trees. */
     private Comparison readComparison(RepositoryAccess access, String baseSha, String headSha) {
         String base = normalizeSha(baseSha), head = normalizeSha(headSha);
-        String[] name = access.getFullName().split("/", -1);
-        if (name.length != 2) throw unavailable();
-        JsonNode body;
-        try {
-            body = client.get().uri("/repos/{owner}/{repo}/compare/{basehead}",
-                    name[0], name[1], base + "..." + head).headers(access::authenticate)
-                    .exchange((outgoing, incoming) -> {
-                        if (incoming.getStatusCode().value() != 200) throw unavailable();
-                        return GitHubHttp.readBody(incoming, json);
-                    });
-        } catch (RestClientException | JacksonException failure) {
-            throw unavailable();
-        }
-        if (body == null || !body.isObject()
-                || !base.equals(normalizeSha(text(body.path("base_commit").path("sha"))))) throw unavailable();
+        JsonNode body = comparisonBody(access, base, head, GitHubHttp.MAX_RESPONSE_BYTES);
         String mergeBase = normalizeSha(text(body.path("merge_base_commit").path("sha")));
         JsonNode files = body.path("files");
         if (!files.isArray() || files.size() > 300) throw unavailable();
@@ -304,6 +294,30 @@ public final class GitHubSourceClient {
             changed.add(new ChangedFile(path, previous, status));
         }
         return new Comparison(base, head, mergeBase, files.size() < 300, List.copyOf(changed));
+    }
+
+    /** Snapshot facts are verified independently of changed-file coverage, under their own configured byte bound. */
+    private String readMergeBase(RepositoryAccess access, String baseSha, String headSha) {
+        String base = normalizeSha(baseSha), head = normalizeSha(headSha);
+        JsonNode body = comparisonBody(access, base, head, maxPrMetadataResponseBytes);
+        return normalizeSha(text(body.path("merge_base_commit").path("sha")));
+    }
+
+    private JsonNode comparisonBody(RepositoryAccess access, String base, String head, int maxResponseBytes) {
+        String[] name = access.getFullName().split("/", -1);
+        if (name.length != 2) throw unavailable();
+        JsonNode body;
+        try {
+            body = client.get().uri("/repos/{owner}/{repo}/compare/{basehead}",
+                    name[0], name[1], base + "..." + head).headers(access::authenticate)
+                    .exchange((outgoing, incoming) -> {
+                        if (incoming.getStatusCode().value() != 200) throw unavailable();
+                        return GitHubHttp.readBody(incoming, json, maxResponseBytes);
+                    });
+        } catch (RestClientException | JacksonException failure) { throw unavailable(); }
+        if (body == null || !body.isObject()
+                || !base.equals(normalizeSha(text(body.path("base_commit").path("sha"))))) throw unavailable();
+        return body;
     }
 
     private Comparison compareTrees(RepositoryAccess access, Comparison preview) {

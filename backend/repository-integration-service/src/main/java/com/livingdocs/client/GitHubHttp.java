@@ -15,7 +15,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Cấu hình truyền tải dùng chung cho các yêu cầu GitHub của S02. */
 final class GitHubHttp {
     static final String BASE_URL = "https://api.github.com";
-    private static final int MAX_RESPONSE_BYTES = 256 * 1024;
+    static final int MAX_RESPONSE_BYTES = 256 * 1024;
 
     private GitHubHttp() {
     }
