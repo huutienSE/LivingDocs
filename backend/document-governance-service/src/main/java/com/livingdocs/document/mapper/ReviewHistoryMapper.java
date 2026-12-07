@@ -20,19 +20,24 @@ public interface ReviewHistoryMapper {
     ReviewHistoryView toView(DocumentVersion version, List<ReviewHistoryItem> items, int page, int size, long totalElements);
 
     default ReviewHistoryItem toResponse(ReviewHistoryEntry row, JsonMapper json) {
+        return toResponse(row, json, null);
+    }
+
+    default ReviewHistoryItem toResponse(ReviewHistoryEntry row, JsonMapper json, ContentProvenanceView provenance) {
         var metadata = json.readValue(row.getMetadataJson(), new TypeReference<Map<String, Object>>() {});
         return map(row, stage(metadata.get("previousReviewStage")),
                 row.getResultingStage() != null ? row.getResultingStage() : stage(metadata.get("newReviewStage")),
                 row.getExpectedRevision() != null ? row.getExpectedRevision() : revision(metadata.get("previousRevision")),
-                row.getResultingRevision() != null ? row.getResultingRevision() : revision(metadata.get("newRevision")));
+                row.getResultingRevision() != null ? row.getResultingRevision() : revision(metadata.get("newRevision")), provenance);
     }
 
     @Mapping(target = "previousReviewStage", source = "previousStage")
     @Mapping(target = "newReviewStage", source = "newStage")
     @Mapping(target = "previousRevision", source = "previousRevision")
     @Mapping(target = "newRevision", source = "newRevision")
+    @Mapping(target = "contentProvenance", source = "provenance")
     ReviewHistoryItem map(ReviewHistoryEntry row, ReviewStage previousStage, ReviewStage newStage,
-                          Long previousRevision, Long newRevision);
+                          Long previousRevision, Long newRevision, ContentProvenanceView provenance);
 
     @Named("historyMetadataStage")
     default ReviewStage stage(Object value) {
