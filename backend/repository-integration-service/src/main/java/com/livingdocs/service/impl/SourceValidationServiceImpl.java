@@ -140,7 +140,7 @@ public class SourceValidationServiceImpl implements SourceValidationService {
                     commit.getBaseRef(), commit.getBaseSha(), commit.getHeadRef(), commit.getMergeBaseSha());
             SourceRequestDeadline.check();
             var written = observations.writeObservation(target, authorityId, request.expectedConfigRevision(),
-                    read.getObservationVersion(), observation, scope.serviceTokenExpiresAt());
+                    read.getObservationVersion(), observation, scope.serviceTokenExpiresAt(), scope.bindingRevision());
             scope.requireActiveIdentity(clock);
             SourceRequestDeadline.check();
             if (written.getOutcome() != JpaSourceObservationStore.Outcome.ACCEPTED) {

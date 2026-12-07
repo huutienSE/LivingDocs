@@ -65,13 +65,19 @@ public class JpaSourceObservationStore {
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
     public WriteResult writeObservation(SourceTargetKey target, String authorityId, String expectedConfigRevision,
                                         long expectedVersion, Observation observation, Instant identityExpiresAt) {
+        return writeObservation(target, authorityId, expectedConfigRevision, expectedVersion, observation, identityExpiresAt, null);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
+    public WriteResult writeObservation(SourceTargetKey target, String authorityId, String expectedConfigRevision,
+                                        long expectedVersion, Observation observation, Instant identityExpiresAt, Long bindingRevision) {
         if (expectedVersion < 0) {
             throw new IllegalArgumentException("Observation version must be non-negative");
         }
         Objects.requireNonNull(observation);
         SourceScope.requireActiveIdentity(identityExpiresAt, Clock.systemUTC());
         SourceRequestDeadline.check();
-        Outcome access = lockAndCheckTarget(target, authorityId, expectedConfigRevision, observation);
+        Outcome access = lockAndCheckTarget(target, authorityId, expectedConfigRevision, observation, bindingRevision);
         SourceScope.requireActiveIdentity(identityExpiresAt, Clock.systemUTC());
         if (access != Outcome.ACCEPTED) {
             return rejected(access);
@@ -106,7 +112,7 @@ public class JpaSourceObservationStore {
     }
 
     private Outcome lockAndCheckTarget(SourceTargetKey target, String authorityId, String expectedConfigRevision,
-                                       Observation observation) {
+                                       Observation observation, Long bindingRevision) {
         Objects.requireNonNull(authorityId);
         Objects.requireNonNull(expectedConfigRevision);
         connections.bindTenant(target.getTenantId());
@@ -132,7 +138,7 @@ public class JpaSourceObservationStore {
         }
 
         SourceRequestDatabase.constrain(entityManager);
-        var current = connections.findForWrite(target).orElseThrow(JpaSourceObservationStore::unavailable);
+        var current = connections.findForWrite(target, bindingRevision).orElseThrow(JpaSourceObservationStore::unavailable);
         if (!current.getConnection().active()) {
             return Outcome.CONNECTION_INACTIVE;
         }
@@ -150,7 +156,7 @@ public class JpaSourceObservationStore {
                 && !connections.findForWrite(new SourceTargetKey(
                         new SourceScope(target.getTenantId(), target.getWorkspaceId()),
                         target.getRepositoryConnectionId(), com.livingdocs.model.TargetKind.BRANCH,
-                        observation.baseRef)).map(JpaConnectionLookup.TargetContext::isAllowed).orElse(false)) {
+                        observation.baseRef), bindingRevision).map(JpaConnectionLookup.TargetContext::isAllowed).orElse(false)) {
             return Outcome.UNKNOWN_REF;
         }
         return authorityId.equals(current.getExternalRepoId()) ? Outcome.ACCEPTED : Outcome.CONFIG_CHANGED;
