@@ -35,7 +35,7 @@ jobs:
             db_schema: repository
             app_role: ld_s02_app
             migrator_role: ld_s02_migrator
-            expected_migrations: 6
+            expected_migrations: 7
             expected_rls_tables: 11
 
           - name: S04 Document
@@ -43,8 +43,8 @@ jobs:
             db_schema: document
             app_role: ld_s04_app
             migrator_role: ld_s04_migrator
-            expected_migrations: 11
-            expected_rls_tables: 16
+            expected_migrations: 13
+            expected_rls_tables: 17
 
     services:
       postgres:
