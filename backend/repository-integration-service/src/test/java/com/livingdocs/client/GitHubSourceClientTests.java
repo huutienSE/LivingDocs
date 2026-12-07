@@ -147,6 +147,54 @@ class GitHubSourceClientTests {
     }
 
     @Test
+    void largePrComparisonMetadataStillPinsDistinctBaseHeadAndMergeBase() {
+        expectPullRequestComparison(prComparison(MERGE_SHA, "c".repeat(40), 300000));
+        var result = github.readPullRequest(access, 42).orElseThrow();
+        assertEquals(REPO, result.getQueriedRepositoryId());
+        assertEquals(FORK, result.getSourceRepositoryId());
+        assertEquals(MERGE_SHA, result.getBaseSha());
+        assertEquals(SHA, result.getSha());
+        assertEquals("c".repeat(40), result.getMergeBaseSha());
+    }
+
+    @Test
+    void resolvingPrFactsDoesNotCertifyOrRequireTheSeparateManifest() {
+        expectPullRequestComparison("{\"base_commit\":{\"sha\":\"" + MERGE_SHA
+                + "\"},\"merge_base_commit\":{\"sha\":\"" + "c".repeat(40) + "\"}}");
+        var result = github.readPullRequest(access, 42).orElseThrow();
+        assertEquals(MERGE_SHA, result.getBaseSha());
+        assertEquals("c".repeat(40), result.getMergeBaseSha());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"wrong-base", "missing-merge-base", "oversized"})
+    void largePrMetadataMustRemainVerifiedAndBounded(String scenario) {
+        expectPullRequestComparison(prComparison(scenario.equals("wrong-base") ? SHA : MERGE_SHA,
+                scenario.equals("missing-merge-base") ? "0".repeat(40) : "c".repeat(40),
+                scenario.equals("oversized") ? 7000000 : 300000));
+        var failure = assertThrows(SourceApiException.class, () -> github.readPullRequest(access, 42));
+        assertTrue(failure.isSourceUnavailable());
+        assertEquals(scenario.equals("oversized") ? SourceApiException.UnavailableReason.GITHUB_RESPONSE_TOO_LARGE
+                : SourceApiException.UnavailableReason.GITHUB_SOURCE_UNVERIFIED, failure.getUnavailableReason());
+    }
+
+    private void expectPullRequestComparison(String comparison) {
+        when(access.getFullName()).thenReturn("example/repo");
+        graphql().andExpect(jsonPath("$.variables.prNumber").value(42))
+                .andRespond(withSuccess(response("\"pullRequest\":" + pullRequest(42, REPO, FORK, FORK, SHA,
+                        commit(SHA))), MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.github.com/repos/example/repo/compare/" + MERGE_SHA + "..." + SHA))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + SECRET))
+                .andRespond(withSuccess(comparison, MediaType.APPLICATION_JSON));
+    }
+
+    private static String prComparison(String base, String mergeBase, int patchBytes) {
+        return "{\"base_commit\":{\"sha\":\"" + base + "\"},\"merge_base_commit\":{\"sha\":\"" + mergeBase
+                + "\"},\"files\":[{\"filename\":\"docs/large.md\",\"status\":\"modified\",\"patch\":\""
+                + "x".repeat(patchBytes) + "\"}]}";
+    }
+
+    @Test
     void pinnedPathInspectionReturnsTheBlobIdentityWithoutReadingLatest() {
         graphql().andExpect(jsonPath("$.variables.expression").value(SHA + ":src/A.java"))
                 .andRespond(withSuccess(response("\"object\":{\"__typename\":\"Blob\",\"oid\":\""
