@@ -97,8 +97,10 @@ public class SourceContentServiceImpl implements SourceContentService {
             throw new SourceApiException(SourceApiError.STALE_SHA);
         }
         // Re-read the durable fence after the authoritative read to detect a concurrently accepted occurrence.
-        requirePinned(request, connections.findTarget(scope, request.repositoryConnectionId(), request.targetKind(), request.targetRef())
-                .map(JpaConnectionLookup.TargetContext::getObservedHead).orElse(null), last.configRevision());
+        var current = connections.findTarget(scope, request.repositoryConnectionId(), request.targetKind(), request.targetRef())
+                .filter(context -> context.isAllowed() && context.getConnection().active())
+                .orElseThrow(() -> new SourceApiException(SourceApiError.STALE_SHA));
+        requirePinned(request, current.getObservedHead(), current.getConnection().configRevision());
         return new Result(request.repositoryConnectionId(), request.targetKind(), request.targetRef(),
                 request.headSha().toLowerCase(Locale.ROOT), head.getSourceRepositoryId(), connection.configRevision(),
                 head.getBaseRef(), request.baseSha(), head.getMergeBaseSha(), head.getSourceRevision(),
