@@ -4,7 +4,7 @@ Ngày kiểm tra: 07/12/2026. HEAD khởi điểm: `1693777`; nhánh `feature/LI
 
 Nguồn chuẩn: baseline C2 trong Downloads, Decision Freeze F1–F4 và kế hoạch vertical slice trong `docs/ai-agent`. Chỉ dẫn trực tiếp của Owner cho phép triển khai, commit cục bộ, viết test trước từng slice và chỉ chạy test sau tất cả slice. Câu cuối mục tiêu yêu cầu push; thực hiện sau kiểm chứng và báo rõ kết quả.
 
-## Slice 0 — Khoảng trống theo file
+## Slice 0 — Khoảng trống theo file tại HEAD khởi điểm
 
 Các đường dẫn dưới đây tương đối với repository. Tiền tố Java: S01 = `backend/identity-organization-service/src/main/java/com/livingdocs/identity/`; S02 = `backend/repository-integration-service/src/main/java/com/livingdocs/`; S04 = `backend/document-governance-service/src/main/java/com/livingdocs/document/`.
 
@@ -35,17 +35,19 @@ Mỗi slice: commit test trước → contract/migration riêng nếu cần → 
 - Jira chỉ đọc: LIV-185 còn Validation và có link blocks LIV-186; LIV-186 To Do; LIV-125 To Do. Lệnh trực tiếp của Owner là căn cứ tiến hành phần C2 đã freeze; không tự cập nhật workflow Jira.
 - S03 durable job/fence không có trên HEAD. Không được chứng minh complete snapshot commit bằng adapter đơn lẻ. Ghi rõ blocker này trong nghiệm thu nếu chưa có dependency tương thích.
 - Không đọc private `.env` hay nội dung credential. Chưa xác minh dữ liệu DB triển khai thực tế; migration phải kiểm bằng upgrade fixture trước nghiệm thu.
-- Chưa chạy test. Chưa có evidence GitHub thật, toàn luồng S01→S02→S03→S04, CI trên HEAD mới hoặc reviewer độc lập.
+- Đã chạy Maven/JDK 21, PostgreSQL 17, kiểm OpenAPI và review độc lập. Chưa có evidence GitHub thật, toàn luồng S01→S02→S03→S04 hoặc durable job fence. Chi tiết và checklist AC nằm trong Implementation Document liên kết bên dưới.
 
-## Tiến độ mã (chưa nghiệm thu)
+## Tiến độ mã sau kiểm thử và review (chưa nghiệm thu toàn bộ)
 
 | Slice | Commit production | Bằng chứng đã có | Chưa chứng minh |
 |---|---|---|---|
-| 1 | `4083049` | Test-first `6cb955c`; contract `d095280`; fresh binding + current applicable grants, active recipient, revision claims | Test chưa chạy; immediate revocation tại execution boundary cần kiểm cùng typed caller S03. |
-| 2 | `e652cc3` | Test-first `2f0a084`; migration `1ac6715`; contract `3473464`; PR facts/fingerprint, một counter, ABSENT | Test chưa chạy; upgrade dữ liệu generation lệch và concurrency cần xác minh thật. |
-| 3 | `6c50b11` | Test-first `085bc66`, `b8a5364`; fixture `f94d962`; contract `80371a0`; exact OID blob + page metadata/availability/fence | Test chưa chạy; compare GitHub đạt giới hạn hoặc base không phải merge-base vẫn PARTIAL; chưa có GitHub thật. |
-| 4 | `1a93447` | Test-first `0ab1b40`; migration `e2d7116`; contract `d4022aa`; assessment exact Draft, lịch sử mapping, repeatable coverage fingerprint | Test chưa chạy; migration/RLS/đổi scope giữa trang phải kiểm khi chạy cuối. |
-| 5 | Chưa commit production | Test hash F3 `f5ef496`; đang bổ sung provenance và guard | Chưa hoàn tất origin/actor/evidence, lineage, history DTO, review/approval guards và fixture. |
-| 6 | Chưa triển khai | Đã xác minh S03 chỉ có scaffold tại HEAD; branch LIV-127 chỉ đọc | Typed adapters, tổng hợp các trang/lô, generation fence và tích hợp durable job còn thiếu. |
+| 1 | `4083049` | HTTP + DB grant/binding tests PASS; token 60s, scope chính xác, nhiều grant độc lập | Thiếu approved protocol kiểm quyền hiện hành tại receiver S02/S04; token đã cấp vẫn sống đến expiry. |
+| 2 | `e652cc3` | Lifecycle/CAS/RLS/upgrade tests PASS; migration F1 giữ max hai counter qua nhiều tenant | Chưa có GitHub thật; fence durable job thuộc nền S03 chưa có. |
+| 3 | `6c50b11` | HTTP manifest/exact blob tests PASS; review thêm race config RED→GREEN (`cbf73b3`) | Compare chạm giới hạn 300 hoặc branch base khác merge-base vẫn PARTIAL; chưa có real-provider acceptance. |
+| 4 | `1a93447` | HTTP version assessment/history/RLS tests PASS; API-171 chỉ trả batch coverage | Section catalog chưa có nên chỉ trả mức document; không tự suy diễn section identity. |
+| 5 | `87d4763` | F3 vectors, immutable DB origin/revision, mixed history, approval hash và negative provenance HTTP tests PASS | Chưa có ingress/producer contract S02/S05 để tạo AI/import version qua luồng thật. |
+| 6 | `2768a58` | Typed HTTP adapter, >100 path, empty middle pages, scoped token, source/mapping recheck và correlation tests PASS | Adapter read-only; thiếu AnalysisJob/TargetAnalysisFence/caller lưu kết quả của LIV-125 và tích hợp thật bốn service. |
 
-Chưa chạy bất kỳ bộ test nào theo yêu cầu chỉ chạy sau cả sáu slice. Chưa push. LIV-186 chưa hoàn tất. CI cần cập nhật số migration/RLS table sau khi chốt migration Slice 5; không sửa số đếm trong CI trước khi biết schema cuối.
+Test lần đầu được chạy sau khi cả sáu slice đã được viết. Chỉ chạy lại phần bị ảnh hưởng khi có lỗi hoặc sửa sau review. CI đã cập nhật S02 7 migration/11 RLS tables và S04 14 migration/17 RLS tables; số liệu được kiểm trên lab PostgreSQL thật. Không coi component/fault-injection test là nghiệm thu real-stack.
+
+[Implementation Document và checklist AC-01–38](LIV-186-C2-Implementation-2026-12-07.md) là báo cáo bàn giao. LIV-186 chưa đủ điều kiện Done.
