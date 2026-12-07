@@ -713,7 +713,7 @@ class SourceHttpTests {
             return new SourceServiceAuthentication(jwt.getSubject(), new SourceScope(
                     UUID.fromString(jwt.getClaimAsString("test_tenant")),
                     UUID.fromString(jwt.getClaimAsString("test_workspace")), jwt.getExpiresAt(),
-                    jwt.getClaimAsLong("test_binding_revision")),
+                    jwt.hasClaim("test_binding_revision") ? ((Number) jwt.getClaims().get("test_binding_revision")).longValue() : null),
                     UUID.fromString(jwt.getClaimAsString("test_repository")),
                     jwt.getClaimAsStringList("test_permissions").stream().map(SimpleGrantedAuthority::new).toList());
         };
