@@ -300,6 +300,64 @@ class DocumentDraftContentApiIntegrationTest extends PostgresTestSupport {
         return new Draft(creator, UUID.fromString(data(response, 201).path("versionId").asString()));
     }
 
+    @Test void contentEditsAppendExactHashesAndKeepThePreviousRevisionAttribution() throws Exception {
+        var draft = createDraft();
+        var editor = authorFor(draft.creator());
+        var original = data(read(draft, editor), 200);
+        var changed = patch(draft, editor, etag(read(draft, editor)), body("hello"));
+        data(changed, 200);
+        var current = data(read(draft, editor), 200);
+        assertThat(current.path("versionOrigin").asString()).isEqualTo("HUMAN_AUTHORED");
+        assertThat(current.at("/contentProvenance/origin").asString()).isEqualTo("HUMAN_AUTHORED");
+        assertThat(current.at("/contentProvenance/actorRef").asString()).isEqualTo(editor.actor().toString());
+        assertThat(current.at("/contentProvenance/predecessorId"))
+                .isEqualTo(original.at("/contentProvenance/revisionId"));
+        assertThat(current.at("/contentProvenance/hashAlgorithm").asString()).isEqualTo("LD-CONTENT-v1/SHA-256");
+        assertThat(current.at("/contentProvenance/contentHash").asString())
+                .isEqualTo("8160ea49a71bd6afc22f616124b93fb3a7a79b474d43d6886044d07fb7743855");
+        var history = data(send("GET", draft.path() + "/review-history", editor, null, Map.of()), 200).path("items");
+        var content = history.values().stream().filter(row -> "CONTENT_REVISION".equals(row.path("origin").asString())).toList();
+        assertThat(content).hasSize(2);
+        assertThat(content.stream().map(row -> row.at("/contentProvenance/contentHash").asString()))
+                .contains(original.at("/contentProvenance/contentHash").asString(), current.at("/contentProvenance/contentHash").asString());
+    }
+
+    @Test void humanEditPreservesAiAndUnlinkedExternalOriginHistory() throws Exception {
+        for (String origin : List.of("AI_GENERATED", "EXTERNAL_GIT_IMPORT")) {
+            var draft = createDraft();
+            boolean ai = origin.equals("AI_GENERATED");
+            String actor = ai ? "s05:execution:42" : "github:user:72";
+            var evidence = ai ? Map.of("aiExecutionRef", actor, "provider", "fixture", "model", "fixture-model",
+                    "modelVersion", "v1", "promptVersion", "p1", "configVersion", "c1")
+                    : Map.of("sourceChangeRef", "s02:change:42", "repositoryConnectionId", draft.creator().repository().toString(),
+                            "commitSha", SHA, "sourcePath", "docs/a.md", "blobSha", "b".repeat(40),
+                            "externalActorRef", actor, "importerIdentityId", draft.creator().actor().toString());
+            execute("UPDATE document.document_versions SET origin=? WHERE document_version_id=?", origin, draft.id());
+            execute("UPDATE document.content_revisions SET origin=?,actor_kind=?,actor_ref=?,provenance_evidence=CAST(? AS jsonb),identity_verified=? WHERE document_version_id=?",
+                    origin, ai ? "AI_EXECUTION" : "EXTERNAL_PRINCIPAL", actor, json.writeValueAsString(evidence), ai, draft.id());
+            var editor = authorFor(draft.creator());
+            var original = data(read(draft, editor), 200);
+            data(patch(draft, editor, etag(read(draft, editor)), body("Human correction")), 200);
+            var current = data(read(draft, editor), 200);
+            assertThat(current.path("versionOrigin").asString()).isEqualTo(origin);
+            assertThat(current.at("/contentProvenance/origin").asString()).isEqualTo("HUMAN_AUTHORED");
+            var history = data(send("GET", draft.path() + "/review-history", editor, null, Map.of()), 200).path("items");
+            var imported = history.values().stream().filter(row -> origin.equals(row.at("/contentProvenance/origin").asString())).findFirst().orElseThrow();
+            assertThat(imported.at("/contentProvenance/actorRef").asString()).isEqualTo(actor);
+            assertThat(imported.at("/contentProvenance/contentHash")).isEqualTo(original.at("/contentProvenance/contentHash"));
+            assertThat(imported.at("/contentProvenance/identityVerified").asBoolean()).isEqualTo(ai);
+        }
+    }
+
+    @Test void unverifiedProvenanceCannotEnterStaffReview() throws Exception {
+        var draft = createDraft();
+        execute("UPDATE document.content_revisions SET provenance_verified=false WHERE document_version_id=?", draft.id());
+        var result = submit(draft, draft.creator(), etag(read(draft, draft.creator())), "unverified");
+        assertThat(result.statusCode()).as(result.body()).isEqualTo(409);
+        assertThat(json.readTree(result.body()).path("code").asString()).isEqualTo("PROVENANCE_INCOMPLETE");
+        assertThat(data(read(draft, draft.creator()), 200).path("state").asString()).isEqualTo("DRAFT");
+    }
+
     private static Fixture authorFor(Fixture owner) {
         var actor = newActor(owner);
         grantAuthor(actor);

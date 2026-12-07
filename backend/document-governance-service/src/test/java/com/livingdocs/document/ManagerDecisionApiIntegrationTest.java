@@ -343,6 +343,35 @@ class ManagerDecisionApiIntegrationTest extends PostgresTestSupport {
         assertThat(snapshot(f4.version)).isEqualTo(before4);
     }
 
+    @Test void aiInitiatorInRevisionHistoryCannotFinalApprove() throws Exception {
+        var f = fixture();
+        execute("UPDATE document.document_versions SET origin='AI_GENERATED' WHERE document_version_id=?", f.version);
+        execute("UPDATE document.content_revisions SET origin='AI_GENERATED',actor_kind='AI_EXECUTION',actor_ref='s05:execution:42',initiated_by_identity_id=?,human_contributors=CAST(? AS jsonb) WHERE document_version_id=?",
+                f.manager, "[\"" + f.manager + "\"]", f.version);
+        problem(decide(f.version, token(f.manager), "{\"decision\":\"FINAL_APPROVE\"}", "ai-self", VersionEtags.format(f.version, 0)),
+                403, "SELF_APPROVAL_FORBIDDEN");
+    }
+
+    @Test void finalApprovalHistoryBindsTheExactContentRevisionAndHash() throws Exception {
+        var f = fixture();
+        execute("UPDATE document.document_versions SET origin='HUMAN_AUTHORED' WHERE document_version_id=?", f.version);
+        execute("""
+                UPDATE document.content_revisions SET content_text='hello',content_format='TEXT',origin='HUMAN_AUTHORED',
+                  actor_kind='IDENTITY',actor_ref=?,initiated_by_identity_id=?,human_contributors=CAST(? AS jsonb),
+                  provenance_verified=true,identity_verified=true,hash_algorithm='LD-CONTENT-v1/SHA-256',
+                  content_hash='8160ea49a71bd6afc22f616124b93fb3a7a79b474d43d6886044d07fb7743855'
+                WHERE document_version_id=?
+                """, f.author.toString(), f.author, "[\"" + f.author + "\"]", f.version);
+        data(decide(f.version, token(f.manager), "{\"decision\":\"FINAL_APPROVE\"}", "exact-content", VersionEtags.format(f.version, 0)));
+        var response = get("/api/v1/document-versions/" + f.version + "/approval-history", token(f.manager));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        var approval = json.readTree(response.body()).at("/data/items/0");
+        assertThat(approval.path("approvedContentRevisionId").asString()).isNotBlank();
+        assertThat(approval.path("approvedContentHash").asString())
+                .isEqualTo("8160ea49a71bd6afc22f616124b93fb3a7a79b474d43d6886044d07fb7743855");
+        assertThat(approval.path("approvedContentHashAlgorithm").asString()).isEqualTo("LD-CONTENT-v1/SHA-256");
+    }
+
     @Test
     void freshAuthorizationAndScope_enforce401_403_404_503AndD3RepoFreeFailClosed() throws Exception {
         var f = fixture();
