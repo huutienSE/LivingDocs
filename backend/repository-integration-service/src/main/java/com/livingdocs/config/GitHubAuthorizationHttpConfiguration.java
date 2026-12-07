@@ -41,8 +41,15 @@ public class GitHubAuthorizationHttpConfiguration {
     }
 
     private static void overlayContract(OpenAPI api, OpenAPI contract) {
-        contract.getComponents().getSchemas().forEach(api.getComponents()::addSchemas);
-        contract.getComponents().getResponses().forEach(api.getComponents()::addResponses);
+        if (contract.getComponents() != null) {
+            if (contract.getComponents().getSchemas() != null) {
+                contract.getComponents().getSchemas().forEach(api.getComponents()::addSchemas);
+            }
+            if (contract.getComponents().getResponses() != null) {
+                contract.getComponents().getResponses().forEach(api.getComponents()::addResponses);
+            }
+        }
+        if (contract.getPaths() == null) return;
         contract.getPaths().forEach((path, template) -> {
             var actual = api.getPaths().get(path);
             if (actual == null) return;

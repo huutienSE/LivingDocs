@@ -33,7 +33,9 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
                                              GitHubAuthorizationIo io) {
         this.problems = problems;
         this.authConfig = authConfig;
-        this.bodyGuard = new GitHubAuthorizationBodyGuard(authProblems, io);
+        this.bodyGuard = new GitHubAuthorizationBodyGuard(
+                (error, req, res) -> problems.write(RepositoryConnectionError.fromAuthorizationError(error), req, res),
+                io);
     }
 
     @Override

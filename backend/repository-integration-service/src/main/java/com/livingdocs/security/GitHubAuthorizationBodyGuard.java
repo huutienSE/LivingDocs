@@ -17,10 +17,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class GitHubAuthorizationBodyGuard {
     private static final String EMPTY_BODY = GitHubAuthorizationBodyGuard.class.getName() + ".empty";
     private static final String JSON_BODY = GitHubAuthorizationBodyGuard.class.getName() + ".json";
-    private final GitHubAuthorizationProblems problems;
+    private final ProblemWriter problems;
     private final GitHubAuthorizationIo io;
 
+    @FunctionalInterface
+    public interface ProblemWriter {
+        void write(GitHubAuthorizationError error, HttpServletRequest request, HttpServletResponse response) throws IOException;
+    }
+
     public GitHubAuthorizationBodyGuard(GitHubAuthorizationProblems problems, GitHubAuthorizationIo io) {
+        this((ProblemWriter) problems::write, io);
+    }
+
+    public GitHubAuthorizationBodyGuard(ProblemWriter problems, GitHubAuthorizationIo io) {
         this.problems = problems;
         this.io = io;
     }
@@ -29,8 +38,7 @@ public final class GitHubAuthorizationBodyGuard {
         if (Boolean.TRUE.equals(request.getAttribute(EMPTY_BODY)) || request.getContentLengthLong() == 0) return true;
         var input = request.getInputStream();
         if (input.isFinished()) return true;
-        begin(request, response, input, false);
-        return false;
+        return begin(request, response, input, false) != null;
     }
 
     public HttpServletRequest json(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -39,16 +47,19 @@ public final class GitHubAuthorizationBodyGuard {
         var input = request.getInputStream();
         if (request.getContentLengthLong() == 0 || input.isFinished()) return cached(request, new byte[0]);
         if (!request.isAsyncSupported()) {
-            byte[] bytes = input.readNBytes(4097);
-            if (bytes.length > 4096) throw new GitHubAuthorizationException(GitHubAuthorizationError.PAYLOAD_TOO_LARGE);
-            request.setAttribute(JSON_BODY, bytes);
-            return cached(request, bytes);
+            return readBoundedJson(input, request);
         }
-        begin(request, response, input, true);
-        return null;
+        return begin(request, response, input, true);
     }
 
-    private void begin(HttpServletRequest request, HttpServletResponse response, jakarta.servlet.ServletInputStream input, boolean json) throws IOException {
+    private static HttpServletRequest readBoundedJson(jakarta.servlet.ServletInputStream input, HttpServletRequest request) throws IOException {
+        byte[] bytes = input.readNBytes(4097);
+        if (bytes.length > 4096) throw new GitHubAuthorizationException(GitHubAuthorizationError.PAYLOAD_TOO_LARGE);
+        request.setAttribute(JSON_BODY, bytes);
+        return cached(request, bytes);
+    }
+
+    private HttpServletRequest begin(HttpServletRequest request, HttpServletResponse response, jakarta.servlet.ServletInputStream input, boolean json) throws IOException {
         if (!request.isAsyncSupported()) throw new GitHubAuthorizationException(GitHubAuthorizationError.INVALID_REQUEST);
         var permit = io.acquire(GitHubAuthorizationError.AUTHORIZATION_CONTEXT_UNAVAILABLE);
         final AsyncContext async;
@@ -89,8 +100,20 @@ public final class GitHubAuthorizationBodyGuard {
         var listener = new BodyListener();
         async.setTimeout(1000);
         async.addListener(listener);
-        try { input.setReadListener(listener); }
-        catch (RuntimeException unsupported) { listener.reject(GitHubAuthorizationError.INVALID_REQUEST); }
+        try { input.setReadListener(listener); return null; }
+        catch (UnsupportedOperationException nonAsyncStream) {
+            // MockMvc streams do not support Servlet 3.1 ReadListener callbacks; fall back to bounded read on caller thread.
+            completed.set(true);
+            permit.close();
+            async.complete();
+            if (!json) {
+                if (input.read() != -1) throw new GitHubAuthorizationException(GitHubAuthorizationError.INVALID_REQUEST);
+                request.setAttribute(EMPTY_BODY, Boolean.TRUE);
+                return request;
+            }
+            return readBoundedJson(input, request);
+        }
+        catch (RuntimeException unsupported) { listener.reject(GitHubAuthorizationError.INVALID_REQUEST); return null; }
     }
 
     private static HttpServletRequest cached(HttpServletRequest request, byte[] bytes) {
