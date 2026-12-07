@@ -579,6 +579,64 @@ class SourceHttpTests {
         }
     }
 
+    @Test
+    void oldBindingTokenCannotReadAfterDisconnectAndReactivation() throws Exception {
+        UUID[] f = fixture();
+        long original = bindingRevision(f);
+        String oldToken = token(f, List.of("source:resolve"), claims -> claims.claim("test_binding_revision", original));
+        var first = send("resolve", body(f[2], null), oldToken);
+        assertEquals(200, first.statusCode(), first.body());
+        for (String state : List.of("INACTIVE", "ACTIVE")) tenantTransaction(f, () -> entities.createNativeQuery(
+                "UPDATE repository.repository_connections SET status=:state WHERE repository_connection_id=:id")
+                .setParameter("state", state).setParameter("id", f[2]).executeUpdate());
+        long current = bindingRevision(f);
+        assertTrue(current > original);
+        clearInvocations(github, tokens);
+        assertProblem(send("resolve", body(f[2], null), oldToken), 403, "FORBIDDEN_SCOPE");
+        verifyNoInteractions(github, tokens);
+        String fresh = token(f, List.of("source:resolve"), claims -> claims.claim("test_binding_revision", current));
+        var accepted = send("resolve", body(f[2], null), fresh);
+        assertEquals(200, accepted.statusCode(), accepted.body());
+        assertEquals(json.readTree(first.body()).at("/data/sourceRevision").asString(),
+                json.readTree(accepted.body()).at("/data/sourceRevision").asString());
+    }
+
+    @Test
+    void bindingRevisionChangedDuringProviderReadCannotCommitAnObservation() throws Exception {
+        UUID[] f = fixture();
+        long original = bindingRevision(f);
+        String bearer = token(f, List.of("source:resolve"), claims -> claims.claim("test_binding_revision", original));
+        var observed = mock(CommitObservation.class);
+        when(observed.getQueriedRepositoryId()).thenReturn(100L);
+        when(observed.getSourceRepositoryId()).thenReturn(100L);
+        when(observed.getSha()).thenReturn(A);
+        when(github.readBranch(any(), eq("refs/heads/main"))).thenAnswer(invocation -> {
+            tenantTransaction(f, () -> entities.createNativeQuery(
+                    "UPDATE repository.repository_connections SET binding_revision=NULL WHERE repository_connection_id=:id")
+                    .setParameter("id", f[2]).executeUpdate());
+            return Optional.of(observed);
+        });
+        assertProblem(send("resolve", body(f[2], null), bearer), 403, "FORBIDDEN_SCOPE");
+        assertTrue(bindingRevision(f) > original);
+        assertEquals(0L, tenantTransaction(f, () -> ((Number) entities.createNativeQuery(
+                "SELECT count(*) FROM repository.source_target_heads WHERE repository_connection_id=:id")
+                .setParameter("id", f[2]).getSingleResult()).longValue()));
+    }
+
+    private long bindingRevision(UUID[] fixture) {
+        return tenantTransaction(fixture, () -> ((Number) entities.createNativeQuery(
+                "SELECT binding_revision FROM repository.repository_connections WHERE repository_connection_id=:id")
+                .setParameter("id", fixture[2]).getSingleResult()).longValue());
+    }
+
+    private <T> T tenantTransaction(UUID[] fixture, java.util.function.Supplier<T> work) {
+        return new TransactionTemplate(transactions).execute(status -> {
+            entities.createNativeQuery("select set_config('app.tenant_id', :tenant, true)")
+                    .setParameter("tenant", fixture[0].toString()).getSingleResult();
+            return work.get();
+        });
+    }
+
     private tools.jackson.databind.node.ObjectNode contentRequest(UUID connection, String base, tools.jackson.databind.JsonNode snapshot) {
         return json.createObjectNode().put("repositoryConnectionId", connection.toString())
                 .put("targetKind", "TRACKED_BRANCH").put("targetRef", "refs/heads/main").put("headSha", A)
@@ -654,7 +712,8 @@ class SourceHttpTests {
             }
             return new SourceServiceAuthentication(jwt.getSubject(), new SourceScope(
                     UUID.fromString(jwt.getClaimAsString("test_tenant")),
-                    UUID.fromString(jwt.getClaimAsString("test_workspace"))),
+                    UUID.fromString(jwt.getClaimAsString("test_workspace")), jwt.getExpiresAt(),
+                    jwt.getClaimAsLong("test_binding_revision")),
                     UUID.fromString(jwt.getClaimAsString("test_repository")),
                     jwt.getClaimAsStringList("test_permissions").stream().map(SimpleGrantedAuthority::new).toList());
         };

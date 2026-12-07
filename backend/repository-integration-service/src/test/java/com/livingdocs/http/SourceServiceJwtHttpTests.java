@@ -2,6 +2,8 @@ package com.livingdocs.http;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -118,6 +120,7 @@ class SourceServiceJwtHttpTests {
                 .andExpect(jsonPath("$.data.targetRef").value(REF))
                 .andExpect(jsonPath("$.data.resolvedSha").value(SHA))
                 .andExpect(jsonPath("$.data.configRevision").value("v1:1:1"));
+        verify(resolver).resolve(argThat(actual -> Long.valueOf(1).equals(actual.bindingRevision())), any());
     }
 
     @ParameterizedTest

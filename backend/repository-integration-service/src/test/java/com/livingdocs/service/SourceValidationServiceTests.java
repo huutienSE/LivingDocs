@@ -193,7 +193,7 @@ class SourceValidationServiceTests {
 
         org.mockito.Mockito.reset(github);
         stubObserved(request(), commit(123456L, 123456L, SHA));
-        when(store.writeObservation(any(), eq(AUTHORITY), eq(CONFIG), eq(6L), any(), eq(null)))
+        when(store.writeObservation(any(), eq(AUTHORITY), eq(CONFIG), eq(6L), any(), eq(null), eq(null)))
                 .thenThrow(new DataAccessResourceFailureException(secret));
         assertUnavailable(service.validate(SCOPE, request()), secret);
     }
@@ -246,7 +246,7 @@ class SourceValidationServiceTests {
         var write = mock(WriteResult.class);
         when(write.getOutcome()).thenReturn(JpaSourceObservationStore.Outcome.ACCEPTED);
         when(write.getHead()).thenReturn(head);
-        when(store.writeObservation(eq(target), eq(AUTHORITY), eq(CONFIG), eq(6L), any(), eq(null))).thenReturn(write);
+        when(store.writeObservation(eq(target), eq(AUTHORITY), eq(CONFIG), eq(6L), any(), eq(null), eq(null))).thenReturn(write);
     }
 
     private static CommitObservation commit(long authority, long repository, String sha) {
