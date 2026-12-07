@@ -1,6 +1,7 @@
 package com.livingdocs.client;
 
 import java.util.List;
+import com.livingdocs.config.SourceContentProperties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -176,6 +177,21 @@ class GitHubSourceClientTests {
         assertTrue(failure.isSourceUnavailable());
         assertEquals(scenario.equals("oversized") ? SourceApiException.UnavailableReason.GITHUB_RESPONSE_TOO_LARGE
                 : SourceApiException.UnavailableReason.GITHUB_SOURCE_UNVERIFIED, failure.getUnavailableReason());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1024, 400000})
+    void configuredPrMetadataLimitControlsTheActualProviderRead(int maximum) {
+        var limits = new SourceContentProperties();
+        limits.setMaxPrMetadataResponseBytes(maximum);
+        RestClient.Builder builder = RestClient.builder();
+        server = MockRestServiceServer.bindTo(builder).build();
+        github = new GitHubSourceClient(tokens, JsonMapper.builder().build(), builder, limits);
+        expectPullRequestComparison(prComparison(MERGE_SHA, "c".repeat(40), 300000));
+        if (maximum == 1024) {
+            var failure = assertThrows(SourceApiException.class, () -> github.readPullRequest(access, 42));
+            assertEquals(SourceApiException.UnavailableReason.GITHUB_RESPONSE_TOO_LARGE, failure.getUnavailableReason());
+        } else assertEquals("c".repeat(40), github.readPullRequest(access, 42).orElseThrow().getMergeBaseSha());
     }
 
     private void expectPullRequestComparison(String comparison) {
