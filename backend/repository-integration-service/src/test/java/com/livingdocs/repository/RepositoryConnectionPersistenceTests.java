@@ -174,9 +174,9 @@ class RepositoryConnectionPersistenceTests {
 
         // Unscoped connection without app.tenant_id must see 0 rows due to RLS
         try (var unscoped = dataSource.getConnection()) {
-            assertEquals(0L, queryLongNoParams(unscoped, "select count(*) from repository.github_connections"));
-            assertEquals(0L, queryLongNoParams(unscoped, "select count(*) from repository.repository_connections"));
-            assertEquals(0L, queryLongNoParams(unscoped, "select count(*) from repository.repository_connection_audits"));
+            assertEquals(0L, queryLong(unscoped, "select count(*) from repository.github_connections"));
+            assertEquals(0L, queryLong(unscoped, "select count(*) from repository.repository_connections"));
+            assertEquals(0L, queryLong(unscoped, "select count(*) from repository.repository_connection_audits"));
         }
 
         // Wrong tenant scope must see 0 rows of tenantA
@@ -509,20 +509,15 @@ class RepositoryConnectionPersistenceTests {
         }
     }
 
-    private static long queryLong(java.sql.Connection conn, String sql, Object param) throws SQLException {
+    private static long queryLong(java.sql.Connection conn, String sql, Object... params) throws SQLException {
         try (var ps = conn.prepareStatement(sql)) {
-            ps.setObject(1, param);
+            for (int i = 0; i < params.length; i++) {
+                ps.setObject(i + 1, params[i]);
+            }
             try (var rs = ps.executeQuery()) {
                 assertTrue(rs.next());
                 return rs.getLong(1);
             }
-        }
-    }
-
-    private static long queryLongNoParams(java.sql.Connection conn, String sql) throws SQLException {
-        try (var ps = conn.prepareStatement(sql); var rs = ps.executeQuery()) {
-            assertTrue(rs.next());
-            return rs.getLong(1);
         }
     }
 }
