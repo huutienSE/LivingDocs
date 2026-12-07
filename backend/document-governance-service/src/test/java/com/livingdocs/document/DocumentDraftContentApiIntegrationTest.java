@@ -358,6 +358,30 @@ class DocumentDraftContentApiIntegrationTest extends PostgresTestSupport {
         assertThat(data(read(draft, draft.creator()), 200).path("state").asString()).isEqualTo("DRAFT");
     }
 
+    @Test void runtimeCannotRewriteVersionOriginOrPriorRevisionContent() throws Exception {
+        var draft = createDraft();
+        var detail = data(read(draft, draft.creator()), 200);
+        UUID revision = UUID.fromString(detail.at("/contentProvenance/revisionId").asString());
+        try (var connection = java.sql.DriverManager.getConnection(databaseUrl(), "ld_s04_app", runtimePassword())) {
+            connection.setAutoCommit(false);
+            try (var scope = connection.prepareStatement("SELECT set_config('app.tenant_id',?,true)")) {
+                scope.setString(1, draft.creator().tenant().toString()); scope.execute();
+            }
+            try (var change = connection.prepareStatement("UPDATE document.document_versions SET origin='SYSTEM_GENERATED' WHERE document_version_id=?")) {
+                change.setObject(1, draft.id());
+                org.assertj.core.api.Assertions.assertThatThrownBy(change::executeUpdate).isInstanceOf(java.sql.SQLException.class);
+            } finally { connection.rollback(); }
+            try (var scope = connection.prepareStatement("SELECT set_config('app.tenant_id',?,true)")) {
+                scope.setString(1, draft.creator().tenant().toString()); scope.execute();
+            }
+            try (var change = connection.prepareStatement("UPDATE document.content_revisions SET content_text='tampered' WHERE content_revision_id=?")) {
+                change.setObject(1, revision);
+                org.assertj.core.api.Assertions.assertThatThrownBy(change::executeUpdate).isInstanceOf(java.sql.SQLException.class);
+            } finally { connection.rollback(); }
+        }
+        assertThat(data(read(draft, draft.creator()), 200)).isEqualTo(detail);
+    }
+
     private static Fixture authorFor(Fixture owner) {
         var actor = newActor(owner);
         grantAuthor(actor);
