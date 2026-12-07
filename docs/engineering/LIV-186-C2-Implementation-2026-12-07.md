@@ -75,9 +75,9 @@ Deployment phải phối hợp caller API-071/API-171 với contract mới: requ
 
 `GitHubSourceClient.compare()` chỉ dùng Compare trực tiếp khi base là merge-base và danh sách chưa chạm 300 file. Trường hợp khác đọc root tree từ hai commit OID đã ghim qua GraphQL, xác minh repository/commit OID, rồi đọc từng subtree bằng REST tree SHA. Không dùng branch/latest; subtree có cùng OID được bỏ qua. Diff giữ cả thay đổi mode, file↔directory, đường dẫn bị xóa và blob cần thiết. Kết quả sắp theo path trước pagination.
 
-Tree response phải đúng requested SHA, có `truncated=false`, hợp lệ type/mode/path và không duplicate. Giới hạn đọc cấu hình trong `backend/repository-integration-service/src/main/resources/application.yaml`: `LIVINGDOCS_SOURCE_MAX_TREE_ENTRIES=100000` entry cộng dồn trên các cây đã đọc; `LIVINGDOCS_SOURCE_MAX_TREE_RESPONSE_BYTES=7000000` byte mỗi tree response; `LIVINGDOCS_SOURCE_MAX_BLOB_BYTES=65536`. Tất cả vẫn dùng chung request deadline. Các bound bị vượt hoặc facts không xác minh được trả UNAVAILABLE; không xác nhận COMPLETE.
+Tree response phải đúng requested SHA, có `truncated=false`, hợp lệ type/mode/path và không duplicate. Giới hạn đọc cấu hình trong `backend/repository-integration-service/src/main/resources/application.yaml`: `LIVINGDOCS_SOURCE_MAX_TREE_ENTRIES=100000` entry cộng dồn trên các cây đã đọc; `LIVINGDOCS_SOURCE_MAX_TREE_RESPONSE_BYTES=7000000` byte mỗi tree response; `LIVINGDOCS_SOURCE_MAX_BLOB_BYTES=65536`; `LIVINGDOCS_SOURCE_MAX_PR_METADATA_RESPONSE_BYTES=7000000` byte cho metadata snapshot PR. `config/SourceContentProperties.java` bind bằng `@ConfigurationProperties`/`@Validated`, chặn giá trị không dương và byte limit gây tràn sentinel `limit+1`. Tất cả vẫn dùng chung request deadline. Các bound bị vượt hoặc facts không xác minh được trả UNAVAILABLE; không xác nhận COMPLETE.
 
-Compare response vượt trần metadata 256 KiB được bắt bằng **typed internal reason** và chuyển sang exact trees cho API content. Không nuốt lỗi quyền/deadline/provider khác. Merge-base chưa đọc được trong kết quả nội bộ giữ null; API-071 vẫn trả merge-base đã pin riêng trong snapshot. **Giới hạn còn lại:** PR resolve cần xác minh merge-base bằng Compare metadata; response >256 KiB ở bước này vẫn có thể trả UNAVAILABLE trước khi content fallback chạy. Không tuyên bố đã giải quyết mọi large-PR/provider scenario.
+Manifest preview vượt 256 KiB được bắt bằng **typed internal reason** và chuyển sang exact trees cho API content. Không nuốt lỗi quyền/deadline/provider khác. Merge-base chưa đọc được trong kết quả nội bộ giữ null; API-071 vẫn trả merge-base đã pin riêng trong snapshot. PR resolve nay có bound metadata riêng và chỉ xác minh facts base/head/merge-base, không phụ thuộc `files` hoặc chứng nhận manifest coverage. Test phản hồi 300000 byte patch giữ được ba SHA riêng; base sai, merge-base thiếu/zero hoặc vượt bound đều bị từ chối. Ngưỡng cấu hình 1024 và 400000 byte được kiểm trên cùng provider response để chứng minh bound thực sự có hiệu lực. Beyond configured bounds vẫn UNAVAILABLE; không tuyên bố nghiệm thu mọi large-PR/provider scenario.
 
 Rename chỉ được xác nhận bằng provider hint có hai path thực trong pinned trees, hoặc cặp Git object duy nhất có cùng type/SHA/file-kind. Chỉ gộp mode `100644`/`100755`; symlink `120000` và submodule `160000` giữ riêng. Nếu vẫn có cả removals và additions chưa ghép được (ví dụ rename+edit ngoài phần provider trả), giữ đầy đủ paths nhưng coverage **PARTIAL**, không suy đoán previousPath. Binary/over-limit đã biết từ metadata không bị tải text thêm; FILE trả explicit availability và PARTIAL.
 
@@ -88,6 +88,8 @@ Nguồn provider đã kiểm tra: [Compare giới hạn 300 file](https://docs.g
 F3 frame: ASCII `LD-CONTENT-v1` + NUL + uint32 big-endian độ dài UTF-8 format + format + uint64 big-endian độ dài UTF-8 content + exact content. Từ chối surrogate Unicode không hợp lệ; không trim, normalize hay đổi line ending. Algorithm lưu `LD-CONTENT-v1/SHA-256`, digest lowercase.
 
 Independent golden vector TEXT/hello: `8160ea49a71bd6afc22f616124b93fb3a7a79b474d43d6886044d07fb7743855`. Test thêm khác format, LF/CRLF, whitespace, Unicode và missing inputs. Git blob SHA luôn là trường khác. Draft creation/edit/Staff minor edit cùng gọi attributed revision factory và module hash này.
+
+`ContentHashTest.frozenHashesRemainIdenticalAcrossFreshJvmProcesses` chạy hai JVM mới cho mỗi format TEXT/MARKDOWN, gọi production `ContentHash.digest` và so với golden vector cố định. Bốn process đều trả đúng hash; có timeout và cleanup child process. Đây là bằng chứng ổn định của module qua process restart, không phải claim đã restart S04/DB và hoàn thành real-stack E2E.
 
 ```mermaid
 flowchart TD
@@ -111,16 +113,18 @@ Số cuối lấy từ Surefire XML từng class sau các lượt rerun; không 
 | Module | Tests | Failures/errors | Skipped | Phạm vi |
 |---|---:|---:|---:|---|
 | S01 identity-organization | 65 | 0 / 0 | 0 | HTTP authorization, fresh grant/binding, tenant DB và scope |
-| S02 repository-integration | 323 | 0 / 0 | 2 | HTTP snapshot/content, provider adapter fault injection, PostgreSQL migration/RLS/CAS |
+| S02 repository-integration | 337 | 0 / 0 | 2 | HTTP snapshot/content, provider adapter fault injection, PostgreSQL migration/RLS/CAS/config binding |
 | S03 source-intelligence | 15 | 0 / 0 | 0 | Typed HTTP adapter với controlled authorities + context smoke |
-| S04 document-governance | 365 | 0 / 0 | 0 | HTTP mapping/content/review/approval, PostgreSQL RLS/migration/immutable guards |
-| Tổng | 768 | 0 / 0 | 2 | 766 test thực thi đạt; 2 GitHub live tests không chạy do thiếu credentials |
+| S04 document-governance | 367 | 0 / 0 | 0 | HTTP mapping/content/review/approval, PostgreSQL RLS/migration/immutable guards, hash JVM restart |
+| Tổng | 784 | 0 / 0 | 2 | 782 test thực thi đạt; 2 GitHub live tests không chạy do thiếu credentials |
 
 Log local nằm dưới `target/` (không commit): S01 `liv186-authorization-retest.log`; S02 `liv186-upgrade-retest.log`, `liv186-persistence-retest.log`, `liv186-content-review-retest.log`; S03 `liv186-review-retest.log`; S04 `liv186-affected-retest.log`, `liv186-approval-review-retest.log`. Các suite còn lại có Surefire reports của lượt full cuối sau implementation.
 
 Regression có bằng chứng RED→GREEN: generation upgrade dưới FORCE RLS (expected7/actual3 trước sửa), runtime rewrite version origin, propagation correlation ID (null trước sửa), config đổi sau final source resolve (HTTP200 COMPLETE trước sửa, nay409), exact tree fallback (8 provider failures trước sửa), ambiguous rename/oversized Compare (3 failures/1 error trước sửa) và regular↔symlink (4 failures trước sửa).
 
 Lượt bổ sung: provider 60 PASS (`liv186-tree-filekind-green.log`); HTTP S02 39 PASS (`liv186-tree-final-retest.log`, cùng 56 provider tests trước file-kind fix); S03 adapter 14 PASS (`liv186-source-partial-retest.log`). Bao gồm 301 changed files, divergent base-only changes, subtree skip, malformed/truncated trees, rename+chmod, rename+edit PARTIAL, bốn file change types, binary/over-limit/missing/truncated/inaccessible blob và source PARTIAL không tạo COMPLETE_EMPTY. S04 manager 13 PASS từ lượt trước; S03 context smoke không chạy lại vì không đổi production S03. Các số tổng trong bảng không cộng lặp rerun.
+
+Lượt PR metadata: RED 2 failures/2 errors trước fix (`liv186-pr-metadata-red.log`), sau fix 65 provider PASS. Sau review typed config: `liv186-content-properties-green.log` ghi **75 PASS = 67 provider + 7 config/startup + 1 Spring/PostgreSQL context**; private `.env` imports được tắt cho context test. `liv186-hash-restart.log` ghi **5 hash PASS**, gồm hai case process restart mới. S01 và nghiệp vụ S03/S04 không đổi; không chạy lại các nhóm không bị ảnh hưởng.
 
 OpenAPI validator theo version pin CI: cả 6 YAML PASS. Gateway catalog validator PASS (130 APIs, 105 exact method/path entries, 27 groups). LIV-151 static contract validator PASS, controlled fixtures; real E2E vẫn NOT RUN. `git diff --check` PASS.
 
@@ -134,13 +138,15 @@ Hai nhận định không chặn còn giữ: coverage repository trả native `O
 
 Review độc lập phần exact-tree bổ sung từ `18eb2d4`: không có hard-standard violation hoặc smell mới cần báo. Typed unavailable reason không rò vào Problem HTTP; tests vẫn đối chiếu error boundary hiện có.
 
+Lượt PR metadata từ `4bc151e`: review phát hiện P3 do mở rộng `@Value` thay vì typed config theo Master Decisions §4.2. Đã sửa tại `a721d58` bằng `SourceContentProperties`; review lại kết luận 0 hard-standard/material findings, không có smell mới cần báo.
+
 ## Spec
 
 Review độc lập fresh context phát hiện một bug runtime đã sửa: final content fence dùng config cũ thay vì current TargetContext; regression HTTP config/inactive/untracked đã GREEN sau `cbf73b3`.
 
 Ba nhóm còn chặn nghiệm thu: fresh execution authorization tại S02/S04 chưa có protocol được duyệt; S03 thiếu durable job/caller/fence và real-stack evidence; AI/import thiếu ingress/producer contract. Không phát hiện mở rộng phạm vi đáng kể. Tổng review: Standards 4 nhóm bắt buộc đã sửa + 2 smells không chặn; Spec 1 bug đã sửa + 3 nhóm blocker/phụ thuộc.
 
-Spec review bổ sung tìm thấy hai edge cases: rename+edit chưa xác minh bị gắn COMPLETE, và inference regular↔symlink cùng blob SHA tạo rename sai. Đã sửa bằng PARTIAL cho quan hệ chưa rõ và key file-kind; các regression RED→GREEN ở trên. Compare oversized đã có fallback riêng cho API content; giới hạn PR resolve được giữ rõ trong báo cáo, không đổi thành claim nghiệm thu real-provider.
+Spec review bổ sung tìm thấy hai edge cases: rename+edit chưa xác minh bị gắn COMPLETE, và inference regular↔symlink cùng blob SHA tạo rename sai. Đã sửa bằng PARTIAL cho quan hệ chưa rõ và key file-kind; các regression RED→GREEN ở trên. Compare oversized đã có fallback riêng cho API content; PR resolve có bound metadata riêng và giữ xác minh facts độc lập manifest. Review lượt PR metadata/config/JVM proof không phát hiện lỗi đặc tả mới; các test component không đổi thành claim nghiệm thu real-provider.
 
 Rà lại `618b3ad` độc lập xác nhận file-kind fix giải quyết finding, không phát hiện vấn đề trọng yếu mới. Checklist hiện có 28 PASS-C, 7 PARTIAL, 2 BLOCKED và 1 DOWNSTREAM; vẫn chưa đạt Definition of Done toàn bộ.
 
@@ -180,7 +186,7 @@ Rà lại `618b3ad` độc lập xác nhận file-kind fix giải quyết findin
 | 28 | BLOCKED | External evidence/importer model và fixtures có; chưa có approved S02 import ingress. |
 | 29 | PASS-C | Unknown external remains external/unlinked; HTTP Final Approval fail closed. |
 | 30 | PASS-C | Human append edit giữ AI/external initial origin và revision history qua HTTP fixtures. |
-| 31 | PASS-C | Frozen F3 vectors, invalid Unicode, DB immutable old revision/hash; provider blob SHA riêng. |
+| 31 | PASS-C | Frozen F3 vectors, invalid Unicode, DB immutable old revision/hash; hai format giữ cùng golden hash qua bốn JVM mới; provider blob SHA riêng. |
 | 32 | PASS-C | All revision initiators/contributors được kiểm No Self Final Approval; AI initiator HTTP403. |
 | 33 | PARTIAL | Submit/Staff PASS/Final Approval provenance checks PASS; Publish recheck thuộc LIV-123. |
 | 34 | PASS-C | Final approval HTTP history exact revision/hash/algorithm; DB approval reference exact version. |
@@ -194,7 +200,7 @@ Rà lại `618b3ad` độc lập xác nhận file-kind fix giải quyết findin
 1. **C2-D6 execution boundary:** revision claims đã phát không được receiver đối chiếu quyền hiện hành. Cần approved service-to-service authorization/revision check từ S01 và cách receiver sử dụng. TTL60 và fresh token mỗi request không chứng minh immediate revocation của token đã phát.
 2. **LIV-125 durable job foundation:** nhánh hiện tại không có AnalysisJob/TargetAnalysisFence. `inspect()`/`revalidate()` chỉ đọc, không có local transactional result persistence/caller. Cần nền tương thích rồi gắn adapter, kiểm fence ngay trước durable write và chạy real-stack. Không tự tạo subsystem thứ hai.
 3. **AI/import ingress:** cần producer contract S05/S02 được duyệt để tạo initial version origin và revision evidence qua luồng thật; minimum evidence model không thay actual authority verification.
-4. **Provider/acceptance evidence:** không có credentials/approved fixture để chạy GitHub thật và full real-stack. Exact tree diff đã bổ sung cho divergent/capped comparison; rename+edit chưa xác minh vẫn PARTIAL. PR resolve Compare metadata >256 KiB còn có thể UNAVAILABLE; chưa chứng minh mọi large-PR case trên provider thật.
+4. **Provider/acceptance evidence:** không có credentials/approved fixture để chạy GitHub thật và full real-stack. Exact tree diff đã bổ sung cho divergent/capped comparison; rename+edit chưa xác minh vẫn PARTIAL. PR metadata có bound riêng cấu hình được; vượt bound trả UNAVAILABLE. Chưa chứng minh các scenario trên provider thật.
 
 Kiểm tra lại external state trong lượt tiếp tục 07/12/2026 (chỉ đọc): GitHub `develop` vẫn `1693777450340116d91fd6a71576cc9f28e4ea8d`; branch LIV-127 vẫn `e0162d1b5cd381cecc5f315b4a6f822c2fcc44f1`; chưa có branch LIV-125 trong danh sách remote. [LIV-125](https://huutiense25.atlassian.net/browse/LIV-125) To Do, [LIV-185](https://huutiense25.atlassian.net/browse/LIV-185) Validation, [LIV-186](https://huutiense25.atlassian.net/browse/LIV-186) To Do; không có cập nhật Jira/Confluence. Các nền/contract chặn chưa được thay bằng artifact triển khai mới.
 
@@ -202,7 +208,7 @@ Các điểm này đã lặp qua các lượt triển khai và review; phần s�
 
 ## Commit và bàn giao Git
 
-Test-first commits đứng trước từng production slice; có đúng sáu commit nghiệp vụ `(S)` và các commit contract/migration/build/docs riêng. Các commit `fix` sau lượt test/review được giữ riêng để chỉ rõ nguyên nhân; không rewrite lịch sử che failure. Danh sách dưới đây theo thứ tự đến production fix `618b3ad`, gồm cả hai commit báo cáo trước. Commit cập nhật cuối có subject `docs(LIV-186): update exact tree evidence and remaining acceptance gates`; `git log --reverse 1693777..HEAD --oneline` trả lịch sử đầy đủ tại checkout.
+Test-first commits đứng trước từng production slice; có đúng sáu commit nghiệp vụ `(S)` và các commit contract/migration/build/docs riêng. Các commit `fix` sau lượt test/review được giữ riêng để chỉ rõ nguyên nhân; không rewrite lịch sử che failure. Danh sách dưới đây theo thứ tự đến config refactor `a721d58`, gồm các commit báo cáo trước. Commit cập nhật cuối có subject `docs(LIV-186): record PR metadata configuration and JVM hash evidence`; `git log --reverse 1693777..HEAD --oneline` trả lịch sử đầy đủ tại checkout.
 
 **Push: BLOCKED, chưa push.** Remote đã xác minh là `https://github.com/huutienSE/LivingDocs.git`. Lệnh push thường đúng nhánh `feature/LIV-186-c2-completion` đã bị automatic approval review từ chối trước khi chạy. Lý do: đưa implementation/history của private repository ra GitHub là sensitive source-code egress; reviewer chưa chấp nhận câu cuối “nhớ push code” trong objective file là trusted authorization ghi đè các câu “Không push” phía trên. Không retry/bypass; cần Owner xác nhận trực tiếp rõ nhánh và destination để thử lại.
 
@@ -268,4 +274,10 @@ e22d232 test(LIV-186): cover every file side and propagate partial source eviden
 63b06f0 fix(LIV-186): keep uncertain renames partial and recover oversized compare bodies
 d4cb4fe test(LIV-186): distinguish symlinks from executable file renames
 618b3ad fix(LIV-186): preserve file kinds when matching exact renames
+4bc151e docs(LIV-186): update exact tree evidence and remaining acceptance gates
+995f929 test(LIV-186): pin PR metadata independently of large manifest payloads
+0595b91 fix(LIV-186): resolve verified PR facts independently of manifest coverage
+9fe5b1c config(LIV-186): bound PR snapshot metadata separately from manifest previews
+1cd77cf test(LIV-186): verify typed resource bounds and hash stability across JVM restarts
+a721d58 refactor(LIV-186): bind source evidence limits through typed configuration
 ```
