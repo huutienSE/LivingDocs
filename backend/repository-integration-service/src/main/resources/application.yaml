@@ -42,6 +42,7 @@ livingdocs:
       max-blob-bytes: ${LIVINGDOCS_SOURCE_MAX_BLOB_BYTES:65536}
       max-tree-entries: ${LIVINGDOCS_SOURCE_MAX_TREE_ENTRIES:100000}
       max-tree-response-bytes: ${LIVINGDOCS_SOURCE_MAX_TREE_RESPONSE_BYTES:7000000}
+      max-pr-metadata-response-bytes: ${LIVINGDOCS_SOURCE_MAX_PR_METADATA_RESPONSE_BYTES:7000000}
     security:
       service-issuer: ${LIVINGDOCS_SOURCE_SERVICE_ISSUER:urn:livingdocs:s01}
       service-jwks-uri: ${LIVINGDOCS_SOURCE_SERVICE_JWKS_URI:}
