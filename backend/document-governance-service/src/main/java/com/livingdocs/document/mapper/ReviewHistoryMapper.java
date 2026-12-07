@@ -36,6 +36,8 @@ public interface ReviewHistoryMapper {
     @Mapping(target = "previousRevision", source = "previousRevision")
     @Mapping(target = "newRevision", source = "newRevision")
     @Mapping(target = "contentProvenance", source = "provenance")
+    @Mapping(target = "origin", source = "row.origin")
+    @Mapping(target = "actorRef", source = "row.actorRef")
     ReviewHistoryItem map(ReviewHistoryEntry row, ReviewStage previousStage, ReviewStage newStage,
                           Long previousRevision, Long newRevision, ContentProvenanceView provenance);
 
