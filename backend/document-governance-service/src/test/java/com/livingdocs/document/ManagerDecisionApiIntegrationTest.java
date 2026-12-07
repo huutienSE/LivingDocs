@@ -23,6 +23,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -371,6 +373,32 @@ class ManagerDecisionApiIntegrationTest extends PostgresTestSupport {
         assertThat(approval.path("approvedContentHash").asString())
                 .isEqualTo("8160ea49a71bd6afc22f616124b93fb3a7a79b474d43d6886044d07fb7743855");
         assertThat(approval.path("approvedContentHashAlgorithm").asString()).isEqualTo("LD-CONTENT-v1/SHA-256");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing-ai-initiator", "missing-ai-evidence", "unlinked-external"})
+    void finalApprovalFailsClosedForIncompleteOrAmbiguousProvenance(String scenario) throws Exception {
+        var f = fixture();
+        boolean external = scenario.equals("unlinked-external");
+        String origin = external ? "EXTERNAL_GIT_IMPORT" : "AI_GENERATED";
+        var evidence = external ? Map.of("sourceChangeRef", "s02:change:42", "repositoryConnectionId", f.repository.toString(),
+                "commitSha", SHA_A, "blobSha", SHA_B, "sourcePath", "docs/design.md", "externalActorRef", "github:42",
+                "importerIdentityId", f.author.toString())
+                : Map.of("aiExecutionRef", "s05:execution:42", "provider", "fixture", "model", "fixture-model",
+                "modelVersion", "v1", "promptVersion", "p1", "configVersion", "c1");
+        execute("UPDATE document.document_versions SET origin=? WHERE document_version_id=?", origin, f.version);
+        execute("""
+                UPDATE document.content_revisions SET origin=?,actor_kind=?,actor_ref=?,editor_identity_id=NULL,
+                  initiated_by_identity_id=?,human_contributors=CAST(? AS jsonb),provenance_evidence=CAST(? AS jsonb),identity_verified=?
+                WHERE document_version_id=?
+                """, origin, external ? "EXTERNAL_PRINCIPAL" : "AI_EXECUTION", external ? "github:42" : "s05:execution:42",
+                scenario.equals("missing-ai-initiator") ? null : f.author,
+                scenario.equals("missing-ai-initiator") ? "[]" : "[\"" + f.author + "\"]",
+                scenario.equals("missing-ai-evidence") ? "{}" : json.writeValueAsString(evidence), !external, f.version);
+        String before = snapshot(f.version);
+        problem(decide(f.version, token(f.manager), "{\"decision\":\"FINAL_APPROVE\"}",
+                scenario, VersionEtags.format(f.version, 0)), 409, "PROVENANCE_INCOMPLETE");
+        assertThat(snapshot(f.version)).isEqualTo(before);
     }
 
     @Test
