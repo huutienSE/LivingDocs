@@ -244,6 +244,20 @@ class GitHubSourceClientTests {
         assertEquals("old.sh", result.files().getFirst().previousPath());
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"100644,120000", "100755,120000", "120000,100644", "120000,100755"})
+    void equalBlobBytesDoNotInventARenameBetweenRegularFilesAndSymlinks(String oldMode, String newMode) {
+        expectComparison("c".repeat(40), "[]");
+        expectCommitTree(SHA, "d".repeat(40));
+        expectCommitTree(MERGE_SHA, "e".repeat(40));
+        expectTree("d".repeat(40), false, treeEntry("old", "blob", oldMode, "1".repeat(40)));
+        expectTree("e".repeat(40), false, treeEntry("new", "blob", newMode, "1".repeat(40)));
+        var result = github.compare(access, SHA, MERGE_SHA);
+        assertFalse(result.complete());
+        assertEquals(List.of("new:added", "old:removed"),
+                result.files().stream().map(file -> file.path() + ":" + file.status()).toList());
+    }
+
     @Test
     void unverifiedRenameWithChangedContentRemainsPartialWithBothPaths() {
         expectComparison("c".repeat(40), "[]");
