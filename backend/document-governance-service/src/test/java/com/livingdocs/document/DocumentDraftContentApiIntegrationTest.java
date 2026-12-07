@@ -186,7 +186,7 @@ class DocumentDraftContentApiIntegrationTest extends PostgresTestSupport {
         execute("UPDATE document.document_versions SET state='NEEDS_REVALIDATION' WHERE document_version_id=?", draft.id());
         problem(patch(draft, creator, tag, body("Edit")), 409, "STATE_TRANSITION_FORBIDDEN");
         execute("UPDATE document.document_versions SET state='DRAFT' WHERE document_version_id=?", draft.id());
-        execute("UPDATE document.content_revisions SET content_text=NULL, content_format=NULL WHERE document_version_id=?", draft.id());
+        ProvenanceTestFixtures.legacy(draft.id());
         problem(patch(draft, creator, tag, body("Edit")), 409, "EDIT_SNAPSHOT_UNAVAILABLE");
         execute("UPDATE document.documents SET repository_connection_id=NULL WHERE document_id=?", creator.document());
         problem(patch(draft, creator, tag, body("Edit")), 503, "AUTHORIZATION_UNAVAILABLE");
