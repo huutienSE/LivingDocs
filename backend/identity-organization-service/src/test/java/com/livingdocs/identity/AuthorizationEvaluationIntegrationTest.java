@@ -437,10 +437,10 @@ class AuthorizationEvaluationIntegrationTest {
         when(binding.lookup(tenant, workspace, repository)).thenThrow(new RepositoryBindingClient.Unavailable());
         mvc.perform(requestSourceToken("s04", request)).andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.data.accessToken").doesNotExist());
-        when(binding.lookup(tenant, workspace, repository)).thenAnswer(invocation -> {
+        org.mockito.Mockito.doAnswer(invocation -> {
             admin().update("UPDATE identity.repository_grants SET status='REVOKED', ended_at=now() WHERE tenant_id=?", tenant);
             return new RepositoryBindingClient.BindingEvidence(tenant, workspace, repository, "ACTIVE", 1, Instant.now());
-        });
+        }).when(binding).lookup(tenant, workspace, repository);
         expectResolveDenied("s04", request);
     }
 
