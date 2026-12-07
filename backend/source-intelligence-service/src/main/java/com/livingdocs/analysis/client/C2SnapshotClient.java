@@ -3,12 +3,15 @@ package com.livingdocs.analysis.client;
 import com.livingdocs.analysis.client.C2HttpModels.*;
 import com.livingdocs.analysis.config.C2Properties;
 import com.livingdocs.analysis.model.C2Models.*;
+import com.livingdocs.analysis.mapper.C2RequestMapper;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Base64;
 import java.util.List;
+import java.util.UUID;
+import org.slf4j.MDC;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.core.ParameterizedTypeReference;
@@ -26,9 +29,11 @@ import org.springframework.web.client.RestClientResponseException;
 public class C2SnapshotClient {
     private final C2Properties properties;
     private final RestClient http;
+    private final C2RequestMapper mapper;
 
-    public C2SnapshotClient(C2Properties properties) {
+    public C2SnapshotClient(C2Properties properties, C2RequestMapper mapper) {
         this.properties=properties;
+        this.mapper=mapper;
         for(URI uri:List.of(properties.getIdentityBaseUrl(),properties.getRepositoryBaseUrl(),properties.getDocumentBaseUrl())) {
             boolean loopback=List.of("localhost","127.0.0.1","[::1]","::1").contains(uri.getHost());
             if(uri.getHost()==null || uri.getUserInfo()!=null || uri.getQuery()!=null || uri.getFragment()!=null
@@ -47,7 +52,7 @@ public class C2SnapshotClient {
 
     public Snapshot resolve(Target target) {
         return authorized(target,"source:resolve","/internal/v1/source/resolve",properties.getRepositoryBaseUrl(),
-                new ResolveRequest(target.getRepositoryConnectionId(),target.getTargetKind(),target.getTargetRef(),target.getExpectedHeadSha()),
+                mapper.resolve(target),
                 Snapshot.class,"SOURCE_RESOLVED");
     }
 
@@ -67,7 +72,7 @@ public class C2SnapshotClient {
 
     public MappingPage mapping(Target target,List<String> paths,int page) {
         return authorized(target,"document-mapping:lookup","/internal/v1/documents/source-links/lookup",properties.getDocumentBaseUrl(),
-                new MappingRequest(target.getTenantId(),target.getWorkspaceId(),target.getRepositoryConnectionId(),paths,page,100),
+                mapper.mapping(target,paths,page),
                 MappingPage.class,"DOCUMENT_SOURCE_LINKS_MATCHED");
     }
 
@@ -77,13 +82,7 @@ public class C2SnapshotClient {
     }
 
     private ContentRequest request(Target target,Snapshot snapshot,String mode,int page) {
-        ContentRequest request=new ContentRequest();
-        request.setRepositoryConnectionId(target.getRepositoryConnectionId());request.setTargetKind(target.getTargetKind());
-        request.setTargetRef(target.getTargetRef());request.setHeadSha(snapshot.getResolvedSha());
-        request.setBaseSha("PR".equals(target.getTargetKind())?snapshot.getBaseSha():target.getBranchBaseSha());
-        request.setConfigRevision(snapshot.getConfigRevision());request.setTargetGeneration(snapshot.getTargetGeneration());
-        request.setSnapshotFingerprint(snapshot.getSnapshotFingerprint());request.setMode(mode);request.setPage(page);request.setSize(100);
-        return request;
+        return mapper.content(target,snapshot,mode,page);
     }
 
     private <T> T authorized(Target target,String operation,String path,URI base,Object body,Class<T> type,String code) {
@@ -95,20 +94,23 @@ public class C2SnapshotClient {
         } catch(java.io.IOException unavailable) {throw new DependencyFailure(Outcome.UNAVAILABLE);}
         String basic=Base64.getEncoder().encodeToString(("s03:"+secret).getBytes(StandardCharsets.UTF_8));
         String audience=operation.equals("document-mapping:lookup")?"livingdocs-s04-internal":"livingdocs-s02-internal";
+        String correlation=MDC.get("correlationId");
+        if(correlation==null||!correlation.matches("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}"))correlation=UUID.randomUUID().toString();
         Token token=post(properties.getIdentityBaseUrl().resolve("/internal/v1/auth/service-tokens"),
-                new TokenRequest(audience,operation,"POST",path,target.getTenantId(),target.getWorkspaceId(),target.getRepositoryConnectionId()),
-                Token.class,"Basic "+basic,"SERVICE_TOKEN_ISSUED");
+                mapper.token(target,audience,operation,path),
+                Token.class,"Basic "+basic,"SERVICE_TOKEN_ISSUED",correlation);
         if(token.getAccessToken()==null || token.getAccessToken().isBlank() || !"Bearer".equals(token.getTokenType())
                 || token.getExpiresIn()==null || token.getExpiresIn()<=0 || token.getExpiresIn()>60) throw new DependencyFailure(Outcome.INCONCLUSIVE);
-        return post(base.resolve(path),body,type,"Bearer "+token.getAccessToken(),code);
+        return post(base.resolve(path),body,type,"Bearer "+token.getAccessToken(),code,correlation);
     }
 
-    private <T> T post(URI uri,Object request,Class<T> type,String authorization,String code) {
+    private <T> T post(URI uri,Object request,Class<T> type,String authorization,String code,String correlation) {
         try {
             ParameterizedTypeReference<Envelope<T>> envelope=ParameterizedTypeReference.forType(
                     ResolvableType.forClassWithGenerics(Envelope.class,type).getType());
             Envelope<T> response=http.post().uri(uri).contentType(MediaType.APPLICATION_JSON)
-                    .header("Authorization",authorization).body(request).retrieve().body(envelope);
+                    .header("Authorization",authorization).header("X-Correlation-ID",correlation)
+                    .body(request).retrieve().body(envelope);
             if(response==null || !code.equals(response.getCode()) || response.getData()==null) throw new DependencyFailure(Outcome.INCONCLUSIVE);
             return response.getData();
         } catch(RestClientResponseException failure) {
