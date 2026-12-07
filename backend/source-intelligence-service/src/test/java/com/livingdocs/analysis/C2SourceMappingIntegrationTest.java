@@ -3,6 +3,7 @@ package com.livingdocs.analysis;
 import com.livingdocs.analysis.client.C2SnapshotClient;
 import com.livingdocs.analysis.config.C2Properties;
 import com.livingdocs.analysis.model.C2Models;
+import com.livingdocs.analysis.mapper.C2RequestMapper;
 import com.livingdocs.analysis.service.impl.SourceMappingServiceImpl;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.MDC;
+import org.mapstruct.factory.Mappers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
@@ -49,7 +51,7 @@ class C2SourceMappingIntegrationTest {
         properties.setIdentityBaseUrl(base); properties.setRepositoryBaseUrl(base); properties.setDocumentBaseUrl(base);
         properties.setSecretPath(secret); properties.setAllowInsecureLoopback(true);
         properties.setTimeout(Duration.ofSeconds(5)); properties.setMaxPages(10);
-        service=new SourceMappingServiceImpl(new C2SnapshotClient(properties));
+        service=new SourceMappingServiceImpl(new C2SnapshotClient(properties,Mappers.getMapper(C2RequestMapper.class)));
     }
     @AfterEach void close() throws Exception {server.stop(0); Files.deleteIfExists(secret);}
 
