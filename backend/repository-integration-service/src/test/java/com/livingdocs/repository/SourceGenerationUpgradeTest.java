@@ -22,11 +22,11 @@ class SourceGenerationUpgradeTest {
             UUID[] tenants={UUID.randomUUID(),UUID.randomUUID()};
             try(var admin=DriverManager.getConnection(database.getJdbcUrl(),"postgres","test-only");var sql=admin.createStatement()) {
                 for(int i=0;i<2;i++) {
-                    UUID github=UUID.randomUUID(),connection=UUID.randomUUID();
+                    UUID github=UUID.randomUUID(),connection=UUID.randomUUID(),workspace=UUID.randomUUID();
                     sql.execute("INSERT INTO repository.github_connections(github_connection_id,tenant_id,external_installation_ref,credential_ref,status) VALUES ('"+github+"','"+tenants[i]+"','42','fixture','CONNECTED')");
-                    sql.execute("INSERT INTO repository.repository_connections(repository_connection_id,tenant_id,workspace_id,github_connection_id,external_repo_id) VALUES ('"+connection+"','"+tenants[i]+"','"+UUID.randomUUID()+"','"+github+"','100')");
+                    sql.execute("INSERT INTO repository.repository_connections(repository_connection_id,tenant_id,workspace_id,github_connection_id,external_repo_id) VALUES ('"+connection+"','"+tenants[i]+"','"+workspace+"','"+github+"','100')");
                     sql.execute("INSERT INTO repository.source_target_heads(tenant_id,workspace_id,repository_connection_id,target_kind,target_ref,authority_repository_id,head_state,source_repository_id,head_sha,observation_version,source_revision,target_generation) VALUES ('"
-                            +tenants[i]+"','"+UUID.randomUUID()+"','"+connection+"','BRANCH','refs/heads/main','100','PRESENT','100','"+"a".repeat(40)+"',"
+                            +tenants[i]+"','"+workspace+"','"+connection+"','BRANCH','refs/heads/main','100','PRESENT','100','"+"a".repeat(40)+"',"
                             +(i==0?"4,3,7":"9,9,4")+")");
                 }
             }

@@ -147,7 +147,12 @@ class SourceValidationServiceTests {
     @Test
     void prCanUseAnAuthorizedForkAndAcceptUppercaseExpectedSha() {
         var request = new SourceValidationRequest(REPO, TargetKind.PR, "42", SHA.toUpperCase(), CONFIG);
-        stubObserved(request, commit(123456L, 123457L, SHA));
+        var observation = commit(123456L, 123457L, SHA);
+        when(observation.getBaseRef()).thenReturn("refs/heads/main");
+        when(observation.getHeadRef()).thenReturn("refs/heads/topic");
+        when(observation.getBaseSha()).thenReturn("b".repeat(40));
+        when(observation.getMergeBaseSha()).thenReturn("c".repeat(40));
+        stubObserved(request, observation);
         stubAccepted(request);
         assertEquals(ValidationReason.CURRENT, service.validate(SCOPE, request).reason());
     }
