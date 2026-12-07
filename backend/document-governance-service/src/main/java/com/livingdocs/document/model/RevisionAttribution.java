@@ -1,5 +1,6 @@
 package com.livingdocs.document.model;
 
+import com.livingdocs.document.exception.ProvenanceIncompleteException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -17,7 +18,7 @@ public class RevisionAttribution {
     private final boolean identityVerified;
 
     public static RevisionAttribution human(UUID identity) {
-        if (identity == null) throw new IllegalArgumentException("Human identity required");
+        if (identity == null) throw new ProvenanceIncompleteException();
         return new RevisionAttribution(ContentOrigin.HUMAN_AUTHORED, ContentActorKind.IDENTITY,
                 identity.toString(), identity, List.of(identity), Map.of(), true);
     }
@@ -50,7 +51,7 @@ public class RevisionAttribution {
                 require(actorKind == ContentActorKind.SYSTEM_OPERATION);
                 references("operationRef");
             }
-            case UNVERIFIED -> throw new IllegalArgumentException("Unverified provenance");
+            case UNVERIFIED -> throw new ProvenanceIncompleteException();
         }
     }
 
@@ -58,6 +59,6 @@ public class RevisionAttribution {
         for (String name : names) require(evidence.get(name) != null && !evidence.get(name).isBlank());
     }
     private static void require(boolean condition) {
-        if (!condition) throw new IllegalArgumentException("Incomplete revision attribution");
+        if (!condition) throw new ProvenanceIncompleteException();
     }
 }

@@ -396,7 +396,14 @@ public final class GitHubSourceClient {
         private final Long byteSize;
         private final String availability;
     }
-    public record ExactBlob(String path, String blobSha, String content, long byteSize, String availability) {}
+    @lombok.Value
+    public static class ExactBlob {
+        private final String path;
+        private final String blobSha;
+        private final String content;
+        private final long byteSize;
+        private final String availability;
+    }
     public record ChangedFile(String path, String previousPath, String status) {}
     public record Comparison(String baseSha, String headSha, String mergeBaseSha, boolean complete,
                              List<ChangedFile> files) {}

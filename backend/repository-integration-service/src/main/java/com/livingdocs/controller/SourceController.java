@@ -103,11 +103,7 @@ public class SourceController {
     public ResponseEntity<SuccessResponse<SourceContentService.Result>> content(
             @Valid @RequestBody SourceContentHttpRequest body, SourceServiceAuthentication identity) {
         checkTarget(body.getTargetKind(), body.getTargetRef());
-        var request = new SourceContentService.Request(body.getRepositoryConnectionId(),
-                body.getTargetKind().toDomain(), body.getTargetRef(), body.getHeadSha(), body.getBaseSha(),
-                body.getMode(), body.getPage(), body.getSize(), body.getBeforePath(), body.getAfterPath(),
-                body.getTargetGeneration(), body.getConfigRevision(), body.getSnapshotFingerprint(),
-                body.getBeforeBlobSha(), body.getAfterBlobSha());
+        var request = mapper.toDomain(body);
         var result = content.read(identity.authorize(request.repositoryConnectionId()), request);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(SuccessResponse.of(SuccessCode.SOURCE_CONTENT_READ, result));

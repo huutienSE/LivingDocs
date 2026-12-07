@@ -81,12 +81,12 @@ public class SourceContentServiceImpl implements SourceContentService {
                 if (request.beforePath() != null) {
                     requireBlob(request.beforeBlobSha(), base);
                     before = github.readBlobBySha(githubAccess, base.getBlobSha(), beforePath);
-                    complete &= "AVAILABLE".equals(before.availability());
+                    complete &= "AVAILABLE".equals(before.getAvailability());
                 }
                 if (request.afterPath() != null) {
                     requireBlob(request.afterBlobSha(), next);
                     after = github.readBlobBySha(githubAccess, next.getBlobSha(), file.path());
-                    complete &= "AVAILABLE".equals(after.availability());
+                    complete &= "AVAILABLE".equals(after.getAvailability());
                 }
             }
         }

@@ -6,6 +6,7 @@ import com.livingdocs.model.SourceResolveRequest;
 import com.livingdocs.model.SourceResolveResult;
 import com.livingdocs.model.SourceValidationRequest;
 import com.livingdocs.model.SourceValidationResult;
+import com.livingdocs.service.SourceContentService;
 import java.util.UUID;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -13,6 +14,9 @@ import org.mapstruct.ReportingPolicy;
 
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.ERROR)
 public interface SourceHttpMapper {
+    @Mapping(target = "targetKind", expression = "java(request.getTargetKind().toDomain())")
+    SourceContentService.Request toDomain(SourceContentHttpRequest request);
+
     default SourceResolveRequest toDomain(SourceResolveHttpRequest request) {
         return new SourceResolveRequest(UUID.fromString(request.getRepositoryConnectionId()), request.getTargetKind().toDomain(),
                 request.getTargetRef(), request.getExplicitSha());
