@@ -203,7 +203,8 @@ public class S01RepositoryConnectAuthorityClient implements S01RepositoryConnect
             if ("DENY".equals(decision)) {
                 throw new RepositoryConnectionException(RepositoryConnectionError.FORBIDDEN_SCOPE);
             }
-            if (!"ALLOW".equals(decision) || !data.path("reasonCode").isNull()) {
+            JsonNode reasonCode = data.path("reasonCode");
+            if (!"ALLOW".equals(decision) || (!reasonCode.isMissingNode() && !reasonCode.isNull())) {
                 throw unavailable();
             }
             return new S01RepositoryConnectAuthorization(

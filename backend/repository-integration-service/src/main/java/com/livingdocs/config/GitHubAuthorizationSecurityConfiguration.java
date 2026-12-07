@@ -60,7 +60,6 @@ public class GitHubAuthorizationSecurityConfiguration {
     SecurityFilterChain repositoryConnectionSecurity(HttpSecurity http, GitHubAuthorizationProperties authProps,
                                                      RepositoryConnectionProperties repoProps,
                                                      RepositoryConnectionProblems problems,
-                                                     GitHubAuthorizationProblems authProblems,
                                                      GitHubAuthorizationIo io) throws Exception {
         var requestSecurityContext = new org.springframework.security.web.context.RequestAttributeSecurityContextRepository();
         http.securityMatcher("/api/v1/workspaces/*/repository-connections")
@@ -83,7 +82,7 @@ public class GitHubAuthorizationSecurityConfiguration {
                             }
                         })
                         .authenticationEntryPoint((r, s, x) -> problems.write(RepositoryConnectionError.UNAUTHENTICATED, r, s)));
-        http.addFilterAfter(new RepositoryConnectionRequestFilter(problems, authProblems, authProps, io), AuthorizationFilter.class);
+        http.addFilterAfter(new RepositoryConnectionRequestFilter(problems, authProps, io), AuthorizationFilter.class);
         http.addFilterBefore(new com.livingdocs.security.GitHubAuthorizationDeadlineFilter(
                 repoProps.getRequestTimeout(),
                 (r, s) -> problems.write(RepositoryConnectionError.GITHUB_VERIFICATION_UNAVAILABLE, r, s)),

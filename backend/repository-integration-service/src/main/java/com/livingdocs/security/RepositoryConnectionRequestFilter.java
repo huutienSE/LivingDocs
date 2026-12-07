@@ -4,7 +4,6 @@ import com.livingdocs.client.GitHubAuthorizationIo;
 import com.livingdocs.config.GitHubAuthorizationProperties;
 import com.livingdocs.dto.request.GitHubAuthorizationQuery;
 import com.livingdocs.exception.GitHubAuthorizationException;
-import com.livingdocs.exception.GitHubAuthorizationProblems;
 import com.livingdocs.exception.RepositoryConnectionException;
 import com.livingdocs.exception.RepositoryConnectionProblems;
 import com.livingdocs.model.RepositoryConnectionError;
@@ -28,7 +27,6 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
     private final GitHubAuthorizationBodyGuard bodyGuard;
 
     public RepositoryConnectionRequestFilter(RepositoryConnectionProblems problems,
-                                             GitHubAuthorizationProblems authProblems,
                                              GitHubAuthorizationProperties authConfig,
                                              GitHubAuthorizationIo io) {
         this.problems = problems;
