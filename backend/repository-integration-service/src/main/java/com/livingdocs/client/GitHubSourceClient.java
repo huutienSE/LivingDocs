@@ -260,7 +260,14 @@ public final class GitHubSourceClient {
 
     /** Compare is sufficient only for an uncapped ancestor diff; otherwise walk the two pinned trees. */
     public Comparison compare(RepositoryAccess access, String baseSha, String headSha) {
-        Comparison preview = readComparison(access, baseSha, headSha);
+        Comparison preview;
+        try {
+            preview = readComparison(access, baseSha, headSha);
+        } catch (SourceApiException failure) {
+            if (failure.getUnavailableReason() != UnavailableReason.GITHUB_RESPONSE_TOO_LARGE) throw failure;
+            // The caller pins base/head independently. Unknown merge-base metadata is never fabricated.
+            preview = new Comparison(normalizeSha(baseSha), normalizeSha(headSha), null, false, List.of());
+        }
         if (preview.complete() && preview.baseSha().equals(preview.mergeBaseSha())) return preview;
         return compareTrees(access, preview);
     }
@@ -353,7 +360,9 @@ public final class GitHubSourceClient {
         removed.keySet().forEach(path -> changed.add(new ChangedFile(path, null, "removed")));
         added.keySet().forEach(path -> changed.add(new ChangedFile(path, null, "added")));
         changed.sort(Comparator.comparing(ChangedFile::path));
-        return new Comparison(preview.baseSha(), preview.headSha(), preview.mergeBaseSha(), true, List.copyOf(changed));
+        // Different old/new objects may be a rename with edits. Keep both paths, but do not certify unverified metadata.
+        boolean complete = removed.isEmpty() || added.isEmpty();
+        return new Comparison(preview.baseSha(), preview.headSha(), preview.mergeBaseSha(), complete, List.copyOf(changed));
     }
 
     private String commitTree(RepositoryAccess access, String commit) {
@@ -403,14 +412,17 @@ public final class GitHubSourceClient {
 
     private static boolean tree(TreeEntry entry) { return entry != null && "tree".equals(entry.getType()); }
 
-    private static Map<TreeEntry, List<String>> pathsByObject(Map<String, TreeEntry> entries) {
-        var result = new HashMap<TreeEntry, List<String>>();
-        entries.forEach((path, object) -> result.computeIfAbsent(object, ignored -> new ArrayList<>()).add(path));
+    private static Map<ObjectIdentity, List<String>> pathsByObject(Map<String, TreeEntry> entries) {
+        var result = new HashMap<ObjectIdentity, List<String>>();
+        entries.forEach((path, object) -> result.computeIfAbsent(new ObjectIdentity(object.getType(), object.getSha()),
+                ignored -> new ArrayList<>()).add(path));
         return result;
     }
 
     @lombok.Value
     private static class TreeEntry { private final String type; private final String mode; private final String sha; }
+    @lombok.Value
+    private static class ObjectIdentity { private final String type; private final String sha; }
     @lombok.Value
     private static class TreePair { private final String prefix; private final String before; private final String after; }
     private static class TreeBudget {
