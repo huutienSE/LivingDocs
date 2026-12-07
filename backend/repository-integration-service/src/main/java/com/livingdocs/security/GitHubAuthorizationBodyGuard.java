@@ -38,6 +38,12 @@ public final class GitHubAuthorizationBodyGuard {
         if (request.getContentLengthLong() > 4096) throw new GitHubAuthorizationException(GitHubAuthorizationError.PAYLOAD_TOO_LARGE);
         var input = request.getInputStream();
         if (request.getContentLengthLong() == 0 || input.isFinished()) return cached(request, new byte[0]);
+        if (!request.isAsyncSupported()) {
+            byte[] bytes = input.readNBytes(4097);
+            if (bytes.length > 4096) throw new GitHubAuthorizationException(GitHubAuthorizationError.PAYLOAD_TOO_LARGE);
+            request.setAttribute(JSON_BODY, bytes);
+            return cached(request, bytes);
+        }
         begin(request, response, input, true);
         return null;
     }

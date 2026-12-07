@@ -204,7 +204,11 @@ public class GitHubRepositoryEvidenceVerifierImpl implements GitHubRepositoryEvi
     }
 
     private static boolean hasAtLeastRead(Map<String, String> granted, String permission) {
-        Integer level = PERMISSION_LEVEL.get(granted.get(permission));
+        String levelName = granted.get(permission);
+        if (levelName == null) {
+            return false;
+        }
+        Integer level = PERMISSION_LEVEL.get(levelName);
         return level != null && level >= 1;
     }
 

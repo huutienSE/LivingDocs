@@ -102,37 +102,556 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/RepositoryConnectionProblem400"
+            "description": "Malformed request, invalid UUID/decimal ID/page format, or unknown field.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RepositoryConnectionProblem"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "INVALID_REQUEST"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "x-error-codes": [
+              "INVALID_REQUEST"
+            ]
           },
           "401": {
-            "$ref": "#/components/responses/RepositoryConnectionProblem401"
+            "description": "Missing or invalid LivingDocs User JWT.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                }
+              },
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "Bearer"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RepositoryConnectionProblem"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ]
           },
           "403": {
-            "$ref": "#/components/responses/RepositoryConnectionProblem403"
+            "description": "S01 denies REPOSITORY_CONNECT, actor lacks Workspace permission, or installation lacks required GitHub permissions.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RepositoryConnectionProblem"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "FORBIDDEN_SCOPE",
+                            "GITHUB_INSUFFICIENT_PERMISSIONS"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "x-error-codes": [
+              "FORBIDDEN_SCOPE",
+              "GITHUB_INSUFFICIENT_PERMISSIONS"
+            ]
           },
           "404": {
-            "$ref": "#/components/responses/RepositoryConnectionProblem404"
+            "description": "Workspace or GitHub authorization context not found in the authorized scope.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RepositoryConnectionProblem"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "WORKSPACE_NOT_FOUND",
+                            "AUTHORIZATION_CONTEXT_NOT_FOUND"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "x-error-codes": [
+              "WORKSPACE_NOT_FOUND",
+              "AUTHORIZATION_CONTEXT_NOT_FOUND"
+            ]
           },
           "405": {
-            "$ref": "#/components/responses/RepositoryConnectionProblem405"
+            "description": "HTTP method is not supported on this endpoint.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                }
+              },
+              "Allow": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "POST"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RepositoryConnectionProblem"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "METHOD_NOT_ALLOWED"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "x-error-codes": [
+              "METHOD_NOT_ALLOWED"
+            ]
           },
           "406": {
-            "$ref": "#/components/responses/RepositoryConnectionProblem406"
+            "description": "Requested response media type is unsupported.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RepositoryConnectionProblem"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_ACCEPTABLE"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "x-error-codes": [
+              "NOT_ACCEPTABLE"
+            ]
           },
           "409": {
-            "$ref": "#/components/responses/RepositoryConnectionProblem409"
+            "description": "Context invalid/stale, discovery selection changed, installation suspended, repository ID mismatch, or conflicting existing connection.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RepositoryConnectionProblem"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "AUTHORIZATION_CONTEXT_EXPIRED",
+                            "AUTHORIZATION_CONTEXT_CONSUMED",
+                            "AUTHORIZATION_CONTEXT_NOT_READY",
+                            "AUTHORIZATION_CONFIGURATION_CHANGED",
+                            "GITHUB_REAUTHORIZATION_REQUIRED",
+                            "INSTALLATION_SELECTION_CHANGED",
+                            "REPOSITORY_SELECTION_CHANGED",
+                            "GITHUB_INSTALLATION_SUSPENDED",
+                            "REPOSITORY_IDENTITY_MISMATCH",
+                            "REPOSITORY_CONNECTION_CONFLICT"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "x-error-codes": [
+              "AUTHORIZATION_CONTEXT_EXPIRED",
+              "AUTHORIZATION_CONTEXT_CONSUMED",
+              "AUTHORIZATION_CONTEXT_NOT_READY",
+              "AUTHORIZATION_CONFIGURATION_CHANGED",
+              "GITHUB_REAUTHORIZATION_REQUIRED",
+              "INSTALLATION_SELECTION_CHANGED",
+              "REPOSITORY_SELECTION_CHANGED",
+              "GITHUB_INSTALLATION_SUSPENDED",
+              "REPOSITORY_IDENTITY_MISMATCH",
+              "REPOSITORY_CONNECTION_CONFLICT"
+            ]
           },
           "413": {
-            "$ref": "#/components/responses/RepositoryConnectionProblem413"
+            "description": "Request body exceeds maximum allowed size.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RepositoryConnectionProblem"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "PAYLOAD_TOO_LARGE"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "x-error-codes": [
+              "PAYLOAD_TOO_LARGE"
+            ]
           },
           "415": {
-            "$ref": "#/components/responses/RepositoryConnectionProblem415"
+            "description": "Request Content-Type must be application/json.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RepositoryConnectionProblem"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNSUPPORTED_MEDIA_TYPE"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "x-error-codes": [
+              "UNSUPPORTED_MEDIA_TYPE"
+            ]
           },
           "500": {
-            "$ref": "#/components/responses/RepositoryConnectionProblem500"
+            "description": "Unexpected internal failure; no raw upstream details.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RepositoryConnectionProblem"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "INTERNAL_ERROR"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "x-error-codes": [
+              "INTERNAL_ERROR"
+            ]
           },
           "503": {
-            "$ref": "#/components/responses/RepositoryConnectionProblem503"
+            "description": "User token trust, S01 authorization, GitHub verification, secret store, or S02 persistence unavailable within deadline.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Correlation-ID": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RepositoryConnectionProblem"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "USER_TOKEN_TRUST_UNAVAILABLE",
+                            "AUTHORIZATION_SERVICE_UNAVAILABLE",
+                            "GITHUB_VERIFICATION_UNAVAILABLE",
+                            "REPOSITORY_PERSISTENCE_UNAVAILABLE"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "x-error-codes": [
+              "USER_TOKEN_TRUST_UNAVAILABLE",
+              "AUTHORIZATION_SERVICE_UNAVAILABLE",
+              "GITHUB_VERIFICATION_UNAVAILABLE",
+              "REPOSITORY_PERSISTENCE_UNAVAILABLE"
+            ]
           }
         }
       }
@@ -316,560 +835,6 @@
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
           }
         }
-      }
-    },
-    "responses": {
-      "RepositoryConnectionProblem400": {
-        "description": "Malformed request, invalid UUID/decimal ID/page format, or unknown field.",
-        "headers": {
-          "Cache-Control": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "no-store"
-              ]
-            }
-          },
-          "X-Correlation-ID": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
-            }
-          }
-        },
-        "content": {
-          "application/problem+json": {
-            "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/RepositoryConnectionProblem"
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "INVALID_REQUEST"
-                      ]
-                    }
-                  }
-                }
-              ]
-            }
-          }
-        },
-        "x-error-codes": [
-          "INVALID_REQUEST"
-        ]
-      },
-      "RepositoryConnectionProblem401": {
-        "description": "Missing or invalid LivingDocs User JWT.",
-        "headers": {
-          "Cache-Control": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "no-store"
-              ]
-            }
-          },
-          "X-Correlation-ID": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
-            }
-          },
-          "WWW-Authenticate": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "Bearer"
-              ]
-            }
-          }
-        },
-        "content": {
-          "application/problem+json": {
-            "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/RepositoryConnectionProblem"
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "UNAUTHENTICATED"
-                      ]
-                    }
-                  }
-                }
-              ]
-            }
-          }
-        },
-        "x-error-codes": [
-          "UNAUTHENTICATED"
-        ]
-      },
-      "RepositoryConnectionProblem403": {
-        "description": "S01 denies REPOSITORY_CONNECT, actor lacks Workspace permission, or installation lacks required GitHub permissions.",
-        "headers": {
-          "Cache-Control": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "no-store"
-              ]
-            }
-          },
-          "X-Correlation-ID": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
-            }
-          }
-        },
-        "content": {
-          "application/problem+json": {
-            "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/RepositoryConnectionProblem"
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "FORBIDDEN_SCOPE",
-                        "GITHUB_INSUFFICIENT_PERMISSIONS"
-                      ]
-                    }
-                  }
-                }
-              ]
-            }
-          }
-        },
-        "x-error-codes": [
-          "FORBIDDEN_SCOPE",
-          "GITHUB_INSUFFICIENT_PERMISSIONS"
-        ]
-      },
-      "RepositoryConnectionProblem404": {
-        "description": "Workspace or GitHub authorization context not found in the authorized scope.",
-        "headers": {
-          "Cache-Control": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "no-store"
-              ]
-            }
-          },
-          "X-Correlation-ID": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
-            }
-          }
-        },
-        "content": {
-          "application/problem+json": {
-            "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/RepositoryConnectionProblem"
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "WORKSPACE_NOT_FOUND",
-                        "AUTHORIZATION_CONTEXT_NOT_FOUND"
-                      ]
-                    }
-                  }
-                }
-              ]
-            }
-          }
-        },
-        "x-error-codes": [
-          "WORKSPACE_NOT_FOUND",
-          "AUTHORIZATION_CONTEXT_NOT_FOUND"
-        ]
-      },
-      "RepositoryConnectionProblem405": {
-        "description": "HTTP method is not supported on this endpoint.",
-        "headers": {
-          "Cache-Control": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "no-store"
-              ]
-            }
-          },
-          "X-Correlation-ID": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
-            }
-          },
-          "Allow": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "POST"
-              ]
-            }
-          }
-        },
-        "content": {
-          "application/problem+json": {
-            "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/RepositoryConnectionProblem"
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "METHOD_NOT_ALLOWED"
-                      ]
-                    }
-                  }
-                }
-              ]
-            }
-          }
-        },
-        "x-error-codes": [
-          "METHOD_NOT_ALLOWED"
-        ]
-      },
-      "RepositoryConnectionProblem406": {
-        "description": "Requested response media type is unsupported.",
-        "headers": {
-          "Cache-Control": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "no-store"
-              ]
-            }
-          },
-          "X-Correlation-ID": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
-            }
-          }
-        },
-        "content": {
-          "application/problem+json": {
-            "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/RepositoryConnectionProblem"
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "NOT_ACCEPTABLE"
-                      ]
-                    }
-                  }
-                }
-              ]
-            }
-          }
-        },
-        "x-error-codes": [
-          "NOT_ACCEPTABLE"
-        ]
-      },
-      "RepositoryConnectionProblem409": {
-        "description": "Context invalid/stale, discovery selection changed, installation suspended, repository ID mismatch, or conflicting existing connection.",
-        "headers": {
-          "Cache-Control": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "no-store"
-              ]
-            }
-          },
-          "X-Correlation-ID": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
-            }
-          }
-        },
-        "content": {
-          "application/problem+json": {
-            "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/RepositoryConnectionProblem"
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "AUTHORIZATION_CONTEXT_EXPIRED",
-                        "AUTHORIZATION_CONTEXT_CONSUMED",
-                        "AUTHORIZATION_CONTEXT_NOT_READY",
-                        "AUTHORIZATION_CONFIGURATION_CHANGED",
-                        "GITHUB_REAUTHORIZATION_REQUIRED",
-                        "INSTALLATION_SELECTION_CHANGED",
-                        "REPOSITORY_SELECTION_CHANGED",
-                        "GITHUB_INSTALLATION_SUSPENDED",
-                        "REPOSITORY_IDENTITY_MISMATCH",
-                        "REPOSITORY_CONNECTION_CONFLICT"
-                      ]
-                    }
-                  }
-                }
-              ]
-            }
-          }
-        },
-        "x-error-codes": [
-          "AUTHORIZATION_CONTEXT_EXPIRED",
-          "AUTHORIZATION_CONTEXT_CONSUMED",
-          "AUTHORIZATION_CONTEXT_NOT_READY",
-          "AUTHORIZATION_CONFIGURATION_CHANGED",
-          "GITHUB_REAUTHORIZATION_REQUIRED",
-          "INSTALLATION_SELECTION_CHANGED",
-          "REPOSITORY_SELECTION_CHANGED",
-          "GITHUB_INSTALLATION_SUSPENDED",
-          "REPOSITORY_IDENTITY_MISMATCH",
-          "REPOSITORY_CONNECTION_CONFLICT"
-        ]
-      },
-      "RepositoryConnectionProblem413": {
-        "description": "Request body exceeds maximum allowed size.",
-        "headers": {
-          "Cache-Control": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "no-store"
-              ]
-            }
-          },
-          "X-Correlation-ID": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
-            }
-          }
-        },
-        "content": {
-          "application/problem+json": {
-            "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/RepositoryConnectionProblem"
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "PAYLOAD_TOO_LARGE"
-                      ]
-                    }
-                  }
-                }
-              ]
-            }
-          }
-        },
-        "x-error-codes": [
-          "PAYLOAD_TOO_LARGE"
-        ]
-      },
-      "RepositoryConnectionProblem415": {
-        "description": "Request Content-Type must be application/json.",
-        "headers": {
-          "Cache-Control": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "no-store"
-              ]
-            }
-          },
-          "X-Correlation-ID": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
-            }
-          }
-        },
-        "content": {
-          "application/problem+json": {
-            "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/RepositoryConnectionProblem"
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "UNSUPPORTED_MEDIA_TYPE"
-                      ]
-                    }
-                  }
-                }
-              ]
-            }
-          }
-        },
-        "x-error-codes": [
-          "UNSUPPORTED_MEDIA_TYPE"
-        ]
-      },
-      "RepositoryConnectionProblem500": {
-        "description": "Unexpected internal failure; no raw upstream details.",
-        "headers": {
-          "Cache-Control": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "no-store"
-              ]
-            }
-          },
-          "X-Correlation-ID": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
-            }
-          }
-        },
-        "content": {
-          "application/problem+json": {
-            "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/RepositoryConnectionProblem"
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "INTERNAL_ERROR"
-                      ]
-                    }
-                  }
-                }
-              ]
-            }
-          }
-        },
-        "x-error-codes": [
-          "INTERNAL_ERROR"
-        ]
-      },
-      "RepositoryConnectionProblem503": {
-        "description": "User token trust, S01 authorization, GitHub verification, secret store, or S02 persistence unavailable within deadline.",
-        "headers": {
-          "Cache-Control": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "no-store"
-              ]
-            }
-          },
-          "X-Correlation-ID": {
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
-            }
-          }
-        },
-        "content": {
-          "application/problem+json": {
-            "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/RepositoryConnectionProblem"
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "USER_TOKEN_TRUST_UNAVAILABLE",
-                        "AUTHORIZATION_SERVICE_UNAVAILABLE",
-                        "GITHUB_VERIFICATION_UNAVAILABLE",
-                        "REPOSITORY_PERSISTENCE_UNAVAILABLE"
-                      ]
-                    }
-                  }
-                }
-              ]
-            }
-          }
-        },
-        "x-error-codes": [
-          "USER_TOKEN_TRUST_UNAVAILABLE",
-          "AUTHORIZATION_SERVICE_UNAVAILABLE",
-          "GITHUB_VERIFICATION_UNAVAILABLE",
-          "REPOSITORY_PERSISTENCE_UNAVAILABLE"
-        ]
       }
     }
   }
