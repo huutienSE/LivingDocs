@@ -1,8 +1,11 @@
 -- F1: source_revision is the only writable generation. Preserve every published value.
 ALTER TABLE repository.source_target_heads DROP CONSTRAINT ck_source_target_heads_versions;
+-- The schema owner must normalize every tenant while holding the migration's DDL lock.
+ALTER TABLE repository.source_target_heads NO FORCE ROW LEVEL SECURITY;
 UPDATE repository.source_target_heads
 SET source_revision = greatest(source_revision, target_generation),
     observation_version = greatest(observation_version, source_revision, target_generation);
+ALTER TABLE repository.source_target_heads FORCE ROW LEVEL SECURITY;
 ALTER TABLE repository.source_target_heads DROP COLUMN target_generation;
 ALTER TABLE repository.source_target_heads
     ADD COLUMN target_generation BIGINT GENERATED ALWAYS AS (source_revision) STORED,
