@@ -2,9 +2,9 @@
 
 Ngày kiểm tra: 07/12/2026. HEAD khởi điểm: `1693777`; nhánh `feature/LIV-186-c2-completion`; cây làm việc sạch.
 
-Nguồn chuẩn: baseline C2 trong Downloads, Decision Freeze F1–F4 và kế hoạch vertical slice trong `docs/ai-agent`. Chỉ dẫn trực tiếp của Owner cho phép triển khai, commit cục bộ, viết test trước từng slice và chỉ chạy test sau tất cả slice. Câu cuối mục tiêu yêu cầu push; thực hiện sau kiểm chứng và báo rõ kết quả.
+Nguồn chuẩn: baseline C2 trong Downloads, Decision Freeze F1–F4 và kế hoạch vertical slice trong `docs/ai-agent`. Chỉ dẫn trực tiếp của Owner cho phép triển khai, commit cục bộ, viết test trước từng slice và chỉ chạy test sau tất cả slice. Owner sau đó xác nhận sẽ tự push; agent giữ các commit local và dừng phần publish/push.
 
-Kết quả bàn giao: push đã bị automatic approval review từ chối vì xung đột authorization “Không push”/câu cuối objective file; chưa có thay đổi remote. Không retry hoặc dùng đường vòng. Xem Implementation Document để biết lý do, kết quả test và điều kiện còn chặn.
+Kết quả bàn giao: các lần push trước bị automatic approval review từ chối; chưa có thay đổi remote. Theo yêu cầu mới, Owner tự push. Xem Implementation Document để biết kết quả test và các gate nghiệp vụ còn chặn.
 
 ## Slice 0 — Khoảng trống theo file tại HEAD khởi điểm
 
@@ -43,7 +43,7 @@ Mỗi slice: commit test trước → contract/migration riêng nếu cần → 
 
 | Slice | Commit production | Bằng chứng đã có | Chưa chứng minh |
 |---|---|---|---|
-| 1 | `4083049` | HTTP + DB grant/binding tests PASS; token 60s, scope chính xác, nhiều grant độc lập | Thiếu approved protocol kiểm quyền hiện hành tại receiver S02/S04; token đã cấp vẫn sống đến expiry. |
+| 1 | `4083049` | HTTP + DB grant/binding tests PASS; token 60s, scope chính xác, nhiều grant độc lập. S02 enforce current binding tại execution (`7ff070f`), gồm replay và race tests | Còn thiếu approved current-grant/authz protocol cho receiver S02/S04 và current binding check tại S04; token với binding còn đúng chưa chứng minh immediate grant revocation. |
 | 2 | `e652cc3` | Lifecycle/CAS/RLS/upgrade tests PASS; migration F1 giữ max hai counter qua nhiều tenant | Chưa có GitHub thật; fence durable job thuộc nền S03 chưa có. |
 | 3 | `6c50b11` | HTTP manifest/exact blob tests PASS; race config (`cbf73b3`), exact-tree fallback (`78bf9e2`, `63b06f0`), file-kind (`618b3ad`), independent PR metadata (`0595b91`) và typed bounds (`a721d58`) | Rename+edit chưa có evidence vẫn PARTIAL; vượt configured metadata/tree/content bound trả UNAVAILABLE; chưa có real-provider acceptance. |
 | 4 | `1a93447` | HTTP version assessment/history/RLS tests PASS; API-171 chỉ trả batch coverage | Section catalog chưa có nên chỉ trả mức document; không tự suy diễn section identity. |

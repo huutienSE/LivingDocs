@@ -17,6 +17,7 @@ sequenceDiagram
     S01->>S01: Kiểm grant, membership, identity trong tenant transaction
     S01-->>S03: JWT ngắn hạn hoặc từ chối
     S03->>S02: API-069 pinned snapshot
+    S02->>S02: Đối chiếu binding_revision hiện hành khi đọc và trước ghi observation
     loop Hết manifest pages và các blob cần thiết
         S03->>S02: API-071 snapshot/generation/config + exact blob SHA
         S02-->>S03: Coverage, pagination, blob outcomes
@@ -36,7 +37,7 @@ S01 sở hữu quyền; S02 sở hữu GitHub facts và target generation; S04 s
 | Slice | File chính (tương đối repository) | Hành vi |
 |---|---|---|
 | 1 | `backend/identity-organization-service/.../ServiceTokenServiceImpl.java`, `ServiceJwtIssuer.java` | Kiểm binding hiện hành và ít nhất một grant ACTIVE/VERIFIED đúng revision, membership/identity hiện hành. Cấp JWT đúng audience/operation/method/path/tenant/workspace/connection; có revision claims. |
-| 2 | `backend/repository-integration-service/.../JpaSourceObservationStore.java`, `GitHubSourceClient.java`, `SourceResolveServiceImpl.java` | PR giữ riêng base/head/merge-base/fork refs; fingerprint đầy đủ; `source_revision` là generation duy nhất, CAS dùng `observation_version`; ABSENT có generation. |
+| 2 | `backend/repository-integration-service/.../JpaSourceObservationStore.java`, `GitHubSourceClient.java`, `SourceResolveServiceImpl.java`, `JpaConnectionLookup.java` | PR giữ riêng base/head/merge-base/fork refs; fingerprint đầy đủ; `source_revision` là generation duy nhất, CAS dùng `observation_version`; ABSENT có generation. Source JWT giữ binding revision xuyên read/write và bị chặn khi binding đổi. |
 | 3 | S02 `SourceContentServiceImpl.java`, `SourceContentHttpRequest.java`, `SourceHttpMapper.java`, `GitHubSourceClient.java`, `GitHubHttp.java` | Manifest sắp thứ tự ổn định, trang có total/hasMore; pin generation/config/fingerprint/base/head; inspect blob từ pinned commit, đọc bằng exact OID. Exact tree fallback khi compare cap300/divergent/oversized; metadata rename chưa xác minh giữ PARTIAL. Fence cuối kiểm binding active/allowed và config vừa đọc. |
 | 4 | `backend/document-governance-service/.../DocumentSourceLinkServiceImpl.java`, `DocumentSourceLinkRepository.java` | Mapping và assessment gắn exact Draft; giữ lịch sử version; enumerate active workflow/Published, loại rejected/superseded; API-171 không phát COMPLETE_EMPTY. |
 | 5 | S04 `ContentHash.java`, `RevisionAttribution.java`, `ContentProvenanceGuard.java`, `DocumentContentRevisionEntity.java` và ba human write services | Append-only revision, origin/actor/initiator/evidence/predecessor riêng, F3 hash dùng chung, giữ mixed history; provenance guards trước review/approval, contributor history và exact approval revision/hash. |
@@ -49,7 +50,7 @@ Tiền tố Java: S01 `src/main/java/com/livingdocs/identity/`; S02 `src/main/ja
 | API | Thay đổi hợp đồng/runtime | Fail closed |
 |---|---|---|
 | S01 service-tokens | Fresh applicable grants/binding trước issuance; JWT tối đa 60s; source resolve/validate/content và document-mapping lookup | Không có grant/binding xác minh được thì không phát token; không fallback human JWT. |
-| API-069/070 | Snapshot expose sourceRevision = targetGeneration, targetState, base/head/merge-base repository/ref facts, fingerprint | CAS/config/authority mismatch không phát bằng chứng hiện hành. API-069 ABSENT trả snapshot có generation, không có head. API-070 không xác nhận ABSENT. |
+| API-069/070 | Snapshot expose sourceRevision = targetGeneration, targetState, base/head/merge-base repository/ref facts, fingerprint. Source JWT phải có numeric binding_revision >0 | Thiếu/sai dạng revision trả401; binding không hiện hành trả403. CAS/config/authority mismatch không phát bằng chứng hiện hành. API-069 ABSENT có generation, không có head; API-070 không xác nhận ABSENT. |
 | API-071 | Request bắt buộc base/head, generation/config/fingerprint; FILE có expected blob SHA. Response có manifest pagination và explicit blob availability | Sai pin trả `409 STALE_SHA`, sai request/blob expectation trả `400 INVALID_REQUEST`; provider/dependency failure không biến thành no-impact. |
 | API-103/170/171 | Mapping request có exact version + completeness; lookup status COMPLETE/PARTIAL là coverage của batch; response có evaluated/incomplete version counts và mapping fingerprint | Version thiếu assessment là INCOMPLETE; không backfill COMPLETE từ zero rows. Scope/version/state sai bị từ chối. |
 | S04 detail/history/approval | Expose versionOrigin, revision provenance và exact approved revision/hash/algorithm | `409 PROVENANCE_INCOMPLETE`; `403 SELF_APPROVAL_FORBIDDEN`; approved/non-editable content không được ghi thêm bằng các đường edit hiện hành. |
@@ -70,6 +71,14 @@ Không sửa migration V1–V6 S02 hay V1–V11 S04 đã có ở baseline. V7 fe
 Kiểm tra PostgreSQL 17 thật trên lab riêng: S02 **7 migrations / 11 RLS-enabled tables**; S04 **14 / 17**. `source_target_heads` vẫn có row security và FORCE RLS sau migration. Không phải tất cả bảng đều FORCE RLS: lab có 2 bảng FORCE mỗi schema; runtime app vẫn chịu policy/role theo cấu trúc hiện có. CI matrix đã cập nhật cùng số liệu. Upgrade/tenant/CAS tests dùng PostgreSQL, không dùng H2 thay thế.
 
 Deployment phải phối hợp caller API-071/API-171 với contract mới: request cũ thiếu pins/version assessment bị từ chối; missing legacy assessment/provenance sẽ fail closed. Không tự backfill provenance từ tên/email/credential. Chưa có section catalog đáng tin cậy nên mapping trả document-level (`sectionRef=null`).
+
+### Binding revision tại ranh giới thực thi S02
+
+`S01SourceServiceIdentityMapper` bắt buộc claim `binding_revision` dạng integer dương cho source operations S03/S04; đây là field S01 đã phát. Bootstrap `workload:s01`/`repository-binding:verify` được miễn để lấy binding hiện hành. Claim được giữ trong `SourceScope`; `findTarget` không dựng lại scope làm mất metadata xác thực. Lookup so current binding theo tenant/workspace/connection trong transaction riêng, gồm active state và parent revision consistency.
+
+Resolve/validate truyền expected binding revision tới `writeObservation`; store kiểm lại sau khi khóa GitHub connection rồi repository connection, trước mutation. Content dùng cùng scope cho các fence đầu/cuối. Token cũ sau disconnect/reactivate bị403 trước khi gọi provider; binding đổi giữa provider read và write cũng403 và không tạo observation. Binding/config đổi thuần túy không làm tăng generation nguồn giả. Source callers cần S01 bản hiện tại đã phát claim trước khi triển khai gate S02; JWT cũ thiếu claim sẽ fail closed.
+
+Phần này chỉ xác minh binding do S02 sở hữu. Nó **chưa** kiểm grant/authz revision hiện hành từ S01 tại execution boundary và chưa tạo protocol cho S04; không dùng kết quả này để đánh dấu C2-D6 hoàn tất.
 
 ### Bổ sung exact tree diff sau lượt tiếp tục
 
@@ -113,10 +122,10 @@ Số cuối lấy từ Surefire XML từng class sau các lượt rerun; không 
 | Module | Tests | Failures/errors | Skipped | Phạm vi |
 |---|---:|---:|---:|---|
 | S01 identity-organization | 65 | 0 / 0 | 0 | HTTP authorization, fresh grant/binding, tenant DB và scope |
-| S02 repository-integration | 337 | 0 / 0 | 2 | HTTP snapshot/content, provider adapter fault injection, PostgreSQL migration/RLS/CAS/config binding |
+| S02 repository-integration | 343 | 0 / 0 | 2 | HTTP snapshot/content, JWT binding revision, provider fault injection, PostgreSQL migration/RLS/CAS/config binding |
 | S03 source-intelligence | 15 | 0 / 0 | 0 | Typed HTTP adapter với controlled authorities + context smoke |
 | S04 document-governance | 367 | 0 / 0 | 0 | HTTP mapping/content/review/approval, PostgreSQL RLS/migration/immutable guards, hash JVM restart |
-| Tổng | 784 | 0 / 0 | 2 | 782 test thực thi đạt; 2 GitHub live tests không chạy do thiếu credentials |
+| Tổng | 790 | 0 / 0 | 2 | 788 test thực thi đạt; 2 GitHub live tests không chạy do thiếu credentials |
 
 Log local nằm dưới `target/` (không commit): S01 `liv186-authorization-retest.log`; S02 `liv186-upgrade-retest.log`, `liv186-persistence-retest.log`, `liv186-content-review-retest.log`; S03 `liv186-review-retest.log`; S04 `liv186-affected-retest.log`, `liv186-approval-review-retest.log`. Các suite còn lại có Surefire reports của lượt full cuối sau implementation.
 
@@ -125,6 +134,8 @@ Regression có bằng chứng RED→GREEN: generation upgrade dưới FORCE RLS 
 Lượt bổ sung: provider 60 PASS (`liv186-tree-filekind-green.log`); HTTP S02 39 PASS (`liv186-tree-final-retest.log`, cùng 56 provider tests trước file-kind fix); S03 adapter 14 PASS (`liv186-source-partial-retest.log`). Bao gồm 301 changed files, divergent base-only changes, subtree skip, malformed/truncated trees, rename+chmod, rename+edit PARTIAL, bốn file change types, binary/over-limit/missing/truncated/inaccessible blob và source PARTIAL không tạo COMPLETE_EMPTY. S04 manager 13 PASS từ lượt trước; S03 context smoke không chạy lại vì không đổi production S03. Các số tổng trong bảng không cộng lặp rerun.
 
 Lượt PR metadata: RED 2 failures/2 errors trước fix (`liv186-pr-metadata-red.log`), sau fix 65 provider PASS. Sau review typed config: `liv186-content-properties-green.log` ghi **75 PASS = 67 provider + 7 config/startup + 1 Spring/PostgreSQL context**; private `.env` imports được tắt cho context test. `liv186-hash-restart.log` ghi **5 hash PASS**, gồm hai case process restart mới. S01 và nghiệp vụ S03/S04 không đổi; không chạy lại các nhóm không bị ảnh hưởng.
+
+Lượt binding execution: JWT negative RED4 (thiếu/sai revision vẫn HTTP200), sau fix **20 JWT tests PASS**. Các nhóm **33 validation +16 persistence/CAS +8 lookup PASS**. Lượt đầu HTTP bị41 bootstrap errors do PostgreSQL cold-start chưa tạo role; đã kiểm readiness/setup lại và chạy riêng **41 HTTP tests PASS** (`liv186-binding-http-retest.log`). Tổng118 tests liên quan đều GREEN từ các lượt hợp lệ, không coi lần bootstrap lỗi là PASS. Bao gồm old-token replay sau reactivation, scope metadata propagation và binding revision đổi trong provider read không ghi observation. Static S02 OpenAPI validator PASS.
 
 OpenAPI validator theo version pin CI: cả 6 YAML PASS. Gateway catalog validator PASS (130 APIs, 105 exact method/path entries, 27 groups). LIV-151 static contract validator PASS, controlled fixtures; real E2E vẫn NOT RUN. `git diff --check` PASS.
 
@@ -149,6 +160,8 @@ Ba nhóm còn chặn nghiệm thu: fresh execution authorization tại S02/S04 c
 Spec review bổ sung tìm thấy hai edge cases: rename+edit chưa xác minh bị gắn COMPLETE, và inference regular↔symlink cùng blob SHA tạo rename sai. Đã sửa bằng PARTIAL cho quan hệ chưa rõ và key file-kind; các regression RED→GREEN ở trên. Compare oversized đã có fallback riêng cho API content; PR resolve có bound metadata riêng và giữ xác minh facts độc lập manifest. Review lượt PR metadata/config/JVM proof không phát hiện lỗi đặc tả mới; các test component không đổi thành claim nghiệm thu real-provider.
 
 Rà lại `618b3ad` độc lập xác nhận file-kind fix giải quyết finding, không phát hiện vấn đề trọng yếu mới. Checklist hiện có 28 PASS-C, 7 PARTIAL, 2 BLOCKED và 1 DOWNSTREAM; vẫn chưa đạt Definition of Done toàn bộ.
+
+Review độc lập binding gate từ `3a0a996` kết luận Standards/Spec đều không có finding mới: claim không mất qua scope/lookup, kiểm lại dưới lock đúng thứ tự và giữ bootstrap đúng phạm vi. Không có schema/endpoint mới. Đây là completion của phần supported S02 binding enforcement, không thay grant re-evaluation hoặc real-stack acceptance.
 
 ## Checklist AC-01–AC-38
 
@@ -179,9 +192,9 @@ Rà lại `618b3ad` độc lập xác nhận file-kind fix giải quyết findin
 | 21 | PASS-C | Chỉ explicit S04 source_links authoritative; không promote lexical/vector suggestions. |
 | 22 | PASS-C | Không có verified section catalog: null sectionRef/document-level fallback; không gán section giả. |
 | 23 | PASS-C | S03 request mới scoped workload token; no user token/cache/anonymous fallback. |
-| 24 | PASS-C | Existing/new HTTP JWT scope negatives; wrong tenant/workspace/connection/audience/operation/method/path denied. |
-| 25 | PARTIAL | Revoked/expired grants bị chặn khi issuance; replay token đã cấp chưa có immediate revocation tại receiver. |
-| 26 | PARTIAL | No valid grant/unavailable authorization fail closed khi issuance; execution boundary chưa có approved current-revision protocol. |
+| 24 | PASS-C | HTTP JWT scope negatives; wrong tenant/workspace/connection/audience/operation/method/path denied. Missing/malformed binding revision401; stale binding403 trước source read/write. |
+| 25 | PARTIAL | Revoked/expired grants bị chặn khi issuance; S02 token binding cũ bị chặn khi execution. Grant revoke không đổi binding vẫn cần fresh S01 execution protocol. |
+| 26 | PARTIAL | No valid grant/unavailable authorization fail closed khi issuance; S02 kiểm current binding; execution boundary còn thiếu approved current-grant/authz protocol. |
 | 27 | BLOCKED | AI evidence model và negative fixtures có; chưa có approved S05 producer ingress + actual AI version creation. |
 | 28 | BLOCKED | External evidence/importer model và fixtures có; chưa có approved S02 import ingress. |
 | 29 | PASS-C | Unknown external remains external/unlinked; HTTP Final Approval fail closed. |
@@ -197,7 +210,7 @@ Rà lại `618b3ad` độc lập xác nhận file-kind fix giải quyết findin
 
 ## Các điều kiện còn chặn
 
-1. **C2-D6 execution boundary:** revision claims đã phát không được receiver đối chiếu quyền hiện hành. Cần approved service-to-service authorization/revision check từ S01 và cách receiver sử dụng. TTL60 và fresh token mỗi request không chứng minh immediate revocation của token đã phát.
+1. **C2-D6 current grant tại execution boundary:** S02 đã kiểm `binding_revision` hiện hành khi đọc và trước observation write; `authz_revision`/current RepositoryGrant vẫn thuộc S01 và chưa có approved background re-evaluation protocol cho receiver S02/S04. S04 cũng chưa có current binding execution check. TTL60/fresh token mỗi request không chứng minh immediate revocation của grant khi binding không đổi. Không dùng lại human-only API-039 bằng token người dùng giả.
 2. **LIV-125 durable job foundation:** nhánh hiện tại không có AnalysisJob/TargetAnalysisFence. `inspect()`/`revalidate()` chỉ đọc, không có local transactional result persistence/caller. Cần nền tương thích rồi gắn adapter, kiểm fence ngay trước durable write và chạy real-stack. Không tự tạo subsystem thứ hai.
 3. **AI/import ingress:** cần producer contract S05/S02 được duyệt để tạo initial version origin và revision evidence qua luồng thật; minimum evidence model không thay actual authority verification.
 4. **Provider/acceptance evidence:** không có credentials/approved fixture để chạy GitHub thật và full real-stack. Exact tree diff đã bổ sung cho divergent/capped comparison; rename+edit chưa xác minh vẫn PARTIAL. PR metadata có bound riêng cấu hình được; vượt bound trả UNAVAILABLE. Chưa chứng minh các scenario trên provider thật.
@@ -208,9 +221,9 @@ Các điểm này đã lặp qua các lượt triển khai và review; phần s�
 
 ## Commit và bàn giao Git
 
-Test-first commits đứng trước từng production slice; có đúng sáu commit nghiệp vụ `(S)` và các commit contract/migration/build/docs riêng. Các commit `fix` sau lượt test/review được giữ riêng để chỉ rõ nguyên nhân; không rewrite lịch sử che failure. Danh sách dưới đây theo thứ tự đến config refactor `a721d58`, gồm các commit báo cáo trước. Commit cập nhật cuối có subject `docs(LIV-186): record PR metadata configuration and JVM hash evidence`; `git log --reverse 1693777..HEAD --oneline` trả lịch sử đầy đủ tại checkout.
+Test-first commits đứng trước từng production slice; có đúng sáu commit nghiệp vụ `(S)` và các commit contract/migration/build/docs riêng. Các commit `fix` sau lượt test/review được giữ riêng để chỉ rõ nguyên nhân; không rewrite lịch sử che failure. Danh sách dưới đây theo thứ tự đến binding runtime fix `7ff070f`, gồm các commit báo cáo trước. Commit cập nhật cuối có subject `docs(LIV-186): record execution binding proof and owner-managed push`; `git log --reverse 1693777..HEAD --oneline` trả lịch sử đầy đủ tại checkout.
 
-**Push: BLOCKED, chưa push.** Remote đã xác minh là `https://github.com/huutienSE/LivingDocs.git`. Lệnh push thường đúng nhánh `feature/LIV-186-c2-completion` đã bị automatic approval review từ chối trước khi chạy. Lý do: đưa implementation/history của private repository ra GitHub là sensitive source-code egress; reviewer chưa chấp nhận câu cuối “nhớ push code” trong objective file là trusted authorization ghi đè các câu “Không push” phía trên. Không retry/bypass; cần Owner xác nhận trực tiếp rõ nhánh và destination để thử lại.
+**Push: Owner tự thực hiện; agent chưa push.** Remote là `https://github.com/huutienSE/LivingDocs.git`, nhánh `feature/LIV-186-c2-completion`. Các lần thử trước bị automatic approval review từ chối vì source-code egress và xung đột authorization. Sau đó Owner nói rõ “push lên thì tôi push được”; agent dừng phần push, không tiếp tục xin quyền hoặc thử đường vòng. Không coi push là phần đang chờ agent xử lý.
 
 **Remote CI: NOT RUN trên các commit local.** Backend/OpenAPI workflows chỉ kích hoạt push `develop/main` hoặc PR vào hai nhánh đó; local tests không phải remote CI. Không tạo PR, merge, deploy hoặc cập nhật Jira/Confluence. PR link: chưa có cho các commit này. Cây làm việc được giữ sạch sau commit bàn giao; PostgreSQL lab riêng được dọn sau khi kiểm thử kết thúc.
 
@@ -280,4 +293,10 @@ d4cb4fe test(LIV-186): distinguish symlinks from executable file renames
 9fe5b1c config(LIV-186): bound PR snapshot metadata separately from manifest previews
 1cd77cf test(LIV-186): verify typed resource bounds and hash stability across JVM restarts
 a721d58 refactor(LIV-186): bind source evidence limits through typed configuration
+3a0a996 docs(LIV-186): record PR metadata configuration and JVM hash evidence
+dc93027 test(LIV-186): require valid binding revisions in source workload tokens
+6843902 test(LIV-186): fence source reads and writes against binding token replay
+13a5483 test(LIV-186): decode numeric binding proof in the controlled HTTP issuer
+0e3bb45 contract(LIV-186): describe execution binding revision checks for source JWTs
+7ff070f fix(LIV-186): fence source execution with the current binding revision
 ```
