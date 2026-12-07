@@ -14,6 +14,7 @@ import com.livingdocs.exception.SourceApiException.UnavailableReason;
 import com.livingdocs.entity.RepositoryConnectionEntity;
 import com.livingdocs.entity.TrackedBranchEntity;
 import com.livingdocs.model.SourceScope;
+import com.livingdocs.service.SourceResolveService;
 import com.livingdocs.security.SourceServiceAuthentication;
 import com.livingdocs.security.SourceServiceIdentityMapper;
 import com.nimbusds.jose.*;
@@ -44,6 +45,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.oauth2.core.*;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -68,6 +70,7 @@ class SourceHttpTests {
     @Autowired private JsonMapper json;
     @MockitoBean private GitHubInstallationTokenProvider tokens;
     @MockitoBean private GitHubSourceClient github;
+    @MockitoSpyBean private SourceResolveService resolver;
     @TestBean(name = "sourceServiceJwtDecoder", methodName = "testJwtDecoder") private JwtDecoder decoder;
     @TestBean(name = "sourceServiceIdentity", methodName = "testIdentities") private SourceServiceIdentityMapper identities;
     private final List<UUID> tenants = new ArrayList<>();
@@ -467,6 +470,39 @@ class SourceHttpTests {
         assertEquals(200, response.statusCode(), response.body());
         assertEquals("PARTIAL", json.readTree(response.body()).at("/data/completeness").asString());
         assertEquals("BINARY", json.readTree(response.body()).at("/data/files/0/headBlob/availability").asString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"config", "inactive", "untracked"})
+    void contentFinalFenceRejectsConfigurationOrScopeChangesAfterLastSourceResolve(String change) throws Exception {
+        UUID[] f = fixture();
+        String bearer = token(f, List.of("source:resolve", "source:content"));
+        var snapshot = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        String base = "b".repeat(40);
+        when(github.compare(any(), eq(base), eq(A))).thenReturn(new GitHubSourceClient.Comparison(base, A, base, true, List.of()));
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            if (calls.incrementAndGet() == 2) new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                entities.createNativeQuery("select set_config('app.tenant_id', :tenant, true)")
+                        .setParameter("tenant", f[0].toString()).getSingleResult();
+                String sql = switch (change) {
+                    case "config" -> "UPDATE repository.repository_connections SET default_branch='changed' WHERE repository_connection_id=:id";
+                    case "inactive" -> "UPDATE repository.repository_connections SET status='INACTIVE' WHERE repository_connection_id=:id";
+                    default -> "UPDATE repository.tracked_branches SET active=false WHERE repository_connection_id=:id";
+                };
+                entities.createNativeQuery(sql).setParameter("id", f[2]).executeUpdate();
+            });
+            return result;
+        }).when(resolver).resolve(any(), any());
+        String request = json.createObjectNode().put("repositoryConnectionId", f[2].toString())
+                .put("targetKind", "TRACKED_BRANCH").put("targetRef", "refs/heads/main").put("headSha", A)
+                .put("baseSha", base).put("targetGeneration", snapshot.path("targetGeneration").asLong())
+                .put("configRevision", snapshot.path("configRevision").asString())
+                .put("snapshotFingerprint", snapshot.path("snapshotFingerprint").asString())
+                .put("mode", "MANIFEST").toString();
+        assertProblem(send("content", request, bearer), 409, "STALE_SHA");
+        assertEquals(2, calls.get());
     }
 
     private UUID[] fixture() {
