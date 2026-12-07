@@ -31,10 +31,14 @@ final class GitHubHttp {
     }
 
     static JsonNode readBody(ClientHttpResponse response, ObjectMapper json) throws IOException {
+        return readBody(response, json, MAX_RESPONSE_BYTES);
+    }
+
+    static JsonNode readBody(ClientHttpResponse response, ObjectMapper json, int maxResponseBytes) throws IOException {
         SourceRequestDeadline.check();
-        byte[] body = response.getBody().readNBytes(MAX_RESPONSE_BYTES + 1);
+        byte[] body = response.getBody().readNBytes(maxResponseBytes + 1);
         SourceRequestDeadline.check();
-        if (body.length > MAX_RESPONSE_BYTES) {
+        if (body.length > maxResponseBytes) {
             // Phản hồi GitHub quá lớn nên S02 không có đủ bằng chứng để xác minh nguồn.
             throw SourceApiException.unavailable(UnavailableReason.GITHUB_RESPONSE_TOO_LARGE);
         }

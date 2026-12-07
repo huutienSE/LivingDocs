@@ -54,7 +54,7 @@ public class SourceContentServiceImpl implements SourceContentService {
                 access.getCredentialRef(), connection.configRevision());
         String comparisonBase = request.targetKind() == TargetKind.PR ? head.getMergeBaseSha() : request.baseSha();
         var comparison = github.compare(githubAccess, comparisonBase, request.headSha());
-        boolean complete = comparison.complete() && comparisonBase.equalsIgnoreCase(comparison.mergeBaseSha());
+        boolean complete = comparison.complete();
         List<ChangedFile> files = comparison.files().stream().sorted(Comparator.comparing(ChangedFile::path)).toList();
         int offset;
         try { offset = Math.multiplyExact(request.page(), request.size()); }
@@ -80,12 +80,12 @@ public class SourceContentServiceImpl implements SourceContentService {
             if (request.mode() == Mode.FILE) {
                 if (request.beforePath() != null) {
                     requireBlob(request.beforeBlobSha(), base);
-                    before = github.readBlobBySha(githubAccess, base.getBlobSha(), beforePath);
+                    before = readBlob(githubAccess, base, beforePath);
                     complete &= "AVAILABLE".equals(before.getAvailability());
                 }
                 if (request.afterPath() != null) {
                     requireBlob(request.afterBlobSha(), next);
-                    after = github.readBlobBySha(githubAccess, next.getBlobSha(), file.path());
+                    after = readBlob(githubAccess, next, file.path());
                     complete &= "AVAILABLE".equals(after.getAvailability());
                 }
             }
@@ -141,6 +141,11 @@ public class SourceContentServiceImpl implements SourceContentService {
     }
 
     private static boolean available(BlobMetadata blob) { return blob == null || "AVAILABLE".equals(blob.getAvailability()); }
+
+    private ExactBlob readBlob(GitHubInstallationTokenProvider.RepositoryAccess access, BlobMetadata metadata, String path) {
+        if (!available(metadata)) return new ExactBlob(path, metadata.getBlobSha(), null, metadata.getByteSize(), metadata.getAvailability());
+        return github.readBlobBySha(access, metadata.getBlobSha(), path);
+    }
 
     private static void requireBlob(String expected, BlobMetadata blob) {
         if (blob == null || blob.getBlobSha() == null || !expected.equalsIgnoreCase(blob.getBlobSha())) throw invalid();

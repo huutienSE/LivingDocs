@@ -4,10 +4,17 @@ import com.livingdocs.client.GitHubInstallationTokenProvider.RepositoryAccess;
 import com.livingdocs.exception.SourceApiException;
 import com.livingdocs.exception.SourceApiException.UnavailableReason;
 import com.livingdocs.model.TargetKind;
+import com.livingdocs.model.SourceRequestDeadline;
 import java.util.Locale;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Map;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.Comparator;
+import java.util.Objects;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
@@ -111,24 +118,46 @@ public final class GitHubSourceClient {
               }
             }
             """;
+    private static final String COMMIT_TREE = """
+            query ReadPinnedCommitTree($repoNodeId: ID!, $commitOid: GitObjectID!) {
+              node(id: $repoNodeId) {
+                __typename
+                ... on Repository {
+                  fullDatabaseId
+                  object(oid: $commitOid) {
+                    __typename oid
+                    ... on Commit { tree { oid } }
+                  }
+                }
+              }
+            }
+            """;
     private final GitHubInstallationTokenProvider tokens;
     private final ObjectMapper json;
     private final RestClient client;
     private final int maxBlobBytes;
+    private final int maxTreeEntries;
+    private final int maxTreeResponseBytes;
 
     @Autowired
     public GitHubSourceClient(GitHubInstallationTokenProvider tokens, ObjectMapper json,
-            @org.springframework.beans.factory.annotation.Value("${livingdocs.source.content.max-blob-bytes:65536}") int maxBlobBytes) {
-        this(tokens, json, GitHubHttp.clientBuilder(), maxBlobBytes);
+            @org.springframework.beans.factory.annotation.Value("${livingdocs.source.content.max-blob-bytes:65536}") int maxBlobBytes,
+            @org.springframework.beans.factory.annotation.Value("${livingdocs.source.content.max-tree-entries:100000}") int maxTreeEntries,
+            @org.springframework.beans.factory.annotation.Value("${livingdocs.source.content.max-tree-response-bytes:7000000}") int maxTreeResponseBytes) {
+        this(tokens, json, GitHubHttp.clientBuilder(), maxBlobBytes, maxTreeEntries, maxTreeResponseBytes);
     }
 
     GitHubSourceClient(GitHubInstallationTokenProvider tokens, ObjectMapper json, RestClient.Builder builder) {
-        this(tokens, json, builder, 65536);
+        this(tokens, json, builder, 65536, 100000, 7000000);
     }
 
-    private GitHubSourceClient(GitHubInstallationTokenProvider tokens, ObjectMapper json, RestClient.Builder builder, int maxBlobBytes) {
-        if (maxBlobBytes < 1) throw new IllegalArgumentException("Positive source content limit required");
+    private GitHubSourceClient(GitHubInstallationTokenProvider tokens, ObjectMapper json, RestClient.Builder builder,
+            int maxBlobBytes, int maxTreeEntries, int maxTreeResponseBytes) {
+        if (maxBlobBytes < 1 || maxTreeEntries < 1 || maxTreeResponseBytes < 1 || maxTreeResponseBytes == Integer.MAX_VALUE)
+            throw new IllegalArgumentException("Positive bounded source content limits required");
         this.maxBlobBytes = maxBlobBytes;
+        this.maxTreeEntries = maxTreeEntries;
+        this.maxTreeResponseBytes = maxTreeResponseBytes;
         this.tokens = tokens;
         this.json = json;
         this.client = builder.baseUrl(GitHubHttp.BASE_URL)
@@ -184,7 +213,7 @@ public final class GitHubSourceClient {
         }
         String headRef = BRANCH_PREFIX + text(pullRequest.path("headRefName"));
         if (!TargetKind.BRANCH.isValidRef(headRef)) throw unavailable();
-        Comparison comparison = compare(access, baseSha, commit.getSha());
+        Comparison comparison = readComparison(access, baseSha, commit.getSha());
         return Optional.of(new CommitObservation(commit.getQueriedRepositoryId(), sourceId, commit.getSha(),
                 baseRef, baseSha, headRef, comparison.mergeBaseSha()));
     }
@@ -229,8 +258,15 @@ public final class GitHubSourceClient {
         return new BlobMetadata(normalizeSha(text(blob.path("oid"))), size, availability);
     }
 
-    /** GitHub Compare exposes at most 300 files. A full 300-item response cannot prove completeness. */
+    /** Compare is sufficient only for an uncapped ancestor diff; otherwise walk the two pinned trees. */
     public Comparison compare(RepositoryAccess access, String baseSha, String headSha) {
+        Comparison preview = readComparison(access, baseSha, headSha);
+        if (preview.complete() && preview.baseSha().equals(preview.mergeBaseSha())) return preview;
+        return compareTrees(access, preview);
+    }
+
+    /** PR resolution needs merge-base facts only, without traversing content trees. */
+    private Comparison readComparison(RepositoryAccess access, String baseSha, String headSha) {
         String base = normalizeSha(baseSha), head = normalizeSha(headSha);
         String[] name = access.getFullName().split("/", -1);
         if (name.length != 2) throw unavailable();
@@ -261,6 +297,126 @@ public final class GitHubSourceClient {
             changed.add(new ChangedFile(path, previous, status));
         }
         return new Comparison(base, head, mergeBase, files.size() < 300, List.copyOf(changed));
+    }
+
+    private Comparison compareTrees(RepositoryAccess access, Comparison preview) {
+        String before = commitTree(access, preview.baseSha()), after = commitTree(access, preview.headSha());
+        var pending = new ArrayDeque<TreePair>();
+        pending.add(new TreePair("", before, after));
+        var removed = new TreeMap<String, TreeEntry>();
+        var added = new TreeMap<String, TreeEntry>();
+        var changed = new ArrayList<ChangedFile>();
+        var budget = new TreeBudget(maxTreeEntries);
+        while (!pending.isEmpty()) {
+            SourceRequestDeadline.check();
+            TreePair pair = pending.removeFirst();
+            if (Objects.equals(pair.getBefore(), pair.getAfter())) continue;
+            var oldEntries = pair.getBefore() == null ? Map.<String, TreeEntry>of() : readTree(access, pair.getBefore(), budget);
+            var newEntries = pair.getAfter() == null ? Map.<String, TreeEntry>of() : readTree(access, pair.getAfter(), budget);
+            var names = new TreeSet<>(oldEntries.keySet());
+            names.addAll(newEntries.keySet());
+            for (String name : names) {
+                SourceRequestDeadline.check();
+                String path = pair.getPrefix() + name;
+                if (!validPath(path)) throw unavailable();
+                TreeEntry old = oldEntries.get(name), next = newEntries.get(name);
+                if (Objects.equals(old, next)) continue;
+                if (tree(old) && tree(next)) {
+                    pending.addLast(new TreePair(path + "/", old.getSha(), next.getSha()));
+                } else if (tree(old) || tree(next)) {
+                    if (tree(old)) pending.addLast(new TreePair(path + "/", old.getSha(), null));
+                    else if (old != null) removed.put(path, old);
+                    if (tree(next)) pending.addLast(new TreePair(path + "/", null, next.getSha()));
+                    else if (next != null) added.put(path, next);
+                } else if (old == null) added.put(path, next);
+                else if (next == null) removed.put(path, old);
+                else changed.add(new ChangedFile(path, null, "modified"));
+            }
+        }
+        // Keep provider rename evidence only when both paths are real removals/additions in these exact trees.
+        for (ChangedFile hint : preview.files()) {
+            if ("renamed".equals(hint.status()) && removed.containsKey(hint.previousPath()) && added.containsKey(hint.path())) {
+                changed.add(hint); removed.remove(hint.previousPath()); added.remove(hint.path());
+            }
+        }
+        // A unique unchanged Git object provides deterministic rename evidence beyond Compare's file cap.
+        var oldByObject = pathsByObject(removed);
+        var newByObject = pathsByObject(added);
+        oldByObject.forEach((object, oldPaths) -> {
+            var newPaths = newByObject.get(object);
+            if (oldPaths.size() == 1 && newPaths != null && newPaths.size() == 1) {
+                String oldPath = oldPaths.getFirst(), newPath = newPaths.getFirst();
+                changed.add(new ChangedFile(newPath, oldPath, "renamed"));
+                removed.remove(oldPath); added.remove(newPath);
+            }
+        });
+        removed.keySet().forEach(path -> changed.add(new ChangedFile(path, null, "removed")));
+        added.keySet().forEach(path -> changed.add(new ChangedFile(path, null, "added")));
+        changed.sort(Comparator.comparing(ChangedFile::path));
+        return new Comparison(preview.baseSha(), preview.headSha(), preview.mergeBaseSha(), true, List.copyOf(changed));
+    }
+
+    private String commitTree(RepositoryAccess access, String commit) {
+        JsonNode object = readRepository(access, COMMIT_TREE,
+                Map.of("repoNodeId", access.getNodeId(), "commitOid", commit)).path("object");
+        if (!"Commit".equals(text(object.path("__typename"))) || !commit.equals(normalizeSha(text(object.path("oid")))))
+            throw unavailable();
+        return normalizeSha(text(object.path("tree").path("oid")));
+    }
+
+    private Map<String, TreeEntry> readTree(RepositoryAccess access, String tree, TreeBudget budget) {
+        SourceRequestDeadline.check();
+        String[] name = access.getFullName().split("/", -1);
+        JsonNode body;
+        try {
+            body = client.get().uri("/repos/{owner}/{repo}/git/trees/{sha}", name[0], name[1], tree)
+                    .headers(access::authenticate).exchange((outgoing, incoming) -> {
+                        int status = incoming.getStatusCode().value();
+                        if (status != 200) {
+                            boolean limited = (status == 403 || status == 429) && reportRateLimit(incoming.getHeaders(), status == 429);
+                            if (status == 401 || status == 403 && !limited) tokens.discardAccess(access);
+                            throw unavailable();
+                        }
+                        return GitHubHttp.readBody(incoming, json, maxTreeResponseBytes);
+                    });
+        } catch (RestClientException | JacksonException failure) { throw unavailable(); }
+        if (body == null || !tree.equals(normalizeSha(text(body.path("sha"))))
+                || !body.path("truncated").isBoolean() || body.path("truncated").asBoolean()
+                || !body.path("tree").isArray()) throw unavailable();
+        JsonNode entries = body.path("tree");
+        budget.consume(entries.size());
+        var result = new TreeMap<String, TreeEntry>();
+        for (JsonNode entry : entries) {
+            String path = text(entry.path("path")), type = text(entry.path("type")), mode = text(entry.path("mode"));
+            boolean validMode = switch (type) {
+                case "tree" -> "040000".equals(mode);
+                case "blob" -> List.of("100644", "100755", "120000").contains(mode);
+                case "commit" -> "160000".equals(mode);
+                default -> false;
+            };
+            if (!validMode || !validPath(path) || path.contains("/")
+                    || result.putIfAbsent(path, new TreeEntry(type, mode, normalizeSha(text(entry.path("sha"))))) != null)
+                throw unavailable();
+        }
+        return result;
+    }
+
+    private static boolean tree(TreeEntry entry) { return entry != null && "tree".equals(entry.getType()); }
+
+    private static Map<TreeEntry, List<String>> pathsByObject(Map<String, TreeEntry> entries) {
+        var result = new HashMap<TreeEntry, List<String>>();
+        entries.forEach((path, object) -> result.computeIfAbsent(object, ignored -> new ArrayList<>()).add(path));
+        return result;
+    }
+
+    @lombok.Value
+    private static class TreeEntry { private final String type; private final String mode; private final String sha; }
+    @lombok.Value
+    private static class TreePair { private final String prefix; private final String before; private final String after; }
+    private static class TreeBudget {
+        private int remaining;
+        private TreeBudget(int maximum) { remaining = maximum; }
+        private void consume(int count) { if (count > remaining) throw unavailable(); remaining -= count; }
     }
 
     private static boolean validPath(String path) {
