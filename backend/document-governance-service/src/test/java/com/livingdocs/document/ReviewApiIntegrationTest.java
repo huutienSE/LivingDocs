@@ -67,6 +67,7 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
                 f.version, f.tenant, f.document, "a".repeat(40));
         execute("INSERT INTO document.content_revisions(tenant_id,document_version_id,revision_no,content_ref,editor_identity_id) VALUES (?,?,1,'test://original-content',?)",
                 f.tenant, f.version, f.actor);
+        ProvenanceTestFixtures.human(f.version, f.actor);
         execute("INSERT INTO document.document_evidence_refs(document_evidence_id,tenant_id,document_version_id,evidence_type,source_ref) VALUES (?,?,?,'SOURCE','test://source')",
                 f.evidence, f.tenant, f.version);
         ReviewSourceValidationTestConfiguration.HEADS.put(f.repository, "a".repeat(40));

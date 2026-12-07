@@ -84,6 +84,7 @@ class ManagerDecisionApiIntegrationTest extends PostgresTestSupport {
                 f.author.toString(), f.author);
         execute("INSERT INTO document.content_revisions(tenant_id,document_version_id,revision_no,content_ref,editor_identity_id) VALUES (?,?,1,'s3://draft/1',?)",
                 f.tenant, f.version, f.author);
+        ProvenanceTestFixtures.human(f.version, f.author);
         execute("INSERT INTO document.document_evidence_refs(document_evidence_id,tenant_id,document_version_id,evidence_type,source_ref) VALUES (?,?,?,'SOURCE','git://sha/" + SHA_A + "')",
                 f.evidence, f.tenant, f.version);
         ReviewSourceValidationTestConfiguration.HEADS.put(f.repository, SHA_A);
