@@ -2,6 +2,7 @@ package com.livingdocs.identity.service.impl;
 
 import com.livingdocs.identity.dto.response.WorkspaceMembershipResponse;
 import com.livingdocs.identity.entity.TenantMembership;
+import com.livingdocs.identity.entity.Identity;
 import com.livingdocs.identity.entity.WorkspaceMembership;
 import com.livingdocs.identity.entity.WorkspaceRoleAssignment;
 import com.livingdocs.identity.exception.AdminConflictException;
@@ -12,6 +13,7 @@ import com.livingdocs.identity.model.AuthorityCommands.AssignWorkspaceRole;
 import com.livingdocs.identity.model.AuthorityCommands.RevokeAuthority;
 import com.livingdocs.identity.repository.RoleCatalogRepository;
 import com.livingdocs.identity.repository.TenantMembershipRepository;
+import com.livingdocs.identity.repository.IdentityRepository;
 import com.livingdocs.identity.repository.WorkspaceMembershipRepository;
 import com.livingdocs.identity.repository.WorkspaceRoleAssignmentRepository;
 import com.livingdocs.identity.security.AuthorityWriteContext;
@@ -20,6 +22,8 @@ import com.livingdocs.identity.service.AuthorityScopeVerifier;
 import com.livingdocs.identity.service.WorkspaceAuthorityOperations;
 import com.livingdocs.identity.service.WorkspaceMembershipAdministrationService;
 import java.util.HashSet;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -38,6 +42,7 @@ public class WorkspaceMembershipAdministrationServiceImpl
     private final AuthorityScopeVerifier scope;
     private final AuthorityInvariants checks;
     private final TenantMembershipRepository tenantMembers;
+    private final IdentityRepository identities;
     private final WorkspaceMembershipRepository members;
     private final WorkspaceRoleAssignmentRepository assignments;
     private final RoleCatalogRepository catalog;
@@ -49,8 +54,11 @@ public class WorkspaceMembershipAdministrationServiceImpl
         return reads.readInTenant(tenantId, () -> {
             requireOwner(tenantId, actor, false);
             checks.activeWorkspace(tenantId, workspaceId);
-            return members.findEffectiveInWorkspace(tenantId, workspaceId).stream()
-                    .map(m -> response(m, m.getRoleSetVersion())).toList();
+            List<WorkspaceMembership> scoped = members.findEffectiveInWorkspace(tenantId, workspaceId);
+            Map<UUID, String> emails = identities.findAllById(scoped.stream()
+                    .map(WorkspaceMembership::getIdentityId).toList()).stream()
+                    .collect(Collectors.toMap(Identity::getIdentityId, Identity::getEmail));
+            return scoped.stream().map(m -> response(m, m.getRoleSetVersion(), emails)).toList();
         });
     }
 
@@ -177,11 +185,19 @@ public class WorkspaceMembershipAdministrationServiceImpl
     }
 
     private WorkspaceMembershipResponse response(WorkspaceMembership member, long version) {
+        Identity identity = identities.findById(member.getIdentityId())
+                .orElseThrow(() -> new IllegalStateException("Workspace member Identity unavailable"));
+        return response(member, version, Map.of(identity.getIdentityId(), identity.getEmail()));
+    }
+
+    private WorkspaceMembershipResponse response(WorkspaceMembership member, long version, Map<UUID, String> emails) {
+        String email = emails.get(member.getIdentityId());
+        if (email == null) throw new IllegalStateException("Workspace member Identity unavailable");
         List<String> roles = assignments.findActiveForMember(
                 member.getTenantId(), member.getWorkspaceMembershipId()).stream()
                 .map(WorkspaceRoleAssignment::getRoleCode).sorted().toList();
         return new WorkspaceMembershipResponse(member.getWorkspaceMembershipId(), member.getTenantId(),
-                member.getWorkspaceId(), member.getTenantMembershipId(), member.getIdentityId(),
+                member.getWorkspaceId(), member.getTenantMembershipId(), member.getIdentityId(), email,
                 member.getStatus(), roles, version);
     }
 }

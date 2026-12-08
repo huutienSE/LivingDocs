@@ -41,17 +41,22 @@ public class AccessContextController {
                               "message": "Access context loaded",
                               "data": {
                                 "identityId": "5c94a297-169d-4fea-8582-a22f82dd799e",
+                                "email": "staff@livingdocs.example",
                                 "tenantId": "22222222-2222-4222-8222-222222222222",
+                                "tenantName": "LivingDocs Engineering",
                                 "authzRevision": 8,
                                 "evaluatedAt": "2026-11-16T10:00:00Z",
                                 "tenantRoles": [],
                                 "tenantPermissions": [],
                                 "workspaceGrants": [{
                                   "workspaceId": "33333333-3333-4333-8333-333333333333",
+                                  "workspaceName": "Platform Documentation",
+                                  "workspaceMembershipId": "44444444-4444-4444-8444-444444444444",
                                   "roles": ["MANAGER", "STAFF"],
                                   "permissions": ["DOCUMENT_FINAL_APPROVE", "DOCUMENT_PUBLISH",
                                     "DOCUMENT_READ", "DOCUMENT_STAFF_REVIEW", "WORKSPACE_VIEW"],
-                                  "repositoryIds": []
+                                  "repositoryIds": [],
+                                  "repositoryGrantStatuses": []
                                 }]
                               }
                             }

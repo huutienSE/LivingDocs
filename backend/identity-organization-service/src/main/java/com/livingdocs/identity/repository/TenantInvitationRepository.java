@@ -1,6 +1,8 @@
 package com.livingdocs.identity.repository;
 
 import com.livingdocs.identity.dto.response.TenantInvitationResponse;
+import com.livingdocs.identity.dto.response.OwnerInvitationResponse;
+import com.livingdocs.identity.dto.response.OwnerInvitationPageResponse;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -18,6 +20,25 @@ public class TenantInvitationRepository {
 
     public record Invitation(UUID id, UUID tenantId, String email, UUID recipientId,
                              String status, Instant expiresAt) {}
+
+    public OwnerInvitationPageResponse listForOwner(UUID tenantId, int page, int size) {
+        Long count = jdbc.queryForObject("""
+                SELECT count(*) FROM identity.tenant_invitations WHERE tenant_id = ?
+                """, Long.class, tenantId);
+        List<OwnerInvitationResponse> items = jdbc.query("""
+                SELECT invitation_id, tenant_id, recipient_email_normalized, status,
+                       expires_at, created_at
+                FROM identity.tenant_invitations
+                WHERE tenant_id = ?
+                ORDER BY created_at DESC, invitation_id DESC
+                LIMIT ? OFFSET ?
+                """, (rs, row) -> new OwnerInvitationResponse(
+                rs.getObject("invitation_id", UUID.class), rs.getObject("tenant_id", UUID.class),
+                rs.getString("recipient_email_normalized"), rs.getString("status"),
+                rs.getTimestamp("expires_at").toInstant(),
+                rs.getTimestamp("created_at").toInstant()), tenantId, size, (long) page * size);
+        return new OwnerInvitationPageResponse(items, count == null ? 0 : count, page, size);
+    }
 
     public List<TenantInvitationResponse> visibleForRecipient() {
         // Query các Invitation còn PENDING và chưa hết hạn.

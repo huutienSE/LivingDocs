@@ -128,12 +128,16 @@ def validate_access_context_contract(inventory):
     if envelope[0] != {'$ref': '#/components/schemas/ApiResponseBase'} or envelope[1]['properties']['data'] != {'$ref': '#/components/schemas/AccessContextView'}:
         fail('API-038 wrapper/data schema sai.')
     data = schemas['AccessContextView']
-    required = {'identityId', 'tenantId', 'authzRevision', 'evaluatedAt',
+    required = {'identityId', 'email', 'tenantId', 'tenantName', 'authzRevision', 'evaluatedAt',
                 'tenantRoles', 'tenantPermissions', 'workspaceGrants'}
-    if set(data.get('required', [])) != required or not data['properties']['tenantId'].get('nullable'):
+    if (set(data.get('required', [])) != required
+            or not data['properties']['tenantId'].get('nullable')
+            or not data['properties']['tenantName'].get('nullable')):
         fail('API-038 required/nullable sai.')
     grants = schemas['WorkspaceAccessGrant']
-    if set(grants.get('required', [])) != {'workspaceId', 'roles', 'permissions', 'repositoryIds'}:
+    if set(grants.get('required', [])) != {
+            'workspaceId', 'workspaceName', 'workspaceMembershipId',
+            'roles', 'permissions', 'repositoryIds'}:
         fail('API-038 workspace grant thiếu scope fields.')
     if operation.get('security') != [{'bearerAuth': []}]:
         fail('API-038 thiếu bearerAuth.')

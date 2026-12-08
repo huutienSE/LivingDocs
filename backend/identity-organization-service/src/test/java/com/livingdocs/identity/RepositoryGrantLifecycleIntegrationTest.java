@@ -108,6 +108,17 @@ class RepositoryGrantLifecycleIntegrationTest {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.data.verificationStatus").value("PENDING"))
                 .andExpect(jsonPath("$.data.effective").value(false)).andReturn().getResponse().getContentAsString();
         UUID grant = UUID.fromString(JSON.readTree(created).path("data").path("grantId").asText());
+        String queue = "/api/v1/tenants/" + tenant + "/repository-grants?page=0&size=1";
+        mvc.perform(get(queue).header("Authorization", "Bearer " + ownerJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalCount").value(1))
+                .andExpect(jsonPath("$.data.items[0].grantId").value(grant.toString()))
+                .andExpect(jsonPath("$.data.items[0].memberEmail").isNotEmpty())
+                .andExpect(jsonPath("$.data.items[0].operatorIdentityId").value(lead.toString()));
+        mvc.perform(get(queue).header("Authorization", "Bearer " + leadJwt))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(queue.replace("size=1", "size=101")).header("Authorization", "Bearer " + ownerJwt))
+                .andExpect(status().isBadRequest());
         String evaluation = "{\"action\":\"DOCUMENT_AUTHOR\",\"tenantId\":\"" + tenant + "\",\"workspaceId\":\""
                 + workspace + "\",\"repositoryConnectionId\":\"" + connection + "\"}";
         ServiceTokenRequest request = new ServiceTokenRequest();

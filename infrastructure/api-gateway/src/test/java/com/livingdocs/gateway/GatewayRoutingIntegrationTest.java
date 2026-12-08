@@ -178,6 +178,19 @@ class GatewayRoutingIntegrationTest {
     }
 
     @Test
+    void routesOwnerQueuesOnlyThroughAuthenticatedGet() {
+        String base = "/api/v1/tenants/t-1";
+        for (String path : new String[]{base + "/invitations?page=0&size=20",
+                base + "/repository-grants?page=0&size=20"}) {
+            client.get().uri(path).exchange().expectStatus().isUnauthorized();
+            client.get().uri(path).header(HttpHeaders.AUTHORIZATION, "Bearer routing-token")
+                    .header("X-Correlation-ID", "liv187-owner")
+                    .exchange().expectStatus().isOk().expectBody(String.class)
+                    .isEqualTo("S01|GET|" + path + "|liv187-owner");
+        }
+    }
+
+    @Test
     void routesRepositoryRequestToS02() {
         client.get()
                 .uri("/api/v1/repositories/repo-1/connection")
