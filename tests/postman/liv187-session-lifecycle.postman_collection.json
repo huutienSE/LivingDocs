@@ -1,0 +1,497 @@
+{
+  "info": {
+    "name": "LIV-187 PR-B S01 Session Lifecycle through Gateway",
+    "description": "Synthetic local Identity. API-002 browser cookie, API-004 rotation/replay, API-003 logout, Origin/CSRF negatives. Run with a fresh private environment per run; tests do not prove FE multi-tab behavior.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 Register fresh synthetic Identity",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Registration 201', () => pm.response.to.have.status(201));",
+              "pm.test('Identity ID returned', () => pm.expect(pm.response.json().data.identityId).to.match(/^[0-9a-f-]{36}$/i));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{email}}\",\"password\":\"{{password}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "02 Legacy login without Origin remains JWT only",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Login 200', () => pm.response.to.have.status(200));",
+              "pm.test('JWT-only compatibility', () => { const body = pm.response.json(); pm.expect(Object.keys(body.data).sort()).to.eql(['accessToken','expiresIn','tokenType']); pm.expect(body.data.expiresIn).to.eql(900); pm.expect(pm.response.headers.all().filter(h => h.key.toLowerCase() === 'set-cookie')).to.be.empty; });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{email}}\",\"password\":\"{{password}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "03 Browser login creates protected session",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Browser login 200', () => pm.response.to.have.status(200));",
+              "const allCookies = pm.response.headers.all().filter(h => h.key.toLowerCase() === 'set-cookie').map(h => h.value).join('\\n');",
+              "const pick = name => { const match = allCookies.match(new RegExp('(?:^|[,\\\\n]\\\\s*)' + name + '=([^;]+)')); pm.expect(match, name + ' cookie').not.to.be.null; return match[1]; };",
+              "const refresh = pick('ld_refresh'); const csrfToken = pick('ld_csrf');",
+              "pm.test('Refresh and CSRF cookie flags', () => { pm.expect(allCookies).to.include('HttpOnly').and.include('SameSite=Strict'); pm.expect(allCookies).to.include('Path=/api/v1/auth').and.include('Path=/'); pm.expect(pm.response.text()).not.to.include(refresh).and.not.to.include(csrfToken); });",
+              "pm.collectionVariables.set('refresh0', refresh); pm.collectionVariables.set('csrf0', csrfToken);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{email}}\",\"password\":\"{{password}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "04 Hostile Origin is denied on refresh",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Hostile Origin 403', () => { pm.response.to.have.status(403); if (pm.response.text()) pm.expect(pm.response.json().code).to.eql('SESSION_ORIGIN_DENIED'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "https://evil.example"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf0}}"
+          },
+          {
+            "key": "Cookie",
+            "value": "ld_refresh={{refresh0}}; ld_csrf={{csrf0}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/refresh"
+      }
+    },
+    {
+      "name": "05 Wrong CSRF is denied",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('CSRF 403', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().code).to.eql('SESSION_CSRF_INVALID'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "wrong"
+          },
+          {
+            "key": "Cookie",
+            "value": "ld_refresh={{refresh0}}; ld_csrf=wrong"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/refresh"
+      }
+    },
+    {
+      "name": "06 Refresh rotates even with expired Bearer header",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Refresh 200 without valid access JWT', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().code).to.eql('SESSION_REFRESHED'); pm.expect(pm.response.json().data.expiresIn).to.eql(900); });",
+              "const allCookies = pm.response.headers.all().filter(h => h.key.toLowerCase() === 'set-cookie').map(h => h.value).join('\\n');",
+              "const pick = name => { const match = allCookies.match(new RegExp('(?:^|[,\\\\n]\\\\s*)' + name + '=([^;]+)')); pm.expect(match, name + ' cookie').not.to.be.null; return match[1]; };",
+              "const next = pick('ld_refresh'); pm.test('Token rotated', () => pm.expect(next).not.to.eql(pm.collectionVariables.get('refresh0')));",
+              "pm.collectionVariables.set('refresh1', next);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf0}}"
+          },
+          {
+            "key": "Cookie",
+            "value": "ld_refresh={{refresh0}}; ld_csrf={{csrf0}}"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer expired-jwt"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/refresh"
+      }
+    },
+    {
+      "name": "07 Replaying spent token revokes family",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Replay 401', () => { pm.response.to.have.status(401); pm.expect(pm.response.json().code).to.eql('SESSION_REPLAYED'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf0}}"
+          },
+          {
+            "key": "Cookie",
+            "value": "ld_refresh={{refresh0}}; ld_csrf={{csrf0}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/refresh"
+      }
+    },
+    {
+      "name": "08 Replacement token is denied after replay",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Family revoked', () => { pm.response.to.have.status(401); pm.expect(pm.response.json().code).to.eql('SESSION_INVALID'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf0}}"
+          },
+          {
+            "key": "Cookie",
+            "value": "ld_refresh={{refresh1}}; ld_csrf={{csrf0}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/refresh"
+      }
+    },
+    {
+      "name": "09 Create a second browser session",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Second login 200', () => pm.response.to.have.status(200));",
+              "const allCookies = pm.response.headers.all().filter(h => h.key.toLowerCase() === 'set-cookie').map(h => h.value).join('\\n');",
+              "const pick = name => { const match = allCookies.match(new RegExp('(?:^|[,\\\\n]\\\\s*)' + name + '=([^;]+)')); pm.expect(match, name + ' cookie').not.to.be.null; return match[1]; };",
+              "pm.collectionVariables.set('refresh2', pick('ld_refresh')); pm.collectionVariables.set('csrf2', pick('ld_csrf'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{email}}\",\"password\":\"{{password}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "10 Logout with wrong CSRF fails",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Logout CSRF 403', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().code).to.eql('SESSION_CSRF_INVALID'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "wrong"
+          },
+          {
+            "key": "Cookie",
+            "value": "ld_refresh={{refresh2}}; ld_csrf=wrong"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/logout"
+      }
+    },
+    {
+      "name": "11 Logout current session with expired Bearer",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Logout 204', () => pm.response.to.have.status(204));",
+              "pm.test('Cookies cleared and no body', () => { const cookies = pm.response.headers.all().filter(h => h.key.toLowerCase() === 'set-cookie').map(h => h.value).join('\\n'); pm.expect(cookies).to.include('ld_refresh=').and.include('ld_csrf=').and.include('Max-Age=0'); pm.expect(pm.response.text()).to.eql(''); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf2}}"
+          },
+          {
+            "key": "Cookie",
+            "value": "ld_refresh={{refresh2}}; ld_csrf={{csrf2}}"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer expired-jwt"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/logout"
+      }
+    },
+    {
+      "name": "12 Repeated logout is idempotent",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Repeated logout 204', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf2}}"
+          },
+          {
+            "key": "Cookie",
+            "value": "ld_refresh={{refresh2}}; ld_csrf={{csrf2}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/logout"
+      }
+    },
+    {
+      "name": "13 Revoked session cannot refresh",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Revoked session 401', () => { pm.response.to.have.status(401); pm.expect(pm.response.json().code).to.eql('SESSION_INVALID'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf2}}"
+          },
+          {
+            "key": "Cookie",
+            "value": "ld_refresh={{refresh2}}; ld_csrf={{csrf2}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/refresh"
+      }
+    },
+    {
+      "name": "14 Hostile login Origin is rejected",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Literal null Origin 403', () => { pm.response.to.have.status(403); if (pm.response.text()) pm.expect(pm.response.json().code).to.eql('SESSION_ORIGIN_DENIED'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "null"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{email}}\",\"password\":\"{{password}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

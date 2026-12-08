@@ -116,6 +116,17 @@ public class GlobalExceptionHandler {
                 "Service unavailable", "Login is temporarily unavailable", request);
     }
 
+    @ExceptionHandler(SessionException.class)
+    public ResponseEntity<ProblemDetail> session(SessionException ex, HttpServletRequest request) {
+        ResponseEntity<ProblemDetail> response = problem(ex.getStatus(), ex.getCode(),
+                ex.getStatus().getReasonPhrase(), ex.getMessage(), request);
+        if (ex.getRetryAfterSeconds() > 0) {
+            return ResponseEntity.status(ex.getStatus()).headers(response.getHeaders())
+                    .header("Retry-After", Long.toString(ex.getRetryAfterSeconds())).body(response.getBody());
+        }
+        return response;
+    }
+
     @ExceptionHandler(IdentityAlreadyExistsException.class)
     public ResponseEntity<ProblemDetail> duplicateIdentity(
             IdentityAlreadyExistsException ex, HttpServletRequest request) {
@@ -177,7 +188,7 @@ public class GlobalExceptionHandler {
 
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(status).contentType(PROBLEM_JSON)
                 .header("X-Correlation-ID", correlationId);
-        if ("/api/v1/auth/login".equals(request.getRequestURI())
+        if (request.getRequestURI().startsWith("/api/v1/auth/")
                 || request.getRequestURI().startsWith("/internal/v1/")) {
             builder.header("Cache-Control", "no-store");
         }

@@ -23,8 +23,8 @@
     "method": "POST",
     "path": "/api/v1/auth/logout",
     "business": "Đăng xuất có CSRF/session revocation",
-    "state": "BLOCKED_SECURITY",
-    "gatewayEnabled": false
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
   },
   {
     "apiId": "API-004",
@@ -32,8 +32,8 @@
     "method": "POST",
     "path": "/api/v1/auth/refresh",
     "business": "Refresh rotation + CSRF",
-    "state": "BLOCKED_SECURITY",
-    "gatewayEnabled": false
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
   },
   {
     "apiId": "API-005",
