@@ -312,11 +312,19 @@ def main():
     parser.add_argument("--key-reference", default="")
     parser.add_argument("--github-client-secret-path", default="")
     parser.add_argument(
+        "--collection",
+        default=str(COLLECTION),
+        help="Path to the Flow 1 or LIV-152 Postman collection JSON",
+    )
+    parser.add_argument(
         "--newman",
         action="store_true",
-        help="Run flow1-full-e2e.postman_collection.json automatically via Newman CLI and exit",
+        help="Run the selected Postman collection automatically via Newman CLI and exit",
     )
     args = parser.parse_args()
+    selected_collection = Path(args.collection).resolve()
+    if not selected_collection.is_file():
+        raise SystemExit(f"Postman collection not found: {selected_collection}")
 
     if not args.database.startswith("livingdocs_liv151_flow1_") or not args.database.replace(
         "_", ""
@@ -621,9 +629,15 @@ def main():
 
         values = {
             "baseUrl": gateway,
-            "s01Url": base_s01,
             "s02Url": base_s02,
+            "s01Url": base_s01,
             "browserOrigin": browser_origin,
+            "ownerEmail": owner_email,
+            "leadEmail": lead_email,
+            "password": password,
+            "ownerJwt": "",
+            "leadJwt": "",
+            "userJwt": "",
             "tenantId": TENANT,
             "workspaceId": WORKSPACE,
             "repositoryConnectionId": REPO_CONNECTION,
@@ -631,21 +645,15 @@ def main():
             "installationPage": "1",
             "githubRepositoryId": REPOSITORY_ID,
             "repositoryPage": "1",
-            "ownerEmail": owner_email,
-            "leadEmail": lead_email,
-            "password": password,
             "workspaceCreateKey": str(uuid.uuid4()),
             "grantIdempotencyKey": str(uuid.uuid5(uuid.NAMESPACE_URL, args.database + "/grant")),
             "contextId": "",
+            "smokeContextId": "",
             "leadIdentityId": "",
-            "ownerJwt": "",
-            "leadJwt": "",
-            "userJwt": "",
             "invitationId": "",
             "tenantMembershipId": "",
             "createdWorkspaceId": "",
             "workspaceMembershipId": "",
-            "smokeContextId": "",
             "grantId": "",
             "actorTokenSha256": "",
             "s04EvalAssertion": "",
@@ -661,10 +669,20 @@ def main():
                 (workload + ":" + secret).encode()
             ).decode()
 
-        secret_keys = {"password", "s03WorkloadBasic", "s04WorkloadBasic"}
+        secret_keys = {
+            "password",
+            "ownerJwt",
+            "leadJwt",
+            "userJwt",
+            "s03WorkloadBasic",
+            "s04WorkloadBasic",
+            "s04EvalAssertion",
+            "s03Jwt",
+            "s04Jwt",
+        }
         env_doc = {
             "id": str(uuid.uuid4()),
-            "name": "LivingDocs Flow 1 Full E2E - Local Real Stack",
+            "name": "LIV-152 S02 Flow 1 E2E (Isolated Real Stack)",
             "values": [
                 {
                     "key": k,
@@ -692,7 +710,7 @@ def main():
                     "--yes",
                     "newman@6.2.3",
                     "run",
-                    str(COLLECTION),
+                    str(selected_collection),
                     "-e",
                     str(session_env),
                     "--reporters",
@@ -707,7 +725,7 @@ def main():
             result_doc = {
                 "mode": "newman",
                 "database": args.database,
-                "collection": str(COLLECTION),
+                "collection": str(selected_collection),
                 "newmanReport": str(report_path),
                 "exitCode": newman_proc.returncode,
                 "summary": summary,
@@ -726,7 +744,7 @@ def main():
             "gateway": gateway,
             "s01": base_s01,
             "s02": base_s02,
-            "collectionPath": str(COLLECTION),
+            "collectionPath": str(selected_collection),
             "environmentPath": str(convenience_env),
             "sessionEnvironmentPath": str(session_env),
             "stopPath": str(stop_path),
