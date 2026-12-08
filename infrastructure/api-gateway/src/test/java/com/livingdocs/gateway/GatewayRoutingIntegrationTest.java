@@ -99,6 +99,19 @@ class GatewayRoutingIntegrationTest {
     }
 
     @Test
+    void cookieSessionRoutesDoNotDependOnAnAccessJwt() {
+        for (String path : new String[]{"/api/v1/auth/refresh", "/api/v1/auth/logout"}) {
+            client.post().uri(path).header("Origin", "http://localhost:3000")
+                    .header("Authorization", "Bearer expired-jwt")
+                    .header("X-Correlation-ID", "liv187-cookie")
+                    .exchange().expectStatus().isOk()
+                    .expectBody(String.class).isEqualTo("S01|POST|" + path + "|liv187-cookie");
+            client.get().uri(path).exchange().expectStatus().isUnauthorized();
+        }
+        org.mockito.Mockito.verify(jwtDecoder, org.mockito.Mockito.never()).decode("expired-jwt");
+    }
+
+    @Test
     void onlyTheExactGitHubGetCallbackBypassesUserJwt() {
         String callback="/api/v1/integrations/github/authorization/callback";
         client.get().uri(callback+"?state=fixture&code=fixture")
