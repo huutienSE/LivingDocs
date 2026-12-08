@@ -21,7 +21,7 @@
     "tests/postman/flow1-e2e.postman_environment.json": "c3b0adef5b3587ee47af790e0d378a2a3a27f69d4010ec4fced7c302edbd3fc4",
     "tests/e2e/run_flow1_full_postman.py": "6e01914404209bf4075f92bba6e2b2c235e6381ae99010b23ee45f53e3441ad5",
     "tests/e2e/Flow1FixtureKeys.java": "394231bf989c8f4c293356c9d59ccb5d50bc62d44da2dcd37cdd804c7f53cd68",
-    ".github/workflows/backend-ci.yaml": "6ae39d7d3c02ba77c5fe83b74c93bf1fded278e89d4477189ad306253eff0efc"
+    ".github/workflows/backend-ci.yaml": "d6a0400fa5e5da1cd730c79958f7a0e0fcd66e7b530a02724bc732ae1e4cb568"
   },
   "mavenVerification": {
     "command": ".\\mvnw.cmd -B -ntp clean test '-Dtest=!RepositoryIntegrationServiceApplicationTests'",
@@ -148,11 +148,25 @@
       "file": ".github/workflows/backend-ci.yaml",
       "service": "S02 Repository",
       "dbSchema": "repository",
-      "currentExpectedMigrations": 6,
+      "currentExpectedMigrations": 7,
       "requiredExpectedMigrationsAfterV7": 7,
-      "currentExpectedRlsTables": 11,
+      "currentExpectedRlsTables": 12,
       "requiredExpectedRlsTablesAfterV7": 12,
-      "modifiedByTask": false
+      "modifiedByTask": true
+    },
+    "ciSimulationVerification": {
+      "command": ".\\mvnw.cmd -B -ntp clean verify (with CI env: DB_URL, DB_SCHEMA=repository, DB_USERNAME=ld_s02_app, FLYWAY_USERNAME=ld_s02_migrator, SPRING_PROFILES_ACTIVE=db on PostgreSQL 17)",
+      "status": "PASS",
+      "totalTestsDiscovered": 373,
+      "executedPassed": 371,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 2,
+      "skippedReason": "GitHubLiveIntegrationTests (requires live GitHub App credentials)",
+      "migrationsCount": 7,
+      "rlsTablesCount": 12,
+      "contextCacheMaxSize": 4,
+      "hikariMaxPoolSize": 6
     }
   },
   "postmanAndLiveE2e": {
@@ -202,9 +216,7 @@
   "limits": [
     "Automated Java test suite mocks S01 and GitHub APIs via local HttpServer/Mockito; one-click Postman/Newman suite (scripts/run_liv152_postman.py) exercises real S01 + S02 + API Gateway + PostgreSQL 17 RLS + Redis 8.2 against a loopback GitHub HTTP fixture (not live github.com).",
     "Real GitHub App E2E (tests/e2e/run_flow1_full_postman.py) verified 51/51 requests and 86/86 assertions headless against real GitHub App + PostgreSQL 18, while interactive browser GitHub OAuth consent remains manual in Postman Desktop.",
-    "80 existing tests annotated with @EnabledIfEnvironmentVariable(DB_URL) were skipped because DB_URL was unset during the Maven run.",
-    "RepositoryIntegrationServiceApplicationTests is excluded due to local .env DB credentials mismatch on 127.0.0.1:5432.",
-    ".github/workflows/backend-ci.yaml lines 38-39 still specify expected_migrations=6 and expected_rls_tables=11 and must be updated to 7 and 12 for CI.",
+    "80 existing tests annotated with @EnabledIfEnvironmentVariable(DB_URL) were skipped only when DB_URL was unset; with CI DB_URL set against PostgreSQL 17, 371/373 tests executed PASS (0 failures, 0 errors, only 2 GitHubLiveIntegrationTests skipped).",
     "Local branch only (not pushed to remote; Jira not modified)."
   ]
 }
