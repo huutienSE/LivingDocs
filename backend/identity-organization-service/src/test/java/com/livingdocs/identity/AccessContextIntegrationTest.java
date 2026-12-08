@@ -112,6 +112,8 @@ class AccessContextIntegrationTest {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.code").value("ACCESS_CONTEXT_LOADED"))
                 .andExpect(jsonPath("$.data.identityId").value(identity.toString()))
+                .andExpect(jsonPath("$.data.email").isNotEmpty())
+                .andExpect(jsonPath("$.data.tenantName").value((Object) null))
                 .andExpect(jsonPath("$.data.tenantId").value((Object) null))
                 .andExpect(jsonPath("$.data.tenantRoles").isEmpty())
                 .andExpect(jsonPath("$.data.workspaceGrants").isEmpty());
@@ -152,6 +154,9 @@ class AccessContextIntegrationTest {
                         .header("Authorization", "Bearer " + jwt))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.tenantId").value(tenant.toString()))
+                .andExpect(jsonPath("$.data.tenantName").value("Tenant A"))
+                .andExpect(jsonPath("$.data.workspaceGrants[0].workspaceName").isNotEmpty())
+                .andExpect(jsonPath("$.data.workspaceGrants[0].workspaceMembershipId").isNotEmpty())
                 .andExpect(jsonPath("$.data.workspaceGrants.length()").value(2))
                 .andReturn().getResponse().getContentAsString();
         assertThat(body).contains(repository.toString(), "GRANT_NOT_VERIFIED", "\"repositoryIds\":[]");
