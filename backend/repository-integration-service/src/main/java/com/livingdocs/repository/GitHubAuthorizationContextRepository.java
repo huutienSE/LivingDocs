@@ -30,7 +30,7 @@ public interface GitHubAuthorizationContextRepository extends JpaRepository<GitH
     @Query(value = """
             update repository.github_authorization_contexts set status='CANCELLED', secret_payload=null,
                 row_revision=row_revision+1, updated_at=statement_timestamp()
-            where tenant_id=:tenant and actor_identity_id=:actor and context_id=:context and status<>'CANCELLED'
+            where tenant_id=:tenant and actor_identity_id=:actor and context_id=:context and status not in ('CANCELLED','CONSUMED')
             """, nativeQuery = true)
     int cancel(@Param("tenant") UUID tenant, @Param("actor") UUID actor, @Param("context") UUID context);
 
