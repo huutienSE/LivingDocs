@@ -155,10 +155,12 @@ paths:
       tags:
         - S01 Public
       operationId: api002_post
-      summary: Đăng nhập bằng local credential và phát access JWT
+      summary: Đăng nhập bằng local credential, phát access JWT và tùy Origin tạo browser session
       description: >-
-        LIV-137 API-002. Email/password thật; chỉ phát access token 15 phút.
-        Identity không cần tenant membership. Không phát refresh token, cookie,
+        LIV-187 PR-B API-002. Access JWT vẫn có TTL 15 phút. Browser gửi Origin
+        hợp lệ nhận thêm ld_refresh HttpOnly và ld_csrf cookie; client cũ không
+        gửi Origin chỉ nhận JWT. Origin lạ hoặc literal null bị từ chối.
+        Identity không cần tenant membership. Không phát refresh token trong JSON,
         role hoặc tenant claim. Email không tồn tại, sai password và identity
         inactive cùng trả INVALID_CREDENTIALS (401). Request sai định dạng trả
         INVALID_REQUEST (400); Content-Type khác application/json trả
@@ -169,12 +171,15 @@ paths:
       x-gateway-exposure: public
       responses:
         '200':
-          description: Access token đã phát. Cache-Control no-store.
+          description: Access token đã phát; browser Origin hợp lệ nhận hai Set-Cookie. Cache-Control no-store.
           headers:
             Cache-Control: &loginNoStoreHeader
               schema:
                 type: string
                 enum: [no-store]
+            Set-Cookie:
+              description: Browser only; ld_refresh HttpOnly và ld_csrf đọc được, cùng SameSite=Strict.
+              schema: {type: string}
           content:
             application/json:
               schema:
@@ -218,6 +223,21 @@ paths:
                 instance: urn:uuid:40000000-0000-4000-8000-000000000003
                 code: INVALID_CREDENTIALS
                 correlationId: example-correlation-401
+        '403':
+          description: Origin không nằm trong allowlist.
+          headers:
+            Cache-Control: *loginNoStoreHeader
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+              example:
+                type: about:blank
+                title: Forbidden
+                status: 403
+                detail: Session request is forbidden
+                instance: urn:uuid:40000000-0000-4000-8000-000000000008
+                code: SESSION_ORIGIN_DENIED
+                correlationId: example-correlation-403
         '415':
           description: Content-Type phải là application/json.
           headers:
@@ -302,63 +322,122 @@ paths:
       tags:
         - S01 Public
       operationId: api003_post
-      summary: '[BLOCKED] Đăng xuất có CSRF/session revocation'
-      description: 'LD-API-001 API-003. Trạng thái: BLOCKED_SECURITY. Không coi đây là endpoint hoạt động khi chưa
-        có controller/CI và xác nhận owner. Chưa đưa qua Gateway khi cookie/CSRF và refresh rotation chưa được nghiệm
-        thu.'
+      summary: Thu hồi browser refresh session hiện tại
+      description: >-
+        LIV-187 PR-B. Không cần access JWT. Bắt buộc trusted Origin, ld_refresh,
+        ld_csrf cookie và X-CSRF-Token gắn server-side. Session hết hạn hoặc đã
+        thu hồi có thể trả 204 nếu CSRF hợp lệ. Access JWT cũ có thể còn hiệu lực
+        đến khi hết 15 phút.
       x-api-id: API-003
-      x-contract-state: BLOCKED_SECURITY
-      x-gateway-exposure: not-enabled
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      parameters:
+        - in: header
+          name: Origin
+          required: true
+          schema: {type: string}
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema: {type: string}
       responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CandidateObject'
+        '204':
+          description: Session hiện tại đã kết thúc; Set-Cookie xóa ld_refresh và ld_csrf.
+          headers:
+            Cache-Control: *loginNoStoreHeader
+            Set-Cookie: {schema: {type: string}}
+        '401':
+          description: Session không tồn tại hoặc không hợp lệ.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+              example: {type: 'about:blank', title: Unauthorized, status: 401, detail: 'Session is unavailable', instance: 'urn:uuid:40000000-0000-4000-8000-000000000018', code: SESSION_INVALID, correlationId: example-correlation-401}
+        '403':
+          description: Origin hoặc CSRF không hợp lệ.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+              examples:
+                csrf: {value: {type: 'about:blank', title: Forbidden, status: 403, detail: 'Session request is forbidden', instance: 'urn:uuid:40000000-0000-4000-8000-000000000019', code: SESSION_CSRF_INVALID, correlationId: example-correlation-403}}
+                origin: {value: {type: 'about:blank', title: Forbidden, status: 403, detail: 'Session request is forbidden', instance: 'urn:uuid:40000000-0000-4000-8000-000000000020', code: SESSION_ORIGIN_DENIED, correlationId: example-correlation-403}}
+        '500':
+          description: Lỗi xử lý nội bộ.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+              example: {type: 'about:blank', title: 'Internal error', status: 500, detail: 'The request could not be completed', instance: 'urn:uuid:40000000-0000-4000-8000-000000000021', code: INTERNAL_ERROR, correlationId: example-correlation-500}
+      security: [{refreshCookie: []}]
   /api/v1/auth/refresh:
     post:
       tags:
         - S01 Public
       operationId: api004_post
-      summary: '[BLOCKED] Refresh rotation + CSRF'
-      description: 'LD-API-001 API-004. Trạng thái: BLOCKED_SECURITY. Không coi đây là endpoint hoạt động khi chưa
-        có controller/CI và xác nhận owner. Chưa đưa qua Gateway khi cookie/CSRF và refresh rotation chưa được nghiệm
-        thu.'
+      summary: Xoay refresh token và phát access JWT mới
+      description: >-
+        LIV-187 PR-B. Không cần access JWT. Mỗi lần thành công rotate refresh
+        cookie atomic. Token đã dùng lại sẽ thu hồi session family; không grace period.
+        Origin và X-CSRF-Token bắt buộc; CSRF được kiểm với cookie và hash server-side.
       x-api-id: API-004
-      x-contract-state: BLOCKED_SECURITY
-      x-gateway-exposure: not-enabled
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      parameters:
+        - in: header
+          name: Origin
+          required: true
+          schema: {type: string}
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema: {type: string}
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Access JWT mới và Set-Cookie ld_refresh đã rotation.
+          headers:
+            Cache-Control: *loginNoStoreHeader
+            Set-Cookie: {schema: {type: string}}
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AccessTokenView'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CandidateObject'
+                $ref: '#/components/schemas/LoginApiResponse'
+              example:
+                code: SESSION_REFRESHED
+                message: Session refreshed
+                data: {accessToken: 'eyJ...redacted', tokenType: Bearer, expiresIn: 900}
+        '401':
+          description: Session không hợp lệ hoặc refresh token đã dùng lại.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+              examples:
+                invalid: {value: {type: 'about:blank', title: Unauthorized, status: 401, detail: 'Session is unavailable', instance: 'urn:uuid:40000000-0000-4000-8000-000000000011', code: SESSION_INVALID, correlationId: example-correlation-401}}
+                replay: {value: {type: 'about:blank', title: Unauthorized, status: 401, detail: 'Session is unavailable', instance: 'urn:uuid:40000000-0000-4000-8000-000000000012', code: SESSION_REPLAYED, correlationId: example-correlation-401}}
+        '403':
+          description: Origin hoặc CSRF không hợp lệ.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+              examples:
+                csrf: {value: {type: 'about:blank', title: Forbidden, status: 403, detail: 'Session request is forbidden', instance: 'urn:uuid:40000000-0000-4000-8000-000000000013', code: SESSION_CSRF_INVALID, correlationId: example-correlation-403}}
+                origin: {value: {type: 'about:blank', title: Forbidden, status: 403, detail: 'Session request is forbidden', instance: 'urn:uuid:40000000-0000-4000-8000-000000000014', code: SESSION_ORIGIN_DENIED, correlationId: example-correlation-403}}
+        '429':
+          description: Vượt giới hạn refresh.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+              example: {type: 'about:blank', title: 'Too Many Requests', status: 429, detail: 'Too many refresh attempts', instance: 'urn:uuid:40000000-0000-4000-8000-000000000015', code: SESSION_RATE_LIMITED, correlationId: example-correlation-429}
+        '500':
+          description: Lỗi xử lý nội bộ.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+              example: {type: 'about:blank', title: 'Internal error', status: 500, detail: 'The request could not be completed', instance: 'urn:uuid:40000000-0000-4000-8000-000000000017', code: INTERNAL_ERROR, correlationId: example-correlation-500}
+        '503':
+          description: Session security tạm không khả dụng.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+              example: {type: 'about:blank', title: 'Service Unavailable', status: 503, detail: 'Session security is temporarily unavailable', instance: 'urn:uuid:40000000-0000-4000-8000-000000000016', code: SESSION_SECURITY_UNAVAILABLE, correlationId: example-correlation-503}
+      security: [{refreshCookie: []}]
   /api/v1/auth/github/start:
     get:
       tags:
@@ -1242,6 +1321,11 @@ paths:
         '403': {$ref: '#/components/responses/GrantScopeDenied'}
 components:
   securitySchemes:
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: ld_refresh
+      description: Host-only HttpOnly SameSite=Strict cookie; X-CSRF-Token and trusted Origin are also required.
     workloadBasic:
       type: http
       scheme: basic
