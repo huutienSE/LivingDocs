@@ -69,4 +69,11 @@ public class GithubConnectionEntity {
     public void markConnected() {
         status = "CONNECTED";
     }
+
+    public void markConnected(Instant connectedAt) {
+        status = "CONNECTED";
+        if (this.connectedAt == null) {
+            this.connectedAt = Objects.requireNonNull(connectedAt, "connectedAt");
+        }
+    }
 }

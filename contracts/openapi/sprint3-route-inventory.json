@@ -293,7 +293,7 @@
     "method": "POST",
     "path": "/api/v1/workspaces/{workspaceId}/repository-connections",
     "business": "Kết nối repository",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {

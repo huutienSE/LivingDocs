@@ -30,7 +30,7 @@ public interface GitHubAuthorizationContextRepository extends JpaRepository<GitH
     @Query(value = """
             update repository.github_authorization_contexts set status='CANCELLED', secret_payload=null,
                 row_revision=row_revision+1, updated_at=statement_timestamp()
-            where tenant_id=:tenant and actor_identity_id=:actor and context_id=:context and status<>'CANCELLED'
+            where tenant_id=:tenant and actor_identity_id=:actor and context_id=:context and status not in ('CANCELLED','CONSUMED')
             """, nativeQuery = true)
     int cancel(@Param("tenant") UUID tenant, @Param("actor") UUID actor, @Param("context") UUID context);
 
@@ -68,4 +68,17 @@ public interface GitHubAuthorizationContextRepository extends JpaRepository<GitH
               and status='EXCHANGING' and row_revision=:revision
             """, nativeQuery = true)
     int failClaim(@Param("b") com.livingdocs.model.GitHubAuthorizationContextBinding binding, @Param("revision") long revision);
+
+    @Modifying(clearAutomatically = true)
+    @Query(value = """
+            update repository.github_authorization_contexts
+            set status='CONSUMED', secret_payload=null, consumed_at=statement_timestamp(),
+                row_revision=row_revision+1, updated_at=statement_timestamp()
+            where context_id=:contextId and tenant_id=:tenantId and workspace_id=:workspaceId
+              and actor_identity_id=:actorId and app_id=:appId and app_config_version=:appConfigVersion
+              and status='AUTHORIZED' and row_revision=:revision and expires_at>statement_timestamp()
+            """, nativeQuery = true)
+    int consume(@Param("contextId") UUID contextId, @Param("tenantId") UUID tenantId, @Param("workspaceId") UUID workspaceId,
+                @Param("actorId") UUID actorId, @Param("appId") String appId,
+                @Param("appConfigVersion") String appConfigVersion, @Param("revision") long revision);
 }

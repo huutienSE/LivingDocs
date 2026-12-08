@@ -1,0 +1,1293 @@
+{
+  "info": {
+    "_postman_id": "2c8c9c7d-94e4-49d0-94c8-047a2f152152",
+    "name": "LIV-152 API-047 Kết nối GitHub Repository · Flow 1 E2E (Bộ đầy đủ)",
+    "description": "Bộ kiểm thử Postman/Newman 1-click cho LIV-152 (S02 API-047 POST /api/v1/workspaces/{workspaceId}/repository-connections) tích hợp trọn vẹn Flow 1 qua API Gateway. Chạy `python scripts/run_liv152_postman.py` (hoặc `--newman`) để dựng stack thật cô lập (S01/S02/Gateway/PostgreSQL 17 RLS/Redis + loopback GitHub fixture) và sinh `backend/repository-integration-service/target/liv152-postman/PRIVATE.postman_environment.json`, rồi import vào Postman và bấm Run Collection 1 lần (00 -> 06) không cần cấu hình hay mở trình duyệt.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 Đăng nhập S01 qua API Gateway",
+      "item": [
+        {
+          "name": "00.1 Đăng nhập Tenant Owner (ownerToken)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/auth/login",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{ownerEmail}}\",\"password\":\"{{ownerPassword}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().data.accessToken;",
+                  "pm.expect(token.split('.')).to.have.length(3);",
+                  "pm.environment.set('ownerToken', token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.2 Đăng nhập Lead 1 (leadToken)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/auth/login",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{leadEmail}}\",\"password\":\"{{leadPassword}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.environment.set('leadToken', pm.response.json().data.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.3 Đăng nhập Lead 2 (lead2Token)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/auth/login",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{lead2Email}}\",\"password\":\"{{lead2Password}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.environment.set('lead2Token', pm.response.json().data.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.4 Đăng nhập Lead 3 (lead3Token)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/auth/login",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{lead3Email}}\",\"password\":\"{{lead3Password}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.environment.set('lead3Token', pm.response.json().data.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.5 Đăng nhập Cross-Tenant User (crossTenantToken)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/auth/login",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{crossTenantEmail}}\",\"password\":\"{{crossTenantPassword}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.environment.set('crossTenantToken', pm.response.json().data.accessToken);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 LIV-151 Authorization Context & Discovery",
+      "item": [
+        {
+          "name": "01.1 Đọc context AUTHORIZED (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/integrations/github/authorization?workspaceId={{workspaceId}}&authorizationContextId={{connectContextId1}}",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK AUTHORIZED', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.context.status).to.eql('AUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.2 Liệt kê Installations trang 1 (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/integrations/github/authorization-contexts/{{connectContextId1}}/installations?page={{installationPage}}",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK có installationId hợp lệ', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const items = pm.response.json().data.items;",
+                  "  pm.expect(items.some(i => i.installationId === pm.environment.get('installationId'))).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.3 API-046 Xác minh Installation VERIFIED_SUFFICIENT (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/integrations/github/authorization?workspaceId={{workspaceId}}&authorizationContextId={{connectContextId1}}&installationId={{installationId}}&installationPage={{installationPage}}",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK VERIFIED_SUFFICIENT', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.verification.status).to.eql('VERIFIED_SUFFICIENT');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.4 Liệt kê Repositories trang 1 (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/integrations/github/authorization-contexts/{{connectContextId1}}/installations/{{installationId}}/repositories?page={{repositoryPage}}",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK có githubRepositoryId hợp lệ', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const items = pm.response.json().data.items;",
+                  "  pm.expect(items.some(r => r.repositoryId === pm.environment.get('githubRepositoryId'))).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 LIV-152 API-047 Kết nối mới & Idempotent Reuse",
+      "item": [
+        {
+          "name": "02.1 Connect GitHub Repository mới (201 CREATED)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{connectContextId1}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 REPOSITORY_CONNECTION_CREATED + no-store + correlationId', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                  "  pm.expect(pm.response.headers.get('X-Correlation-ID')).to.be.a('string').and.not.empty;",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.code).to.eql('REPOSITORY_CONNECTION_CREATED');",
+                  "  pm.expect(json.data.status).to.eql('ACTIVE');",
+                  "  pm.expect(json.data.externalRepoId).to.eql(pm.environment.get('githubRepositoryId'));",
+                  "  pm.expect(json.data.repositoryFullName).to.eql('livingdocs-org/livingdocs-core');",
+                  "  pm.expect(json.data.defaultBranch).to.eql('main');",
+                  "  pm.expect(json.data).to.not.have.property('trackedBranch');",
+                  "  pm.expect(json.data).to.not.have.property('credentialRef');",
+                  "  pm.environment.set('repositoryConnectionId', json.data.repositoryConnectionId);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.2 Replay lại connectContextId1 đã tiêu thụ (409 AUTHORIZATION_CONTEXT_CONSUMED)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{connectContextId1}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 AUTHORIZATION_CONTEXT_CONSUMED', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_CONTEXT_CONSUMED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.3 DELETE context đã CONSUMED vẫn trả 204 idempotent",
+          "request": {
+            "method": "DELETE",
+            "url": "{{gatewayUrl}}/api/v1/integrations/github/authorization-contexts/{{connectContextId1}}",
+            "header": [
+              { "key": "Origin", "value": "{{browserOrigin}}" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.4 Kết nối lặp lại cùng repo/installation với connectContextId2 (200 REUSED)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{connectContextId2}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 REPOSITORY_CONNECTION_REUSED trùng repositoryConnectionId', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.code).to.eql('REPOSITORY_CONNECTION_REUSED');",
+                  "  pm.expect(json.data.status).to.eql('ACTIVE');",
+                  "  pm.expect(json.data.repositoryConnectionId).to.eql(pm.environment.get('repositoryConnectionId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Downstream Flow 1 · Repo Grant, API-038 & API-039",
+      "item": [
+        {
+          "name": "03.1 Lead yêu cầu Repo Grant với repositoryConnectionId mới tạo (201 PENDING)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/repository-grants",
+            "header": [
+              { "key": "Idempotency-Key", "value": "{{grantIdempotencyKey}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"workspaceMembershipId\":\"{{leadWorkspaceMembershipId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"provenance\":\"LIV-152 E2E\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 PENDING Grant', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.verificationStatus).to.eql('PENDING');",
+                  "  pm.environment.set('grantId', d.grantId);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.2 [Negative] Lead không tự Verify Grant (403)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/repository-grants/{{grantId}}/verify",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.3 Owner Verify Grant qua S02 /repository-bindings/verify (200 VERIFIED)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/repository-grants/{{grantId}}/verify",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 VERIFIED & effective=true', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.verificationStatus).to.eql('VERIFIED');",
+                  "  pm.expect(d.effective).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.4 Lead đọc Access Context API-038 thấy repositoryConnectionId (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/users/me/access-context",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK có repositoryConnectionId trong effective grants', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const grants = pm.response.json().data.workspaceGrants;",
+                  "  const ws = grants.find(g => g.workspaceId === pm.environment.get('workspaceId'));",
+                  "  pm.expect(ws).to.be.an('object');",
+                  "  pm.expect(ws.repositoryIds).to.include(pm.environment.get('repositoryConnectionId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.5 S01 cấp Service Assertion JWT cho S04 (API-039)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const token = pm.environment.get('leadToken');",
+                  "const hash = CryptoJS.SHA256(token).toString(CryptoJS.enc.Hex);",
+                  "pm.environment.set('actorTokenSha256', hash);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK s04EvalAssertion', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.environment.set('s04EvalAssertion', pm.response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{s01Url}}/internal/v1/auth/service-tokens",
+            "header": [
+              { "key": "Authorization", "value": "Basic {{s04WorkloadBasic}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"audience\":\"livingdocs-s01-internal\",\"operation\":\"authorization:evaluate\",\"method\":\"POST\",\"path\":\"/internal/v1/authorization/evaluate\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"action\":\"DOCUMENT_AUTHOR\",\"actorTokenSha256\":\"{{actorTokenSha256}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "03.6 API-039 Đánh giá quyền DOCUMENT_AUTHOR trên connection mới (200 ALLOW)",
+          "request": {
+            "method": "POST",
+            "url": "{{s01Url}}/internal/v1/authorization/evaluate",
+            "header": [
+              { "key": "X-LD-Service-Assertion", "value": "Bearer {{s04EvalAssertion}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"action\":\"DOCUMENT_AUTHOR\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 ALLOW', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.decision).to.eql('ALLOW');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Validation, Security & Anti-Enumeration",
+      "item": [
+        {
+          "name": "04.1 Reject field lạ trackedBranch (400 INVALID_REQUEST)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{pendingContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}},\"trackedBranch\":\"main\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.2 Reject workspaceId sai định dạng UUID (400 INVALID_REQUEST)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/workspaces/not-a-uuid/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{pendingContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.3 Reject thiếu Authorization header (401)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{pendingContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Unauthorized', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.headers.get('WWW-Authenticate')).to.include('Bearer');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.4 Sai HTTP method PUT thẳng S02 (405 METHOD_NOT_ALLOWED)",
+          "request": {
+            "method": "PUT",
+            "url": "{{directS02Url}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{pendingContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('405 METHOD_NOT_ALLOWED', () => {",
+                  "  pm.response.to.have.status(405);",
+                  "  pm.expect(pm.response.headers.get('Allow')).to.eql('POST');",
+                  "  pm.expect(pm.response.json().code).to.eql('METHOD_NOT_ALLOWED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.5 Sai Content-Type text/plain (415 UNSUPPORTED_MEDIA_TYPE)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "text/plain" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            },
+            "body": { "mode": "raw", "raw": "hello" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('415 UNSUPPORTED_MEDIA_TYPE', () => {",
+                  "  pm.response.to.have.status(415);",
+                  "  pm.expect(pm.response.json().code).to.eql('UNSUPPORTED_MEDIA_TYPE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.6 Non-member Owner bị chặn (403 FORBIDDEN_SCOPE)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{pendingContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 FORBIDDEN_SCOPE', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().code).to.eql('FORBIDDEN_SCOPE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.7 Cross-Tenant User bị chặn trên workspace khác tenant (403 FORBIDDEN_SCOPE)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{crossTenantToken}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{pendingContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 FORBIDDEN_SCOPE', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().code).to.eql('FORBIDDEN_SCOPE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.8 Context không tồn tại (404 AUTHORIZATION_CONTEXT_NOT_FOUND)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{absentContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 AUTHORIZATION_CONTEXT_NOT_FOUND', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_CONTEXT_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.9 Dùng context của Lead 3 bởi Lead 1 bị anti-enumeration (404 AUTHORIZATION_CONTEXT_NOT_FOUND)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{otherUserContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 AUTHORIZATION_CONTEXT_NOT_FOUND', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_CONTEXT_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 GitHub Verification & Conflict Matrix",
+      "item": [
+        {
+          "name": "05.1 Context PENDING chưa callback (409 AUTHORIZATION_CONTEXT_NOT_READY)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{pendingContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 AUTHORIZATION_CONTEXT_NOT_READY', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_CONTEXT_NOT_READY');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.2 Context đã CANCELLED (409 AUTHORIZATION_CONTEXT_CONSUMED)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{cancelledContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 AUTHORIZATION_CONTEXT_CONSUMED', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_CONTEXT_CONSUMED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.3 GitHub Installation thiếu quyền checks:write (403 GITHUB_INSUFFICIENT_PERMISSIONS)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{lead2Token}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{insufficientContextId}}\",\"installationId\":\"{{insufficientInstallationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{insufficientGithubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 GITHUB_INSUFFICIENT_PERMISSIONS', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().code).to.eql('GITHUB_INSUFFICIENT_PERMISSIONS');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.4 GitHub Installation bị suspended (409 GITHUB_INSTALLATION_SUSPENDED)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{lead2Token}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{suspendedContextId}}\",\"installationId\":\"{{suspendedInstallationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 GITHUB_INSTALLATION_SUSPENDED', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('GITHUB_INSTALLATION_SUSPENDED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.5 Discovery repositoryPage=2 không chứa repo (409 REPOSITORY_SELECTION_CHANGED)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{lead3Token}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{staleRepoContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":2}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 REPOSITORY_SELECTION_CHANGED', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('REPOSITORY_SELECTION_CHANGED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.6 Đổi installation khác trên repo đang ACTIVE (409 REPOSITORY_CONNECTION_CONFLICT)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{lead2Token}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{conflictContextId}}\",\"installationId\":\"{{conflictInstallationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 REPOSITORY_CONNECTION_CONFLICT', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('REPOSITORY_CONNECTION_CONFLICT');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Revocation & Fresh Deny",
+      "item": [
+        {
+          "name": "06.1 Lead 1 thu hồi Repo Grant (200 REVOKED)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/repository-grants/{{grantId}}/revoke",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 REVOKED', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.status).to.eql('REVOKED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.2 S01 cấp lại Assertion JWT cho S04",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const token = pm.environment.get('leadToken');",
+                  "pm.environment.set('actorTokenSha256', CryptoJS.SHA256(token).toString(CryptoJS.enc.Hex));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.environment.set('s04EvalAssertion', pm.response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{s01Url}}/internal/v1/auth/service-tokens",
+            "header": [
+              { "key": "Authorization", "value": "Basic {{s04WorkloadBasic}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"audience\":\"livingdocs-s01-internal\",\"operation\":\"authorization:evaluate\",\"method\":\"POST\",\"path\":\"/internal/v1/authorization/evaluate\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"action\":\"DOCUMENT_AUTHOR\",\"actorTokenSha256\":\"{{actorTokenSha256}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "06.3 API-039 DOCUMENT_AUTHOR sau revoke Grant (200 DENY)",
+          "request": {
+            "method": "POST",
+            "url": "{{s01Url}}/internal/v1/authorization/evaluate",
+            "header": [
+              { "key": "X-LD-Service-Assertion", "value": "Bearer {{s04EvalAssertion}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{leadToken}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"action\":\"DOCUMENT_AUTHOR\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 DENY', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.decision).to.eql('DENY');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.4 Owner thu hồi Workspace Membership của Lead 3 (DELETE 204)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/memberships/{{lead3WorkspaceMembershipId}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.5 Lead 3 gọi API-047 sau khi bị thu hồi Workspace Membership (403 FORBIDDEN_SCOPE)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{lead3Token}}", "type": "string" }]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{postRevokeContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 FORBIDDEN_SCOPE', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().code).to.eql('FORBIDDEN_SCOPE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -13,6 +13,8 @@ public enum SuccessCode {
     SOURCE_RESOLVED("SOURCE_RESOLVED", "Source resolved"),
     SOURCE_CONTENT_READ("SOURCE_CONTENT_READ", "Exact source content read"),
     REPOSITORY_BINDING_VERIFIED("REPOSITORY_BINDING_VERIFIED", "Repository binding verified"),
+    REPOSITORY_CONNECTION_CREATED("REPOSITORY_CONNECTION_CREATED", "Repository connection created"),
+    REPOSITORY_CONNECTION_REUSED("REPOSITORY_CONNECTION_REUSED", "Repository connection already active"),
     SOURCE_VALIDATED("SOURCE_VALIDATED", "Source validated");
 
     private final String wireCode;
