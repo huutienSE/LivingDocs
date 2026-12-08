@@ -2,12 +2,15 @@ package com.livingdocs.identity;
 
 import com.livingdocs.identity.security.JwtKeyManager;
 import com.livingdocs.identity.security.JwtTokenIssuer;
+import com.livingdocs.identity.security.SessionCookieFactory;
+import com.livingdocs.identity.security.SessionRequestGuard;
 import com.livingdocs.identity.controller.AuthController;
 import com.livingdocs.identity.exception.GlobalExceptionHandler;
 import com.livingdocs.identity.exception.InvalidCredentialsException;
 import com.livingdocs.identity.security.RedisLoginRateLimiter.LoginSecurityUnavailableException;
 import com.livingdocs.identity.service.LoginService;
 import com.livingdocs.identity.service.RegistrationService;
+import com.livingdocs.identity.service.SessionLifecycleService;
 import com.nimbusds.jose.jwk.JWKSet;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -101,7 +104,9 @@ class JwtIssuerTest {
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new AuthController(
-                        mock(RegistrationService.class), login, issuer))
+                        mock(RegistrationService.class), login, issuer,
+                        mock(SessionLifecycleService.class), mock(SessionCookieFactory.class),
+                        new SessionRequestGuard("http://localhost:3000")))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setValidator(validator).build();
 

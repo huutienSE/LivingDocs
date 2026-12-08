@@ -124,6 +124,7 @@ class LoginIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(json(email, "A-secure-password-123")))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().doesNotExist("Set-Cookie"))
                 .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
     }
 
