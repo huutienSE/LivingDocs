@@ -263,6 +263,26 @@ def resolve_client_secret_path(cli_path):
     fallback = TARGET / "liv151-oauth-client-secret.txt"
     if fallback.is_file():
         return fallback.resolve()
+    secret_val = os.environ.get("LIVINGDOCS_GITHUB_AUTHORIZATION_CLIENT_SECRET", "").strip()
+    env_file = ROOT / "backend/repository-integration-service/.env"
+    if not secret_val and env_file.is_file():
+        for line in env_file.read_text(encoding="utf-8-sig").splitlines():
+            k, _, v = line.partition("=")
+            key = k.strip()
+            if key == "LIVINGDOCS_GITHUB_AUTHORIZATION_CLIENT_SECRET_PATH" and v.strip() and Path(v.strip()).is_file():
+                return Path(v.strip()).resolve()
+            if key in ("LIVINGDOCS_GITHUB_AUTHORIZATION_CLIENT_SECRET", "CLIENTSECRECT") and v.strip():
+                secret_val = v.strip()
+                break
+    if secret_val:
+        fallback.parent.mkdir(parents=True, exist_ok=True)
+        if os.name == "nt":
+            fallback.write_text(secret_val, encoding="utf-8")
+        else:
+            fd = os.open(fallback, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                stream.write(secret_val)
+        return fallback.resolve()
     raise RuntimeError(
         "Missing GitHub OAuth client secret file (pass --github-client-secret-path "
         "or create target/liv151-oauth-client-secret.txt)"
