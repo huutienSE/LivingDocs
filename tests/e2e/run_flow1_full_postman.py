@@ -536,6 +536,7 @@ def main():
             S01_INTERNAL_ALLOW_INSECURE_TRANSPORT="true",
             S02_BINDING_BASE_URL=base_s02,
             S02_BINDING_ALLOW_HTTP="true",
+            S02_BINDING_TIMEOUT_MS="4000",
         )
         s01_child = launch(
             "s01",
@@ -587,6 +588,7 @@ def main():
                 "livingdocs.repository.connection.s01-service-token-uri": base_s01 + "/internal/v1/auth/service-tokens",
                 "livingdocs.repository.connection.s01-evaluate-uri": base_s01 + "/internal/v1/authorization/evaluate",
                 "livingdocs.repository.connection.s01-workload-secret-path": str(keys / "s02.secret"),
+                "livingdocs.repository.connection.s01-call-timeout": "4000ms",
                 "livingdocs.repository.connection.github-call-timeout": "4000ms",
             },
         )
