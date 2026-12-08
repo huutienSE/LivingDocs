@@ -84,6 +84,16 @@ def pg_ctl_executable():
     raise RuntimeError("PostgreSQL pg_ctl binary not found (set LIV151_PG_BIN)")
 
 
+def initdb_executable():
+    name = "initdb.exe" if os.name == "nt" else "initdb"
+    if (PG / name).is_file():
+        return PG / name
+    found = shutil.which(name)
+    if found:
+        return Path(found)
+    raise RuntimeError("PostgreSQL initdb binary not found (set LIV151_PG_BIN)")
+
+
 def openssl_executable():
     env_val = os.environ.get("OPENSSL_BIN")
     if env_val and Path(env_val).is_file():
@@ -356,6 +366,9 @@ def main():
     browser_origin = "https://localhost:18443"
 
     try:
+        if not (cluster / "PG_VERSION").is_file():
+            cluster.parent.mkdir(parents=True, exist_ok=True)
+            run([initdb_executable(), "-D", cluster, "-U", ADMIN, "-A", "trust", "-E", "UTF8"], out)
         status = subprocess.run(
             [str(pg_ctl), "-D", str(cluster), "status"],
             capture_output=True,
@@ -379,6 +392,20 @@ def main():
         )
         pg_started = True
 
+        sql(
+            "postgres",
+            """
+            DO $$ BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ld_s02_migrator') THEN
+                    CREATE ROLE ld_s02_migrator LOGIN PASSWORD 'liv151-fixture-only' NOSUPERUSER NOBYPASSRLS CREATEDB;
+                END IF;
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ld_s02_app') THEN
+                    CREATE ROLE ld_s02_app LOGIN PASSWORD 'liv151-fixture-only' NOSUPERUSER NOBYPASSRLS;
+                END IF;
+            END $$;
+            """,
+            out,
+        )
         sql("postgres", "CREATE DATABASE " + args.database + " OWNER ld_s02_migrator;", out)
         sql(
             args.database,
