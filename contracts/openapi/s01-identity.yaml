@@ -568,6 +568,21 @@ paths:
   /api/v1/tenants/{tenantId}/invitations:
     parameters:
       - {name: tenantId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: liv187_owner_invitations
+      x-api-id: LIV-187-OWNER-INVITATIONS
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      summary: List Tenant invitations for current active Tenant Owner
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200': {description: Owner-only paginated invitations, content: {application/json: {schema: {$ref: '#/components/schemas/OwnerInvitationPageApiResponse'}, examples: {pending: {$ref: '#/components/examples/OwnerInvitationPage'}}}}}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/OwnerRequired'}
     post:
       operationId: api019_post
       x-api-id: API-019
@@ -1094,13 +1109,17 @@ paths:
                 message: Access context loaded
                 data:
                   identityId: 5c94a297-169d-4fea-8582-a22f82dd799e
+                  email: staff@livingdocs.example
                   tenantId: 22222222-2222-4222-8222-222222222222
+                  tenantName: LivingDocs Engineering
                   authzRevision: 8
                   evaluatedAt: '2026-11-16T10:00:00Z'
                   tenantRoles: []
                   tenantPermissions: []
                   workspaceGrants:
                     - workspaceId: 33333333-3333-4333-8333-333333333333
+                      workspaceName: Platform Documentation
+                      workspaceMembershipId: 44444444-4444-4444-8444-444444444444
                       roles: [MANAGER, STAFF]
                       permissions: [WORKSPACE_VIEW]
                       repositoryIds: []
@@ -1110,6 +1129,24 @@ paths:
         '500': *id001
       security:
         - bearerAuth: []
+  /api/v1/tenants/{tenantId}/repository-grants:
+    parameters:
+      - {name: tenantId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: liv187_owner_repository_grants
+      x-api-id: LIV-187-OWNER-GRANTS
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      summary: List Tenant Repository Grants for current active Tenant Owner
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200': {description: Owner-only paginated grants, content: {application/json: {schema: {$ref: '#/components/schemas/RepositoryGrantPageApiResponse'}, examples: {pending: {$ref: '#/components/examples/OwnerGrantPage'}}}}}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/OwnerRequired'}
   /api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants:
     parameters:
       - {name: tenantId, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1320,14 +1357,25 @@ components:
         code: TENANT_INVITATION_ACCEPTED
         message: Tenant invitation accepted
         data: {membershipId: 33333333-3333-4333-8333-333333333333}
+    OwnerInvitationPage:
+      summary: Active Tenant Owner sees recipient emails in a paginated queue
+      value:
+        code: TENANT_INVITATIONS_LOADED
+        message: Tenant invitations loaded
+        data:
+          items:
+            - {invitationId: 55555555-5555-4555-8555-555555555555, tenantId: 11111111-1111-4111-8111-111111111111, recipientEmail: lan@example.test, status: PENDING, expiresAt: '2026-12-10T10:00:00Z', createdAt: '2026-12-03T10:00:00Z'}
+          totalCount: 1
+          page: 0
+          size: 20
     TenantMemberList:
       summary: Scoped Tenant Memberships, including status and joinedAt
       value:
         code: TENANT_MEMBERS_LOADED
         message: Tenant members loaded
         data:
-          - {membershipId: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa, tenantId: 11111111-1111-4111-8111-111111111111, identityId: bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb, status: ACTIVE, joinedAt: '2026-11-29T10:00:00Z'}
-          - {membershipId: 33333333-3333-4333-8333-333333333333, tenantId: 11111111-1111-4111-8111-111111111111, identityId: cccccccc-cccc-4ccc-8ccc-cccccccccccc, status: ACTIVE, joinedAt: '2026-11-30T10:00:00Z'}
+          - {membershipId: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa, tenantId: 11111111-1111-4111-8111-111111111111, identityId: bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb, email: owner@livingdocs.example, status: ACTIVE, joinedAt: '2026-11-29T10:00:00Z'}
+          - {membershipId: 33333333-3333-4333-8333-333333333333, tenantId: 11111111-1111-4111-8111-111111111111, identityId: cccccccc-cccc-4ccc-8ccc-cccccccccccc, email: staff@livingdocs.example, status: ACTIVE, joinedAt: '2026-11-30T10:00:00Z'}
     WorkspacePage:
       summary: Page of ACTIVE Workspaces, not a bare array
       value:
@@ -1351,19 +1399,19 @@ components:
         code: WORKSPACE_MEMBERS_LOADED
         message: Workspace members loaded
         data:
-          - {workspaceMembershipId: 44444444-4444-4444-8444-444444444444, tenantId: 11111111-1111-4111-8111-111111111111, workspaceId: 22222222-2222-4222-8222-222222222222, tenantMembershipId: 33333333-3333-4333-8333-333333333333, identityId: cccccccc-cccc-4ccc-8ccc-cccccccccccc, status: ACTIVE, roleCodes: [DEVELOPER, TECHNICAL_LEAD], roleSetVersion: 3}
+          - {workspaceMembershipId: 44444444-4444-4444-8444-444444444444, tenantId: 11111111-1111-4111-8111-111111111111, workspaceId: 22222222-2222-4222-8222-222222222222, tenantMembershipId: 33333333-3333-4333-8333-333333333333, identityId: cccccccc-cccc-4ccc-8ccc-cccccccccccc, email: staff@livingdocs.example, status: ACTIVE, roleCodes: [DEVELOPER, TECHNICAL_LEAD], roleSetVersion: 3}
     WorkspaceMemberAdded:
       summary: New Workspace Membership has no roles until assigned
       value:
         code: WORKSPACE_MEMBER_ADDED
         message: Workspace member added
-        data: {workspaceMembershipId: 44444444-4444-4444-8444-444444444444, tenantId: 11111111-1111-4111-8111-111111111111, workspaceId: 22222222-2222-4222-8222-222222222222, tenantMembershipId: 33333333-3333-4333-8333-333333333333, identityId: cccccccc-cccc-4ccc-8ccc-cccccccccccc, status: ACTIVE, roleCodes: [], roleSetVersion: 0}
+        data: {workspaceMembershipId: 44444444-4444-4444-8444-444444444444, tenantId: 11111111-1111-4111-8111-111111111111, workspaceId: 22222222-2222-4222-8222-222222222222, tenantMembershipId: 33333333-3333-4333-8333-333333333333, identityId: cccccccc-cccc-4ccc-8ccc-cccccccccccc, email: staff@livingdocs.example, status: ACTIVE, roleCodes: [], roleSetVersion: 0}
     WorkspaceRolesReplaced:
       summary: Full active role set after PUT; ETag is the quoted version
       value:
         code: WORKSPACE_ROLES_REPLACED
         message: Workspace roles replaced
-        data: {workspaceMembershipId: 44444444-4444-4444-8444-444444444444, tenantId: 11111111-1111-4111-8111-111111111111, workspaceId: 22222222-2222-4222-8222-222222222222, tenantMembershipId: 33333333-3333-4333-8333-333333333333, identityId: cccccccc-cccc-4ccc-8ccc-cccccccccccc, status: ACTIVE, roleCodes: [DEVELOPER, TECHNICAL_LEAD], roleSetVersion: 3}
+        data: {workspaceMembershipId: 44444444-4444-4444-8444-444444444444, tenantId: 11111111-1111-4111-8111-111111111111, workspaceId: 22222222-2222-4222-8222-222222222222, tenantMembershipId: 33333333-3333-4333-8333-333333333333, identityId: cccccccc-cccc-4ccc-8ccc-cccccccccccc, email: staff@livingdocs.example, status: ACTIVE, roleCodes: [DEVELOPER, TECHNICAL_LEAD], roleSetVersion: 3}
     WorkspaceRoleCatalog:
       summary: Role codes from the WORKSPACE-scoped catalog
       value:
@@ -1380,6 +1428,9 @@ components:
           tenantId: 11111111-1111-4111-8111-111111111111
           workspaceId: 22222222-2222-4222-8222-222222222222
           workspaceMembershipId: 44444444-4444-4444-8444-444444444444
+          memberEmail: staff@livingdocs.example
+          operatorIdentityId: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+          provenance: Technical Lead requests repository documentation access
           repositoryConnectionId: 66666666-6666-4666-8666-666666666666
           status: ACTIVE
           verificationStatus: PENDING
@@ -1398,6 +1449,16 @@ components:
         code: REPOSITORY_GRANTS_LOADED
         message: Repository grants loaded
         data: [*pendingGrantData]
+    OwnerGrantPage:
+      summary: Active Tenant Owner sees all scoped Grants and current binding state
+      value:
+        code: REPOSITORY_GRANTS_LOADED
+        message: Repository grants loaded
+        data:
+          items: [*pendingGrantData]
+          totalCount: 1
+          page: 0
+          size: 20
     GrantVerified:
       summary: Only valid after a live authoritative S02 binding response
       value:
@@ -1408,6 +1469,9 @@ components:
           tenantId: 11111111-1111-4111-8111-111111111111
           workspaceId: 22222222-2222-4222-8222-222222222222
           workspaceMembershipId: 44444444-4444-4444-8444-444444444444
+          memberEmail: staff@livingdocs.example
+          operatorIdentityId: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+          provenance: Technical Lead requests repository documentation access
           repositoryConnectionId: 66666666-6666-4666-8666-666666666666
           status: ACTIVE
           verificationStatus: VERIFIED
@@ -1430,6 +1494,9 @@ components:
           tenantId: 11111111-1111-4111-8111-111111111111
           workspaceId: 22222222-2222-4222-8222-222222222222
           workspaceMembershipId: 44444444-4444-4444-8444-444444444444
+          memberEmail: staff@livingdocs.example
+          operatorIdentityId: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+          provenance: Technical Lead requests repository documentation access
           repositoryConnectionId: 66666666-6666-4666-8666-666666666666
           status: ACTIVE
           verificationStatus: VERIFIED
@@ -1449,6 +1516,9 @@ components:
           tenantId: 11111111-1111-4111-8111-111111111111
           workspaceId: 22222222-2222-4222-8222-222222222222
           workspaceMembershipId: 44444444-4444-4444-8444-444444444444
+          memberEmail: staff@livingdocs.example
+          operatorIdentityId: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+          provenance: Technical Lead requests repository documentation access
           repositoryConnectionId: 66666666-6666-4666-8666-666666666666
           status: REVOKED
           verificationStatus: VERIFIED
@@ -1479,6 +1549,28 @@ components:
     TenantInvitationList:
       type: array
       items: {$ref: '#/components/schemas/TenantInvitationView'}
+    OwnerInvitationView:
+      type: object
+      required: [invitationId, tenantId, recipientEmail, status, expiresAt, createdAt]
+      properties:
+        invitationId: {type: string, format: uuid}
+        tenantId: {type: string, format: uuid}
+        recipientEmail: {type: string, format: email}
+        status: {type: string, enum: [PENDING, ACCEPTED, EXPIRED, CANCELLED]}
+        expiresAt: {type: string, format: date-time}
+        createdAt: {type: string, format: date-time}
+    OwnerInvitationPage:
+      type: object
+      required: [items, totalCount, page, size]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/OwnerInvitationView'}}
+        totalCount: {type: integer, format: int64, minimum: 0}
+        page: {type: integer, minimum: 0}
+        size: {type: integer, minimum: 1, maximum: 100}
+    OwnerInvitationPageApiResponse:
+      allOf:
+        - {$ref: '#/components/schemas/ApiResponseBase'}
+        - {type: object, required: [data], properties: {data: {$ref: '#/components/schemas/OwnerInvitationPage'}}}
     TenantMembershipAccepted:
       type: object
       required: [membershipId]
@@ -1486,22 +1578,24 @@ components:
         membershipId: {type: string, format: uuid}
     TenantMemberView:
       type: object
-      required: [membershipId, tenantId, identityId, status, joinedAt]
+      required: [membershipId, tenantId, identityId, email, status, joinedAt]
       properties:
         membershipId: {type: string, format: uuid}
         tenantId: {type: string, format: uuid}
         identityId: {type: string, format: uuid}
+        email: {type: string, format: email}
         status: {type: string, enum: [ACTIVE, REVOKED, ENDED]}
         joinedAt: {type: string, format: date-time}
     WorkspaceMemberView:
       type: object
-      required: [workspaceMembershipId, tenantId, workspaceId, tenantMembershipId, identityId, status, roleCodes, roleSetVersion]
+      required: [workspaceMembershipId, tenantId, workspaceId, tenantMembershipId, identityId, email, status, roleCodes, roleSetVersion]
       properties:
         workspaceMembershipId: {type: string, format: uuid}
         tenantId: {type: string, format: uuid}
         workspaceId: {type: string, format: uuid}
         tenantMembershipId: {type: string, format: uuid}
         identityId: {type: string, format: uuid}
+        email: {type: string, format: email}
         status: {type: string, enum: [ACTIVE, REVOKED, ENDED]}
         roleCodes:
           type: array
@@ -1598,12 +1692,15 @@ components:
         provenance: {type: string, minLength: 10, maxLength: 2000}
     RepositoryGrantView:
       type: object
-      required: [grantId, tenantId, workspaceId, workspaceMembershipId, repositoryConnectionId, status, verificationStatus, effective]
+      required: [grantId, tenantId, workspaceId, workspaceMembershipId, memberEmail, operatorIdentityId, provenance, repositoryConnectionId, status, verificationStatus, effective]
       properties:
         grantId: {type: string, format: uuid}
         tenantId: {type: string, format: uuid}
         workspaceId: {type: string, format: uuid}
         workspaceMembershipId: {type: string, format: uuid}
+        memberEmail: {type: string, format: email}
+        operatorIdentityId: {type: string, format: uuid}
+        provenance: {type: string}
         repositoryConnectionId: {type: string, format: uuid}
         status: {type: string, enum: [ACTIVE, REVOKED]}
         verificationStatus: {type: string, enum: [PENDING, VERIFIED, REJECTED]}
@@ -1621,6 +1718,18 @@ components:
       allOf:
         - {$ref: '#/components/schemas/ApiResponseBase'}
         - {type: object, required: [data], properties: {data: {type: array, items: {$ref: '#/components/schemas/RepositoryGrantView'}}}}
+    RepositoryGrantPage:
+      type: object
+      required: [items, totalCount, page, size]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/RepositoryGrantView'}}
+        totalCount: {type: integer, format: int64, minimum: 0}
+        page: {type: integer, minimum: 0}
+        size: {type: integer, minimum: 1, maximum: 100}
+    RepositoryGrantPageApiResponse:
+      allOf:
+        - {$ref: '#/components/schemas/ApiResponseBase'}
+        - {type: object, required: [data], properties: {data: {$ref: '#/components/schemas/RepositoryGrantPage'}}}
     ServiceTokenRequest:
       type: object
       required: [audience, operation, method, path, tenantId]
@@ -1914,10 +2023,12 @@ components:
     AccessContextView:
       type: object
       description: Current navigation snapshot; pending grants may appear in status detail but never in effective repositoryIds.
-      required: [identityId, tenantId, authzRevision, evaluatedAt, tenantRoles, tenantPermissions, workspaceGrants]
+      required: [identityId, email, tenantId, tenantName, authzRevision, evaluatedAt, tenantRoles, tenantPermissions, workspaceGrants]
       properties:
         identityId: {type: string, format: uuid}
+        email: {type: string, format: email}
         tenantId: {type: string, format: uuid, nullable: true}
+        tenantName: {type: string, nullable: true}
         authzRevision: {type: integer, format: int64, minimum: 0}
         evaluatedAt: {type: string, format: date-time}
         tenantRoles:
@@ -1931,9 +2042,11 @@ components:
           items: {$ref: '#/components/schemas/WorkspaceAccessGrant'}
     WorkspaceAccessGrant:
       type: object
-      required: [workspaceId, roles, permissions, repositoryIds]
+      required: [workspaceId, workspaceName, workspaceMembershipId, roles, permissions, repositoryIds]
       properties:
         workspaceId: {type: string, format: uuid}
+        workspaceName: {type: string}
+        workspaceMembershipId: {type: string, format: uuid}
         roles:
           type: array
           items: {type: string, enum: [DEVELOPER, STAFF, MANAGER, TECHNICAL_LEAD]}
