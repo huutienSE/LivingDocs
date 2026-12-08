@@ -156,8 +156,32 @@
     }
   },
   "postmanAndLiveE2e": {
-    "status": "PARTIAL_PASS_HEADLESS_NEWMAN",
+    "status": "PASS_ONE_CLICK_ISOLATED_REAL_STACK",
+    "oneClickRunner": "scripts/run_liv152_postman.py",
+    "oneClickRunnerSha256": "4d35ae6ca07767dc1f55c0e38472bb68f558f6ebb0f100825f6ce633a0e64014",
     "liv152E2eCollection": "tests/postman/liv152-repository-connection.postman_collection.json",
+    "liv152E2eCollectionSha256": "6404b9343aa992066e61297cb36387cfff0ad76e3c197578ac0cb8daee4b6d6c",
+    "oneClickEnvironmentOutput": "backend/repository-integration-service/target/liv152-postman/PRIVATE.postman_environment.json",
+    "isolatedRealStackOneClickRun": {
+      "command": "python scripts/run_liv152_postman.py --newman",
+      "infrastructure": "Disposable Docker PostgreSQL 17 (Flyway V1->V7 + RLS) + Redis 8.2 + real S01 + real S02 + real API Gateway + loopback GitHub HTTP fixture (allow-local-http=true)",
+      "status": "PASS",
+      "exitCode": 0,
+      "requestsTotal": 39,
+      "requestsFailed": 0,
+      "assertionsTotal": 39,
+      "assertionsFailed": 0,
+      "assertionsSkipped": 0,
+      "foldersExecuted": [
+        "00 Đăng nhập S01 qua API Gateway",
+        "01 LIV-151 Authorization Context & Discovery",
+        "02 LIV-152 API-047 Kết nối mới & Idempotent Reuse",
+        "03 Downstream Flow 1 · Repo Grant, API-038 & API-039",
+        "04 Validation, Security & Anti-Enumeration",
+        "05 GitHub Verification & Conflict Matrix",
+        "06 Revocation & Fresh Deny"
+      ]
+    },
     "flow1FullCollection": "tests/postman/flow1-full-e2e.postman_collection.json",
     "sharedE2eEnvironmentTemplate": "tests/postman/flow1-e2e.postman_environment.json",
     "sharedEnvironmentRunner": "tests/e2e/run_flow1_full_postman.py",
@@ -173,10 +197,11 @@
       "resolvedSha": "351ee46328288729148635e218491be161767f77",
       "folder3InteractiveBrowserOAuth": "SKIPPED_HEADLESS (contextId empty without interactive browser consent; 3.05 live connect + 3.06 replay require Postman Desktop + https://localhost:18443/postman/github/start)"
     },
-    "note": "Headless Newman executed real S01 API-038/API-039 + real S02 PostgreSQL 18 + real Gateway for API-047 boundary/guardrail checks (400/401/403/404/409 NOT_READY/409 CONSUMED), plus full Flow 1 Grant/SHA/Revocation. Interactive Folder 3 (3.05 live GitHub OAuth + POST /repository-connections) remains to be manually triggered via browser consent in Postman Desktop."
+    "note": "scripts/run_liv152_postman.py provides the 1-click isolated real-stack Postman/Newman experience (39/39 requests, 39/39 assertions PASS across Folders 00-06, zero manual config or browser OAuth copy-paste, using a loopback GitHub HTTP fixture). tests/e2e/run_flow1_full_postman.py covers real GitHub App interactive browser OAuth E2E."
   },
   "limits": [
-    "Automated Java test suite mocks S01 and GitHub APIs via local HttpServer/Mockito; live headless Newman run verified real S01 + S02 + Gateway + PostgreSQL 18 for Folders 1, 2 (API-047 400/401/403/404/409), 4, 5, 6, while Folder 3 interactive browser GitHub OAuth (3.05 connect + 3.06 replay) skipped in headless mode because contextId requires interactive browser login.",
+    "Automated Java test suite mocks S01 and GitHub APIs via local HttpServer/Mockito; one-click Postman/Newman suite (scripts/run_liv152_postman.py) exercises real S01 + S02 + API Gateway + PostgreSQL 17 RLS + Redis 8.2 against a loopback GitHub HTTP fixture (not live github.com).",
+    "Real GitHub App E2E (tests/e2e/run_flow1_full_postman.py) verified 51/51 requests and 86/86 assertions headless against real GitHub App + PostgreSQL 18, while interactive browser GitHub OAuth consent remains manual in Postman Desktop.",
     "80 existing tests annotated with @EnabledIfEnvironmentVariable(DB_URL) were skipped because DB_URL was unset during the Maven run.",
     "RepositoryIntegrationServiceApplicationTests is excluded due to local .env DB credentials mismatch on 127.0.0.1:5432.",
     ".github/workflows/backend-ci.yaml lines 38-39 still specify expected_migrations=6 and expected_rls_tables=11 and must be updated to 7 and 12 for CI.",

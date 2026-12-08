@@ -61,25 +61,22 @@ Phạm vi: **S02 API-047 — `POST /api/v1/workspaces/{workspaceId}/repository-c
 | **OpenAPI & Gateway static checks** | `python -m openapi_spec_validator contracts/openapi/s02-repository.yaml`, `liv152-repository-connection.json`, `python scripts/validate_gateway_openapi.py` | OpenAPI `OK`; `130` catalogued APIs, `105` Gateway routes, `27` route groups, `0` internal exposure | **PASS** (static) |
 | **Unit, HTTP Contract, Persistence RLS & Resilience** | `.\mvnw.cmd -B -ntp clean test '-Dtest=!RepositoryIntegrationServiceApplicationTests'` (PostgreSQL 17 Testcontainers + Flyway V1–V7 + controlled S01/GitHub stubs) | `249` executed PASS (`92/92` test mới LIV-152 + `157/157` S02 hiện hữu), `0` fail, `0` error, `80` skipped (`DB_URL` unset) | **PASS** (controlled — **không** phải E2E thật) |
 | **Local `.env` application context test** | `RepositoryIntegrationServiceApplicationTests` | `.env` trỏ `127.0.0.1:5432` sai password `ld_s02_migrator` trên máy local | **BLOCKED** |
-| **Isolated Real-Stack Newman (Flow 1 + API-047 guardrails)** | `python tests/e2e/run_flow1_full_postman.py --collection tests/postman/liv152-repository-connection.postman_collection.json --newman` (Gateway + S01 + S02 + PostgreSQL 18 V1–V7 + Redis 8.2 + GitHub App thật) | `51/51` requests, `86/86` assertions PASS (`resolvedSha: 351ee46...`, gồm `2.04b–2.07` `400/401/403/404/409 NOT_READY/409 CONSUMED` trên S01/S02/DB thật); **Folder 3** (`3.05–3.06` connect sau browser OAuth) auto-skip trong `--newman` | **PARTIAL PASS** (cần browser consent tay cho Folder 3 `3.05`) |
+| **One-Click Isolated Real-Stack Newman (LIV-152 + Flow 1)** | `python scripts/run_liv152_postman.py --newman` (Gateway + S01 + S02 + Docker PostgreSQL 17 V1–V7 RLS + Redis 8.2 + loopback GitHub HTTP fixture) | `39/39` requests, `39/39` assertions PASS (`0` failed, `0` skipped) qua đủ 7 folder `00`–`06` (`201 CREATED`, `200 REUSED`, `400/401/403/404/405/415`, `409 NOT_READY/CONSUMED/SUSPENDED/REPO_SELECTION_CHANGED/CONFLICT`, `403 GITHUB_INSUFFICIENT_PERMISSIONS`, Grant + `API-038`/`039`, Revocation) | **PASS** (loopback GitHub fixture) |
+| **Isolated Real-Stack Newman (Flow 1 + GitHub App thật)** | `python tests/e2e/run_flow1_full_postman.py --collection tests/postman/liv152-repository-connection.postman_collection.json --newman` (PostgreSQL 18 + GitHub App thật) | `51/51` requests, `86/86` assertions PASS (`resolvedSha: 351ee46...`); Folder 3 browser OAuth auto-skip trong `--newman` | **PARTIAL PASS** (cần browser consent tay cho GitHub App thật) |
 
 ---
 
-## Hướng dẫn chạy Postman bằng Environment E2E dùng chung
+## Hướng dẫn chạy Postman 1-Click (Isolated Real Stack)
 
-Sử dụng **1 file environment E2E duy nhất** cho toàn bộ Flow 1 (đã tích hợp LIV-152 API-047):
-
-- **Collection E2E của LIV-152** (dựng trực tiếp từ luồng Flow 1 Full E2E — gồm sẵn Onboarding/Login, Workspace/Roles, LIV-151 Authorization, **API-047 Connect + Negative checks `400/401/403/404/409`**, Repo Grant, Source SHA & Revocation): [tests/postman/liv152-repository-connection.postman_collection.json](../../tests/postman/liv152-repository-connection.postman_collection.json)
-- **Postman Environment dùng chung cho Flow 1 E2E** (template không chứa secret): [tests/postman/flow1-e2e.postman_environment.json](../../tests/postman/flow1-e2e.postman_environment.json)
-
-### Cách chạy
-1. **Nếu chạy qua stack cô lập tự động (`run_flow1_full_postman.py`):**
+1. **Dựng stack thật cô lập (không cần cấu hình tay hay copy-paste từ trình duyệt):**
    ```powershell
-   ./tests/e2e/build-flow1-fixtures.ps1
-   python tests/e2e/run_flow1_full_postman.py
+   $env:JAVA_HOME = 'C:\Users\admin\.jdks\temurin-21.0.13'
+   python scripts/run_liv152_postman.py
    ```
-   Runner tự sinh `backend/repository-integration-service/target/flow1-full-postman/PRIVATE.postman_environment.json` với schema khớp 1:1 `flow1-e2e.postman_environment.json` (gồm sẵn `repositoryConnectionId`, `githubRepositoryId`, `repositoryPage`, workload secrets & email fixture).
-2. **Nếu chạy trên Postman Desktop với môi trường đã dựng sẵn (hoặc dev stack):**
-   - Import [liv152-repository-connection.postman_collection.json](../../tests/postman/liv152-repository-connection.postman_collection.json) và [flow1-e2e.postman_environment.json](../../tests/postman/flow1-e2e.postman_environment.json).
-   - Điền **Current Value** cho các biến gốc (`baseUrl`, `s01Url`, `s02Url`, `tenantId`, `workspaceId`, `ownerEmail`, `leadEmail`, `password` — giữ bí mật không commit).
-   - Chạy **Folder 1 -> Folder 2** (tự động điền JWT/context và test trọn bộ `API-047` negative `400/401/403/404/409 NOT_READY/409 CONSUMED`); nếu đã dán `contextId` từ browser GitHub consent thì chạy tiếp **Folder 3** (`3.05` `POST /repository-connections` kết nối thật và cập nhật `repositoryConnectionId` -> `3.06` replay `409 CONSUMED`), rồi chạy tiếp **Folder 4 -> 5 -> 6**.
+   Script dựng Docker `postgres:17` + `redis:8.2-alpine`, chạy JAR thật của S01, S02, API Gateway và loopback GitHub HTTP fixture, tự động đăng ký 5 user thật, khởi tạo 10 GitHub authorization context (AES-256-GCM) và xuất sẵn `backend/repository-integration-service/target/liv152-postman/PRIVATE.postman_environment.json`, in `READY` và giữ stack chạy cho tới khi tạo file `STOP` hoặc nhấn `Ctrl+C`.
+   - Muốn chạy headless qua Newman và tự dọn dẹp: `python scripts/run_liv152_postman.py --newman`.
+2. **Chạy trên Postman Desktop:**
+   - Import [liv152-repository-connection.postman_collection.json](../../tests/postman/liv152-repository-connection.postman_collection.json) và `backend/repository-integration-service/target/liv152-postman/PRIVATE.postman_environment.json`.
+   - Chọn environment vừa import và bấm **Run Collection** 1 lần — toàn bộ 7 folder (`00` -> `06`, `39/39` assertions) chạy tuần tự PASS 100%.
+
+*(Nếu cần test tương tác với GitHub App thật qua browser OAuth consent, dùng `tests/e2e/run_flow1_full_postman.py` + `tests/postman/flow1-full-e2e.postman_collection.json`.)*
