@@ -51,6 +51,49 @@ class TenantInvitationIntegrationTest {
     @Autowired JwtTokenIssuer tokens;
     private final ObjectMapper json = new ObjectMapper();
 
+    @Test void ownerQueueIsPaginatedAndRecipientEndpointKeepsEmailPrivate() throws Exception {
+        UUID owner = register("queue-owner"), recipient = register("queue-recipient"), stranger = register("queue-stranger");
+        UUID tenant = UUID.randomUUID();
+        JdbcTemplate admin = admin();
+        owner(admin, tenant, owner);
+        String email = admin.queryForObject("SELECT email FROM identity.identities WHERE identity_id=?",
+                String.class, recipient);
+        invite(tenant, owner, email);
+        String path = "/api/v1/tenants/" + tenant + "/invitations?page=0&size=1";
+        mvc.perform(get(path).header("Authorization", bearer(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalCount").value(1))
+                .andExpect(jsonPath("$.data.items[0].recipientEmail").value(email));
+        UUID secondRecipient = register("queue-second");
+        String secondEmail = admin.queryForObject("SELECT email FROM identity.identities WHERE identity_id=?",
+                String.class, secondRecipient);
+        invite(tenant, owner, secondEmail);
+        String firstPage = mvc.perform(get(path).header("Authorization", bearer(owner)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalCount").value(2))
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andReturn().getResponse().getContentAsString();
+        String secondPage = mvc.perform(get(path.replace("page=0", "page=1"))
+                .header("Authorization", bearer(owner)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalCount").value(2))
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(firstPage).path("data").path("items").get(0).path("invitationId").asText())
+                .isNotEqualTo(json.readTree(secondPage).path("data").path("items").get(0).path("invitationId").asText());
+        mvc.perform(get(path).header("Authorization", bearer(recipient))).andExpect(status().isForbidden());
+        mvc.perform(get(path).header("Authorization", bearer(stranger))).andExpect(status().isForbidden());
+        UUID otherTenant = UUID.randomUUID();
+        owner(admin, otherTenant, stranger);
+        mvc.perform(get("/api/v1/tenants/" + otherTenant + "/invitations")
+                .header("Authorization", bearer(owner))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/users/me/tenant-invitations").header("Authorization", bearer(recipient)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].recipientEmail").doesNotExist());
+        mvc.perform(get(path.replace("size=1", "size=101")).header("Authorization", bearer(owner)))
+                .andExpect(status().isBadRequest());
+        admin.update("UPDATE identity.tenant_role_assignments SET status='REVOKED', ended_at=now() WHERE tenant_id=?",
+                tenant);
+        mvc.perform(get(path).header("Authorization", bearer(owner))).andExpect(status().isForbidden());
+    }
+
     @Test void ownerInviteRecipientAcceptReplayAndWrongRecipientDenied() throws Exception {
         UUID owner = register("owner"), recipient = register("recipient"), stranger = register("stranger");
         UUID tenant = UUID.randomUUID(), ownerMembership = UUID.randomUUID();
