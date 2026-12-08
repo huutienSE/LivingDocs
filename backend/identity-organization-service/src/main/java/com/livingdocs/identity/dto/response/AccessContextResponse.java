@@ -12,8 +12,12 @@ import lombok.RequiredArgsConstructor;
 public class AccessContextResponse {
     @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
     private final UUID identityId;
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, format = "email")
+    private final String email;
     @Schema(nullable = true, requiredMode = Schema.RequiredMode.REQUIRED)
     private final UUID tenantId;
+    @Schema(nullable = true, requiredMode = Schema.RequiredMode.REQUIRED)
+    private final String tenantName;
     @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
     private final long authzRevision;
     @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
@@ -31,6 +35,10 @@ public class AccessContextResponse {
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
         private final UUID workspaceId;
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+        private final String workspaceName;
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+        private final UUID workspaceMembershipId;
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
         private final List<String> roles;
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
         private final List<String> permissions;
@@ -38,9 +46,9 @@ public class AccessContextResponse {
         private final List<UUID> repositoryIds;
         private final List<RepositoryGrantStatus> repositoryGrantStatuses;
 
-        public WorkspaceGrant(UUID workspaceId, List<String> roles, List<String> permissions,
-                              List<UUID> repositoryIds) {
-            this(workspaceId, roles, permissions, repositoryIds, List.of());
+        public WorkspaceGrant(UUID workspaceId, String workspaceName, UUID workspaceMembershipId,
+                              List<String> roles, List<String> permissions, List<UUID> repositoryIds) {
+            this(workspaceId, workspaceName, workspaceMembershipId, roles, permissions, repositoryIds, List.of());
         }
     }
 
