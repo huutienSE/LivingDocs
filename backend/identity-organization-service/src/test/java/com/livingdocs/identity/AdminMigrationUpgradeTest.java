@@ -141,6 +141,30 @@ class AdminMigrationUpgradeTest {
             flyway(db, "9").migrate();
             assertThat(admin.queryForObject("SELECT count(*) FROM identity.tenant_invitations",
                     Integer.class)).isEqualTo(1);
+            flyway(db, "10").migrate();
+            assertThat(admin.queryForObject("SELECT count(*) FROM identity.flyway_schema_history WHERE success",
+                    Integer.class)).isEqualTo(10);
+            UUID ownerActor = UUID.randomUUID(), ownerMember = UUID.randomUUID();
+            admin.update("INSERT INTO identity.identities(identity_id,email,status) VALUES (?,?,'ACTIVE')",
+                    ownerActor, "upgrade-owner@example.com");
+            admin.update("INSERT INTO identity.tenant_memberships(membership_id,tenant_id,identity_id) VALUES (?,?,?)",
+                    ownerMember, tenant, ownerActor);
+            admin.update("INSERT INTO identity.tenant_role_assignments(tenant_id,tenant_membership_id,role_code) VALUES (?,?,'TENANT_OWNER')",
+                    tenant, ownerMember);
+            try (Connection app = DriverManager.getConnection(db.getJdbcUrl(), "ld_s01_app",
+                    "test_app_password")) {
+                app.setAutoCommit(false);
+                try (Statement sql = app.createStatement()) {
+                    sql.execute("SELECT set_config('app.tenant_id','" + tenant + "',true)");
+                    sql.execute("SELECT set_config('app.identity_id','" + stranger + "',true)");
+                    assertThat(count(sql)).isZero();
+                    sql.execute("SELECT set_config('app.identity_id','" + ownerActor + "',true)");
+                    assertThat(count(sql)).isEqualTo(1);
+                    sql.execute("SELECT set_config('app.tenant_id','" + otherTenant + "',true)");
+                    assertThat(count(sql)).isZero();
+                }
+                app.rollback();
+            }
         }
     }
 

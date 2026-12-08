@@ -99,6 +99,19 @@ class GatewayRoutingIntegrationTest {
     }
 
     @Test
+    void cookieSessionRoutesDoNotDependOnAnAccessJwt() {
+        for (String path : new String[]{"/api/v1/auth/refresh", "/api/v1/auth/logout"}) {
+            client.post().uri(path).header("Origin", "http://localhost:3000")
+                    .header("Authorization", "Bearer expired-jwt")
+                    .header("X-Correlation-ID", "liv187-cookie")
+                    .exchange().expectStatus().isOk()
+                    .expectBody(String.class).isEqualTo("S01|POST|" + path + "|liv187-cookie");
+            client.get().uri(path).exchange().expectStatus().isUnauthorized();
+        }
+        org.mockito.Mockito.verify(jwtDecoder, org.mockito.Mockito.never()).decode("expired-jwt");
+    }
+
+    @Test
     void onlyTheExactGitHubGetCallbackBypassesUserJwt() {
         String callback="/api/v1/integrations/github/authorization/callback";
         client.get().uri(callback+"?state=fixture&code=fixture")
@@ -175,6 +188,19 @@ class GatewayRoutingIntegrationTest {
         client.get().uri("/internal/v1/tenant-invitations")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer routing-token")
                 .exchange().expectStatus().isForbidden();
+    }
+
+    @Test
+    void routesOwnerQueuesOnlyThroughAuthenticatedGet() {
+        String base = "/api/v1/tenants/t-1";
+        for (String path : new String[]{base + "/invitations?page=0&size=20",
+                base + "/repository-grants?page=0&size=20"}) {
+            client.get().uri(path).exchange().expectStatus().isUnauthorized();
+            client.get().uri(path).header(HttpHeaders.AUTHORIZATION, "Bearer routing-token")
+                    .header("X-Correlation-ID", "liv187-owner")
+                    .exchange().expectStatus().isOk().expectBody(String.class)
+                    .isEqualTo("S01|GET|" + path + "|liv187-owner");
+        }
     }
 
     @Test

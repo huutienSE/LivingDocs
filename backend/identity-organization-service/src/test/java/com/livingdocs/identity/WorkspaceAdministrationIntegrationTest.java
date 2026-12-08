@@ -83,7 +83,9 @@ class WorkspaceAdministrationIntegrationTest {
         UUID tenantMembership = UUID.fromString(json.readTree(accepted).path("data")
                 .path("membershipId").asText());
         mvc.perform(get(tenantPath + "/memberships").header("Authorization", bearer(owner)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(2));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[?(@.identityId=='" + member + "')].email")
+                        .value(org.hamcrest.Matchers.hasItem(memberEmail)));
 
         String workspaces = tenantPath + "/workspaces";
         UUID key = UUID.randomUUID();
@@ -109,6 +111,7 @@ class WorkspaceAdministrationIntegrationTest {
                 .content("{\"tenantMembershipId\":\"" + tenantMembership + "\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.roleSetVersion").value(0))
+                .andExpect(jsonPath("$.data.email").value(memberEmail))
                 .andReturn().getResponse().getContentAsString();
         UUID workspaceMember = UUID.fromString(json.readTree(added).path("data")
                 .path("workspaceMembershipId").asText());
@@ -173,9 +176,15 @@ class WorkspaceAdministrationIntegrationTest {
         String body = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         JsonNode paths = json.readTree(body).path("paths");
+        JsonNode schemas = json.readTree(body).path("components").path("schemas");
         String tenant = "/api/v1/tenants/{tenantId}";
         String workspace = tenant + "/workspaces/{workspaceId}";
         operation(paths, tenant + "/invitations", "post", "api019_post", "202");
+        operation(paths, tenant + "/invitations", "get", "liv187_owner_invitations", "200");
+        operation(paths, tenant + "/repository-grants", "get", "liv187_owner_repository_grants", "200");
+        assertThat(schemas.path("AccessContextResponse").path("properties").has("email")).isTrue();
+        assertThat(schemas.path("AccessContextResponse").path("properties").has("tenantName")).isTrue();
+        assertThat(schemas.path("RepositoryGrantResponse").path("properties").has("memberEmail")).isTrue();
         operation(paths, tenant + "/invitations/cancel", "post", "liv163_invitation_cancel", "202");
         operation(paths, "/api/v1/users/me/tenant-invitations",
                 "get", "liv163_invitation_list_own", "200");

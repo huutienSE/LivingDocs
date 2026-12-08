@@ -44,6 +44,11 @@ spring:
             predicates:
               - Path=/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants,/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants/{grantId}
               - Method=GET
+          - id: s01-get-liv-187-owner-grants
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/tenants/{tenantId}/repository-grants
+              - Method=GET
           - id: s01-post-liv-162-grants
             uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
             predicates:
@@ -52,7 +57,7 @@ spring:
           - id: s01-get-liv-163-admin
             uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
             predicates:
-              - Path=/api/v1/users/me/tenant-invitations,/api/v1/tenants/{tenantId}/memberships,/api/v1/tenants/{tenantId}/workspaces,/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/memberships,/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/roles
+              - Path=/api/v1/users/me/tenant-invitations,/api/v1/tenants/{tenantId}/invitations,/api/v1/tenants/{tenantId}/memberships,/api/v1/tenants/{tenantId}/workspaces,/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/memberships,/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/roles
               - Method=GET
           - id: s01-post-liv-163-admin
             uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
@@ -72,7 +77,7 @@ spring:
           - id: s01-post-api-001-034
             uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
             predicates:
-              - Path=/api/v1/auth/register,/api/v1/auth/login
+              - Path=/api/v1/auth/register,/api/v1/auth/login,/api/v1/auth/refresh,/api/v1/auth/logout
               - Method=POST
           - id: s01-patch-api-008-031
             uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}

@@ -3,6 +3,7 @@ package com.livingdocs.identity.controller;
 import com.livingdocs.identity.dto.request.InviteTenantMemberRequest;
 import com.livingdocs.identity.dto.response.SuccessResponse;
 import com.livingdocs.identity.dto.response.TenantInvitationResponse;
+import com.livingdocs.identity.dto.response.OwnerInvitationPageResponse;
 import com.livingdocs.identity.model.SuccessCode;
 import com.livingdocs.identity.service.TenantInvitationService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -23,12 +24,23 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequiredArgsConstructor
 public class TenantInvitationController {
     private final TenantInvitationService service;
+
+    @GetMapping("/api/v1/tenants/{tenantId}/invitations")
+    @Operation(operationId = "liv187_owner_invitations", security = @SecurityRequirement(name = "bearerAuth"))
+    public ResponseEntity<SuccessResponse<OwnerInvitationPageResponse>> listForOwner(
+            @AuthenticationPrincipal Jwt user, @PathVariable UUID tenantId,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(SuccessResponse.of(SuccessCode.TENANT_INVITATIONS_LOADED,
+                        service.listForOwner(actor(user), tenantId, page, size)));
+    }
 
     @PostMapping("/api/v1/tenants/{tenantId}/invitations")
     @Operation(operationId = "api019_post", security = @SecurityRequirement(name = "bearerAuth"))

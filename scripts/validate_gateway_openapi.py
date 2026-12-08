@@ -9,7 +9,7 @@ INVENTORY = ROOT / 'contracts/openapi/sprint3-route-inventory.json'
 GATEWAY = ROOT / 'infrastructure/api-gateway/src/main/resources/application.yaml'
 SPECS = ROOT / 'contracts/openapi'
 SERVICE_PREFIX = {'S01': 's01', 'S02': 's02', 'S03': 's03', 'S04': 's04'}
-BLOCKED = {'API-003', 'API-004', 'API-005', 'API-006', 'API-068'}
+BLOCKED = {'API-005', 'API-006', 'API-068'}
 
 
 def fail(message):
@@ -86,11 +86,11 @@ def validate_login_contract(inventory):
         fail('API-002 thiếu access-token-only fields.')
     if operation['responses']['200']['headers']['Cache-Control']['schema'].get('enum') != ['no-store']:
         fail('API-002 thiếu Cache-Control no-store.')
-    if set(operation['responses']) != {'200', '400', '401', '415', '429', '500', '503'}:
+    if set(operation['responses']) != {'200', '400', '401', '403', '415', '429', '500', '503'}:
         fail('API-002 HTTP status không khớp contract.')
     expected_codes = {
         '400': 'INVALID_REQUEST', '401': 'INVALID_CREDENTIALS',
-        '415': 'UNSUPPORTED_MEDIA_TYPE', '429': 'LOGIN_RATE_LIMITED',
+        '403': 'SESSION_ORIGIN_DENIED', '415': 'UNSUPPORTED_MEDIA_TYPE', '429': 'LOGIN_RATE_LIMITED',
         '500': 'INTERNAL_ERROR', '503': 'LOGIN_SECURITY_UNAVAILABLE',
     }
     for status, code in expected_codes.items():
@@ -109,7 +109,18 @@ def validate_login_contract(inventory):
     if 'Retry-After' not in operation['responses']['429'].get('headers', {}):
         fail('API-002 429 thiếu Retry-After.')
     if {'refreshToken', 'refreshCookie', 'sessionCookie'} & set(schemas['AccessTokenView'].get('properties', {})):
-        fail('API-002 không được mô tả refresh/session đã triển khai.')
+        fail('API-002 không được trả refresh secret trong JSON.')
+    for api_id, path, status in (('API-003', '/api/v1/auth/logout', '204'),
+                                 ('API-004', '/api/v1/auth/refresh', '200')):
+        candidate = spec['paths'][path]['post']
+        row = next(item for item in inventory if item['apiId'] == api_id)
+        if row['state'] != 'IMPLEMENTED' or candidate['x-contract-state'] != 'IMPLEMENTED' or not row['gatewayEnabled']:
+            fail(f'{api_id} phải đồng bộ implemented và Gateway.')
+        if candidate.get('security') != [{'refreshCookie': []}] or status not in candidate['responses']:
+            fail(f'{api_id} thiếu cookie security hoặc success status.')
+        headers = {item['name'] for item in candidate.get('parameters', []) if item['in'] == 'header' and item.get('required')}
+        if headers != {'Origin', 'X-CSRF-Token'}:
+            fail(f'{api_id} thiếu Origin/CSRF bắt buộc.')
 
 def validate_access_context_contract(inventory):
     spec = read_yaml(SPECS / 's01-identity.yaml')
@@ -128,12 +139,16 @@ def validate_access_context_contract(inventory):
     if envelope[0] != {'$ref': '#/components/schemas/ApiResponseBase'} or envelope[1]['properties']['data'] != {'$ref': '#/components/schemas/AccessContextView'}:
         fail('API-038 wrapper/data schema sai.')
     data = schemas['AccessContextView']
-    required = {'identityId', 'tenantId', 'authzRevision', 'evaluatedAt',
+    required = {'identityId', 'email', 'tenantId', 'tenantName', 'authzRevision', 'evaluatedAt',
                 'tenantRoles', 'tenantPermissions', 'workspaceGrants'}
-    if set(data.get('required', [])) != required or not data['properties']['tenantId'].get('nullable'):
+    if (set(data.get('required', [])) != required
+            or not data['properties']['tenantId'].get('nullable')
+            or not data['properties']['tenantName'].get('nullable')):
         fail('API-038 required/nullable sai.')
     grants = schemas['WorkspaceAccessGrant']
-    if set(grants.get('required', [])) != {'workspaceId', 'roles', 'permissions', 'repositoryIds'}:
+    if set(grants.get('required', [])) != {
+            'workspaceId', 'workspaceName', 'workspaceMembershipId',
+            'roles', 'permissions', 'repositoryIds'}:
         fail('API-038 workspace grant thiếu scope fields.')
     if operation.get('security') != [{'bearerAuth': []}]:
         fail('API-038 thiếu bearerAuth.')
