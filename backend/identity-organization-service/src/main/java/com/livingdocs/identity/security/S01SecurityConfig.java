@@ -63,12 +63,14 @@ public class S01SecurityConfig {
                                 "/swagger-ui.html", "/swagger-ui/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/me",
                                 "/api/v1/users/me/access-context").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/tenants/*/workspaces/*/repository-grants",
+                        .requestMatchers(HttpMethod.GET, "/api/v1/tenants/*/repository-grants",
+                                "/api/v1/tenants/*/workspaces/*/repository-grants",
                                 "/api/v1/tenants/*/workspaces/*/repository-grants/*").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/tenants/*/workspaces/*/repository-grants",
                                 "/api/v1/tenants/*/workspaces/*/repository-grants/*/verify",
                                 "/api/v1/tenants/*/workspaces/*/repository-grants/*/revoke").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/me/tenant-invitations",
+                                "/api/v1/tenants/*/invitations",
                                 "/api/v1/tenants/*/memberships", "/api/v1/tenants/*/workspaces",
                                 "/api/v1/tenants/*/workspaces/*/memberships",
                                 "/api/v1/tenants/*/workspaces/*/roles").authenticated()
