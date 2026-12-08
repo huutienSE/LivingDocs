@@ -3,12 +3,12 @@
     "_postman_id": "2c8c9c7d-94e4-49d0-94c8-047a2f152152",
     "name": "LIV-152 Connect GitHub Repository (API-047)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "API-047 POST /api/v1/workspaces/{workspaceId}/repository-connections. Never store real JWTs or secrets in this collection."
+    "description": "API-047 POST /api/v1/workspaces/{workspaceId}/repository-connections. Tương thích trực tiếp với Postman environment dùng chung của Flow 1 (`PRIVATE.postman_environment.json` sinh bởi `python tests/e2e/run_flow1_full_postman.py`). Never store real JWTs or secrets in this collection."
   },
   "variable": [
     {
       "key": "baseUrl",
-      "value": "https://localhost:8443"
+      "value": "http://127.0.0.1:18480"
     },
     {
       "key": "workspaceId",
@@ -16,7 +16,7 @@
     },
     {
       "key": "authorizationContextId",
-      "value": ""
+      "value": "{{contextId}}"
     },
     {
       "key": "authorizationContextIdRepeat",
@@ -24,7 +24,7 @@
     },
     {
       "key": "installationId",
-      "value": ""
+      "value": "183597993"
     },
     {
       "key": "installationPage",
@@ -32,7 +32,7 @@
     },
     {
       "key": "githubRepositoryId",
-      "value": ""
+      "value": "1463763176"
     },
     {
       "key": "repositoryPage",

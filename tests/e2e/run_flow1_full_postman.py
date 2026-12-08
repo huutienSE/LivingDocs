@@ -529,6 +529,10 @@ def main():
                 "livingdocs.github.authorization.state-key-directory": str(keys / "state"),
                 "livingdocs.github.authorization.credential-key-directory": str(keys / "credential"),
                 "livingdocs.github.authorization.client-secret-path": str(oauth_secret_path),
+                "livingdocs.repository.connection.s01-service-token-uri": base_s01 + "/internal/v1/auth/service-tokens",
+                "livingdocs.repository.connection.s01-evaluate-uri": base_s01 + "/internal/v1/authorization/evaluate",
+                "livingdocs.repository.connection.s01-workload-secret-path": str(keys / "s02.secret"),
+                "livingdocs.repository.connection.github-call-timeout": "4000ms",
             },
         )
         wait_ready(base_s02, s02_child)
@@ -625,6 +629,8 @@ def main():
             "repositoryConnectionId": REPO_CONNECTION,
             "installationId": INSTALLATION_ID,
             "installationPage": "1",
+            "githubRepositoryId": REPOSITORY_ID,
+            "repositoryPage": "1",
             "ownerEmail": owner_email,
             "leadEmail": lead_email,
             "password": password,
