@@ -1,0 +1,167 @@
+{
+  "task": "LIV-152",
+  "apis": [
+    "API-047"
+  ],
+  "business": "connect-github-repository",
+  "exportedAt": "2026-12-08T16:29:00+00:00",
+  "report": "docs/implementation/LIV-152-repository-connection-implementation.md",
+  "baseline": {
+    "branch": "feature/LIV-152-s02-connect-github-repository",
+    "codeHeadCommit": "0db8e3fc3471be383426b7b1e9f9b8cfa60e9f98",
+    "runtimeInfrastructure": "PostgreSQL 17 Testcontainers (Flyway V1->V7 + RLS) with controlled local HttpServer/Mockito stubs for S01 and GitHub"
+  },
+  "artifactsSha256": {
+    "contracts/openapi/s02-repository.yaml": "34510076f22ddeb90a682c23d726a2cc0198c29f0934b89032028eba1a72ee07",
+    "contracts/openapi/sprint3-route-inventory.json": "60ab63681bb30bd3bc7716ea10351fe379322b9260eb2f169589530906a42233",
+    "backend/repository-integration-service/src/main/resources/openapi/liv152-repository-connection.json": "2864c6b6867eab1d29ff47574f35308a84a2488c2e340c874a118be406bbdfe3",
+    "backend/repository-integration-service/src/main/resources/db/migration/V7__repository_connections_connect_and_audit.sql": "6e39fd154ac7142318ab10132775669f2734934e7f3f4ee86354fbc6b6188a54",
+    "tests/postman/liv152-repository-connection.postman_collection.json": "0abfc48210f211948693b88f53de2353126f39cdb7ecf066c9a7d50920e5d49b",
+    ".github/workflows/backend-ci.yaml": "6ae39d7d3c02ba77c5fe83b74c93bf1fded278e89d4477189ad306253eff0efc"
+  },
+  "mavenVerification": {
+    "command": ".\\mvnw.cmd -B -ntp clean test '-Dtest=!RepositoryIntegrationServiceApplicationTests'",
+    "module": "backend/repository-integration-service",
+    "database": "PostgreSQL 17 Testcontainers (Flyway V1->V7 + RLS)",
+    "upstreamStubs": "Controlled local HttpServer (JWKS/S01/GitHub) and Mockito boundary stubs",
+    "totalSuites": 23,
+    "totalTestsDiscovered": 329,
+    "executedPassed": 249,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 80,
+    "skippedReason": "@EnabledIfEnvironmentVariable(named = \"DB_URL\", matches = \"jdbc:postgresql:.*\") when DB_URL env var is unset",
+    "skippedSuites": [
+      {
+        "className": "com.livingdocs.http.GitHubAuthorizationHttpTests",
+        "skipped": 28
+      },
+      {
+        "className": "com.livingdocs.http.SourceHttpDefaultsTests",
+        "skipped": 3
+      },
+      {
+        "className": "com.livingdocs.http.SourceHttpTests",
+        "skipped": 11
+      },
+      {
+        "className": "com.livingdocs.repository.GitHubAuthorizationContextPersistenceTests",
+        "skipped": 16
+      },
+      {
+        "className": "com.livingdocs.repository.JpaConnectionLookupTests",
+        "skipped": 8
+      },
+      {
+        "className": "com.livingdocs.repository.RepositoryBindingIntegrationTests",
+        "skipped": 3
+      },
+      {
+        "className": "com.livingdocs.repository.RepositoryEntityPersistenceTests",
+        "skipped": 9
+      },
+      {
+        "className": "com.livingdocs.service.GitHubLiveIntegrationTests",
+        "skipped": 2
+      }
+    ],
+    "excludedTests": [
+      {
+        "className": "com.livingdocs.RepositoryIntegrationServiceApplicationTests",
+        "status": "BLOCKED_LOCAL_ENV",
+        "reason": "Pre-existing backend/repository-integration-service/.env enables SPRING_PROFILES_ACTIVE=db pointing at 127.0.0.1:5432 with mismatched ld_s02_migrator password."
+      }
+    ],
+    "liv152NewTestSuites": [
+      {
+        "className": "com.livingdocs.http.RepositoryConnectionHttpContractTests",
+        "tests": 63,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationSec": 10.17
+      },
+      {
+        "className": "com.livingdocs.client.S01RepositoryConnectAuthorityTests",
+        "tests": 8,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationSec": 22.94
+      },
+      {
+        "className": "com.livingdocs.service.GitHubRepositoryEvidenceVerifierTests",
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationSec": 7.027
+      },
+      {
+        "className": "com.livingdocs.service.RepositoryConnectionServiceTests",
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationSec": 4.925
+      },
+      {
+        "className": "com.livingdocs.repository.RepositoryConnectionPersistenceTests",
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationSec": 5.964
+      },
+      {
+        "className": "com.livingdocs.service.RepositoryConnectionResilienceTests",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationSec": 6.331
+      }
+    ]
+  },
+  "staticAndCiChecks": {
+    "openApiRepositoryYaml": {
+      "command": "python -m openapi_spec_validator contracts/openapi/s02-repository.yaml",
+      "result": "PASS"
+    },
+    "openApiRuntimeOverlayJson": {
+      "command": "python -m openapi_spec_validator backend/repository-integration-service/src/main/resources/openapi/liv152-repository-connection.json",
+      "result": "PASS"
+    },
+    "validateGatewayOpenApi": {
+      "command": "python scripts/validate_gateway_openapi.py",
+      "result": "PASS",
+      "cataloguedApis": 130,
+      "gatewayRouteEntries": 105,
+      "routeGroups": 27,
+      "internalExposureCount": 0
+    },
+    "backendCiWorkflow": {
+      "file": ".github/workflows/backend-ci.yaml",
+      "service": "S02 Repository",
+      "dbSchema": "repository",
+      "currentExpectedMigrations": 6,
+      "requiredExpectedMigrationsAfterV7": 7,
+      "currentExpectedRlsTables": 11,
+      "requiredExpectedRlsTablesAfterV7": 12,
+      "modifiedByTask": false
+    }
+  },
+  "postmanAndLiveE2e": {
+    "status": "NOT_RUN",
+    "collection": "tests/postman/liv152-repository-connection.postman_collection.json",
+    "environmentTemplate": "tests/postman/liv152-repository-connection.postman_environment.json",
+    "note": "Collection covers 201 Created, 200 REPOSITORY_CONNECTION_REUSED, 400 INVALID_REQUEST (unknown field), and 401 UNAUTHENTICATED; real S01 + GitHub App + live PostgreSQL execution is required before claiming FLOW PASS."
+  },
+  "limits": [
+    "All S01 (API-038, service-tokens, API-039) and GitHub API calls in automated tests run against controlled local HttpServer/Mockito stubs, NOT real S01 + GitHub E2E (Invariant 15).",
+    "80 existing tests annotated with @EnabledIfEnvironmentVariable(DB_URL) were skipped because DB_URL was unset during the Maven run.",
+    "RepositoryIntegrationServiceApplicationTests is excluded due to local .env DB credentials mismatch on 127.0.0.1:5432.",
+    ".github/workflows/backend-ci.yaml lines 38-39 still specify expected_migrations=6 and expected_rls_tables=11 and must be updated to 7 and 12 for CI.",
+    "Local branch only (not pushed to remote; Jira not modified)."
+  ]
+}
