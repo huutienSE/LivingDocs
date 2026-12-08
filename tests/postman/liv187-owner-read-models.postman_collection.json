@@ -1,0 +1,64 @@
+{
+  "info": {
+    "name": "LIV-187 S01 Owner read models",
+    "description": "Real local Gateway/S01 requests against an isolated test Tenant. Owner queues may be empty; populated ordering and RLS are covered by Testcontainers. Registration creates one unrelated test Identity per run.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 Owner login",
+      "request": {"method": "POST", "url": "{{gatewayUrl}}/api/v1/auth/login", "header": [{"key": "Content-Type", "value": "application/json"}], "body": {"mode": "raw", "raw": "{\"email\":\"{{ownerEmail}}\",\"password\":\"{{ownerPassword}}\"}"}},
+      "event": [{"listen": "test", "script": {"exec": ["pm.test('Owner login 200', () => { pm.response.to.have.status(200); const d=pm.response.json().data; pm.expect(d.accessToken).to.be.a('string').and.not.empty; pm.variables.set('ownerToken', d.accessToken); });"]}}]
+    },
+    {
+      "name": "02 API-038 enriched access context",
+      "request": {"method": "GET", "url": "{{gatewayUrl}}/api/v1/users/me/access-context", "header": [{"key": "Authorization", "value": "Bearer {{ownerToken}}"}]},
+      "event": [{"listen": "test", "script": {"exec": ["pm.test('Real Owner context has identity and names', () => { pm.response.to.have.status(200); pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'); const d=pm.response.json().data; pm.expect(d.email.toLowerCase()).to.eql(pm.environment.get('ownerEmail').toLowerCase()); pm.expect(d.tenantId).to.eql(pm.environment.get('tenantId')); pm.expect(d.tenantName).to.be.a('string').and.not.empty; pm.expect(d.tenantRoles).to.include('TENANT_OWNER'); d.workspaceGrants.forEach(w => { pm.expect(w.workspaceName).to.be.a('string').and.not.empty; pm.expect(w.workspaceMembershipId).to.match(/^[0-9a-f-]{36}$/i); }); });"]}}]
+    },
+    {
+      "name": "03 API-023 scoped member emails",
+      "request": {"method": "GET", "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/memberships", "header": [{"key": "Authorization", "value": "Bearer {{ownerToken}}"}]},
+      "event": [{"listen": "test", "script": {"exec": ["pm.test('Tenant member emails are scoped', () => { pm.response.to.have.status(200); const a=pm.response.json().data; pm.expect(a).to.be.an('array').and.not.empty; a.forEach(x => { pm.expect(x.tenantId).to.eql(pm.environment.get('tenantId')); pm.expect(x.email).to.include('@'); }); });"]}}]
+    },
+    {
+      "name": "04 API-033 scoped workspace member emails",
+      "request": {"method": "GET", "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/memberships", "header": [{"key": "Authorization", "value": "Bearer {{ownerToken}}"}]},
+      "event": [{"listen": "test", "script": {"exec": ["pm.test('Workspace member emails are scoped', () => { pm.response.to.have.status(200); const a=pm.response.json().data; pm.expect(a).to.be.an('array'); a.forEach(x => { pm.expect(x.tenantId).to.eql(pm.environment.get('tenantId')); pm.expect(x.workspaceId).to.eql(pm.environment.get('workspaceId')); pm.expect(x.email).to.include('@'); }); });"]}}]
+    },
+    {
+      "name": "05 Owner Invitation Queue",
+      "request": {"method": "GET", "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/invitations?page=0&size=20", "header": [{"key": "Authorization", "value": "Bearer {{ownerToken}}"}]},
+      "event": [{"listen": "test", "script": {"exec": ["pm.test('Paginated Owner invitation response', () => { pm.response.to.have.status(200); const d=pm.response.json().data; pm.expect(d.page).to.eql(0); pm.expect(d.size).to.eql(20); pm.expect(d.totalCount).to.be.at.least(0); pm.expect(d.items).to.be.an('array'); d.items.forEach(x => { pm.expect(x.tenantId).to.eql(pm.environment.get('tenantId')); pm.expect(x.recipientEmail).to.include('@'); }); });"]}}]
+    },
+    {
+      "name": "06 Owner Repository Grant Queue",
+      "request": {"method": "GET", "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/repository-grants?page=0&size=20", "header": [{"key": "Authorization", "value": "Bearer {{ownerToken}}"}]},
+      "event": [{"listen": "test", "script": {"exec": ["pm.test('Paginated Owner Grant response', () => { pm.response.to.have.status(200); const d=pm.response.json().data; pm.expect(d.page).to.eql(0); pm.expect(d.size).to.eql(20); pm.expect(d.totalCount).to.be.at.least(0); pm.expect(d.items).to.be.an('array'); d.items.forEach(x => { pm.expect(x.tenantId).to.eql(pm.environment.get('tenantId')); pm.expect(x.memberEmail).to.include('@'); pm.expect(x.operatorIdentityId).to.match(/^[0-9a-f-]{36}$/i); pm.expect(x.provenance).to.be.a('string'); }); });"]}}]
+    },
+    {
+      "name": "07 Register unrelated test Identity",
+      "request": {"method": "POST", "url": "{{gatewayUrl}}/api/v1/auth/register", "header": [{"key": "Content-Type", "value": "application/json"}], "body": {"mode": "raw", "raw": "{\"email\":\"{{strangerEmail}}\",\"password\":\"{{strangerPassword}}\"}"}},
+      "event": [{"listen": "test", "script": {"exec": ["pm.test('Unrelated Identity registered', () => { pm.response.to.have.status(201); pm.expect(pm.response.json().data.identityId).to.match(/^[0-9a-f-]{36}$/i); });"]}}]
+    },
+    {
+      "name": "08 Unrelated Identity login",
+      "request": {"method": "POST", "url": "{{gatewayUrl}}/api/v1/auth/login", "header": [{"key": "Content-Type", "value": "application/json"}], "body": {"mode": "raw", "raw": "{\"email\":\"{{strangerEmail}}\",\"password\":\"{{strangerPassword}}\"}"}},
+      "event": [{"listen": "test", "script": {"exec": ["pm.test('Unrelated login 200', () => { pm.response.to.have.status(200); pm.variables.set('strangerToken', pm.response.json().data.accessToken); });"]}}]
+    },
+    {
+      "name": "09 Unrelated Identity cannot read Owner Invitation Queue",
+      "request": {"method": "GET", "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/invitations", "header": [{"key": "Authorization", "value": "Bearer {{strangerToken}}"}]},
+      "event": [{"listen": "test", "script": {"exec": ["pm.test('Owner invitation scope denied', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().code).to.eql('TENANT_OWNER_REQUIRED'); });"]}}]
+    },
+    {
+      "name": "10 Unrelated Identity cannot read Owner Grant Queue",
+      "request": {"method": "GET", "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/repository-grants", "header": [{"key": "Authorization", "value": "Bearer {{strangerToken}}"}]},
+      "event": [{"listen": "test", "script": {"exec": ["pm.test('Owner Grant scope denied', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().code).to.eql('TENANT_OWNER_REQUIRED'); });"]}}]
+    },
+    {
+      "name": "11 Recipient invitation endpoint remains private",
+      "request": {"method": "GET", "url": "{{gatewayUrl}}/api/v1/users/me/tenant-invitations", "header": [{"key": "Authorization", "value": "Bearer {{strangerToken}}"}]},
+      "event": [{"listen": "test", "script": {"exec": ["pm.test('No Owner email leak to unrelated Identity', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data).to.eql([]); });"]}}]
+    }
+  ]
+}
