@@ -4,9 +4,10 @@ Tài liệu này giúp team lead chạy và kiểm chứng trực tiếp toàn b
 
 ## File liên quan
 
-- Collection tổng hợp: [tests/postman/flow1-full-e2e.postman_collection.json](../../../tests/postman/flow1-full-e2e.postman_collection.json)
+- Collection tổng hợp: [tests/postman/flow1-full-e2e.postman_collection.json](../../../tests/postman/flow1-full-e2e.postman_collection.json) (và bản E2E cho LIV-152: [tests/postman/liv152-repository-connection.postman_collection.json](../../../tests/postman/liv152-repository-connection.postman_collection.json))
+- Environment template dùng chung (không chứa secret): [tests/postman/flow1-e2e.postman_environment.json](../../../tests/postman/flow1-e2e.postman_environment.json)
 - Runner khởi động stack & environment cô lập: [tests/e2e/run_flow1_full_postman.py](../../../tests/e2e/run_flow1_full_postman.py)
-- Environment private sinh theo phiên (nằm trong thư mục bị `.gitignore`): `backend/repository-integration-service/target/flow1-full-postman/PRIVATE.postman_environment.json`
+- Environment private sinh theo phiên (nằm trong thư mục bị `.gitignore`, cùng schema với `flow1-e2e.postman_environment.json`): `backend/repository-integration-service/target/flow1-full-postman/PRIVATE.postman_environment.json`
 
 ---
 

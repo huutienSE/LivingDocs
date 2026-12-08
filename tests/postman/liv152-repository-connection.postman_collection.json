@@ -1,9 +1,9 @@
 {
   "info": {
     "_postman_id": "2c8c9c7d-94e4-49d0-94c8-047a2f152152",
-    "name": "LIV-152 Connect GitHub Repository (API-047)",
+    "name": "LIV-152 Connect GitHub Repository · Flow 1 E2E (API-047)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "API-047 POST /api/v1/workspaces/{workspaceId}/repository-connections. Tương thích trực tiếp với Postman environment dùng chung của Flow 1 (`PRIVATE.postman_environment.json` sinh bởi `python tests/e2e/run_flow1_full_postman.py`). Never store real JWTs or secrets in this collection."
+    "description": "Collection E2E cho LIV-152 (API-047) xay dung tren luong Flow 1 Full E2E (LIV-163 -> LIV-151 -> LIV-152 -> LIV-162/155 -> LIV-122 -> Revoke). Su dung chung 1 Postman Environment `tests/postman/flow1-e2e.postman_environment.json` (hoac `PRIVATE.postman_environment.json` sinh boi `python tests/e2e/run_flow1_full_postman.py`)."
   },
   "variable": [
     {
@@ -11,16 +11,16 @@
       "value": "http://127.0.0.1:18480"
     },
     {
-      "key": "workspaceId",
-      "value": ""
+      "key": "s01Url",
+      "value": "http://127.0.0.1:18481"
     },
     {
-      "key": "authorizationContextId",
-      "value": "{{contextId}}"
+      "key": "s02Url",
+      "value": "http://127.0.0.1:18482"
     },
     {
-      "key": "authorizationContextIdRepeat",
-      "value": ""
+      "key": "browserOrigin",
+      "value": "https://localhost:18443"
     },
     {
       "key": "installationId",
@@ -39,192 +39,2484 @@
       "value": "1"
     },
     {
-      "key": "repositoryConnectionId",
+      "key": "contextId",
       "value": ""
+    },
+    {
+      "key": "randomRepoConnectionId",
+      "value": "99999999-9999-4999-8999-999999999999"
     }
   ],
   "item": [
     {
-      "name": "1. Connect Repository (201 Created)",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
+      "name": "1 · LIV-163 Onboarding & Workspace Admin (HTTP thật qua Gateway)",
+      "description": "Thuc hien dang ky Lead, dang nhap Owner/Lead, moi & nhan loi moi vao Tenant (idempotent), tao Workspace voi Idempotency-Key (201/200/409), them Lead vao Workspace, gan role DEVELOPER + TECHNICAL_LEAD voi If-Match (200/412) va kiem tra API-038.",
+      "item": [
+        {
+          "name": "1.01 Register Lead (201)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{leadEmail}}\",\"password\":\"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "auth": {
-          "type": "bearer",
-          "bearer": [
+          "event": [
             {
-              "key": "token",
-              "value": "{{userJwt}}",
-              "type": "string"
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Cache-Control no-store', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+                  "const body = pm.response.json();",
+                  "pm.test('Co identityId', () => pm.expect(body.data.identityId).to.be.a('string').and.not.be.empty);",
+                  "pm.environment.set('leadIdentityId', body.data.identityId);"
+                ]
+              }
             }
           ]
         },
-        "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"authorizationContextId\": \"{{authorizationContextId}}\",\n  \"installationId\": \"{{installationId}}\",\n  \"installationPage\": {{installationPage}},\n  \"githubRepositoryId\": \"{{githubRepositoryId}}\",\n  \"repositoryPage\": {{repositoryPage}}\n}"
-        }
-      },
-      "event": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Created or Reused status', () => pm.expect([200, 201]).to.include(pm.response.code));",
-              "pm.test('No-store and correlation', () => {",
-              "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
-              "  pm.expect(pm.response.headers.get('X-Correlation-ID')).to.be.a('string').and.not.empty;",
-              "});",
-              "const json = pm.response.json();",
-              "pm.test('Typed connection view without secrets or trackedBranch', () => {",
-              "  pm.expect(['REPOSITORY_CONNECTION_CREATED', 'REPOSITORY_CONNECTION_REUSED']).to.include(json.code);",
-              "  pm.expect(json.data.status).to.eql('ACTIVE');",
-              "  pm.expect(json.data.externalRepoId).to.eql(pm.collectionVariables.get('githubRepositoryId'));",
-              "  pm.expect(json.data).to.not.have.property('trackedBranch');",
-              "  pm.expect(json.data).to.not.have.property('credentialRef');",
-              "  pm.collectionVariables.set('repositoryConnectionId', json.data.repositoryConnectionId);",
-              "});"
-            ]
-          }
+          "name": "1.02 Login Tenant Owner (200)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{ownerEmail}}\",\"password\":\"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Cache-Control no-store', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+                  "const body = pm.response.json();",
+                  "pm.test('Co accessToken Owner', () => pm.expect(body.data.accessToken).to.be.a('string').and.not.be.empty);",
+                  "pm.environment.set('ownerJwt', body.data.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.03 Login Lead (200)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{leadEmail}}\",\"password\":\"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Cache-Control no-store', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+                  "const body = pm.response.json();",
+                  "pm.test('Co accessToken Lead', () => pm.expect(body.data.accessToken).to.be.a('string').and.not.be.empty);",
+                  "pm.environment.set('leadJwt', body.data.accessToken);",
+                  "pm.environment.set('userJwt', body.data.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.04 [Negative] Lead chưa vào Tenant không mời được (403)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/tenants/{{tenantId}}/invitations",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"other@example.test\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.05 Owner gửi Tenant Invitation cho Lead (202)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/tenants/{{tenantId}}/invitations",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{leadEmail}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 202 Accepted', () => pm.response.to.have.status(202));",
+                  "pm.test('Generic receipt data === null (chống enumeration)', () => pm.expect(pm.response.json().data).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.06 Lead xem danh sách Invitation của mình (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/users/me/tenant-invitations",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json().data;",
+                  "const match = list.find(x => x.tenantId === pm.environment.get('tenantId'));",
+                  "pm.test('Tim thay invitation dung tenantId', () => pm.expect(match).to.be.an('object'));",
+                  "pm.environment.set('invitationId', match.invitationId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.07 [Negative] Owner không Accept thay Lead (403)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/users/me/tenant-invitations/{{invitationId}}/accept",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.08 Lead Accept Invitation (200)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/users/me/tenant-invitations/{{invitationId}}/accept",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('Co membershipId', () => pm.expect(d.membershipId).to.be.a('string').and.not.be.empty);",
+                  "pm.environment.set('tenantMembershipId', d.membershipId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.09 Lead Accept lại · Idempotent replay (200)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/users/me/tenant-invitations/{{invitationId}}/accept",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Giu nguyen membershipId', () => pm.expect(pm.response.json().data.membershipId).to.eql(pm.environment.get('tenantMembershipId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.10 [Negative] Non-owner Lead không tạo được Workspace (403)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/tenants/{{tenantId}}/workspaces",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Forbidden\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.11 Owner tạo Workspace mới · Idempotency-Key (201)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/tenants/{{tenantId}}/workspaces",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{workspaceCreateKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Flow1 Postman Demo Workspace\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201 Created', () => pm.response.to.have.status(201));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('Co workspaceId', () => pm.expect(d.workspaceId).to.be.a('string').and.not.be.empty);",
+                  "pm.environment.set('createdWorkspaceId', d.workspaceId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.12 Owner tạo lại Workspace cùng key & payload · Idempotent (200)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/tenants/{{tenantId}}/workspaces",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{workspaceCreateKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Flow1 Postman Demo Workspace\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Tra dung workspaceId cu', () => pm.expect(pm.response.json().data.workspaceId).to.eql(pm.environment.get('createdWorkspaceId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.13 [Negative] Owner đổi payload cùng Idempotency-Key (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/tenants/{{tenantId}}/workspaces",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{workspaceCreateKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Different Workspace\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409 Conflict', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.14 Owner thêm Lead vào Workspace nối Repo (201)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/memberships",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"tenantMembershipId\":\"{{tenantMembershipId}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201 Created', () => pm.response.to.have.status(201));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('Co workspaceMembershipId', () => pm.expect(d.workspaceMembershipId).to.be.a('string').and.not.be.empty);",
+                  "pm.environment.set('workspaceMembershipId', d.workspaceMembershipId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.15 Owner xem Role Catalog của Workspace (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/roles",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const roles = pm.response.json().data;",
+                  "pm.test('Co DEVELOPER va TECHNICAL_LEAD trong catalog', () => {",
+                  "  pm.expect(roles).to.include('DEVELOPER');",
+                  "  pm.expect(roles).to.include('TECHNICAL_LEAD');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.16 Owner gán vai trò DEVELOPER + TECHNICAL_LEAD · If-Match \"0\" (200)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/memberships/{{workspaceMembershipId}}/roles",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "\"0\""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"roleCodes\":[\"DEVELOPER\",\"TECHNICAL_LEAD\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const roles = pm.response.json().data.roleCodes;",
+                  "pm.test('Da gan du 2 role', () => {",
+                  "  pm.expect(roles).to.include('DEVELOPER');",
+                  "  pm.expect(roles).to.include('TECHNICAL_LEAD');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.17 [Negative] Gán role với If-Match cũ \"0\" (412)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/memberships/{{workspaceMembershipId}}/roles",
+            "header": [
+              {
+                "key": "If-Match",
+                "value": "\"0\""
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"roleCodes\":[\"STAFF\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 412 Precondition Failed', () => pm.response.to.have.status(412));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.18 Lead đọc Access Context · API-038 (200, chưa có repo)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/users/me/access-context",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const grants = pm.response.json().data.workspaceGrants;",
+                  "const ws = grants.find(g => g.workspaceId === pm.environment.get('workspaceId'));",
+                  "pm.test('Co workspaceGrant va repositoryIds rong', () => {",
+                  "  pm.expect(ws).to.be.an('object');",
+                  "  pm.expect(ws.repositoryIds).to.eql([]);",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
     {
-      "name": "2. Idempotent Repeat Connect (200 OK)",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
+      "name": "2 · LIV-151 GitHub Authorization Scopes & Context (S02 + GitHub /app thật)",
+      "description": "Kiem tra API-046 xem quyen bat buoc truoc consent (S02 goi S01 API-038 + GitHub GET /app that), chan non-member Owner bang 404 WORKSPACE_NOT_FOUND, tao authorization context (201 + nonce cookie), doc trang thai PENDING va DELETE huy idempotent (204/204).",
+      "item": [
+        {
+          "name": "2.01 API-046 Xem quyền GitHub bắt buộc trước consent (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization?workspaceId={{workspaceId}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
           },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "auth": {
-          "type": "bearer",
-          "bearer": [
+          "event": [
             {
-              "key": "token",
-              "value": "{{userJwt}}",
-              "type": "string"
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Cache-Control no-store', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+                  "pm.test('Co X-Correlation-ID', () => pm.expect(pm.response.headers.get('X-Correlation-ID')).to.be.a('string').and.not.be.empty);",
+                  "const body = pm.response.json();",
+                  "pm.test('Dung contract API-046 truoc consent', () => {",
+                  "  pm.expect(body.code).to.eql('GITHUB_AUTHORIZATION_CONTEXT_READ');",
+                  "  pm.expect(body.data.requirementsRevision).to.eql('github-app-profile-v1');",
+                  "  pm.expect(body.data.verification.status).to.eql('USER_AUTHORIZATION_REQUIRED');",
+                  "  pm.expect(body.data.context.status).to.eql('NONE');",
+                  "  pm.expect(body.data.requiredPermissions.length).to.eql(4);",
+                  "});"
+                ]
+              }
             }
           ]
         },
-        "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"authorizationContextId\": \"{{authorizationContextIdRepeat}}\",\n  \"installationId\": \"{{installationId}}\",\n  \"installationPage\": {{installationPage}},\n  \"githubRepositoryId\": \"{{githubRepositoryId}}\",\n  \"repositoryPage\": {{repositoryPage}}\n}"
-        }
-      },
-      "event": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Idempotent 200 OK', () => pm.response.to.have.status(200));",
-              "const json = pm.response.json();",
-              "pm.test('Reuses same repositoryConnectionId', () => {",
-              "  pm.expect(json.code).to.eql('REPOSITORY_CONNECTION_REUSED');",
-              "  pm.expect(json.data.repositoryConnectionId).to.eql(pm.collectionVariables.get('repositoryConnectionId'));",
-              "});"
-            ]
-          }
+          "name": "2.02 [Negative] Non-member Owner bị chặn anti-enumeration (404 WORKSPACE_NOT_FOUND)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization?workspaceId={{workspaceId}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404 Not Found', () => pm.response.to.have.status(404));",
+                  "pm.test('Stable code WORKSPACE_NOT_FOUND', () => pm.expect(pm.response.json().code).to.eql('WORKSPACE_NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.03 Tạo Authorization Context tạm (201 + nonce cookie)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization-contexts",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{browserOrigin}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"workspaceId\":\"{{workspaceId}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Cache-Control no-store', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('Co authorizationUrl va installationUrl hop le', () => {",
+                  "  pm.expect(d.authorizationUrl).to.include('github.com/login/oauth/authorize');",
+                  "  pm.expect(d.installationUrl).to.include('github.com/apps/');",
+                  "});",
+                  "const setCookies = pm.response.headers.filter(h => h.key.toLowerCase() === 'set-cookie').map(h => h.value);",
+                  "pm.test('Co cookie __Secure-ld-gh-<contextId> HttpOnly Secure', () => {",
+                  "  const matched = setCookies.find(v => v.includes('__Secure-ld-gh-' + d.contextId + '='));",
+                  "  pm.expect(matched).to.be.a('string');",
+                  "  pm.expect(matched).to.include('HttpOnly');",
+                  "  pm.expect(matched).to.include('Secure');",
+                  "});",
+                  "pm.environment.set('smokeContextId', d.contextId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.04 API-046 Đọc context đang PENDING (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization?workspaceId={{workspaceId}}&authorizationContextId={{smokeContextId}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('Trang thai PENDING va AUTHORIZATION_PENDING', () => {",
+                  "  pm.expect(d.context.status).to.eql('PENDING');",
+                  "  pm.expect(d.verification.status).to.eql('AUTHORIZATION_PENDING');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.04b [Negative · API-047] Reject unknown field trackedBranch (400 INVALID_REQUEST)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{smokeContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}},\"trackedBranch\":\"main\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 INVALID_REQUEST', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.04c [Negative · API-047] Reject Missing Auth trên S02/Gateway (401)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{smokeContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401 Unauthorized', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.headers.get('WWW-Authenticate')).to.include('Bearer');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.04d [Negative · API-047] Non-member Owner bị chặn connect qua S01 API-038 (403 FORBIDDEN_SCOPE)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{smokeContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 FORBIDDEN_SCOPE', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().code).to.eql('FORBIDDEN_SCOPE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.04e [Negative · API-047] Context PENDING chưa consent bị chặn sau S01 ALLOW (409 AUTHORIZATION_CONTEXT_NOT_READY)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{smokeContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409 AUTHORIZATION_CONTEXT_NOT_READY', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_CONTEXT_NOT_READY');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.04f [Negative · API-047] Context không tồn tại (404 AUTHORIZATION_CONTEXT_NOT_FOUND)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"99999999-9999-4999-8999-999999999998\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404 AUTHORIZATION_CONTEXT_NOT_FOUND', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_CONTEXT_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.05 Hủy & xóa sạch Authorization Context (DELETE 204)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization-contexts/{{smokeContextId}}",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{browserOrigin}}"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.06 Hủy lặp lại Authorization Context · Idempotent (DELETE 204)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization-contexts/{{smokeContextId}}",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{browserOrigin}}"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.07 [Negative · API-047] Context đã hủy không dùng connect được (409 AUTHORIZATION_CONTEXT_CONSUMED)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{smokeContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409 AUTHORIZATION_CONTEXT_CONSUMED', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_CONTEXT_CONSUMED');",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
     {
-      "name": "3. Reject Unknown Field (400 INVALID_REQUEST)",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "auth": {
-          "type": "bearer",
-          "bearer": [
-            {
-              "key": "token",
-              "value": "{{userJwt}}",
-              "type": "string"
-            }
-          ]
-        },
-        "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"authorizationContextId\": \"{{authorizationContextId}}\",\n  \"installationId\": \"{{installationId}}\",\n  \"installationPage\": {{installationPage}},\n  \"githubRepositoryId\": \"{{githubRepositoryId}}\",\n  \"repositoryPage\": {{repositoryPage}},\n  \"trackedBranch\": \"main\"\n}"
-        }
-      },
+      "name": "3 · LIV-151 Browser GitHub OAuth Consent + LIV-152 Connect Repository thật (Tùy chọn — tự skip nếu chưa dán contextId)",
+      "description": "Chi chay sau khi da chay Folder 1 (Lead da vao Workspace voi role DEVELOPER + TECHNICAL_LEAD). Mo {{browserOrigin}}/postman/github/start tren trinh duyet bang leadEmail/password, hoan tat GitHub OAuth consent roi dan contextId tu trang completion vao bien environment `contextId`. Neu `contextId` rong (nhu khi chay Newman tu dong), folder nay se tu dong skip.",
       "event": [
         {
-          "listen": "test",
+          "listen": "prerequest",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('Rejects unknown field with 400 Problem', () => {",
-              "  pm.response.to.have.status(400);",
-              "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
-              "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
-              "});"
+              "const contextId = pm.environment.get('contextId');",
+              "if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(contextId || '')) {",
+              "  console.log('Bo qua Folder 3 (Browser OAuth): chua dat contextId tu trinh duyet.');",
+              "  pm.execution.skipRequest();",
+              "}"
             ]
           }
+        }
+      ],
+      "item": [
+        {
+          "name": "3.01 Đọc context sau Browser Callback (AUTHORIZED)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization?workspaceId={{workspaceId}}&authorizationContextId={{contextId}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Context AUTHORIZED', () => pm.expect(pm.response.json().data.context.status).to.eql('AUTHORIZED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.02 Liệt kê Installations người dùng truy cập (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization-contexts/{{contextId}}/installations?page={{installationPage}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.03 Xác minh quyền Installation thật · API-046 (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization?workspaceId={{workspaceId}}&authorizationContextId={{contextId}}&installationId={{installationId}}&installationPage={{installationPage}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Verification status hop le', () => pm.expect(['VERIFIED_SUFFICIENT', 'VERIFIED_INSUFFICIENT', 'INSTALLATION_SUSPENDED']).to.include(pm.response.json().data.verification.status));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.04 Liệt kê Repositories trong Installation (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization-contexts/{{contextId}}/installations/{{installationId}}/repositories?page=1",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.05 [API-047] Connect Verified GitHub Repository thật qua S01 + GitHub (200 REUSED / 201 CREATED)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{contextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 REUSED hoặc 201 CREATED', () => pm.expect([200, 201]).to.include(pm.response.code));",
+                  "pm.test('Cache-Control no-store và X-Correlation-ID', () => {",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                  "  pm.expect(pm.response.headers.get('X-Correlation-ID')).to.be.a('string').and.not.empty;",
+                  "});",
+                  "const json = pm.response.json();",
+                  "pm.test('Kết nối ACTIVE, không lộ trackedBranch/credentialRef', () => {",
+                  "  pm.expect(['REPOSITORY_CONNECTION_CREATED', 'REPOSITORY_CONNECTION_REUSED']).to.include(json.code);",
+                  "  pm.expect(json.data.status).to.eql('ACTIVE');",
+                  "  pm.expect(json.data.externalRepoId).to.eql(String(pm.variables.get('githubRepositoryId')));",
+                  "  pm.expect(json.data).to.not.have.property('trackedBranch');",
+                  "  pm.expect(json.data).to.not.have.property('credentialRef');",
+                  "  pm.environment.set('repositoryConnectionId', json.data.repositoryConnectionId);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.06 [Negative · API-047] Replay contextId đã tiêu thụ sau Connect (409 AUTHORIZATION_CONTEXT_CONSUMED)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{contextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409 AUTHORIZATION_CONTEXT_CONSUMED', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_CONTEXT_CONSUMED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.07 Hủy context sau khi kiểm tra (DELETE 204)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization-contexts/{{contextId}}",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{browserOrigin}}"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
     {
-      "name": "4. Reject Missing Auth (401 UNAUTHENTICATED)",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"authorizationContextId\": \"{{authorizationContextId}}\",\n  \"installationId\": \"{{installationId}}\",\n  \"installationPage\": {{installationPage}},\n  \"githubRepositoryId\": \"{{githubRepositoryId}}\",\n  \"repositoryPage\": {{repositoryPage}}\n}"
-        }
-      },
-      "event": [
+      "name": "4 · LIV-162 + LIV-155 Repo Grant & Fresh Authorization (S01 <-> S02 thật)",
+      "description": "Lead yeu cau Repo Grant (PENDING), self-verify bi chan 403, Owner verify goi S01 -> S02 /internal/v1/repository-bindings/verify (VERIFIED + effective), kiem tra API-038 va API-039 DOCUMENT_AUTHOR ALLOW.",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Rejects unauthenticated request with 401 Problem', () => {",
-              "  pm.response.to.have.status(401);",
-              "  pm.expect(pm.response.headers.get('WWW-Authenticate')).to.eql('Bearer');",
-              "  pm.expect(pm.response.json().code).to.eql('UNAUTHENTICATED');",
-              "});"
-            ]
-          }
+          "name": "4.01 Lead yêu cầu Repo Grant (201 PENDING)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/repository-grants",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{grantIdempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"workspaceMembershipId\":\"{{workspaceMembershipId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"provenance\":\"Flow1 Full Postman E2E\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201 Created', () => pm.response.to.have.status(201));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('Grant ACTIVE nhung PENDING va chua effective', () => {",
+                  "  pm.expect(d.status).to.eql('ACTIVE');",
+                  "  pm.expect(d.verificationStatus).to.eql('PENDING');",
+                  "  pm.expect(d.effective).to.eql(false);",
+                  "});",
+                  "pm.environment.set('grantId', d.grantId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.02 [Negative] Lead không tự Verify Grant của mình (403)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/repository-grants/{{grantId}}/verify",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.03 Owner Verify Grant qua S02 thật (S01 -> S02 verify -> 200 VERIFIED)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/repository-grants/{{grantId}}/verify",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('Grant VERIFIED, effective=true, verifiedBindingRevision > 0', () => {",
+                  "  pm.expect(d.verificationStatus).to.eql('VERIFIED');",
+                  "  pm.expect(d.effective).to.eql(true);",
+                  "  pm.expect(d.verifiedBindingRevision).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.04 Lead đọc Access Context · API-038 (200, đã có repositoryConnectionId)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/users/me/access-context",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const grants = pm.response.json().data.workspaceGrants;",
+                  "const ws = grants.find(g => g.workspaceId === pm.environment.get('workspaceId'));",
+                  "pm.test('Co repositoryConnectionId trong effective grants', () => {",
+                  "  pm.expect(ws).to.be.an('object');",
+                  "  pm.expect(ws.repositoryIds).to.include(pm.environment.get('repositoryConnectionId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.05 S01 cấp Service Assertion JWT cho S04 (API-039)",
+          "request": {
+            "method": "POST",
+            "url": "{{s01Url}}/internal/v1/auth/service-tokens",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Basic {{s04WorkloadBasic}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"audience\":\"livingdocs-s01-internal\",\"operation\":\"authorization:evaluate\",\"method\":\"POST\",\"path\":\"/internal/v1/authorization/evaluate\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"action\":\"DOCUMENT_AUTHOR\",\"actorTokenSha256\":\"{{actorTokenSha256}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const hash = CryptoJS.SHA256(pm.environment.get('leadJwt') || '').toString(CryptoJS.enc.Hex);",
+                  "pm.environment.set('actorTokenSha256', hash);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().data.accessToken;",
+                  "pm.test('Co s04EvalAssertion', () => pm.expect(token).to.be.a('string').and.not.be.empty);",
+                  "pm.environment.set('s04EvalAssertion', token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.06 API-039 Đánh giá quyền DOCUMENT_AUTHOR (200 ALLOW)",
+          "request": {
+            "method": "POST",
+            "url": "{{s01Url}}/internal/v1/authorization/evaluate",
+            "header": [
+              {
+                "key": "X-LD-Service-Assertion",
+                "value": "Bearer {{s04EvalAssertion}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"action\":\"DOCUMENT_AUTHOR\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Quyet dinh ALLOW', () => pm.expect(pm.response.json().data.decision).to.eql('ALLOW'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5 · LIV-122 Authoritative Source SHA trên GitHub thật (S01 JWT -> S02 -> GitHub GraphQL)",
+      "description": "S01 cap Service JWT cho S03 (source:resolve) va S04 (source:validate), goi S02 API-069 & API-070 len repo GitHub that va kiem tra cac ca negative bao mat/stale SHA.",
+      "item": [
+        {
+          "name": "5.01 S01 cấp Service JWT cho S03 (source:resolve)",
+          "request": {
+            "method": "POST",
+            "url": "{{s01Url}}/internal/v1/auth/service-tokens",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Basic {{s03WorkloadBasic}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"audience\":\"livingdocs-s02-internal\",\"operation\":\"source:resolve\",\"method\":\"POST\",\"path\":\"/internal/v1/source/resolve\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.environment.set('s03Jwt', pm.response.json().data.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.02 S02 API-069 Resolve SHA thật từ GitHub (200)",
+          "request": {
+            "method": "POST",
+            "url": "{{s02Url}}/internal/v1/source/resolve",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{s03Jwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"TRACKED_BRANCH\",\"targetRef\":\"refs/heads/main\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('resolvedSha du 40 hex', () => pm.expect(d.resolvedSha).to.match(/^[a-f0-9]{40}$/));",
+                  "pm.environment.set('resolvedSha', d.resolvedSha);",
+                  "pm.environment.set('configRevision', d.configRevision);",
+                  "const stale = (d.resolvedSha[0] === 'a' ? 'b' : 'a') + d.resolvedSha.slice(1);",
+                  "pm.environment.set('staleSha', stale);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.03 S01 cấp Service JWT cho S04 (source:validate)",
+          "request": {
+            "method": "POST",
+            "url": "{{s01Url}}/internal/v1/auth/service-tokens",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Basic {{s04WorkloadBasic}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"audience\":\"livingdocs-s02-internal\",\"operation\":\"source:validate\",\"method\":\"POST\",\"path\":\"/internal/v1/source/validate\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.environment.set('s04Jwt', pm.response.json().data.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.04 S02 API-070 Validate SHA khớp GitHub thật (200 PASS)",
+          "request": {
+            "method": "POST",
+            "url": "{{s02Url}}/internal/v1/source/validate",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{s04Jwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"TRACKED_BRANCH\",\"targetRef\":\"refs/heads/main\",\"boundHeadSha\":\"{{resolvedSha}}\",\"configRevision\":\"{{configRevision}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('Validation PASS va SHA khop', () => {",
+                  "  pm.expect(d.validationStatus).to.eql('PASS');",
+                  "  pm.expect(d.reason).to.eql('CURRENT');",
+                  "  pm.expect(d.validatedHeadSha).to.eql(pm.environment.get('resolvedSha'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.05 [Negative] Dùng JWT s03 (source:resolve) gọi source:validate (403)",
+          "request": {
+            "method": "POST",
+            "url": "{{s02Url}}/internal/v1/source/validate",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{s03Jwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"TRACKED_BRANCH\",\"targetRef\":\"refs/heads/main\",\"boundHeadSha\":\"{{resolvedSha}}\",\"configRevision\":\"{{configRevision}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.06 [Negative] Dùng User JWT gọi thẳng S02 /internal/v1/source/resolve (401)",
+          "request": {
+            "method": "POST",
+            "url": "{{s02Url}}/internal/v1/source/resolve",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"TRACKED_BRANCH\",\"targetRef\":\"refs/heads/main\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401 Unauthorized', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.07 [Negative] Gọi /internal/v1/source/resolve qua Public Gateway bị chặn (403)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/internal/v1/source/resolve",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"TRACKED_BRANCH\",\"targetRef\":\"refs/heads/main\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.08 [Negative] Sai repositoryConnectionId ngoài scope JWT (403)",
+          "request": {
+            "method": "POST",
+            "url": "{{s02Url}}/internal/v1/source/resolve",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{s03Jwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{randomRepoConnectionId}}\",\"targetKind\":\"TRACKED_BRANCH\",\"targetRef\":\"refs/heads/main\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.09 [Negative] Validate với boundHeadSha cũ (409 STALE_SHA)",
+          "request": {
+            "method": "POST",
+            "url": "{{s02Url}}/internal/v1/source/validate",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{s04Jwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"TRACKED_BRANCH\",\"targetRef\":\"refs/heads/main\",\"boundHeadSha\":\"{{staleSha}}\",\"configRevision\":\"{{configRevision}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409 Conflict STALE_SHA', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6 · Thu hồi Grant & Workspace Membership (Revocation & Fresh Deny)",
+      "description": "Thu hoi Repo Grant -> API-039 lap tuc tra DENY voi User JWT cu; Owner thu hoi Workspace Membership cua Lead -> API-038 mat workspace va API-046 tra 404 WORKSPACE_NOT_FOUND.",
+      "item": [
+        {
+          "name": "6.01 Lead tự thu hồi Repo Grant (200 REVOKED)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/repository-grants/{{grantId}}/revoke",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Grant REVOKED', () => pm.expect(pm.response.json().data.status).to.eql('REVOKED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.02 S01 cấp lại Assertion JWT cho S04 (sau revoke)",
+          "request": {
+            "method": "POST",
+            "url": "{{s01Url}}/internal/v1/auth/service-tokens",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Basic {{s04WorkloadBasic}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"audience\":\"livingdocs-s01-internal\",\"operation\":\"authorization:evaluate\",\"method\":\"POST\",\"path\":\"/internal/v1/authorization/evaluate\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"action\":\"DOCUMENT_AUTHOR\",\"actorTokenSha256\":\"{{actorTokenSha256}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const hash = CryptoJS.SHA256(pm.environment.get('leadJwt') || '').toString(CryptoJS.enc.Hex);",
+                  "pm.environment.set('actorTokenSha256', hash);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.environment.set('s04EvalAssertion', pm.response.json().data.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.03 API-039 Đánh giá DOCUMENT_AUTHOR sau revoke Grant (200 DENY)",
+          "request": {
+            "method": "POST",
+            "url": "{{s01Url}}/internal/v1/authorization/evaluate",
+            "header": [
+              {
+                "key": "X-LD-Service-Assertion",
+                "value": "Bearer {{s04EvalAssertion}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"action\":\"DOCUMENT_AUTHOR\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Quyet dinh DENY', () => pm.expect(pm.response.json().data.decision).to.eql('DENY'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.04 Owner thu hồi Workspace Membership của Lead (DELETE 204)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/memberships/{{workspaceMembershipId}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.05 Lead đọc lại Access Context · API-038 (200, không còn Workspace)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/users/me/access-context",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+                  "const grants = pm.response.json().data.workspaceGrants;",
+                  "pm.test('Khong con workspaceId trong access context', () => {",
+                  "  pm.expect(grants.some(g => g.workspaceId === pm.environment.get('workspaceId'))).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.06 Lead gọi lại API-046 sau khi mất Workspace Membership (404 WORKSPACE_NOT_FOUND)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization?workspaceId={{workspaceId}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404 Not Found', () => pm.response.to.have.status(404));",
+                  "pm.test('Stable code WORKSPACE_NOT_FOUND', () => pm.expect(pm.response.json().code).to.eql('WORKSPACE_NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
         }
       ]
     }

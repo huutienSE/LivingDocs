@@ -17,7 +17,8 @@
     "backend/repository-integration-service/src/main/resources/openapi/liv152-repository-connection.json": "2864c6b6867eab1d29ff47574f35308a84a2488c2e340c874a118be406bbdfe3",
     "backend/repository-integration-service/src/main/resources/db/migration/V7__repository_connections_connect_and_audit.sql": "6e39fd154ac7142318ab10132775669f2734934e7f3f4ee86354fbc6b6188a54",
     "tests/postman/flow1-full-e2e.postman_collection.json": "ee25f2655793fec1794a3e0be9e973a0db8928efcb899a9002460bad0b086d41",
-    "tests/postman/liv152-repository-connection.postman_collection.json": "d80722ad4134ffb01c3cd7a5d891adb76f609af41e612811dd947c9a88831b56",
+    "tests/postman/liv152-repository-connection.postman_collection.json": "80fa882d388d14262f1d2fa139063eb562c0edbf273e4be05dbd0ad731353ca1",
+    "tests/postman/flow1-e2e.postman_environment.json": "5be23dad265af00ece207aa05f24405ca8d4ca9c2b1a3902371d88ab265d51dc",
     "tests/e2e/run_flow1_full_postman.py": "f18df9e68551a99914e800f51d1e9d51244f2d60591c5f2d0c8303c5aaebadd4",
     "tests/e2e/Flow1FixtureKeys.java": "394231bf989c8f4c293356c9d59ccb5d50bc62d44da2dcd37cdd804c7f53cd68",
     ".github/workflows/backend-ci.yaml": "6ae39d7d3c02ba77c5fe83b74c93bf1fded278e89d4477189ad306253eff0efc"
@@ -156,11 +157,12 @@
   },
   "postmanAndLiveE2e": {
     "status": "NOT_RUN",
-    "integratedFlowCollection": "tests/postman/flow1-full-e2e.postman_collection.json",
-    "standaloneCollection": "tests/postman/liv152-repository-connection.postman_collection.json",
+    "liv152E2eCollection": "tests/postman/liv152-repository-connection.postman_collection.json",
+    "flow1FullCollection": "tests/postman/flow1-full-e2e.postman_collection.json",
+    "sharedE2eEnvironmentTemplate": "tests/postman/flow1-e2e.postman_environment.json",
     "sharedEnvironmentRunner": "tests/e2e/run_flow1_full_postman.py",
     "sharedEnvironmentOutput": "backend/repository-integration-service/target/flow1-full-postman/PRIVATE.postman_environment.json",
-    "note": "API-047 negative checks (400/401/403/409 NOT_READY/409 CONSUMED) and post-OAuth connect flow (3.05 200 REUSED/201 CREATED + 3.06 409 CONSUMED) are integrated into Flow 1 Full E2E sharing PRIVATE.postman_environment.json; real S01 + GitHub App + PostgreSQL 18 execution has not yet been run."
+    "note": "liv152-repository-connection.postman_collection.json integrates full Flow 1 E2E prerequisites + API-047 (400/401/403/404/409 NOT_READY/409 CONSUMED and 3.05 connect + 3.06 replay 409 CONSUMED), using shared flow1-e2e.postman_environment.json; live S01 + GitHub App + PostgreSQL 18 execution has not yet been run."
   },
   "limits": [
     "All S01 (API-038, service-tokens, API-039) and GitHub API calls in automated tests run against controlled local HttpServer/Mockito stubs, NOT real S01 + GitHub E2E (Invariant 15).",

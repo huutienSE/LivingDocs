@@ -2,7 +2,7 @@
 
 Triển khai trên nhánh local `feature/LIV-152-s02-connect-github-repository` (code HEAD `0db8e3fc3471be383426b7b1e9f9b8cfa60e9f98`, tách từ `develop` `1693777`).
 Phạm vi: **S02 API-047 — `POST /api/v1/workspaces/{workspaceId}/repository-connections`** (`backend/repository-integration-service`).
-[Evidence JSON](LIV-152-test-evidence.json) · [OpenAPI S02](../../contracts/openapi/s02-repository.yaml) · [Flow 1 Full E2E Collection](../../tests/postman/flow1-full-e2e.postman_collection.json) · [Flow 1 Runner](../../tests/e2e/run_flow1_full_postman.py) · [Flow 1 Guide](S02/Flow1-Full-Postman-Guide.md).
+[Evidence JSON](LIV-152-test-evidence.json) · [OpenAPI S02](../../contracts/openapi/s02-repository.yaml) · [LIV-152 E2E Collection](../../tests/postman/liv152-repository-connection.postman_collection.json) · [Shared Flow 1 E2E Environment](../../tests/postman/flow1-e2e.postman_environment.json) · [Flow 1 Runner](../../tests/e2e/run_flow1_full_postman.py) · [Flow 1 Guide](S02/Flow1-Full-Postman-Guide.md).
 
 ---
 
@@ -65,19 +65,21 @@ Phạm vi: **S02 API-047 — `POST /api/v1/workspaces/{workspaceId}/repository-c
 
 ---
 
-## Hướng dẫn chạy Postman bằng Environment dùng chung của Flow 1
+## Hướng dẫn chạy Postman bằng Environment E2E dùng chung
 
-Không tạo file environment riêng cho LIV-152; sử dụng trực tiếp file **`PRIVATE.postman_environment.json`** do Flow 1 runner sinh ra để chạy cả Flow 1 lẫn API-047:
+Sử dụng **1 file environment E2E duy nhất** cho toàn bộ Flow 1 (đã tích hợp LIV-152 API-047):
 
-1. Khởi động stack Flow 1 cô lập (đã cấu hình sẵn `s02` workload secret + `s01-service-token-uri` / `s01-evaluate-uri` và biến `githubRepositoryId`, `repositoryPage` trong environment):
+- **Collection E2E của LIV-152** (dựng trực tiếp từ luồng Flow 1 Full E2E — gồm sẵn Onboarding/Login, Workspace/Roles, LIV-151 Authorization, **API-047 Connect + Negative checks `400/401/403/404/409`**, Repo Grant, Source SHA & Revocation): [tests/postman/liv152-repository-connection.postman_collection.json](../../tests/postman/liv152-repository-connection.postman_collection.json)
+- **Postman Environment dùng chung cho Flow 1 E2E** (template không chứa secret): [tests/postman/flow1-e2e.postman_environment.json](../../tests/postman/flow1-e2e.postman_environment.json)
+
+### Cách chạy
+1. **Nếu chạy qua stack cô lập tự động (`run_flow1_full_postman.py`):**
    ```powershell
    ./tests/e2e/build-flow1-fixtures.ps1
    python tests/e2e/run_flow1_full_postman.py
    ```
-   (xem chi tiết biến môi trường JDK 21 / PostgreSQL 18 / OpenSSL / `liv151-oauth-client-secret.txt` trong [Flow1-Full-Postman-Guide.md](S02/Flow1-Full-Postman-Guide.md)).
-2. Import vào Postman Desktop **cùng 1 cặp**:
-   - Collection chính (khuyến nghị): [tests/postman/flow1-full-e2e.postman_collection.json](../../tests/postman/flow1-full-e2e.postman_collection.json) (hoặc chạy riêng [tests/postman/liv152-repository-connection.postman_collection.json](../../tests/postman/liv152-repository-connection.postman_collection.json)).
-   - Environment dùng chung: `backend/repository-integration-service/target/flow1-full-postman/PRIVATE.postman_environment.json` (tệp local bị `.gitignore`).
-3. Chạy tuần tự:
-   - **Folder 1 -> Folder 2:** tự động điền `leadJwt`/`ownerJwt`/`smokeContextId` và kiểm tra ngay các case **API-047** (`2.04b` 400, `2.04c` 401, `2.04d` 403, `2.04e` 409 `NOT_READY`, `2.07` 409 `CONSUMED`).
-   - **Folder 3 (khi test GitHub OAuth thật):** sau Folder 1 mở `https://localhost:18443/postman/github/start` đăng nhập `leadEmail`/`password`, dán `contextId` vào **chính environment `PRIVATE.postman_environment.json` đó**, rồi chạy Folder 3 (`3.01`–`3.04` verify discovery, `3.05` `POST /repository-connections` qua S01 + GitHub thật trả `200 REUSED`/`201 CREATED`, `3.06` replay `409 AUTHORIZATION_CONTEXT_CONSUMED`).
+   Runner tự sinh `backend/repository-integration-service/target/flow1-full-postman/PRIVATE.postman_environment.json` với schema khớp 1:1 `flow1-e2e.postman_environment.json` (gồm sẵn `repositoryConnectionId`, `githubRepositoryId`, `repositoryPage`, workload secrets & email fixture).
+2. **Nếu chạy trên Postman Desktop với môi trường đã dựng sẵn (hoặc dev stack):**
+   - Import [liv152-repository-connection.postman_collection.json](../../tests/postman/liv152-repository-connection.postman_collection.json) và [flow1-e2e.postman_environment.json](../../tests/postman/flow1-e2e.postman_environment.json).
+   - Điền **Current Value** cho các biến gốc (`baseUrl`, `s01Url`, `s02Url`, `tenantId`, `workspaceId`, `ownerEmail`, `leadEmail`, `password` — giữ bí mật không commit).
+   - Chạy **Folder 1 -> Folder 2** (tự động điền JWT/context và test trọn bộ `API-047` negative `400/401/403/404/409 NOT_READY/409 CONSUMED`); nếu đã dán `contextId` từ browser GitHub consent thì chạy tiếp **Folder 3** (`3.05` `POST /repository-connections` kết nối thật và cập nhật `repositoryConnectionId` -> `3.06` replay `409 CONSUMED`), rồi chạy tiếp **Folder 4 -> 5 -> 6**.
