@@ -17,7 +17,7 @@ public class VerifiedWebhookParser {
         signatures.verify(raw,signature,secret);
         if (event==null || !event.matches("[a-z_]{1,64}") || delivery==null || delivery.length()>64)
             throw new IllegalArgumentException("Invalid webhook headers");
-        try { UUID.fromString(delivery); } catch (RuntimeException invalid) { throw new IllegalArgumentException("Invalid delivery ID"); }
+        try { if (!UUID.fromString(delivery).toString().equalsIgnoreCase(delivery)) throw new IllegalArgumentException(); } catch (RuntimeException invalid) { throw new IllegalArgumentException("Invalid delivery ID"); }
         JsonNode body=json.readTree(raw);
         if (body==null || !body.isObject()) throw new IllegalArgumentException("Invalid webhook payload");
         String installation=id(body.path("installation").path("id")), repository=id(body.path("repository").path("id"));
