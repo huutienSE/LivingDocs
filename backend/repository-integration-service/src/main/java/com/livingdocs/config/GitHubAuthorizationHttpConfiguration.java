@@ -32,6 +32,14 @@ public class GitHubAuthorizationHttpConfiguration {
         };
     }
 
+    @Bean
+    OpenApiCustomizer repositoryConnectionListContract() {
+        return api -> {
+            OpenAPI contract = loadContract("openapi/liv153-repository-connection-list.json", "Repository connection list contract is unavailable");
+            overlayContract(api, contract);
+        };
+    }
+
     private static OpenAPI loadContract(String path, String failureMessage) {
         try (var input = new ClassPathResource(path).getInputStream()) {
             return io.swagger.v3.core.util.Json.mapper().readValue(input, OpenAPI.class);
