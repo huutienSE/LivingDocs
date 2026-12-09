@@ -1,0 +1,1286 @@
+{
+  "info": {
+    "_postman_id": "15300000-0000-4000-8000-000000000153",
+    "name": "LIV-153 API-048 Xem danh sách Repository đã kết nối · Isolated Real Stack",
+    "description": "Bộ kiểm thử Postman/Newman 1-click cho LIV-153 (S02 API-048 GET /api/v1/workspaces/{workspaceId}/repository-connections) qua API Gateway. Chạy `python scripts/run_liv153_postman.py` (hoặc `python scripts/run_liv153_postman.py --newman`) để dựng stack thật cô lập (S01/S02/API Gateway/PostgreSQL 17 RLS/Redis 8.2) và sinh `backend/repository-integration-service/target/liv153-postman/PRIVATE.postman_environment.json`, rồi import collection + environment và bấm Run Collection 1 lần (00 -> 05).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!pm.environment.get('runNonce')) {",
+          "  pm.environment.set('runNonce', Date.now().toString(36) + '-' + Math.floor(Math.random() * 100000));",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "00 Đăng nhập S01 qua API Gateway",
+      "item": [
+        {
+          "name": "00.1 Đăng nhập Tenant Owner (ownerToken)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{ownerEmail}}\",\"password\":\"{{ownerPassword}}\"}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{gatewayUrl}}/api/v1/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().data.accessToken;",
+                  "pm.expect(token.split('.')).to.have.length(3);",
+                  "pm.environment.set('ownerToken', token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.2 Đăng nhập Technical Lead (leadToken)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{leadEmail}}\",\"password\":\"{{leadPassword}}\"}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{gatewayUrl}}/api/v1/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().data.accessToken;",
+                  "pm.expect(token.split('.')).to.have.length(3);",
+                  "pm.environment.set('leadToken', token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.3 Đăng nhập Consumer (consumerToken)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{consumerEmail}}\",\"password\":\"{{consumerPassword}}\"}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{gatewayUrl}}/api/v1/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().data.accessToken;",
+                  "pm.expect(token.split('.')).to.have.length(3);",
+                  "pm.environment.set('consumerToken', token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.4 Đăng nhập Zero-Grant Consumer (zeroGrantConsumerToken)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{zeroGrantConsumerEmail}}\",\"password\":\"{{zeroGrantConsumerPassword}}\"}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{gatewayUrl}}/api/v1/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().data.accessToken;",
+                  "pm.expect(token.split('.')).to.have.length(3);",
+                  "pm.environment.set('zeroGrantConsumerToken', token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.5 Đăng nhập Dynamic Consumer (dynamicConsumerToken)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{dynamicConsumerEmail}}\",\"password\":\"{{dynamicConsumerPassword}}\"}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{gatewayUrl}}/api/v1/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().data.accessToken;",
+                  "pm.expect(token.split('.')).to.have.length(3);",
+                  "pm.environment.set('dynamicConsumerToken', token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.6 Đăng nhập Same-Tenant Non-Member (nonMemberToken)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{nonMemberEmail}}\",\"password\":\"{{nonMemberPassword}}\"}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{gatewayUrl}}/api/v1/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().data.accessToken;",
+                  "pm.expect(token.split('.')).to.have.length(3);",
+                  "pm.environment.set('nonMemberToken', token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.7 Đăng nhập Cross-Tenant User (crossTenantToken)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{crossTenantEmail}}\",\"password\":\"{{crossTenantPassword}}\"}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{gatewayUrl}}/api/v1/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().data.accessToken;",
+                  "pm.expect(token.split('.')).to.have.length(3);",
+                  "pm.environment.set('crossTenantToken', token);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 Tiền điều kiện S01 API-038 & Admin Read (D01/D02/D03)",
+      "item": [
+        {
+          "name": "01.1 Owner đọc S01 API-038 Access Context (TENANT_ADMIN + Dual Grant)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/users/me/access-context"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('Owner has TENANT_ADMIN', () => pm.expect(d.tenantPermissions).to.include('TENANT_ADMIN'));",
+                  "const ws = d.workspaceGrants.find(g => g.workspaceId === pm.environment.get('workspaceId'));",
+                  "pm.test('Workspace grant includes WORKSPACE_VIEW and repoAlphaId', () => {",
+                  "  pm.expect(ws).to.be.an('object');",
+                  "  pm.expect(ws.permissions).to.include('WORKSPACE_VIEW');",
+                  "  pm.expect(ws.repositoryIds).to.include(pm.environment.get('repoAlphaId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.2 Consumer đọc S01 API-038 Access Context (WORKSPACE_VIEW + 2 repoIds)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{consumerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/users/me/access-context"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('Consumer does not have TENANT_ADMIN', () => pm.expect(d.tenantPermissions).to.not.include('TENANT_ADMIN'));",
+                  "const ws = d.workspaceGrants.find(g => g.workspaceId === pm.environment.get('workspaceId'));",
+                  "pm.test('Workspace grant has WORKSPACE_VIEW, repoAlphaId & repoNullableId, excludes repoBetaId', () => {",
+                  "  pm.expect(ws).to.be.an('object');",
+                  "  pm.expect(ws.permissions).to.include('WORKSPACE_VIEW');",
+                  "  pm.expect(ws.repositoryIds).to.include(pm.environment.get('repoAlphaId'));",
+                  "  pm.expect(ws.repositoryIds).to.include(pm.environment.get('repoNullableId'));",
+                  "  pm.expect(ws.repositoryIds).to.not.include(pm.environment.get('repoBetaId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.3 Admin List Default (8 fields, excludes DELETED & foreign tenant, deterministic sort)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv153-admin-{{runNonce}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Cache-Control is no-store', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+                  "pm.test('X-Correlation-ID echoed', () => pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv153-admin-' + pm.environment.get('runNonce')));",
+                  "const rawText = pm.response.text();",
+                  "pm.test('No credentialRef/secret leakage', () => {",
+                  "  pm.expect(rawText).to.not.include('credentialRef');",
+                  "  pm.expect(rawText).to.not.include('fixture.pem');",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('Success code REPOSITORY_CONNECTIONS_LISTED & pagination defaults', () => {",
+                  "  pm.expect(body.code).to.eql('REPOSITORY_CONNECTIONS_LISTED');",
+                  "  pm.expect(body.data.page).to.eql(0);",
+                  "  pm.expect(body.data.size).to.eql(20);",
+                  "  pm.expect(body.data.totalElements).to.eql(6);",
+                  "  pm.expect(body.data.items).to.have.length(6);",
+                  "});",
+                  "pm.test('Each item has exact 8 Admin keys and no workspaceId', () => {",
+                  "  for (const item of body.data.items) {",
+                  "    pm.expect(Object.keys(item).sort()).to.eql(['createdAt','defaultBranch','externalRepoId','githubConnectionId','repositoryConnectionId','repositoryFullName','status','updatedAt']);",
+                  "    pm.expect(Object.prototype.hasOwnProperty.call(item, 'workspaceId')).to.eql(false);",
+                  "  }",
+                  "});",
+                  "pm.test('Deterministic sort and DELETED/foreign-tenant exclusion', () => {",
+                  "  const items = body.data.items;",
+                  "  pm.expect(items[0].repositoryFullName).to.eql('livingdocs-org/01-alpha-active');",
+                  "  pm.expect(items[0].status).to.eql('ACTIVE');",
+                  "  pm.expect(items[1].repositoryFullName).to.eql('livingdocs-org/02-beta-ungranted-active');",
+                  "  pm.expect(items[1].status).to.eql('ACTIVE');",
+                  "  pm.expect(items[2].repositoryFullName).to.eql('livingdocs-org/03-gamma-inactive');",
+                  "  pm.expect(items[2].status).to.eql('INACTIVE');",
+                  "  pm.expect(items[3].repositoryFullName).to.eql('livingdocs-org/04-delta-reauth');",
+                  "  pm.expect(items[3].status).to.eql('REAUTHORIZATION_REQUIRED');",
+                  "  pm.expect(items[4].repositoryFullName).to.eql('livingdocs-org/05-epsilon-disconnected');",
+                  "  pm.expect(items[4].status).to.eql('DISCONNECTED');",
+                  "  pm.expect(items[5].repositoryConnectionId).to.eql(pm.environment.get('repoNullableId'));",
+                  "  pm.expect(items[5].repositoryFullName).to.eql(null);",
+                  "  pm.expect(items[5].defaultBranch).to.eql(null);",
+                  "  pm.expect(items[5].status).to.eql('ACTIVE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.4 Dual-Permission Precedence (Owner with Consumer grant still sees Admin view)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Admin precedence overrides single-repo grant', () => {",
+                  "  pm.expect(body.data.totalElements).to.eql(6);",
+                  "  pm.expect(Object.keys(body.data.items[0]).sort()).to.eql(['createdAt','defaultBranch','externalRepoId','githubConnectionId','repositoryConnectionId','repositoryFullName','status','updatedAt']);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Consumer Scope, D02 Field Projection & Q1-B1 Boundaries",
+      "item": [
+        {
+          "name": "02.1 Consumer List (4 fields only, physically omits admin fields, ACTIVE in-scope only, NULLS LAST)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{consumerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Cache-Control is no-store', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+                  "const body = pm.response.json();",
+                  "pm.test('Consumer sees 2 ACTIVE granted items', () => {",
+                  "  pm.expect(body.code).to.eql('REPOSITORY_CONNECTIONS_LISTED');",
+                  "  pm.expect(body.data.totalElements).to.eql(2);",
+                  "  pm.expect(body.data.items).to.have.length(2);",
+                  "});",
+                  "pm.test('Consumer items have exact 4 keys and physically omit admin fields', () => {",
+                  "  for (const item of body.data.items) {",
+                  "    pm.expect(Object.keys(item).sort()).to.eql(['defaultBranch','repositoryConnectionId','repositoryFullName','status']);",
+                  "    pm.expect(Object.prototype.hasOwnProperty.call(item, 'githubConnectionId')).to.eql(false);",
+                  "    pm.expect(Object.prototype.hasOwnProperty.call(item, 'externalRepoId')).to.eql(false);",
+                  "    pm.expect(Object.prototype.hasOwnProperty.call(item, 'createdAt')).to.eql(false);",
+                  "    pm.expect(Object.prototype.hasOwnProperty.call(item, 'updatedAt')).to.eql(false);",
+                  "    pm.expect(Object.prototype.hasOwnProperty.call(item, 'workspaceId')).to.eql(false);",
+                  "    pm.expect(item.status).to.eql('ACTIVE');",
+                  "  }",
+                  "});",
+                  "pm.test('NULLS LAST sort puts repoAlphaId before repoNullableId', () => {",
+                  "  pm.expect(body.data.items[0].repositoryConnectionId).to.eql(pm.environment.get('repoAlphaId'));",
+                  "  pm.expect(body.data.items[1].repositoryConnectionId).to.eql(pm.environment.get('repoNullableId'));",
+                  "  pm.expect(body.data.items[1].repositoryFullName).to.eql(null);",
+                  "  pm.expect(body.data.items[1].defaultBranch).to.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.2 Zero-Grant Consumer List (200 Empty Array)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{zeroGrantConsumerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Cache-Control is no-store', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+                  "const body = pm.response.json();",
+                  "pm.test('Empty items & zero totalElements', () => {",
+                  "  pm.expect(body.data.items).to.be.an('array').that.is.empty;",
+                  "  pm.expect(body.data.totalElements).to.eql(0);",
+                  "  pm.expect(body.data.page).to.eql(0);",
+                  "  pm.expect(body.data.size).to.eql(20);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.3 Q1-B1 Boundary: TECHNICAL_LEAD without TENANT_ADMIN receives Consumer 4-field view",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{leadToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('TECHNICAL_LEAD without TENANT_ADMIN gets Consumer view of 1 granted repo', () => {",
+                  "  pm.expect(body.data.totalElements).to.eql(1);",
+                  "  pm.expect(body.data.items[0].repositoryConnectionId).to.eql(pm.environment.get('repoAlphaId'));",
+                  "  pm.expect(Object.keys(body.data.items[0]).sort()).to.eql(['defaultBranch','repositoryConnectionId','repositoryFullName','status']);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Pagination, Deterministic Sort & Query Budget (D04/D06)",
+      "item": [
+        {
+          "name": "03.1 Admin Page 0 Size 2",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections?page=0&size=2"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('Page 0 has first 2 items and totalElements 6', () => {",
+                  "  pm.expect(d.page).to.eql(0);",
+                  "  pm.expect(d.size).to.eql(2);",
+                  "  pm.expect(d.totalElements).to.eql(6);",
+                  "  pm.expect(d.items.map(i => i.repositoryFullName)).to.eql(['livingdocs-org/01-alpha-active', 'livingdocs-org/02-beta-ungranted-active']);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.2 Admin Page 1 Size 2",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections?page=1&size=2"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('Page 1 has next 2 items and totalElements 6', () => {",
+                  "  pm.expect(d.page).to.eql(1);",
+                  "  pm.expect(d.size).to.eql(2);",
+                  "  pm.expect(d.totalElements).to.eql(6);",
+                  "  pm.expect(d.items.map(i => i.repositoryFullName)).to.eql(['livingdocs-org/03-gamma-inactive', 'livingdocs-org/04-delta-reauth']);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.3 Admin Page 2 Size 2 (Last Item NULLS LAST)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections?page=2&size=2"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('Page 2 has disconnected and nullable item', () => {",
+                  "  pm.expect(d.page).to.eql(2);",
+                  "  pm.expect(d.size).to.eql(2);",
+                  "  pm.expect(d.totalElements).to.eql(6);",
+                  "  pm.expect(d.items[0].repositoryFullName).to.eql('livingdocs-org/05-epsilon-disconnected');",
+                  "  pm.expect(d.items[1].repositoryConnectionId).to.eql(pm.environment.get('repoNullableId'));",
+                  "  pm.expect(d.items[1].repositoryFullName).to.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.4 Admin Out-Of-Range Page 99 Size 2",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections?page=99&size=2"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('Out-of-range page returns empty items with exact totalElements 6', () => {",
+                  "  pm.expect(d.items).to.be.an('array').that.is.empty;",
+                  "  pm.expect(d.page).to.eql(99);",
+                  "  pm.expect(d.size).to.eql(2);",
+                  "  pm.expect(d.totalElements).to.eql(6);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.5 Admin Max Page Size 100 Accepted",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections?page=0&size=100"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('Max size 100 returns all 6 items', () => {",
+                  "  pm.expect(d.page).to.eql(0);",
+                  "  pm.expect(d.size).to.eql(100);",
+                  "  pm.expect(d.totalElements).to.eql(6);",
+                  "  pm.expect(d.items).to.have.length(6);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Validation, Framing, Security & Anti-Enumeration (D04/D05)",
+      "item": [
+        {
+          "name": "04.1 Oversize size=101 Rejected 400 INVALID_REQUEST",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections?size=101"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST with problem+json', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.2 Zero size=0 Rejected 400 INVALID_REQUEST",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections?size=0"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.3 Negative page=-1 Rejected 400 INVALID_REQUEST",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections?page=-1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.4 Non-Numeric page=abc Rejected 400 INVALID_REQUEST",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections?page=abc"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.5 Client sort Param Rejected 400 INVALID_REQUEST",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections?sort=repositoryFullName"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.6 Unknown Query Param status=ACTIVE Rejected 400 INVALID_REQUEST",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections?status=ACTIVE"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.7 Duplicate Query Param page=0&page=1 Rejected 400 INVALID_REQUEST",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections?page=0&page=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.8 Malformed Path workspaceId Rejected 400 INVALID_REQUEST",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/not-a-uuid/repository-connections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.9 Accept text/plain Rejected 406 NOT_ACCEPTABLE",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "text/plain" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('406 NOT_ACCEPTABLE', () => {",
+                  "  pm.response.to.have.status(406);",
+                  "  pm.expect(pm.response.json().code).to.eql('NOT_ACCEPTABLE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.10 Missing Authorization Header Rejected 401",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Bearer', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.headers.get('WWW-Authenticate')).to.include('Bearer');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.11 Malformed Bearer JWT Rejected 401",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer invalid.jwt.token" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Bearer', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.headers.get('WWW-Authenticate')).to.include('Bearer');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.12 Unsupported DELETE Direct S02 Returns 405 Allow GET, POST",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{directS02Url}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('405 METHOD_NOT_ALLOWED with Allow: GET, POST', () => {",
+                  "  pm.response.to.have.status(405);",
+                  "  pm.expect(pm.response.headers.get('Allow')).to.eql('GET, POST');",
+                  "  pm.expect(pm.response.json().code).to.eql('METHOD_NOT_ALLOWED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.13 Unsupported PUT Direct S02 Returns 405 Allow GET, POST",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{directS02Url}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('405 METHOD_NOT_ALLOWED with Allow: GET, POST', () => {",
+                  "  pm.response.to.have.status(405);",
+                  "  pm.expect(pm.response.headers.get('Allow')).to.eql('GET, POST');",
+                  "  pm.expect(pm.response.json().code).to.eql('METHOD_NOT_ALLOWED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.14 Missing Workspace Returns 404 WORKSPACE_NOT_FOUND (Baseline)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{missingWorkspaceId}}/repository-connections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 WORKSPACE_NOT_FOUND', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                  "  const p = pm.response.json();",
+                  "  pm.expect(p.code).to.eql('WORKSPACE_NOT_FOUND');",
+                  "  pm.environment.set('missing404Type', p.type);",
+                  "  pm.environment.set('missing404Title', p.title);",
+                  "  pm.environment.set('missing404Detail', p.detail);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.15 Same-Tenant Non-Member Returns Indistinguishable 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{nonMemberToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 WORKSPACE_NOT_FOUND matches missing baseline', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  const p = pm.response.json();",
+                  "  pm.expect(p.code).to.eql('WORKSPACE_NOT_FOUND');",
+                  "  pm.expect(p.type).to.eql(pm.environment.get('missing404Type'));",
+                  "  pm.expect(p.title).to.eql(pm.environment.get('missing404Title'));",
+                  "  pm.expect(p.detail).to.eql(pm.environment.get('missing404Detail'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.16 Cross-Tenant Actor Returns Indistinguishable 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{crossTenantToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 WORKSPACE_NOT_FOUND matches missing baseline', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  const p = pm.response.json();",
+                  "  pm.expect(p.code).to.eql('WORKSPACE_NOT_FOUND');",
+                  "  pm.expect(p.type).to.eql(pm.environment.get('missing404Type'));",
+                  "  pm.expect(p.title).to.eql(pm.environment.get('missing404Title'));",
+                  "  pm.expect(p.detail).to.eql(pm.environment.get('missing404Detail'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Dynamic Grant Lifecycle & Fresh Revocation (S01 <-> S02, Rerun-Safe)",
+      "item": [
+        {
+          "name": "05.1 Dynamic Consumer Before Grant (200 Empty)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{dynamicConsumerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK empty before grant', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.items).to.be.an('array').that.is.empty;",
+                  "  pm.expect(d.totalElements).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.2 Dynamic Consumer Creates PENDING Grant for Self (201)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('dynamicGrantIdempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 PENDING Grant', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.verificationStatus).to.eql('PENDING');",
+                  "  pm.environment.set('dynamicGrantId', d.grantId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{dynamicGrantIdempotencyKey}}" },
+              { "key": "Authorization", "value": "Bearer {{dynamicConsumerToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"workspaceMembershipId\":\"{{dynamicConsumerWorkspaceMembershipId}}\",\"repositoryConnectionId\":\"{{repoBetaId}}\",\"provenance\":\"LIV-153 Postman E2E\"}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/repository-grants"
+          }
+        },
+        {
+          "name": "05.3 Dynamic Consumer While Grant PENDING (200 Empty)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{dynamicConsumerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK empty while grant is PENDING', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.items).to.be.an('array').that.is.empty;",
+                  "  pm.expect(d.totalElements).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.4 Owner Verifies Grant via S01 -> S02 Binding Verify (200 VERIFIED)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/repository-grants/{{dynamicGrantId}}/verify"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 VERIFIED & effective=true', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.verificationStatus).to.eql('VERIFIED');",
+                  "  pm.expect(d.effective).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.5 Dynamic Consumer After Verification Sees repoBetaId (200, 4 fields)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{dynamicConsumerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK sees repoBetaId with 4 Consumer fields', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.totalElements).to.eql(1);",
+                  "  pm.expect(d.items).to.have.length(1);",
+                  "  pm.expect(d.items[0].repositoryConnectionId).to.eql(pm.environment.get('repoBetaId'));",
+                  "  pm.expect(Object.keys(d.items[0]).sort()).to.eql(['defaultBranch','repositoryConnectionId','repositoryFullName','status']);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.6 Dynamic Consumer Revokes Own Grant (200 REVOKED)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{dynamicConsumerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/repository-grants/{{dynamicGrantId}}/revoke"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 REVOKED', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.status).to.eql('REVOKED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.7 Dynamic Consumer After Revocation Returns 200 Empty Immediately",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{dynamicConsumerToken}}" }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK empty immediately after revocation', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.items).to.be.an('array').that.is.empty;",
+                  "  pm.expect(d.totalElements).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
