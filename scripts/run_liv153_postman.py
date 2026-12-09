@@ -1,11 +1,12 @@
 """Isolated real-stack Postman & Newman runner for LIV-153 (S02 API-048).
 
 Starts disposable Docker PostgreSQL 17 + Redis 8.2, runs real S01 + S02 + API Gateway
-JARs on ephemeral loopback ports, registers Admin, Consumer, and Unauthorized actors in S01,
-seeds S01 tenants/workspaces/roles/repository_grants and S02 repository connections
-(ACTIVE, INACTIVE, DELETED), writes
+JARs on ephemeral loopback ports, registers 7 real S01 actors, seeds S02 repository
+connections (all canonical statuses, nullable metadata, DELETED, foreign tenant) and S01
+tenants/workspaces/roles, creates and verifies initial repository grants through real
+S01 <-> S02 HTTP calls, warms up routes, writes
 backend/repository-integration-service/target/liv153-postman/PRIVATE.postman_environment.json,
-and runs Newman (`--newman`) or waits in manual mode.
+and runs Newman (`--newman`) or waits in manual Postman Desktop mode.
 
 Never prints passwords, JWTs, or workload secrets.
 """
@@ -34,6 +35,11 @@ GATEWAY = ROOT / "infrastructure/api-gateway"
 COLLECTION = ROOT / "tests/postman/liv153-repository-connection-list.postman_collection.json"
 CONVENIENCE_DIR = S02 / "target/liv153-postman"
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+APP_ID = 153
+APP_SLUG = "livingdocs-liv153"
+APP_NAME = "LivingDocs LIV-153"
+CLIENT_ID = "Iv1.liv153fixture"
 
 
 def java_executable():
@@ -72,30 +78,34 @@ def free_port():
         return sock.getsockname()[1]
 
 
-def http_call(base, path, method="GET", token=None, payload=None):
-    headers = {"Accept": "application/json"}
+def http_call(base, path, method="GET", token=None, payload=None, headers=None):
+    actual = {"Accept": "application/json", **(headers or {})}
     if token:
-        headers["Authorization"] = "Bearer " + token
+        actual["Authorization"] = "Bearer " + token
     body = None
     if payload is not None:
-        headers["Content-Type"] = "application/json"
+        actual.setdefault("Content-Type", "application/json")
         body = json.dumps(payload).encode("utf-8")
-    req = Request(base + path, data=body, headers=headers, method=method)
+    req = Request(base + path, data=body, headers=actual, method=method)
     try:
         with urlopen(req, timeout=20) as resp:
             raw = resp.read().decode("utf-8", errors="replace")
-            return resp.status, json.loads(raw) if raw else None
+            return resp.status, resp.headers, json.loads(raw) if raw else None
     except HTTPError as err:
         raw = err.read().decode("utf-8", errors="replace")
-        return err.code, json.loads(raw) if raw else None
+        try:
+            parsed = json.loads(raw) if raw else None
+        except json.JSONDecodeError:
+            parsed = raw
+        return err.code, err.headers, parsed
 
 
 def wait_health(base_url, proc, label):
-    for _ in range(120):
+    for _ in range(180):
         if proc.poll() is not None:
             raise RuntimeError(f"{label} exited prematurely with code {proc.returncode}")
         try:
-            st, body = http_call(base_url, "/actuator/health")
+            st, _, body = http_call(base_url, "/actuator/health")
             if st == 200 and isinstance(body, dict) and body.get("status") == "UP":
                 return
         except (URLError, OSError):
@@ -104,15 +114,48 @@ def wait_health(base_url, proc, label):
     raise RuntimeError(f"{label} did not become healthy at {base_url}")
 
 
-def write_private_environment(path, doc):
-    path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
-    if os.name != "nt":
-        os.chmod(path, 0o600)
+def write_private_environment(path, document):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(document, ensure_ascii=False, indent=2) + "\n"
+    if os.name == "nt":
+        path.write_text(text, encoding="utf-8")
+    else:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(text)
+
+
+def summarize_newman(report_path):
+    raw = json.loads(report_path.read_text(encoding="utf-8")).get("run", {})
+    stats = raw.get("stats", {})
+    executions = raw.get("executions", [])
+    skipped = sum(
+        bool(a.get("skipped"))
+        for ex in executions
+        for a in ex.get("assertions", [])
+    )
+    failures = [
+        {
+            "item": (f.get("source") or {}).get("name", "unknown"),
+            "test": (f.get("error") or {}).get("test", ""),
+            "message": (f.get("error") or {}).get("message", ""),
+        }
+        for f in raw.get("failures", [])
+    ]
+    return {
+        "requestsTotal": stats.get("requests", {}).get("total", 0),
+        "requestsFailed": stats.get("requests", {}).get("failed", 0),
+        "assertionsTotal": stats.get("assertions", {}).get("total", 0),
+        "assertionsFailed": stats.get("assertions", {}).get("failed", 0),
+        "assertionsSkipped": skipped,
+        "failures": failures,
+    }
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--newman", action="store_true", help="Run Newman collection and exit")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--newman", action="store_true", help="Run Newman against the isolated stack and exit")
+    parser.add_argument("--output-dir", type=Path, default=CONVENIENCE_DIR, help="Directory for PRIVATE.postman_environment.json & logs")
     args = parser.parse_args()
 
     s01_jar = find_jar(S01, "identity-organization-service-0.0.1-SNAPSHOT.jar")
@@ -120,13 +163,12 @@ def main():
     gw_jar = find_jar(GATEWAY, "api-gateway-0.0.1-SNAPSHOT.jar")
     java = java_executable()
 
-    run_id = uuid4().hex[:8]
-    pg_name = f"liv153-pg-{run_id}"
-    redis_name = f"liv153-redis-{run_id}"
-    out_dir = CONVENIENCE_DIR
+    run_id = uuid4().hex[:10]
+    out_dir = args.output_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
-    temporary = tempfile.TemporaryDirectory(prefix="liv153-postman-")
+    temporary = tempfile.TemporaryDirectory(prefix="ld-liv153-")
     temp = Path(temporary.name)
+    pg_password = secrets.token_hex(24)
 
     containers = []
     processes = []
@@ -134,21 +176,29 @@ def main():
 
     def sql(statement):
         return command(
-            "docker", "exec", "-i", pg_name,
-            "psql", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "livingdocs",
+            "docker", "exec", "-i", containers[0],
+            "psql", "-X", "-qAt", "-v", "ON_ERROR_STOP=1",
+            "-U", "postgres", "-d", "livingdocs",
             data=statement,
         )
 
     try:
-        pg_password = secrets.token_urlsafe(16)
+        # 1. Start disposable PostgreSQL 17 & Redis 8.2
+        pg_name = f"ld-liv153-{run_id}-pg"
+        redis_name = f"ld-liv153-{run_id}-redis"
         command(
             "docker", "run", "--rm", "-d", "--name", pg_name,
-            "-e", f"POSTGRES_PASSWORD={pg_password}",
+            "-p", "127.0.0.1::5432",
             "-e", "POSTGRES_DB=livingdocs",
-            "-p", "127.0.0.1::5432", "postgres:17",
+            "-e", f"POSTGRES_PASSWORD={pg_password}",
+            "postgres:17",
         )
         containers.append(pg_name)
-        command("docker", "run", "--rm", "-d", "--name", redis_name, "-p", "127.0.0.1::6379", "redis:8.2-alpine")
+        command(
+            "docker", "run", "--rm", "-d", "--name", redis_name,
+            "-p", "127.0.0.1::6379",
+            "redis:8.2-alpine",
+        )
         containers.append(redis_name)
 
         pg_port = int(command("docker", "port", pg_name, "5432/tcp").rsplit(":", 1)[1])
@@ -174,6 +224,7 @@ def main():
         else:
             raise RuntimeError("Disposable Redis did not become ready")
 
+        # Bootstrap database roles & schemas (NOSUPERUSER NOBYPASSRLS)
         sql((S01 / "src/test/resources/s01-test-schema.sql").read_text(encoding="utf-8"))
         sql(
             "CREATE ROLE ld_s02_migrator LOGIN PASSWORD 'test-only' NOSUPERUSER NOBYPASSRLS;\n"
@@ -183,6 +234,7 @@ def main():
             "GRANT USAGE ON SCHEMA repository TO ld_s02_app;\n"
         )
 
+        # 2. Generate ephemeral RSA keys, AES-GCM keys, and BCrypt workload secrets
         key_gen_java = temp / "TestKeys.java"
         key_gen_java.write_text(
             '''import java.nio.file.*; import java.security.*; import java.util.*;
@@ -196,16 +248,21 @@ Files.writeString(Path.of(a[1]), "-----BEGIN PUBLIC KEY-----\\n" + Base64.getMim
         private_pem, public_pem = temp / "s01-private.pem", temp / "s01-public.pem"
         command(java, str(key_gen_java), str(private_pem), str(public_pem))
 
+        app_key_dir = temp / "app-keys"
+        app_key_dir.mkdir()
+        app_pem, app_pub = app_key_dir / "liv153-app.pem", temp / "app-public.pem"
+        command(java, str(key_gen_java), str(app_pem), str(app_pub))
+
         pepper = temp / "pepper"
         pepper.write_text(secrets.token_hex(32), encoding="ascii")
+
+        oauth_secret_file = temp / "oauth-client-secret.txt"
+        oauth_secret_file.write_text("liv153_oauth_" + secrets.token_hex(16), encoding="ascii")
 
         for purpose in ("state", "credential"):
             d = temp / purpose
             d.mkdir()
             (d / "v1.key").write_text(base64.b64encode(secrets.token_bytes(32)).decode("ascii"), encoding="ascii")
-
-        oauth_secret_file = temp / "oauth-client-secret.txt"
-        oauth_secret_file.write_text("liv153_oauth_" + secrets.token_hex(16), encoding="ascii")
 
         with zipfile.ZipFile(s01_jar) as archive:
             entry = next(name for name in archive.namelist() if name.startswith("BOOT-INF/lib/spring-security-crypto-"))
@@ -222,6 +279,8 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
         tenant = str(uuid4())
         workspace = str(uuid4())
         missing_workspace = str(uuid4())
+        other_tenant = str(uuid4())
+        other_workspace = str(uuid4())
 
         s02_secret_file = temp / "s02.secret"
         s02_hash_file = temp / "s02.hash"
@@ -235,11 +294,12 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
                 "secretHash": s02_hash_file.read_text(encoding="utf-8").strip(),
                 "audiences": ["livingdocs-s01-internal"],
                 "operations": ["authorization:evaluate"],
-                "tenantIds": [tenant],
+                "tenantIds": [tenant, other_tenant],
             }]),
             encoding="utf-8",
         )
 
+        # 3. Allocate ephemeral loopback ports and launch real S01, S02, and API Gateway
         s01_port, s02_port, gw_port, gw_mgmt_port = [free_port() for _ in range(4)]
         s01_base = f"http://127.0.0.1:{s01_port}"
         s02_base = f"http://127.0.0.1:{s02_port}"
@@ -299,6 +359,9 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
                 "FLYWAY_USERNAME": "ld_s02_migrator",
                 "FLYWAY_PASSWORD": "test-only",
                 "SERVER_PORT": str(s02_port),
+                "LIVINGDOCS_SOURCE_LOOKUP_GITHUBREADYSTATUSES": "CONNECTED",
+                "LIVINGDOCS_SOURCE_GITHUB_CLIENTID": CLIENT_ID,
+                "LIVINGDOCS_SOURCE_GITHUB_KEYDIRECTORY": str(app_key_dir).replace("\\", "/"),
             },
             {
                 "livingdocs.source.security.service-issuer": "urn:livingdocs:s01",
@@ -307,11 +370,25 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
                 "livingdocs.github.authorization.allow-local-http": "true",
                 "livingdocs.github.authorization.s01-base-uri": s01_base,
                 "livingdocs.github.authorization.jwk-set-uri": s01_base + "/.well-known/jwks.json",
+                "livingdocs.github.authorization.app-id": str(APP_ID),
+                "livingdocs.github.authorization.app-slug": APP_SLUG,
+                "livingdocs.github.authorization.app-name": APP_NAME,
+                "livingdocs.github.authorization.client-id": CLIENT_ID,
+                "livingdocs.github.authorization.app-key-reference": "liv153-app.pem",
+                "livingdocs.github.authorization.browser-origin": browser_origin,
+                "livingdocs.github.authorization.callback-uri": browser_origin + "/api/v1/integrations/github/authorization/callback",
+                "livingdocs.github.authorization.completion-uri": browser_origin + "/settings/integrations/github/complete",
                 "livingdocs.github.authorization.state-key-directory": str(temp / "state"),
                 "livingdocs.github.authorization.credential-key-directory": str(temp / "credential"),
                 "livingdocs.github.authorization.client-secret-path": str(oauth_secret_file),
                 "livingdocs.github.authorization.cleanup-enabled": "false",
+                "livingdocs.github.authorization.connect-timeout": "4s",
+                "livingdocs.github.authorization.call-timeout": "8s",
+                "livingdocs.repository.connection.s01-service-token-uri": s01_base + "/internal/v1/auth/service-tokens",
+                "livingdocs.repository.connection.s01-evaluate-uri": s01_base + "/internal/v1/authorization/evaluate",
                 "livingdocs.repository.connection.s01-workload-secret-path": str(s02_secret_file),
+                "livingdocs.repository.connection.list.s01-connect-timeout": "1500ms",
+                "livingdocs.repository.connection.list.s01-call-timeout": "3000ms",
             },
         )
         wait_health(s02_base, s02_proc, "S02")
@@ -331,11 +408,11 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
                 "JWT_JWK_SET_URI": s01_base + "/.well-known/jwks.json",
             },
         )
-        for _ in range(120):
+        for _ in range(180):
             if gw_proc.poll() is not None:
                 raise RuntimeError(f"Gateway exited prematurely with code {gw_proc.returncode}")
             try:
-                st, _ = http_call(gw_base, "/api/v1/users/me")
+                st, _, _ = http_call(gw_base, "/api/v1/users/me")
                 if st == 401:
                     break
             except (URLError, OSError):
@@ -344,30 +421,42 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
         else:
             raise RuntimeError("Gateway did not become ready")
 
+        # 4. Register 7 real S01 accounts via Gateway HTTP
         def register_and_login(prefix):
             email = f"{prefix}-{run_id}@example.test"
             pwd = "Liv153-" + secrets.token_urlsafe(18) + "!9"
-            st, reg = http_call(gw_base, "/api/v1/auth/register", "POST", payload={"email": email, "password": pwd})
+            st, _, reg = http_call(gw_base, "/api/v1/auth/register", "POST", payload={"email": email, "password": pwd})
             if st != 201:
                 raise RuntimeError(f"Register {prefix} failed: {st} {reg}")
-            st, login = http_call(gw_base, "/api/v1/auth/login", "POST", payload={"email": email, "password": pwd})
+            st, _, login = http_call(gw_base, "/api/v1/auth/login", "POST", payload={"email": email, "password": pwd})
             if st != 200:
                 raise RuntimeError(f"Login {prefix} failed: {st} {login}")
-            return reg["data"]["identityId"], login["data"]["accessToken"]
+            return email, pwd, reg["data"]["identityId"], login["data"]["accessToken"]
 
-        admin_id, admin_token = register_and_login("admin153")
-        consumer_id, consumer_token = register_and_login("consumer153")
-        unauth_id, unauth_token = register_and_login("unauth153")
+        owner_email, owner_pwd, owner_id, owner_jwt = register_and_login("owner")
+        verifier_email, verifier_pwd, verifier_id, verifier_jwt = register_and_login("verifier")
+        lead_email, lead_pwd, lead_id, lead_jwt = register_and_login("lead")
+        consumer_email, consumer_pwd, consumer_id, consumer_jwt = register_and_login("consumer")
+        zero_email, zero_pwd, zero_id, zero_jwt = register_and_login("zerogrant")
+        dyn_email, dyn_pwd, dyn_id, dyn_jwt = register_and_login("dynamic")
+        non_member_email, non_member_pwd, non_member_id, non_member_jwt = register_and_login("nonmember")
+        cross_email, cross_pwd, cross_id, cross_jwt = register_and_login("crosstenant")
 
-        tm_admin, tm_consumer, tm_unauth = [str(uuid4()) for _ in range(3)]
-        wm_admin, wm_consumer = [str(uuid4()) for _ in range(2)]
+        tm_owner, tm_verifier, tm_lead, tm_consumer, tm_zero, tm_dyn, tm_non_member, tm_cross = [str(uuid4()) for _ in range(8)]
+        wm_owner, wm_lead, wm_consumer, wm_zero, wm_dyn, wm_cross = [str(uuid4()) for _ in range(6)]
+
         gh_conn_id = str(uuid4())
-        repo_active_id = str(uuid4())
-        repo_inactive_id = str(uuid4())
-        repo_deleted_id = str(uuid4())
-        grant_id = str(uuid4())
+        other_gh_conn_id = str(uuid4())
+        repo_alpha = str(uuid4())
+        repo_beta = str(uuid4())
+        repo_gamma = str(uuid4())
+        repo_delta = str(uuid4())
+        repo_epsilon = str(uuid4())
+        repo_nullable = str(uuid4())
+        repo_deleted = str(uuid4())
+        repo_foreign = str(uuid4())
 
-        # Seed S02 repository connections first so S01 API-038 binding callback verifies repo_active_id
+        # 5. Seed S02 repository connections (primary tenant + foreign tenant) and S01 org/role structure
         sql(f"""
         BEGIN;
         SELECT set_config('app.tenant_id', '{tenant}', true);
@@ -378,47 +467,157 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
           (repository_connection_id, tenant_id, workspace_id, github_connection_id,
            external_repo_id, repository_full_name, default_branch, status)
         VALUES
-          ('{repo_active_id}', '{tenant}', '{workspace}', '{gh_conn_id}', '15301', 'livingdocs-org/alpha-active', 'main', 'ACTIVE'),
-          ('{repo_inactive_id}', '{tenant}', '{workspace}', '{gh_conn_id}', '15302', 'livingdocs-org/beta-inactive', 'main', 'INACTIVE'),
-          ('{repo_deleted_id}', '{tenant}', '{workspace}', '{gh_conn_id}', '15303', 'livingdocs-org/gamma-deleted', 'main', 'DELETED');
+          ('{repo_alpha}', '{tenant}', '{workspace}', '{gh_conn_id}', '15301', 'livingdocs-org/01-alpha-active', 'main', 'ACTIVE'),
+          ('{repo_beta}', '{tenant}', '{workspace}', '{gh_conn_id}', '15302', 'livingdocs-org/02-beta-ungranted-active', 'main', 'ACTIVE'),
+          ('{repo_gamma}', '{tenant}', '{workspace}', '{gh_conn_id}', '15303', 'livingdocs-org/03-gamma-inactive', 'main', 'INACTIVE'),
+          ('{repo_delta}', '{tenant}', '{workspace}', '{gh_conn_id}', '15304', 'livingdocs-org/04-delta-reauth', 'main', 'REAUTHORIZATION_REQUIRED'),
+          ('{repo_epsilon}', '{tenant}', '{workspace}', '{gh_conn_id}', '15305', 'livingdocs-org/05-epsilon-disconnected', 'main', 'DISCONNECTED'),
+          ('{repo_nullable}', '{tenant}', '{workspace}', '{gh_conn_id}', '15306', NULL, NULL, 'ACTIVE'),
+          ('{repo_deleted}', '{tenant}', '{workspace}', '{gh_conn_id}', '15307', 'livingdocs-org/00-deleted', 'main', 'DELETED');
+        SELECT set_config('app.tenant_id', '{other_tenant}', true);
+        INSERT INTO repository.github_connections
+          (github_connection_id, tenant_id, external_installation_ref, credential_ref, status)
+        VALUES ('{other_gh_conn_id}', '{other_tenant}', '153888', 'fixture.pem', 'CONNECTED');
+        INSERT INTO repository.repository_connections
+          (repository_connection_id, tenant_id, workspace_id, github_connection_id,
+           external_repo_id, repository_full_name, default_branch, status)
+        VALUES
+          ('{repo_foreign}', '{other_tenant}', '{other_workspace}', '{other_gh_conn_id}', '15399', 'foreign-org/foreign-repo', 'main', 'ACTIVE');
         COMMIT;
         """)
 
-        # Seed S01 tenant, workspace, memberships, roles, and verified repository_grant for consumer
         sql(f"""
-        INSERT INTO identity.tenants(tenant_id, name) VALUES ('{tenant}', 'LIV-153 Tenant');
+        INSERT INTO identity.tenants(tenant_id, name) VALUES
+            ('{tenant}', 'LIV-153 Tenant'),
+            ('{other_tenant}', 'LIV-153 Other Tenant');
         INSERT INTO identity.tenant_memberships(membership_id, tenant_id, identity_id) VALUES
-            ('{tm_admin}', '{tenant}', '{admin_id}'),
+            ('{tm_owner}', '{tenant}', '{owner_id}'),
+            ('{tm_verifier}', '{tenant}', '{verifier_id}'),
+            ('{tm_lead}', '{tenant}', '{lead_id}'),
             ('{tm_consumer}', '{tenant}', '{consumer_id}'),
-            ('{tm_unauth}', '{tenant}', '{unauth_id}');
+            ('{tm_zero}', '{tenant}', '{zero_id}'),
+            ('{tm_dyn}', '{tenant}', '{dyn_id}'),
+            ('{tm_non_member}', '{tenant}', '{non_member_id}'),
+            ('{tm_cross}', '{other_tenant}', '{cross_id}');
         INSERT INTO identity.tenant_role_assignments(tenant_id, tenant_membership_id, role_code) VALUES
-            ('{tenant}', '{tm_admin}', 'TENANT_OWNER');
+            ('{tenant}', '{tm_owner}', 'TENANT_OWNER'),
+            ('{tenant}', '{tm_verifier}', 'TENANT_OWNER');
         INSERT INTO identity.workspaces(workspace_id, tenant_id, name) VALUES
-            ('{workspace}', '{tenant}', 'LIV-153 Workspace');
+            ('{workspace}', '{tenant}', 'LIV-153 Workspace'),
+            ('{other_workspace}', '{other_tenant}', 'LIV-153 Foreign Workspace');
         INSERT INTO identity.workspace_memberships(workspace_membership_id, tenant_id, workspace_id, tenant_membership_id, identity_id) VALUES
-            ('{wm_admin}', '{tenant}', '{workspace}', '{tm_admin}', '{admin_id}'),
-            ('{wm_consumer}', '{tenant}', '{workspace}', '{tm_consumer}', '{consumer_id}');
+            ('{wm_owner}', '{tenant}', '{workspace}', '{tm_owner}', '{owner_id}'),
+            ('{wm_lead}', '{tenant}', '{workspace}', '{tm_lead}', '{lead_id}'),
+            ('{wm_consumer}', '{tenant}', '{workspace}', '{tm_consumer}', '{consumer_id}'),
+            ('{wm_zero}', '{tenant}', '{workspace}', '{tm_zero}', '{zero_id}'),
+            ('{wm_dyn}', '{tenant}', '{workspace}', '{tm_dyn}', '{dyn_id}'),
+            ('{wm_cross}', '{other_tenant}', '{other_workspace}', '{tm_cross}', '{cross_id}');
         INSERT INTO identity.workspace_role_assignments(tenant_id, workspace_id, workspace_membership_id, role_code) VALUES
-            ('{tenant}', '{workspace}', '{wm_admin}', 'TECHNICAL_LEAD'),
-            ('{tenant}', '{workspace}', '{wm_consumer}', 'DEVELOPER');
-        INSERT INTO identity.repository_grants(
-            grant_id, tenant_id, workspace_id, workspace_membership_id, repository_connection_id,
-            status, verification_status, verification_source, provenance, operator_identity_id, verified_at)
-        VALUES (
-            '{grant_id}', '{tenant}', '{workspace}', '{wm_consumer}', '{repo_active_id}',
-            'ACTIVE', 'VERIFIED', 'S02', 'liv153-postman-seed', '{admin_id}', CURRENT_TIMESTAMP);
+            ('{tenant}', '{workspace}', '{wm_owner}', 'TECHNICAL_LEAD'),
+            ('{tenant}', '{workspace}', '{wm_lead}', 'TECHNICAL_LEAD'),
+            ('{tenant}', '{workspace}', '{wm_consumer}', 'DEVELOPER'),
+            ('{tenant}', '{workspace}', '{wm_zero}', 'DEVELOPER'),
+            ('{tenant}', '{workspace}', '{wm_dyn}', 'TECHNICAL_LEAD'),
+            ('{other_tenant}', '{other_workspace}', '{wm_cross}', 'DEVELOPER');
         """)
 
+        # 6. Seed verified repository grants via REAL S01 <-> S02 HTTP APIs (populates verified_binding_revision)
+        def grant_and_verify(wm_id, repo_id):
+            st, _, created = http_call(
+                gw_base,
+                f"/api/v1/tenants/{tenant}/workspaces/{workspace}/repository-grants",
+                "POST",
+                token=owner_jwt,
+                headers={"Idempotency-Key": str(uuid4())},
+                payload={
+                    "workspaceMembershipId": wm_id,
+                    "repositoryConnectionId": repo_id,
+                    "provenance": "LIV-153 runner seed",
+                },
+            )
+            if st != 201:
+                raise RuntimeError(f"Grant create failed for {wm_id}/{repo_id}: {st} {created}")
+            gid = created["data"]["grantId"]
+            vst, _, verified = http_call(
+                gw_base,
+                f"/api/v1/tenants/{tenant}/workspaces/{workspace}/repository-grants/{gid}/verify",
+                "POST",
+                token=verifier_jwt,
+            )
+            if vst != 200 or verified["data"].get("verificationStatus") != "VERIFIED" or not verified["data"].get("effective"):
+                raise RuntimeError(f"Grant verify failed for {gid}: {vst} {verified}")
+
+        grant_and_verify(wm_owner, repo_alpha)
+        grant_and_verify(wm_lead, repo_alpha)
+        grant_and_verify(wm_consumer, repo_alpha)
+        grant_and_verify(wm_consumer, repo_nullable)
+
+        # 7. Mandatory warmup through Gateway (Admin + Consumer) to avoid cold-JVM 503
+        warm_admin_st, _, warm_admin_body = http_call(
+            gw_base,
+            f"/api/v1/workspaces/{workspace}/repository-connections",
+            "GET",
+            token=owner_jwt,
+        )
+        if warm_admin_st != 200 or warm_admin_body["data"]["totalElements"] != 6:
+            raise RuntimeError(f"Admin warmup expected 200 totalElements=6, got {warm_admin_st} {warm_admin_body}")
+
+        warm_cons_st, _, warm_cons_body = http_call(
+            gw_base,
+            f"/api/v1/workspaces/{workspace}/repository-connections",
+            "GET",
+            token=consumer_jwt,
+        )
+        if warm_cons_st != 200 or warm_cons_body["data"]["totalElements"] != 2:
+            raise RuntimeError(f"Consumer warmup expected 200 totalElements=2, got {warm_cons_st} {warm_cons_body}")
+
+        # 8. Write PRIVATE.postman_environment.json
+        values = [
+            ("gatewayUrl", gw_base, "default"),
+            ("directS02Url", s02_base, "default"),
+            ("s01Url", s01_base, "default"),
+            ("browserOrigin", browser_origin, "default"),
+            ("ownerEmail", owner_email, "default"),
+            ("ownerPassword", owner_pwd, "secret"),
+            ("ownerToken", "", "secret"),
+            ("leadEmail", lead_email, "default"),
+            ("leadPassword", lead_pwd, "secret"),
+            ("leadToken", "", "secret"),
+            ("consumerEmail", consumer_email, "default"),
+            ("consumerPassword", consumer_pwd, "secret"),
+            ("consumerToken", "", "secret"),
+            ("zeroGrantConsumerEmail", zero_email, "default"),
+            ("zeroGrantConsumerPassword", zero_pwd, "secret"),
+            ("zeroGrantConsumerToken", "", "secret"),
+            ("dynamicConsumerEmail", dyn_email, "default"),
+            ("dynamicConsumerPassword", dyn_pwd, "secret"),
+            ("dynamicConsumerToken", "", "secret"),
+            ("nonMemberEmail", non_member_email, "default"),
+            ("nonMemberPassword", non_member_pwd, "secret"),
+            ("nonMemberToken", "", "secret"),
+            ("crossTenantEmail", cross_email, "default"),
+            ("crossTenantPassword", cross_pwd, "secret"),
+            ("crossTenantToken", "", "secret"),
+            ("tenantId", tenant, "default"),
+            ("workspaceId", workspace, "default"),
+            ("missingWorkspaceId", missing_workspace, "default"),
+            ("dynamicConsumerWorkspaceMembershipId", wm_dyn, "default"),
+            ("repoAlphaId", repo_alpha, "default"),
+            ("repoBetaId", repo_beta, "default"),
+            ("repoNullableId", repo_nullable, "default"),
+            ("runNonce", "", "default"),
+            ("missing404Type", "", "default"),
+            ("missing404Title", "", "default"),
+            ("missing404Detail", "", "default"),
+            ("dynamicGrantIdempotencyKey", "", "default"),
+            ("dynamicGrantId", "", "default"),
+        ]
         env_doc = {
             "id": str(uuid4()),
-            "name": "LIV-153 S02 API-048 Local Real Stack",
+            "name": "LIV-153 S02 API-048 Repository Connections List (Isolated Real Stack)",
             "values": [
-                {"key": "gatewayBaseUrl", "value": gw_base, "type": "default", "enabled": True},
-                {"key": "workspaceId", "value": workspace, "type": "default", "enabled": True},
-                {"key": "missingWorkspaceId", "value": missing_workspace, "type": "default", "enabled": True},
-                {"key": "adminAccessToken", "value": admin_token, "type": "secret", "enabled": True},
-                {"key": "consumerAccessToken", "value": consumer_token, "type": "secret", "enabled": True},
-                {"key": "unauthorizedAccessToken", "value": unauth_token, "type": "secret", "enabled": True},
+                {"key": k, "value": v, "type": t, "enabled": True}
+                for k, v, t in values
             ],
             "_postman_variable_scope": "environment",
         }
@@ -428,16 +627,31 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
         write_private_environment(convenience_env, env_doc)
 
         if args.newman:
-            newman_bin = shutil.which("newman") or shutil.which("newman.cmd")
-            if newman_bin:
-                cmd = [newman_bin, "run", str(COLLECTION), "-e", str(session_env)]
-            else:
-                npx_bin = shutil.which("npx.cmd") or shutil.which("npx")
-                if not npx_bin:
-                    raise RuntimeError("Neither newman nor npx is available in PATH")
-                cmd = [npx_bin, "--yes", "newman@6.2.3", "run", str(COLLECTION), "-e", str(session_env)]
-            res = subprocess.run(cmd, cwd=ROOT, creationflags=HIDDEN)
-            sys.exit(res.returncode)
+            npx_bin = shutil.which("npx.cmd") or shutil.which("npx")
+            if not npx_bin:
+                raise RuntimeError("npx is required to run newman@6.2.3")
+            report_path = out_dir / "newman-report.json"
+            proc = subprocess.run(
+                [
+                    npx_bin, "--yes", "newman@6.2.3", "run", str(COLLECTION),
+                    "-e", str(session_env),
+                    "--reporters", "cli,json",
+                    "--reporter-json-export", str(report_path),
+                ],
+                cwd=ROOT,
+                creationflags=HIDDEN,
+            )
+            summary = summarize_newman(report_path) if report_path.is_file() else {}
+            result_doc = {
+                "mode": "newman",
+                "collection": str(COLLECTION),
+                "newmanReport": str(report_path),
+                "exitCode": proc.returncode,
+                "summary": summary,
+            }
+            (out_dir / "summary.json").write_text(json.dumps(result_doc, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps(result_doc, indent=2), flush=True)
+            sys.exit(proc.returncode)
 
         stop_path = out_dir / "STOP"
         if stop_path.exists():
@@ -450,7 +664,13 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
             "collectionPath": str(COLLECTION),
             "environmentPath": str(convenience_env),
             "stopPath": str(stop_path),
+            "notes": [
+                "Import liv153-repository-connection-list.postman_collection.json and PRIVATE.postman_environment.json into Postman Desktop.",
+                "Click Run Collection directly; all 00-05 folders execute sequentially with zero manual config.",
+                "Create STOP file (or press Ctrl+C) to shut down all services and disposable Docker containers cleanly.",
+            ],
         }
+        (out_dir / "postman-session.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(manifest, indent=2), flush=True)
         while not stop_path.exists():
             if any(p.poll() is not None for p in processes):
