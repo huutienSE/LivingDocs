@@ -1,0 +1,257 @@
+{
+  "info": {
+    "name": "LivingDocs LIV-153 S02 API-048 Repository Connections List",
+    "_postman_id": "15300000-0000-4000-8000-000000000153",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 Admin List (8 fields, excludes DELETED, deterministic sort)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Cache-Control no-store', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+              "const body = pm.response.json();",
+              "pm.test('Success code REPOSITORY_CONNECTIONS_LISTED', () => pm.expect(body.code).to.eql('REPOSITORY_CONNECTIONS_LISTED'));",
+              "pm.test('Admin sees 2 non-deleted items', () => pm.expect(body.data.totalElements).to.eql(2));",
+              "const item = body.data.items[0];",
+              "pm.test('Admin item has exact 8 keys and no workspaceId', () => {",
+              "  const keys = Object.keys(item).sort();",
+              "  pm.expect(keys).to.eql(['createdAt','defaultBranch','externalRepoId','githubConnectionId','repositoryConnectionId','repositoryFullName','status','updatedAt']);",
+              "  pm.expect(item).to.not.have.property('workspaceId');",
+              "});",
+              "pm.test('Deterministic sort puts alpha before beta', () => {",
+              "  pm.expect(body.data.items[0].repositoryFullName).to.eql('livingdocs-org/alpha-active');",
+              "  pm.expect(body.data.items[1].repositoryFullName).to.eql('livingdocs-org/beta-inactive');",
+              "  pm.expect(body.data.items[1].status).to.eql('INACTIVE');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": "{{gatewayBaseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+      }
+    },
+    {
+      "name": "02 Consumer List (4 fields only, omits admin fields, ACTIVE in-scope only)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Consumer sees only 1 ACTIVE in-scope item', () => pm.expect(body.data.totalElements).to.eql(1));",
+              "const item = body.data.items[0];",
+              "pm.test('Consumer item has exact 4 keys and physically omits admin fields', () => {",
+              "  const keys = Object.keys(item).sort();",
+              "  pm.expect(keys).to.eql(['defaultBranch','repositoryConnectionId','repositoryFullName','status']);",
+              "  pm.expect(item).to.not.have.property('githubConnectionId');",
+              "  pm.expect(item).to.not.have.property('externalRepoId');",
+              "  pm.expect(item).to.not.have.property('createdAt');",
+              "  pm.expect(item).to.not.have.property('updatedAt');",
+              "  pm.expect(item).to.not.have.property('workspaceId');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{consumerAccessToken}}" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": "{{gatewayBaseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+      }
+    },
+    {
+      "name": "03 Pagination Explicit and Out-Of-Range Page",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Out-of-range page returns empty items and exact totalElements', () => {",
+              "  pm.expect(body.data.items).to.be.an('array').that.is.empty;",
+              "  pm.expect(body.data.page).to.eql(99);",
+              "  pm.expect(body.data.size).to.eql(1);",
+              "  pm.expect(body.data.totalElements).to.eql(2);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": "{{gatewayBaseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections?page=99&size=1"
+      }
+    },
+    {
+      "name": "04 Oversize Page Size Rejected 400 (No Silent Clamp)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 400', () => pm.response.to.have.status(400));",
+              "pm.test('Code INVALID_REQUEST', () => pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": "{{gatewayBaseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections?size=101"
+      }
+    },
+    {
+      "name": "05 Client Sort Param Rejected 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 400', () => pm.response.to.have.status(400));",
+              "pm.test('Code INVALID_REQUEST', () => pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": "{{gatewayBaseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections?sort=repositoryFullName"
+      }
+    },
+    {
+      "name": "06 Missing Workspace Returns 404 WORKSPACE_NOT_FOUND",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 404', () => pm.response.to.have.status(404));",
+              "const p = pm.response.json();",
+              "pm.test('Code WORKSPACE_NOT_FOUND', () => pm.expect(p.code).to.eql('WORKSPACE_NOT_FOUND'));",
+              "pm.environment.set('missingWorkspaceDetail', p.detail);",
+              "pm.environment.set('missingWorkspaceTitle', p.title);",
+              "pm.environment.set('missingWorkspaceType', p.type);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": "{{gatewayBaseUrl}}/api/v1/workspaces/{{missingWorkspaceId}}/repository-connections"
+      }
+    },
+    {
+      "name": "07 Unauthorized Workspace Returns Indistinguishable 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 404', () => pm.response.to.have.status(404));",
+              "const p = pm.response.json();",
+              "pm.test('Code WORKSPACE_NOT_FOUND', () => pm.expect(p.code).to.eql('WORKSPACE_NOT_FOUND'));",
+              "pm.test('Detail/title/type match missing workspace 404', () => {",
+              "  pm.expect(p.detail).to.eql(pm.environment.get('missingWorkspaceDetail'));",
+              "  pm.expect(p.title).to.eql(pm.environment.get('missingWorkspaceTitle'));",
+              "  pm.expect(p.type).to.eql(pm.environment.get('missingWorkspaceType'));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{unauthorizedAccessToken}}" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": "{{gatewayBaseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+      }
+    },
+    {
+      "name": "08 Missing JWT Returns 401 UNAUTHENTICATED",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 401', () => pm.response.to.have.status(401));",
+              "pm.test('WWW-Authenticate Bearer', () => pm.expect(pm.response.headers.get('WWW-Authenticate')).to.eql('Bearer'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": "{{gatewayBaseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+      }
+    },
+    {
+      "name": "09 Unsupported Method DELETE Returns 405 Allow GET, POST",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 405', () => pm.response.to.have.status(405));",
+              "pm.test('Allow header is GET, POST', () => pm.expect(pm.response.headers.get('Allow')).to.eql('GET, POST'));",
+              "pm.test('Code METHOD_NOT_ALLOWED', () => pm.expect(pm.response.json().code).to.eql('METHOD_NOT_ALLOWED'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{adminAccessToken}}" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": "{{gatewayBaseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections"
+      }
+    }
+  ]
+}
