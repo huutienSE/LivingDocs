@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -42,12 +42,16 @@ async function signInWithContext(ctx: AccessContext) {
 
 describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
   afterEach(() => {
+    cleanup();
     clearSession();
     vi.restoreAllMocks();
   });
 
   it("enforces all 3 layers of G-04 self-verification guard without kicking owner out of /admin/grants", async () => {
-    vi.spyOn(workspaceAdminApi, "listWorkspaces").mockResolvedValue({
+    const workspaceList = vi.spyOn(workspaceAdminApi, "listWorkspaces").mockRejectedValue(
+      new ApiProblemError({ status: 403, code: "FORBIDDEN" }),
+    );
+    const workspacePage = {
       items: [
         {
           workspaceId: WS_ID,
@@ -60,7 +64,7 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
       page: 0,
       size: 100,
       totalElements: 1,
-    });
+    };
 
     vi.spyOn(workspaceAdminApi, "listWorkspaceMembers").mockResolvedValue([
       {
@@ -75,12 +79,17 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
       },
     ]);
 
-    vi.spyOn(repositoryGrantApi, "listRepositoryGrants").mockResolvedValue([
+    const ownerList = vi.spyOn(repositoryGrantApi, "listOwnerRepositoryGrants").mockResolvedValue({
+      page: 0,
+      size: 100,
+      totalCount: 3,
+      items: [
       {
         grantId: "gr-pre-disabled",
         tenantId: TENANT_ID,
         workspaceId: WS_ID,
         workspaceMembershipId: "wm-lead-1",
+        memberEmail: "lead@livingdocs.io",
         repositoryConnectionId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
         status: "ACTIVE",
         verificationStatus: "PENDING",
@@ -124,7 +133,8 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
         endedAt: null,
         operatorIdentityId: LEAD_ID,
       },
-    ]);
+      ],
+    });
 
     const verifySpy = vi
       .spyOn(repositoryGrantApi, "verifyRepositoryGrant")
@@ -152,6 +162,12 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
     // rows[0] is header, rows[1] is gr-pre-disabled, rows[2] is gr-prior-session-self
     expect(within(rows[1]).getByRole("button", { name: "Verify" })).toBeDisabled();
     expect(within(rows[1]).getByText("Requires another owner")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("lead@livingdocs.io")).toBeInTheDocument();
+    expect(within(rows[1]).queryByText("YOU")).not.toBeInTheDocument();
+    expect(within(rows[1]).getByRole("cell", { name: "Workspace 33333333" })).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Active")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Pending")).toBeInTheDocument();
+    expect(ownerList).toHaveBeenCalledWith(TENANT_ID, 0, 100, expect.any(AbortSignal));
 
     // Layer 3: clicking Verify on prior-session self request returns 403 SELF_VERIFICATION_DENIED -> disables row without leaving /admin/grants
     const row2Verify = within(rows[2]).getByRole("button", { name: "Verify" });
@@ -184,6 +200,11 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
       endedAt: null,
     });
 
+    workspaceList.mockResolvedValue(workspacePage);
+    const refreshButton = screen.getByRole("button", { name: "Refresh" });
+    await waitFor(() => expect(refreshButton).toBeEnabled());
+    await user.click(refreshButton);
+    expect((await screen.findAllByRole("cell", { name: "core-platform-docs" })).length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "New Request" }));
     await user.type(
       screen.getByLabelText("Repository Connection ID"),
@@ -200,8 +221,8 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("allows TECHNICAL_LEAD to request access with manual/prefilled workspaceMembershipId and revoke", async () => {
-    vi.spyOn(repositoryGrantApi, "listRepositoryGrants").mockResolvedValue([
+  it("uses Access Context for the technical lead's first request and supports revocation", async () => {
+    vi.spyOn(repositoryGrantApi, "listRepositoryGrants").mockResolvedValueOnce([]).mockResolvedValue([
       {
         grantId: "gr-1",
         tenantId: TENANT_ID,
@@ -259,6 +280,8 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
       workspaceGrants: [
         {
           workspaceId: WS_ID,
+          workspaceName: "Platform",
+          workspaceMembershipId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
           roles: ["TECHNICAL_LEAD"],
           permissions: ["WORKSPACE_VIEW", "DOCUMENT_READ", "REPOSITORY_CONNECT"],
           repositoryIds: [],
@@ -273,10 +296,7 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
 
     await user.click(screen.getByRole("button", { name: "Request Access" }));
 
-    // Auto-prefilled from existing grant!
-    expect(screen.getByLabelText("Workspace Member")).toHaveValue(
-      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-    );
+    expect(screen.queryByLabelText("Workspace Member")).not.toBeInTheDocument();
 
     await user.type(
       screen.getByLabelText("Repository Connection ID"),
@@ -299,8 +319,10 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
       expect.any(String),
     );
 
+    expect(await screen.findByText("Active")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Revoke" }));
     await user.click(screen.getByRole("button", { name: "Confirm Revoke" }));
+    expect(await screen.findByText("Repository access grant revoked.")).toBeInTheDocument();
     expect(revokeSpy).toHaveBeenCalledWith(TENANT_ID, WS_ID, "gr-1");
   });
 });

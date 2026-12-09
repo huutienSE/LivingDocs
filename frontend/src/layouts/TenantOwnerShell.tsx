@@ -6,6 +6,7 @@ import { Lozenge } from "@/components/shared/Lozenge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useOrganizationGrants } from "@/features/admin/grants/useOrganizationGrants";
+import { SignOutButton } from "@/features/auth/SignOutButton";
 import { cn } from "@/lib/utils";
 
 const ADMIN_NAV_ITEMS = [
@@ -20,18 +21,11 @@ const ADMIN_NAV_ITEMS = [
  */
 export function TenantOwnerShell() {
   const navigate = useNavigate();
-  const { accessContext, signOut } = useAuth();
-  const { pendingCount } = useOrganizationGrants(accessContext?.tenantId ?? "");
+  const { accessContext } = useAuth();
+  const { pendingCount, incomplete } = useOrganizationGrants(accessContext?.tenantId ?? "");
 
   const firstWorkspaceId = accessContext?.workspaceGrants[0]?.workspaceId;
-  const tenantLabel = accessContext?.tenantId
-    ? `Org ${accessContext.tenantId.slice(0, 8)}`
-    : "Organization";
-
-  const handleSignOut = () => {
-    signOut();
-    navigate("/login", { replace: true });
-  };
+  const tenantLabel = accessContext?.tenantName?.trim() || "Organization";
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--bg-surface)]">
@@ -50,9 +44,7 @@ export function TenantOwnerShell() {
               <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           ) : null}
-          <Button size="sm" onClick={handleSignOut}>
-            Sign out
-          </Button>
+          <SignOutButton />
         </div>
       </header>
 
@@ -81,7 +73,7 @@ export function TenantOwnerShell() {
                     <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>{label}</span>
                   </span>
-                  {to === "/admin/grants" && pendingCount > 0 ? (
+                  {to === "/admin/grants" && !incomplete && pendingCount > 0 ? (
                     <span className="font-mono-meta rounded-[3px] border border-[var(--pending-border)] bg-[var(--pending-bg)] px-1.5 text-[11px] font-semibold text-[var(--pending-text)]">
                       {pendingCount}
                     </span>

@@ -1,10 +1,12 @@
 import { requestEnvelope } from "@/api/client/envelope";
+import type { OwnerPage } from "@/api/client/ownerPages";
 
 export interface RepositoryGrant {
   grantId: string;
   tenantId: string;
   workspaceId: string;
   workspaceMembershipId: string;
+  memberEmail?: string | null;
   repositoryConnectionId: string;
   status: string;
   verificationStatus: string;
@@ -16,6 +18,18 @@ export interface RepositoryGrant {
   endedAt: string | null;
   operatorIdentityId?: string | null;
   provenance?: string | null;
+}
+
+export async function listOwnerRepositoryGrants(
+  tenantId: string, page: number, size: number, signal?: AbortSignal,
+): Promise<OwnerPage<RepositoryGrant>> {
+  const envelope = await requestEnvelope<OwnerPage<RepositoryGrant>>({
+    method: "GET",
+    url: `/api/v1/tenants/${tenantId}/repository-grants`,
+    params: { page, size },
+    signal,
+  });
+  return envelope.data;
 }
 
 export interface RequestRepositoryGrantPayload {

@@ -49,6 +49,7 @@ public final class GitHubInstallationTokenProvider {
     private static final Duration EXPIRY_MARGIN = Duration.ofSeconds(60);
     private static final Pattern KEY_REFERENCE = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,127}");
     private static final Pattern POSITIVE_ID = Pattern.compile("[1-9][0-9]{0,18}");
+    private static final Pattern FULL_NAME = Pattern.compile("[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}");
     private static final Pattern BEARER = Pattern.compile("[A-Za-z0-9._~+/-]+=*");
     private static final Map<String, String> PERMISSIONS = Map.of("contents", "read", "pull_requests", "read");
     private static final Base64.Encoder JWT_ENCODER = Base64.getUrlEncoder().withoutPadding();
@@ -98,6 +99,10 @@ public final class GitHubInstallationTokenProvider {
                 throw unavailable();
             }
             String nodeId = requiredText(repositories.path(0).path("node_id"));
+            String fullName = requiredText(repositories.path(0).path("full_name"));
+            if (!FULL_NAME.matcher(fullName).matches()) {
+                throw unavailable();
+            }
             if (!usable(token)) {
                 throw unavailable();
             }
@@ -107,7 +112,7 @@ public final class GitHubInstallationTokenProvider {
                     tokens.remove(tokens.keySet().iterator().next());
                 }
             }
-            return new RepositoryAccess(nodeId, key, token);
+            return new RepositoryAccess(nodeId, fullName, key, token);
         } catch (SourceApiException failure) {
             discardToken(key, token);
             throw failure;
@@ -232,6 +237,7 @@ public final class GitHubInstallationTokenProvider {
     @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
     public static final class RepositoryAccess {
         @Getter private final String nodeId;
+        @Getter private final String fullName;
         private final TokenKey key;
         private final InstallationToken token;
 

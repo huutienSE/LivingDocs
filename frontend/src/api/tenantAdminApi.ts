@@ -1,10 +1,28 @@
 import { requestEnvelope } from "@/api/client/envelope";
+import type { OwnerPage } from "@/api/client/ownerPages";
 
 export interface TenantInvitation {
   invitationId: string;
   tenantId: string;
   status: string;
   expiresAt: string;
+}
+
+export interface OwnerInvitation extends TenantInvitation {
+  recipientEmail: string;
+  createdAt: string;
+}
+
+export async function listOwnerInvitations(
+  tenantId: string, page: number, size: number, signal?: AbortSignal,
+): Promise<OwnerPage<OwnerInvitation>> {
+  const envelope = await requestEnvelope<OwnerPage<OwnerInvitation>>({
+    method: "GET",
+    url: `/api/v1/tenants/${tenantId}/invitations`,
+    params: { page, size },
+    signal,
+  });
+  return envelope.data;
 }
 
 export interface AcceptInvitationResult {

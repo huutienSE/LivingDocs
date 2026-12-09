@@ -1,16 +1,19 @@
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MailPlus, RefreshCw, UserX } from "lucide-react";
+import { MailPlus, RefreshCw } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { describeError } from "@/api/client/problem";
+import { collectOwnerPages } from "@/api/client/ownerPages";
 import { isAuthzErrorRequiringRefresh, queryKeys } from "@/api/queryKeys";
 import {
   cancelTenantInvitation,
   inviteTenantMember,
+  listOwnerInvitations,
   listTenantMembers,
   revokeTenantMember,
   type TenantMembership,
+  type OwnerInvitation,
 } from "@/api/tenantAdminApi";
 import { useAuth } from "@/auth/AuthProvider";
 import { CopyableId } from "@/components/shared/CopyableId";
@@ -32,7 +35,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { emailActionSchema, type EmailActionFormValues } from "@/features/admin/members/schemas";
-import { formatDateTime, formatMemberLabel, statusTone } from "@/lib/format";
+import { formatDateTime, formatMemberLabel, formatStatusLabel, statusTone } from "@/lib/format";
+
+function invitationStatus(invitation: OwnerInvitation): string {
+  return invitation.status === "PENDING" && Date.parse(invitation.expiresAt) <= Date.now()
+    ? "EXPIRED"
+    : invitation.status;
+}
 
 /**
  * Organization member management console supporting invitations, cancellation, and membership removal.
@@ -43,7 +52,8 @@ export function AdminMembersPage() {
   const tenantId = accessContext?.tenantId ?? "";
 
   const [inviteOpen, setInviteOpen] = React.useState(false);
-  const [cancelOpen, setCancelOpen] = React.useState(false);
+  const [inviteError, setInviteError] = React.useState<string | null>(null);
+  const [invitationToCancel, setInvitationToCancel] = React.useState<OwnerInvitation | null>(null);
   const [memberToRevoke, setMemberToRevoke] = React.useState<TenantMembership | null>(null);
   const [receiptNotice, setReceiptNotice] = React.useState<string | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
@@ -53,13 +63,16 @@ export function AdminMembersPage() {
     queryFn: () => listTenantMembers(tenantId),
     enabled: Boolean(tenantId),
   });
-
-  const inviteForm = useForm<EmailActionFormValues>({
-    resolver: zodResolver(emailActionSchema),
-    defaultValues: { email: "" },
+  const invitationsQuery = useQuery({
+    queryKey: queryKeys.ownerInvitations(tenantId),
+    queryFn: ({ signal }) => collectOwnerPages(
+      (page, size) => listOwnerInvitations(tenantId, page, size, signal),
+      (invitation) => invitation.invitationId,
+    ),
+    enabled: Boolean(tenantId),
   });
 
-  const cancelForm = useForm<EmailActionFormValues>({
+  const inviteForm = useForm<EmailActionFormValues>({
     resolver: zodResolver(emailActionSchema),
     defaultValues: { email: "" },
   });
@@ -67,6 +80,7 @@ export function AdminMembersPage() {
   const inviteMutation = useMutation({
     mutationFn: (values: EmailActionFormValues) => inviteTenantMember(tenantId, values.email),
     onMutate: () => {
+      setInviteError(null);
       setActionError(null);
       setReceiptNotice(null);
     },
@@ -76,33 +90,35 @@ export function AdminMembersPage() {
       setReceiptNotice(
         "Invitation request submitted. If an active account matches that email, a pending invitation is now visible on their Onboarding page.",
       );
+      return queryClient.invalidateQueries({ queryKey: queryKeys.ownerInvitations(tenantId) });
     },
     onError: async (error) => {
+      setInviteError(describeError(error));
       if (isAuthzErrorRequiringRefresh(error)) {
         await refreshAccessContext();
       }
-      setActionError(describeError(error));
     },
   });
 
   const cancelMutation = useMutation({
-    mutationFn: (values: EmailActionFormValues) => cancelTenantInvitation(tenantId, values.email),
+    mutationFn: (email: string) => cancelTenantInvitation(tenantId, email),
     onMutate: () => {
       setActionError(null);
       setReceiptNotice(null);
     },
     onSuccess: () => {
-      setCancelOpen(false);
-      cancelForm.reset();
+      setInvitationToCancel(null);
       setReceiptNotice(
         "Cancellation request submitted. Any pending invitation for that email has been cancelled.",
       );
+      return queryClient.invalidateQueries({ queryKey: queryKeys.ownerInvitations(tenantId) });
     },
     onError: async (error) => {
+      setInvitationToCancel(null);
+      setActionError(describeError(error));
       if (isAuthzErrorRequiringRefresh(error)) {
         await refreshAccessContext();
       }
-      setActionError(describeError(error));
     },
   });
 
@@ -151,31 +167,21 @@ export function AdminMembersPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
-            onClick={() => void membersQuery.refetch()}
-            disabled={membersQuery.isFetching}
+            onClick={() => void Promise.all([membersQuery.refetch(), invitationsQuery.refetch()])}
+            disabled={membersQuery.isFetching || invitationsQuery.isFetching}
           >
             <RefreshCw
-              className={membersQuery.isFetching ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
+              className={membersQuery.isFetching || invitationsQuery.isFetching ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
               aria-hidden="true"
             />
             Refresh
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => {
-              cancelForm.reset();
-              setActionError(null);
-              setCancelOpen(true);
-            }}
-          >
-            <UserX className="h-3.5 w-3.5" aria-hidden="true" />
-            Cancel Invite
           </Button>
           <Button
             variant="primary"
             size="sm"
             onClick={() => {
               inviteForm.reset();
+              setInviteError(null);
               setActionError(null);
               setInviteOpen(true);
             }}
@@ -241,7 +247,9 @@ export function AdminMembersPage() {
                     <CopyableId value={member.membershipId} />
                   </TableCell>
                   <TableCell>
-                    <Lozenge tone={statusTone(member.status)}>{member.status}</Lozenge>
+                    <Lozenge tone={statusTone(member.status)}>
+                      {formatStatusLabel(member.status)}
+                    </Lozenge>
                   </TableCell>
                   <TableCell className="text-[var(--text-secondary)]">
                     {formatDateTime(member.joinedAt)}
@@ -275,6 +283,54 @@ export function AdminMembersPage() {
         </Table>
       )}
 
+      <section className="mt-6" aria-labelledby="organization-invitations">
+        <h2 id="organization-invitations" className="mb-2 text-sm font-semibold">Invitations</h2>
+        {invitationsQuery.isLoading ? (
+          <LoadingState label="Loading invitations..." />
+        ) : invitationsQuery.isError ? (
+          <ErrorState message={describeError(invitationsQuery.error)} onRetry={() => void invitationsQuery.refetch()} />
+        ) : (
+          <>
+            {invitationsQuery.data?.incomplete ? (
+              <Alert variant="warning" className="mb-4">Some invitations could not be loaded.</Alert>
+            ) : null}
+            {invitationsQuery.data?.items.length ? (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Expires</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {invitationsQuery.data.items.map((invitation) => {
+                    const status = invitationStatus(invitation);
+                    return (
+                      <TableRow key={invitation.invitationId}>
+                        <TableCell className="break-all">{invitation.recipientEmail}</TableCell>
+                        <TableCell>
+                          <Lozenge tone={statusTone(status)}>{formatStatusLabel(status)}</Lozenge>
+                        </TableCell>
+                        <TableCell>{formatDateTime(invitation.expiresAt)}</TableCell>
+                        <TableCell className="text-right">
+                          {status === "PENDING" ? (
+                            <Button size="sm" disabled={cancelMutation.isPending} onClick={() => setInvitationToCancel(invitation)}>
+                              Cancel Invite
+                            </Button>
+                          ) : null}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            ) : <EmptyState title="No invitations found" />}
+          </>
+        )}
+      </section>
+
       <Dialog
         open={inviteOpen}
         onClose={() => setInviteOpen(false)}
@@ -285,6 +341,7 @@ export function AdminMembersPage() {
           onSubmit={inviteForm.handleSubmit((values) => inviteMutation.mutate(values))}
           className="space-y-4"
         >
+          {inviteError ? <Alert variant="danger">{inviteError}</Alert> : null}
           <div>
             <Label htmlFor="invite-email">Email</Label>
             <Input
@@ -315,38 +372,26 @@ export function AdminMembersPage() {
       </Dialog>
 
       <Dialog
-        open={cancelOpen}
-        onClose={() => setCancelOpen(false)}
+        open={Boolean(invitationToCancel)}
+        onClose={() => setInvitationToCancel(null)}
         title="Cancel Pending Invitation"
-        description="Withdraw a pending organization invitation by recipient email."
+        description="Withdraw this pending organization invitation."
       >
-        <form
-          onSubmit={cancelForm.handleSubmit((values) => cancelMutation.mutate(values))}
-          className="space-y-4"
-        >
-          <div>
-            <Label htmlFor="cancel-invite-email">Email</Label>
-            <Input
-              id="cancel-invite-email"
-              type="email"
-              placeholder="teammate@company.com"
-              hasError={Boolean(cancelForm.formState.errors.email)}
-              {...cancelForm.register("email")}
-            />
-            {cancelForm.formState.errors.email ? (
-              <p className="mt-1 text-xs text-[var(--danger-text)]">
-                {cancelForm.formState.errors.email.message}
-              </p>
-            ) : null}
-          </div>
-
-          <div className="flex justify-end gap-2 pt-1">
-            <Button onClick={() => setCancelOpen(false)}>Close</Button>
-            <Button type="submit" variant="primary" disabled={cancelMutation.isPending}>
-              {cancelMutation.isPending ? "Cancelling..." : "Cancel Invitation"}
-            </Button>
-          </div>
-        </form>
+        <p className="break-all text-sm">{invitationToCancel?.recipientEmail}</p>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button onClick={() => setInvitationToCancel(null)}>Close</Button>
+          <Button variant="primary" disabled={cancelMutation.isPending} onClick={() => {
+            if (!invitationToCancel) return;
+            if (invitationStatus(invitationToCancel) !== "PENDING") {
+              setInvitationToCancel(null);
+              void invitationsQuery.refetch();
+              return;
+            }
+            cancelMutation.mutate(invitationToCancel.recipientEmail);
+          }}>
+            {cancelMutation.isPending ? "Cancelling..." : "Cancel Invitation"}
+          </Button>
+        </div>
       </Dialog>
 
       <Dialog

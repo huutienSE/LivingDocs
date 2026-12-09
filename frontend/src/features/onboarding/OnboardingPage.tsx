@@ -25,7 +25,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatDateTime, statusTone } from "@/lib/format";
+import { formatDateTime, formatStatusLabel, statusTone } from "@/lib/format";
 
 /**
  * Post-login onboarding panel displaying account assignment status and pending organization invitations.
@@ -220,7 +220,9 @@ export function OnboardingPage() {
                         <CopyableId value={invitation.tenantId} />
                       </TableCell>
                       <TableCell>
-                        <Lozenge tone={statusTone(invitation.status)}>{invitation.status}</Lozenge>
+                        <Lozenge tone={statusTone(invitation.status)}>
+                          {formatStatusLabel(invitation.status)}
+                        </Lozenge>
                       </TableCell>
                       <TableCell className="text-[var(--text-secondary)]">
                         {formatDateTime(invitation.expiresAt)}

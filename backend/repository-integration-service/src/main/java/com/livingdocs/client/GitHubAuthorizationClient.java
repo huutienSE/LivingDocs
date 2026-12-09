@@ -295,5 +295,182 @@ public class GitHubAuthorizationClient implements AutoCloseable {
     }
     private static GitHubAuthorizationException unavailable() { return failure(GitHubAuthorizationError.GITHUB_AUTHORIZATION_UNAVAILABLE); }
     private static GitHubAuthorizationException failure(GitHubAuthorizationError error) { return new GitHubAuthorizationException(error); }
+
+    /** Proves repository-scoped installation token access and exact immutable ID match for API-047 (D03). */
+    public ScopedRepositoryProof verifyScopedRepositoryAccess(String appJwt, String installationId, String githubRepositoryId,
+                                                              String correlation, Duration budget, int maxTransientRetries) {
+        validateInstallationId(installationId);
+        validateInstallationId(githubRepositoryId);
+        long repoId = Long.parseLong(githubRepositoryId);
+        Duration effectiveBudget = clampTimeout(budget, Duration.ofMillis(2500));
+        int retries = Math.max(0, Math.min(3, maxTransientRetries));
+
+        String tokenPayload;
+        try {
+            tokenPayload = json.writeValueAsString(java.util.Map.of(
+                    "repository_ids", java.util.List.of(repoId),
+                    "permissions", java.util.Map.of("contents", "read", "pull_requests", "read")));
+        } catch (RuntimeException ex) {
+            throw new com.livingdocs.exception.RepositoryConnectionException(
+                    com.livingdocs.model.RepositoryConnectionError.GITHUB_VERIFICATION_UNAVAILABLE);
+        }
+
+        JsonNode tokenBody = executeScopedGitHubCall(
+                () -> java.net.http.HttpRequest.newBuilder(origin(true).resolve("/app/installations/" + installationId + "/access_tokens"))
+                        .header("Authorization", "Bearer " + appJwt)
+                        .header("Accept", "application/vnd.github+json")
+                        .header("X-GitHub-Api-Version", "2026-03-10")
+                        .header("User-Agent", "LivingDocs-S02")
+                        .header("Content-Type", "application/json")
+                        .header("X-Correlation-ID", correlation)
+                        .POST(java.net.http.HttpRequest.BodyPublishers.ofString(tokenPayload, StandardCharsets.UTF_8)),
+                201, effectiveBudget, retries, true);
+
+        JsonNode permissions = tokenBody.path("permissions");
+        if (!permissions.isObject()
+                || !"read".equals(permissions.path("contents").asString(""))
+                || !"read".equals(permissions.path("pull_requests").asString(""))
+                || permissions.properties().stream().anyMatch(entry ->
+                        (!java.util.Set.of("contents", "pull_requests", "metadata").contains(entry.getKey()))
+                                || !"read".equals(entry.getValue().asString("")))) {
+            throw new com.livingdocs.exception.RepositoryConnectionException(
+                    com.livingdocs.model.RepositoryConnectionError.GITHUB_INSUFFICIENT_PERMISSIONS);
+        }
+        String installationToken = tokenBody.path("token").asString("");
+        if (installationToken.isBlank() || !installationToken.matches("[A-Za-z0-9._~+/-]+=*")) {
+            throw repoVerificationUnavailable();
+        }
+        try {
+            Instant expiresAt = Instant.parse(tokenBody.path("expires_at").asString(""));
+            if (!Instant.now().isBefore(expiresAt)) {
+                throw repoVerificationUnavailable();
+            }
+        } catch (RuntimeException ex) {
+            throw repoVerificationUnavailable();
+        }
+
+        JsonNode reposBody = executeScopedGitHubCall(
+                () -> java.net.http.HttpRequest.newBuilder(origin(true).resolve("/installation/repositories?per_page=2"))
+                        .header("Authorization", "Bearer " + installationToken)
+                        .header("Accept", "application/vnd.github+json")
+                        .header("X-GitHub-Api-Version", "2026-03-10")
+                        .header("User-Agent", "LivingDocs-S02")
+                        .header("X-Correlation-ID", correlation)
+                        .GET(),
+                200, effectiveBudget, retries, true);
+
+        JsonNode repos = reposBody.path("repositories");
+        if (!reposBody.path("total_count").isIntegralNumber()
+                || reposBody.path("total_count").asLong() != 1
+                || !repos.isArray()
+                || repos.size() != 1) {
+            throw repoVerificationUnavailable();
+        }
+        JsonNode repo = repos.get(0);
+        String returnedId;
+        try {
+            returnedId = positiveId(repo.path("id"));
+        } catch (GitHubAuthorizationException ex) {
+            throw repoVerificationUnavailable();
+        }
+        if (!githubRepositoryId.equals(returnedId)) {
+            throw new com.livingdocs.exception.RepositoryConnectionException(
+                    com.livingdocs.model.RepositoryConnectionError.REPOSITORY_IDENTITY_MISMATCH);
+        }
+        String fullName;
+        try {
+            fullName = text(repo.path("full_name"), 300);
+        } catch (GitHubAuthorizationException ex) {
+            throw repoVerificationUnavailable();
+        }
+        if (fullName.length() < 3 || fullName.split("/", -1).length != 2
+                || fullName.startsWith("/") || fullName.endsWith("/")) {
+            throw repoVerificationUnavailable();
+        }
+        JsonNode defaultBranchNode = repo.path("default_branch");
+        String defaultBranch = null;
+        if (!defaultBranchNode.isMissingNode() && !defaultBranchNode.isNull()) {
+            try {
+                defaultBranch = text(defaultBranchNode, 255);
+            } catch (GitHubAuthorizationException ex) {
+                throw repoVerificationUnavailable();
+            }
+        }
+        return new ScopedRepositoryProof(returnedId, fullName, defaultBranch);
+    }
+
+    private JsonNode executeScopedGitHubCall(java.util.function.Supplier<java.net.http.HttpRequest.Builder> requestSupplier,
+                                             int expectedStatus, Duration budget, int maxRetries, boolean mapPermissionDenied) {
+        for (int attempt = 0; attempt <= maxRetries; attempt++) {
+            try {
+                com.livingdocs.model.GitHubAuthorizationDeadline.check();
+                return io.call(budget, GitHubAuthorizationError.GITHUB_AUTHORIZATION_UNAVAILABLE, () -> {
+                    Duration perAttempt = Duration.ofNanos(Math.max(1_000_000L,
+                            com.livingdocs.model.GitHubAuthorizationDeadline.bound(budget)));
+                    try {
+                        var response = transport.send(requestSupplier.get().timeout(perAttempt).build(),
+                                java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+                        int status = response.statusCode();
+                        if (mapPermissionDenied && (status == 403 || status == 422)) {
+                            throw new com.livingdocs.exception.RepositoryConnectionException(
+                                    com.livingdocs.model.RepositoryConnectionError.GITHUB_INSUFFICIENT_PERMISSIONS);
+                        }
+                        if (status == 502 || status == 503 || status == 504) {
+                            throw new TransientGitHubException();
+                        }
+                        if (status != expectedStatus) {
+                            throw repoVerificationUnavailable();
+                        }
+                        String contentType = response.headers().firstValue("Content-Type").orElse("").split(";", 2)[0].trim();
+                        MediaType parsed = contentType.isEmpty() ? null : MediaType.parseMediaType(contentType);
+                        if (parsed == null || !"application".equals(parsed.getType())
+                                || !("json".equals(parsed.getSubtype()) || parsed.getSubtype().endsWith("+json"))) {
+                            throw repoVerificationUnavailable();
+                        }
+                        byte[] bytes = response.body();
+                        if (bytes == null || bytes.length > 1024 * 1024) {
+                            throw repoVerificationUnavailable();
+                        }
+                        JsonNode node = json.readTree(bytes);
+                        if (node == null || !node.isObject()) {
+                            throw repoVerificationUnavailable();
+                        }
+                        return node;
+                    } catch (java.io.IOException ex) {
+                        throw new TransientGitHubException();
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        throw new TransientGitHubException();
+                    } catch (tools.jackson.core.JacksonException | IllegalArgumentException ex) {
+                        throw repoVerificationUnavailable();
+                    }
+                });
+            } catch (TransientGitHubException transientFailure) {
+                if (attempt == maxRetries) {
+                    throw repoVerificationUnavailable();
+                }
+            } catch (GitHubAuthorizationException ex) {
+                throw repoVerificationUnavailable();
+            }
+        }
+        throw repoVerificationUnavailable();
+    }
+
+    private static com.livingdocs.exception.RepositoryConnectionException repoVerificationUnavailable() {
+        return new com.livingdocs.exception.RepositoryConnectionException(
+                com.livingdocs.model.RepositoryConnectionError.GITHUB_VERIFICATION_UNAVAILABLE);
+    }
+
+    private static final class TransientGitHubException extends RuntimeException {
+    }
+
+    @lombok.Getter
+    @lombok.RequiredArgsConstructor
+    public static final class ScopedRepositoryProof {
+        private final String externalRepoId;
+        private final String fullName;
+        private final String defaultBranch;
+    }
+
     @Override public void close() { transport.shutdownNow(); }
 }

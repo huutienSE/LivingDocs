@@ -14,6 +14,7 @@ import com.livingdocs.identity.service.AuthorityScopeVerifier;
 import com.livingdocs.identity.service.TenantInvitationService;
 import com.livingdocs.identity.service.TenantMembershipOperations;
 import com.livingdocs.identity.dto.response.TenantInvitationResponse;
+import com.livingdocs.identity.dto.response.OwnerInvitationPageResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -36,6 +37,16 @@ public class TenantInvitationServiceImpl implements TenantInvitationService {
     private final IdentityRepository identities;
     @Value("${livingdocs.invitation.ttl:7d}")
     private Duration ttl;
+
+    @Override
+    public OwnerInvitationPageResponse listForOwner(UUID actor, UUID tenantId, int page, int size) {
+        if (page < 0 || size < 1 || size > 100) throw new IllegalArgumentException("Invalid pagination");
+        return tenantContext.readInTenantForActor(actor, tenantId, () -> {
+            try { scope.requireTenantOwner(tenantId, actor, false); }
+            catch (IllegalArgumentException ex) { throw new AuthorityException("TENANT_OWNER_REQUIRED"); }
+            return invitations.listForOwner(tenantId, page, size);
+        });
+    }
 
     @Override
     public void invite(UUID actor, UUID tenantId, String email) {

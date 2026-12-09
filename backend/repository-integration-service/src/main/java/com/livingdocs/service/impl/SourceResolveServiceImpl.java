@@ -49,16 +49,22 @@ public class SourceResolveServiceImpl implements SourceResolveService {
                 new SourceRequestExecutor(new SourceRequestProperties(SourceRequestProperties.DEFAULT_TIMEOUT), 10));
     }
 
+    //Xác định phiên bản mã nguồn hiện hành của một PR hoặc Branch
+    //- Kiểm tra yêu cầu hợp lệ.
+    // - Gọi resolveWithinBudget() để xác minh nguồn và ghi nhận trạng thái.
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public SourceResolveResult resolve(SourceScope scope, SourceResolveRequest request) {
-        Objects.requireNonNull(scope);
+        // Kiểm tra thông tin repository, PR/Branch và SHA trước khi truy vấn GitHub.
+        // Nếu dữ liệu không hợp lệ thì dừng xử lý, không gọi GitHub hoặc ghi database.
+        Objects.requireNonNull(scope); // phạm vi quyền mà s01 cấp được gọi
         Objects.requireNonNull(request);
         if (request.repositoryConnectionId() == null || request.targetKind() == null
                 || !request.targetKind().isValidRef(request.targetRef())
                 || (request.explicitSha() != null && !validSha(request.explicitSha()))) {
             return result(scope, request, ValidationReason.INVALID_REQUEST, null, null);
         }
+
         try {
             return requests.execute(() -> resolveWithinBudget(scope, request));
         } catch (SourceApiException failure) {
@@ -69,6 +75,11 @@ public class SourceResolveServiceImpl implements SourceResolveService {
         }
     }
 
+    // * 1. Đọc HEAD hiện tại của PR/Branch từ GitHub.
+    // * 2. Kiểm tra repository connection, quyền và cấu hình nguồn.
+    // * 3. Xác minh commit thuộc đúng repository GitHub.
+    // * 4. Ghi observation vào PostgreSQL, kiểm soát cập nhật đồng thời.
+    // * 5. Đối chiếu SHA yêu cầu với HEAD đã ghi nhận.
     private SourceResolveResult resolveWithinBudget(SourceScope scope, SourceResolveRequest request) {
         try {
             // API-069 tra cấu hình hiện hành từ S02 cùng lúc đọc phiên bản quan sát.
@@ -108,7 +119,8 @@ public class SourceResolveServiceImpl implements SourceResolveService {
             }
             var target = new SourceTargetKey(scope, request.repositoryConnectionId(), request.targetKind(), request.targetRef());
             Observation observation = absent ? Observation.absent() : Observation.present(
-                    Long.toString(commit.getSourceRepositoryId()), commit.getSha().toLowerCase(Locale.ROOT));
+                    Long.toString(commit.getSourceRepositoryId()), commit.getSha().toLowerCase(Locale.ROOT),
+                    commit.getBaseRef(), commit.getBaseSha());
             SourceRequestDeadline.check();
             var written = observations.writeObservation(target, authorityId, configRevision,
                     read.getObservationVersion(), observation, scope.serviceTokenExpiresAt());
@@ -163,6 +175,9 @@ public class SourceResolveServiceImpl implements SourceResolveService {
                                                SourceTargetHeadEntity head, String configRevision) {
         return new SourceResolveResult(scope, request.repositoryConnectionId(), request.targetKind(), request.targetRef(),
                 reason, head == null ? null : head.getHeadSha(), configRevision,
-                head == null ? null : Long.toString(head.getSourceRevision()));
+                head == null ? null : Long.toString(head.getSourceRevision()),
+                head == null ? null : head.getTargetGeneration(),
+                head == null ? null : head.getSourceRepositoryId(),
+                head == null ? null : head.getBaseRef(), head == null ? null : head.getBaseSha());
     }
 }

@@ -42,6 +42,8 @@ services:
       JWT_PUBLIC_KEY_PATH: /run/secrets/s01_jwt_public.pem
       JWT_PREVIOUS_PUBLIC_KEY_PATH: ${S01_PREVIOUS_PUBLIC_KEY_PATH:-}
       LOGIN_RATE_LIMIT_PEPPER_PATH: /run/secrets/s01_login_rate_pepper
+      S01_SESSION_ALLOWED_ORIGINS: ${S01_SESSION_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:8080}
+      S01_SESSION_COOKIE_SECURE: ${S01_SESSION_COOKIE_SECURE:-false}
       S01_WORKLOAD_REGISTRY_PATH: /run/secrets/s01_workloads.json
       S01_INTERNAL_ALLOW_INSECURE_TRANSPORT: "true"
       S02_BINDING_BASE_URL: ${S02_BINDING_BASE_URL:-http://repository-integration-service:8082}

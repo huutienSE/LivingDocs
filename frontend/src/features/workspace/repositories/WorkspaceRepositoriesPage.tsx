@@ -4,7 +4,7 @@ import { Plus, RefreshCw } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { formatGrantReason } from "@/api/authApi";
 import { describeError } from "@/api/client/problem";
-import { isAuthzErrorRequiringRefresh, queryKeys } from "@/api/queryKeys";
+import { invalidateGrantLists, isAuthzErrorRequiringRefresh, queryKeys } from "@/api/queryKeys";
 import {
   listRepositoryGrants,
   revokeRepositoryGrant,
@@ -28,7 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { RequestGrantDialog } from "@/features/grants/RequestGrantDialog";
-import { shortId, statusTone } from "@/lib/format";
+import { formatStatusLabel, shortId, statusTone } from "@/lib/format";
 
 /**
  * Workspace Repositories view for tracking repository grant verification and submitting new requests.
@@ -61,9 +61,7 @@ export function WorkspaceRepositoriesPage() {
     onSuccess: async () => {
       setGrantToRevoke(null);
       await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.workspaceGrants(tenantId, workspaceId),
-        }),
+        invalidateGrantLists(queryClient, tenantId, workspaceId),
         refreshAccessContext(),
       ]);
       setActionAlert({
@@ -76,9 +74,7 @@ export function WorkspaceRepositoriesPage() {
       if (isAuthzErrorRequiringRefresh(error)) {
         await refreshAccessContext();
       }
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.workspaceGrants(tenantId, workspaceId),
-      });
+      await invalidateGrantLists(queryClient, tenantId, workspaceId);
       setActionAlert({
         variant: "danger",
         message: describeError(error),
@@ -98,7 +94,7 @@ export function WorkspaceRepositoriesPage() {
   const canRequestGrant = isTenantOwner || isTechnicalLead;
 
   const grants = grantsQuery.data ?? [];
-  const inferredWorkspaceMembershipId = grants[0]?.workspaceMembershipId ?? null;
+  const inferredWorkspaceMembershipId = workspaceGrant?.workspaceMembershipId ?? null;
 
   return (
     <div>
@@ -160,13 +156,6 @@ export function WorkspaceRepositoriesPage() {
               ? "Submit a repository access request so an organization owner can verify it."
               : "Ask a Technical Lead or Organization Owner to request access for this workspace."
           }
-          action={
-            canRequestGrant ? (
-              <Button variant="primary" size="sm" onClick={() => setRequestOpen(true)}>
-                Request Access
-              </Button>
-            ) : undefined
-          }
         />
       ) : (
         <Table>
@@ -188,10 +177,10 @@ export function WorkspaceRepositoriesPage() {
                   ? "danger"
                   : "pending";
               const accessLabel = grant.effective
-                ? "ENABLED"
+                ? "Enabled"
                 : grant.status === "REVOKED"
-                  ? "DISABLED"
-                  : "PENDING";
+                  ? "Disabled"
+                  : "Pending";
 
               return (
                 <TableRow key={grant.grantId}>
@@ -199,11 +188,13 @@ export function WorkspaceRepositoriesPage() {
                     <CopyableId value={grant.repositoryConnectionId} />
                   </TableCell>
                   <TableCell>
-                    <Lozenge tone={statusTone(grant.status)}>{grant.status}</Lozenge>
+                    <Lozenge tone={statusTone(grant.status)}>
+                      {formatStatusLabel(grant.status)}
+                    </Lozenge>
                   </TableCell>
                   <TableCell>
                     <Lozenge tone={statusTone(grant.verificationStatus)}>
-                      {grant.verificationStatus}
+                      {formatStatusLabel(grant.verificationStatus)}
                     </Lozenge>
                   </TableCell>
                   <TableCell>

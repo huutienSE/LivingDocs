@@ -38,6 +38,23 @@ export function formatDateTime(iso: string | null | undefined): string {
   }).format(date);
 }
 
+const statusLabels: Record<string, string> = {
+  ACCEPTED: "Accepted",
+  ACTIVE: "Active",
+  ARCHIVED: "Archived",
+  CANCELLED: "Cancelled",
+  ENDED: "Ended",
+  EXPIRED: "Expired",
+  PENDING: "Pending",
+  REJECTED: "Rejected",
+  REVOKED: "Revoked",
+  VERIFIED: "Verified",
+};
+
+export function formatStatusLabel(status: string): string {
+  return statusLabels[status] ?? "Unknown";
+}
+
 /**
  * Returns the UTF-8 byte length of a string for backend byte-budget validation.
  */

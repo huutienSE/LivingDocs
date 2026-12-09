@@ -1,17 +1,20 @@
 package com.livingdocs.identity.service.impl;
 
 import com.livingdocs.identity.dto.response.AccessContextResponse;
+import com.livingdocs.identity.entity.Identity;
 import com.livingdocs.identity.entity.RepositoryGrant;
 import com.livingdocs.identity.entity.RolePermission;
 import com.livingdocs.identity.entity.WorkspaceMembership;
 import com.livingdocs.identity.entity.WorkspaceRoleAssignment;
 import com.livingdocs.identity.exception.AuthorityException;
 import com.livingdocs.identity.repository.RepositoryGrantRepository;
+import com.livingdocs.identity.repository.IdentityRepository;
 import com.livingdocs.identity.repository.RolePermissionRepository;
 import com.livingdocs.identity.repository.TenantMembershipRepository;
 import com.livingdocs.identity.repository.TenantRepository;
 import com.livingdocs.identity.repository.TenantRoleAssignmentRepository;
 import com.livingdocs.identity.repository.WorkspaceMembershipRepository;
+import com.livingdocs.identity.repository.WorkspaceRepository;
 import com.livingdocs.identity.repository.WorkspaceRoleAssignmentRepository;
 import com.livingdocs.identity.security.TenantContext;
 import com.livingdocs.identity.service.AccessContextService;
@@ -33,6 +36,8 @@ import org.springframework.stereotype.Service;
 public class AccessContextServiceImpl implements AccessContextService {
     private final TenantContext context;
     private final TenantRepository tenants;
+    private final IdentityRepository identities;
+    private final WorkspaceRepository workspaceRepository;
     private final TenantMembershipRepository tenantMemberships;
     private final TenantRoleAssignmentRepository tenantRoles;
     private final WorkspaceMembershipRepository workspaceMemberships;
@@ -48,11 +53,14 @@ public class AccessContextServiceImpl implements AccessContextService {
     @Override
     public AccessContextResponse current(UUID verifiedIdentityId) {
         UUID tenantId = context.currentTenant(verifiedIdentityId);
+        String email = context.readForIdentity(verifiedIdentityId, () -> identities.findById(verifiedIdentityId)
+                .map(Identity::getEmail).orElseThrow(() -> new AuthorityException("IDENTITY_INACTIVE")));
         if (tenantId == null) {
-            return new AccessContextResponse(verifiedIdentityId, null, 0, Instant.now(),
+            return new AccessContextResponse(verifiedIdentityId, email, null, null, 0, Instant.now(),
                     List.of(), List.of(), List.of());
         }
-        Loaded loaded = context.readInTenant(tenantId, () -> load(verifiedIdentityId, tenantId));
+        Loaded loaded = context.readInTenantForActor(verifiedIdentityId, tenantId,
+                () -> load(verifiedIdentityId, email, tenantId));
         List<AccessContextResponse.WorkspaceGrant> workspaces = new ArrayList<>();
         for (var workspace : loaded.response().getWorkspaceGrants()) {
             List<UUID> effectiveIds = new ArrayList<>();
@@ -83,6 +91,7 @@ public class AccessContextServiceImpl implements AccessContextService {
                     ? workspace.getPermissions().stream().filter(p -> !p.startsWith("DOCUMENT_")).toList()
                     : workspace.getPermissions();
             workspaces.add(new AccessContextResponse.WorkspaceGrant(workspace.getWorkspaceId(),
+                    workspace.getWorkspaceName(), workspace.getWorkspaceMembershipId(),
                     workspace.getRoles(), visiblePermissions, effectiveIds.stream().distinct().toList(), states));
         }
         AccessContextResponse base = loaded.response();
@@ -90,18 +99,19 @@ public class AccessContextServiceImpl implements AccessContextService {
                 tenants.findById(tenantId).map(t -> t.getAuthzRevision()).orElse(null));
         if (!java.util.Objects.equals(base.getAuthzRevision(), latestRevision)) {
             workspaces = workspaces.stream().map(w -> new AccessContextResponse.WorkspaceGrant(
-                    w.getWorkspaceId(), w.getRoles(),
+                    w.getWorkspaceId(), w.getWorkspaceName(), w.getWorkspaceMembershipId(), w.getRoles(),
                     w.getPermissions().stream().filter(p -> !p.startsWith("DOCUMENT_")).toList(), List.of(),
                     w.getRepositoryGrantStatuses().stream().map(s ->
                             new AccessContextResponse.RepositoryGrantStatus(s.getGrantId(),
                                     s.getRepositoryConnectionId(), s.getStatus(), s.getVerificationStatus(),
                                     false, "BINDING_UNVERIFIED")).toList())).toList();
         }
-        return new AccessContextResponse(base.getIdentityId(), base.getTenantId(), base.getAuthzRevision(),
+        return new AccessContextResponse(base.getIdentityId(), base.getEmail(), base.getTenantId(),
+                base.getTenantName(), base.getAuthzRevision(),
                 base.getEvaluatedAt(), base.getTenantRoles(), base.getTenantPermissions(), workspaces);
     }
 
-    private Loaded load(UUID identityId, UUID tenantId) {
+    private Loaded load(UUID identityId, String email, UUID tenantId) {
 
         // kiem tra tenant ACTIVE,
         // INACTIVE --> THROW AuthorityException
@@ -132,9 +142,17 @@ public class AccessContextServiceImpl implements AccessContextService {
 
         List<WorkspaceMembership> active = workspaceMemberships.findActiveForIdentity(tenantId, identityId);
         if (active.isEmpty()) {
-            return new Loaded(new AccessContextResponse(identityId, tenantId, tenant.getAuthzRevision(), Instant.now(),
+            return new Loaded(new AccessContextResponse(identityId, email, tenantId, tenant.getName(),
+                    tenant.getAuthzRevision(), Instant.now(),
                     tenantRoleCodes, List.copyOf(tenantPermissions), List.of()), List.of());
         }
+        Map<UUID, String> workspaceNames = new HashMap<>();
+        workspaceRepository.findAllById(active.stream().map(WorkspaceMembership::getWorkspaceId).toList())
+                .forEach(workspace -> {
+                    if (tenantId.equals(workspace.getTenantId()) && "ACTIVE".equals(workspace.getStatus())) {
+                        workspaceNames.put(workspace.getWorkspaceId(), workspace.getName());
+                    }
+                });
         Set<UUID> memberIds = active.stream().map(WorkspaceMembership::getWorkspaceMembershipId)
                 .collect(java.util.stream.Collectors.toSet());
         Map<UUID, Set<String>> rolesByMember = new HashMap<>();
@@ -161,12 +179,16 @@ public class AccessContextServiceImpl implements AccessContextService {
             if (!permissions.contains("WORKSPACE_VIEW")) {
                 continue;
             }
+            String workspaceName = workspaceNames.get(member.getWorkspaceId());
+            if (workspaceName == null) throw new AuthorityException("WORKSPACE_INACTIVE");
             grants.add(new AccessContextResponse.WorkspaceGrant(member.getWorkspaceId(),
+                    workspaceName, memberId,
                     List.copyOf(roles), List.copyOf(permissions),
                     List.of()));
         }
         grants.sort(Comparator.comparing(g -> g.getWorkspaceId().toString()));
-        return new Loaded(new AccessContextResponse(identityId, tenantId, tenant.getAuthzRevision(), Instant.now(),
+        return new Loaded(new AccessContextResponse(identityId, email, tenantId, tenant.getName(),
+                tenant.getAuthzRevision(), Instant.now(),
                 tenantRoleCodes, List.copyOf(tenantPermissions), List.copyOf(grants)), candidateGrants);
     }
 

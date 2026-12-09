@@ -270,12 +270,23 @@ class SourceHttpTests {
             var expected = declared.path("paths").path(path).path("post");
             assertEquals(expected.path("operationId"), actual.path("operationId"));
             assertEquals(expected.path("requestBody").path("required"), actual.path("requestBody").path("required"));
+            var actualExample = actual.path("requestBody").path("content").path("application/json").path("example");
+            if (actualExample.isTextual()) actualExample = json.readTree(actualExample.asString());
+            assertEquals(expected.path("requestBody").path("content").path("application/json").path("example"),
+                    actualExample, operation + ": request example");
             assertEquals(expected.path("security"), actual.path("security"));
             for (String code : List.of("200", "400", "401", "403", "404", "405", "406", "409", "413", "415", "500", "503")) {
                 assertEquals(expected.path("responses").path(code).path("content"), actual.path("responses").path(code).path("content"), operation + ": " + code);
                 assertEquals(expected.path("responses").path(code).path("headers"), actual.path("responses").path(code).path("headers"), operation + ": headers " + code);
             }
         }
+        var contentOperation = runtime.path("paths").path("/internal/v1/source/content").path("post");
+        var declaredContent = declared.path("paths").path("/internal/v1/source/content").path("post");
+        assertEquals(declaredContent.path("operationId"), contentOperation.path("operationId"));
+        var contentExample = contentOperation.path("requestBody").path("content").path("application/json").path("example");
+        if (contentExample.isTextual()) contentExample = json.readTree(contentExample.asString());
+        assertEquals(declaredContent.path("requestBody").path("content").path("application/json").path("example"),
+                contentExample, "content: request example");
         for (String name : List.of("SourceResolveRequest", "SourceValidationRequest", "SourceSnapshotView", "SourceValidationReceipt",
                 "SuccessResponseSourceSnapshotView", "SuccessResponseSourceValidationReceipt", "Problem")) {
             var actual = runtime.path("components").path("schemas").path(name);

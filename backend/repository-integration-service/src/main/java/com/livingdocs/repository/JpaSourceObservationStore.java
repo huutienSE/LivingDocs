@@ -35,17 +35,26 @@ public class JpaSourceObservationStore {
     private static final String INSERT_HEAD = """
             insert into repository.source_target_heads
                 (tenant_id, workspace_id, repository_connection_id, target_kind, target_ref, authority_repository_id,
-                 head_state, source_repository_id, head_sha, observation_version, source_revision)
-            values (:tenant, :workspace, :connection, :kind, :ref, :authority, :state, :source, :sha, 1, 1)
+                 head_state, source_repository_id, head_sha, observation_version, source_revision,
+                 target_generation, base_ref, base_sha, config_revision)
+            values (:tenant, :workspace, :connection, :kind, :ref, :authority, :state, :source, :sha, 1, 1,
+                    1, :baseRef, :baseSha, :config)
             on conflict on constraint pk_source_target_heads do nothing
             """;
     private static final String UPDATE_HEAD = """
             update repository.source_target_heads set
                 source_revision = source_revision + case
                     when head_state is distinct from :state or source_repository_id is distinct from :source
-                        or head_sha is distinct from :sha then 1 else 0 end,
+                        or head_sha is distinct from :sha or base_ref is distinct from :baseRef
+                        or base_sha is distinct from :baseSha then 1 else 0 end,
+                target_generation = target_generation + case
+                    when head_state is distinct from :state or source_repository_id is distinct from :source
+                        or head_sha is distinct from :sha or base_ref is distinct from :baseRef
+                        or base_sha is distinct from :baseSha or config_revision is distinct from :config
+                    then 1 else 0 end,
                 observation_version = observation_version + 1,
                 head_state = :state, source_repository_id = :source, head_sha = :sha,
+                base_ref = :baseRef, base_sha = :baseSha, config_revision = :config,
                 observed_at = statement_timestamp()
             where authority_repository_id = :authority and observation_version = :expected and
             """ + TARGET_KEY;
@@ -63,7 +72,7 @@ public class JpaSourceObservationStore {
         Objects.requireNonNull(observation);
         SourceScope.requireActiveIdentity(identityExpiresAt, Clock.systemUTC());
         SourceRequestDeadline.check();
-        Outcome access = lockAndCheckTarget(target, authorityId, expectedConfigRevision);
+        Outcome access = lockAndCheckTarget(target, authorityId, expectedConfigRevision, observation);
         SourceScope.requireActiveIdentity(identityExpiresAt, Clock.systemUTC());
         if (access != Outcome.ACCEPTED) {
             return rejected(access);
@@ -74,7 +83,10 @@ public class JpaSourceObservationStore {
                 .setParameter("authority", authorityId)
                 .setParameter("state", observation.state.name())
                 .setParameter("source", observation.sourceRepositoryId)
-                .setParameter("sha", observation.sha);
+                .setParameter("sha", observation.sha)
+                .setParameter("baseRef", observation.baseRef)
+                .setParameter("baseSha", observation.baseSha)
+                .setParameter("config", expectedConfigRevision);
         if (expectedVersion != 0) {
             mutation.setParameter("expected", expectedVersion);
         }
@@ -91,7 +103,8 @@ public class JpaSourceObservationStore {
         return new WriteResult(Outcome.ACCEPTED, head);
     }
 
-    private Outcome lockAndCheckTarget(SourceTargetKey target, String authorityId, String expectedConfigRevision) {
+    private Outcome lockAndCheckTarget(SourceTargetKey target, String authorityId, String expectedConfigRevision,
+                                       Observation observation) {
         Objects.requireNonNull(authorityId);
         Objects.requireNonNull(expectedConfigRevision);
         connections.bindTenant(target.getTenantId());
@@ -131,6 +144,13 @@ public class JpaSourceObservationStore {
         if (!current.isAllowed()) {
             return Outcome.UNKNOWN_REF;
         }
+        if (target.getTargetKind() == com.livingdocs.model.TargetKind.PR && observation.baseRef != null
+                && !connections.findForWrite(new SourceTargetKey(
+                        new SourceScope(target.getTenantId(), target.getWorkspaceId()),
+                        target.getRepositoryConnectionId(), com.livingdocs.model.TargetKind.BRANCH,
+                        observation.baseRef)).map(JpaConnectionLookup.TargetContext::isAllowed).orElse(false)) {
+            return Outcome.UNKNOWN_REF;
+        }
         return authorityId.equals(current.getExternalRepoId()) ? Outcome.ACCEPTED : Outcome.CONFIG_CHANGED;
     }
 
@@ -168,13 +188,20 @@ public class JpaSourceObservationStore {
         private final SourceTargetHeadEntity.HeadState state;
         private final String sourceRepositoryId;
         private final String sha;
+        private final String baseRef;
+        private final String baseSha;
         public static Observation present(String sourceRepositoryId, String sha) {
             return new Observation(SourceTargetHeadEntity.HeadState.PRESENT, Objects.requireNonNull(sourceRepositoryId),
-                    Objects.requireNonNull(sha));
+                    Objects.requireNonNull(sha), null, null);
+        }
+
+        public static Observation present(String sourceRepositoryId, String sha, String baseRef, String baseSha) {
+            return new Observation(SourceTargetHeadEntity.HeadState.PRESENT, Objects.requireNonNull(sourceRepositoryId),
+                    Objects.requireNonNull(sha), baseRef, baseSha);
         }
 
         public static Observation absent() {
-            return new Observation(SourceTargetHeadEntity.HeadState.ABSENT, null, null);
+            return new Observation(SourceTargetHeadEntity.HeadState.ABSENT, null, null, null, null);
         }
     }
 }
