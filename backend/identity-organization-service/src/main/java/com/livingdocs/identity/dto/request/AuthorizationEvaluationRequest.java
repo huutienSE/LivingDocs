@@ -9,11 +9,12 @@ import lombok.Setter;
 
 @Getter @Setter @NoArgsConstructor
 public class AuthorizationEvaluationRequest {
-    @NotNull @Schema(allowableValues = {"REPOSITORY_CONNECT", "DOCUMENT_AUTHOR",
+    @NotNull @Schema(allowableValues = {"REPOSITORY_CONNECT", "TRACKED_BRANCH_READ",
+            "TRACKED_BRANCH_CONFIGURE", "DOCUMENT_AUTHOR",
             "DOCUMENT_STAFF_REVIEW", "DOCUMENT_FINAL_APPROVE", "DOCUMENT_PUBLISH"})
     private String action;
     @NotNull private UUID tenantId;
     @NotNull private UUID workspaceId;
-    @Schema(description = "Omit for REPOSITORY_CONNECT; required for every DOCUMENT_* action")
+    @Schema(description = "Omit for REPOSITORY_CONNECT; required for tracked branch and DOCUMENT_* actions")
     private UUID repositoryConnectionId;
 }
