@@ -11,9 +11,55 @@ import org.springframework.security.oauth2.core.*;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.core.annotation.Order;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import java.util.List;
 
 @Configuration
 public class ReviewSecurityConfiguration {
+    @Bean("mappingServiceJwtDecoder")
+    JwtDecoder mappingServiceJwtDecoder(@Value("${livingdocs.security.issuer-uri:}") String issuer,
+                                        @Value("${livingdocs.security.jwk-set-uri:}") String jwks) {
+        if (issuer.isBlank() || jwks.isBlank()) {
+            return token -> { throw new BadJwtException("Service-token trust is not configured."); };
+        }
+        var decoder = NimbusJwtDecoder.withJwkSetUri(jwks).build();
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer),
+                jwt -> jwt.getExpiresAt() != null && jwt.getAudience().contains("livingdocs-s04-internal")
+                        && "service".equals(jwt.getClaimAsString("token_use"))
+                        ? OAuth2TokenValidatorResult.success()
+                        : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"))));
+        return decoder;
+    }
+
+    @Bean
+    @Order(1)
+    SecurityFilterChain mappingServiceChain(HttpSecurity http, ApiProblems problems,
+            @org.springframework.beans.factory.annotation.Qualifier("mappingServiceJwtDecoder") JwtDecoder decoder)
+            throws Exception {
+        return http.securityMatcher("/internal/v1/documents/source-links/lookup")
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(a -> a.anyRequest().hasAuthority("document-mapping:lookup"))
+                .exceptionHandling(e -> e.authenticationEntryPoint((request, response, error) ->
+                        problems.write(request, response, ReviewErrorCode.UNAUTHENTICATED, "Service token required."))
+                        .accessDeniedHandler((request, response, error) -> problems.write(request, response,
+                                ReviewErrorCode.REVIEW_FORBIDDEN, "Service operation denied.")))
+                .oauth2ResourceServer(o -> o.jwt(j -> j.decoder(decoder).jwtAuthenticationConverter(jwt -> {
+                    if (!"workload:s03".equals(jwt.getSubject())
+                            || !"document-mapping:lookup".equals(jwt.getClaimAsString("operation"))
+                            || !"POST".equals(jwt.getClaimAsString("http_method"))
+                            || !"/internal/v1/documents/source-links/lookup".equals(jwt.getClaimAsString("http_path"))
+                            || jwt.hasClaim("action") || jwt.hasClaim("actor_token_sha256")) {
+                        throw new BadCredentialsException("Invalid mapping service identity");
+                    }
+                    return new JwtAuthenticationToken(jwt,
+                            List.of(new SimpleGrantedAuthority("document-mapping:lookup")));
+                }))).build();
+    }
+
     @Bean
     JwtDecoder jwtDecoder(@Value("${livingdocs.security.issuer-uri:}") String issuer,
                           @Value("${livingdocs.security.jwk-set-uri:}") String jwks,
@@ -40,7 +86,9 @@ public class ReviewSecurityConfiguration {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, ApiProblems problems) throws Exception {
+    @Order(2)
+    SecurityFilterChain securityFilterChain(HttpSecurity http, ApiProblems problems,
+            @org.springframework.beans.factory.annotation.Qualifier("jwtDecoder") JwtDecoder accessDecoder) throws Exception {
         var entryPoint = (AuthenticationEntryPoint) (request, response, exception) -> {
             response.setHeader("WWW-Authenticate", "Bearer");
             problems.write(request, response, ReviewErrorCode.UNAUTHENTICATED, "A valid access token is required.");
@@ -52,11 +100,13 @@ public class ReviewSecurityConfiguration {
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/workspaces/{workspaceId}/documents").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/documents/{documentId}/versions").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/documents/{documentId}", "/api/v1/documents/{documentId}/versions").authenticated()
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/documents/{documentId}/source-links").authenticated()
+                        .requestMatchers(org.springframework.http.HttpMethod.PUT, "/api/v1/documents/{documentId}/source-links").authenticated()
                         .requestMatchers("/api/v1/document-versions/**", "/api/v1/review-queue").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/approval-queue").authenticated()
                         .anyRequest().denyAll())
                 .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint).accessDeniedHandler((request, response, exception) ->
                         problems.write(request, response, ReviewErrorCode.REVIEW_FORBIDDEN, "Access denied.")))
-                .oauth2ResourceServer(o -> o.jwt(j -> {}).authenticationEntryPoint(entryPoint)).build();
+                .oauth2ResourceServer(o -> o.jwt(j -> j.decoder(accessDecoder)).authenticationEntryPoint(entryPoint)).build();
     }
 }

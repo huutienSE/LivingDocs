@@ -2,9 +2,12 @@ package com.livingdocs.config;
 
 import com.livingdocs.exception.GitHubAuthorizationProblems;
 import com.livingdocs.exception.GitHubAuthorizationException;
+import com.livingdocs.exception.RepositoryConnectionProblems;
 import com.livingdocs.client.GitHubAuthorizationIo;
 import com.livingdocs.model.GitHubAuthorizationError;
+import com.livingdocs.model.RepositoryConnectionError;
 import com.livingdocs.security.GitHubAuthorizationRequestFilter;
+import com.livingdocs.security.RepositoryConnectionRequestFilter;
 import java.time.*;
 import java.util.UUID;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -23,7 +26,7 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.web.client.RestTemplate;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(GitHubAuthorizationProperties.class)
+@EnableConfigurationProperties({GitHubAuthorizationProperties.class, RepositoryConnectionProperties.class})
 public class GitHubAuthorizationSecurityConfiguration {
     @Bean @Order(1)
     SecurityFilterChain githubAuthorizationSecurity(HttpSecurity http, GitHubAuthorizationProperties p,
@@ -50,6 +53,40 @@ public class GitHubAuthorizationSecurityConfiguration {
         http.addFilterAfter(new GitHubAuthorizationRequestFilter(problems,p,io), AuthorizationFilter.class);
         http.addFilterAfter(new com.livingdocs.security.GitHubAuthorizationContextRequestFilter(problems,p,io,false), AuthorizationFilter.class);
         http.addFilterBefore(new com.livingdocs.security.GitHubAuthorizationDeadlineFilter(problems), BearerTokenAuthenticationFilter.class);
+        return http.build();
+    }
+
+    @Bean @Order(2)
+    SecurityFilterChain repositoryConnectionSecurity(HttpSecurity http, GitHubAuthorizationProperties authProps,
+                                                     RepositoryConnectionProperties repoProps,
+                                                     RepositoryConnectionProblems problems,
+                                                     GitHubAuthorizationIo io) throws Exception {
+        var requestSecurityContext = new org.springframework.security.web.context.RequestAttributeSecurityContextRepository();
+        http.securityMatcher("/api/v1/workspaces/*/repository-connections")
+                .csrf(c -> c.disable()).requestCache(c -> c.disable())
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .securityContext(s -> s.securityContextRepository(requestSecurityContext))
+                .authorizeHttpRequests(a -> a.anyRequest().authenticated())
+                .exceptionHandling(e -> e
+                        .authenticationEntryPoint((r, s, x) -> problems.write(RepositoryConnectionError.UNAUTHENTICATED, r, s))
+                        .accessDeniedHandler((r, s, x) -> problems.write(RepositoryConnectionError.FORBIDDEN_SCOPE, r, s)))
+                .oauth2ResourceServer(o -> o.jwt(j -> j.decoder(userDecoder(authProps, io)))
+                        .withObjectPostProcessor(new org.springframework.security.config.ObjectPostProcessor<BearerTokenAuthenticationFilter>() {
+                            @Override public <O extends BearerTokenAuthenticationFilter> O postProcess(O filter) {
+                                filter.setSecurityContextRepository(requestSecurityContext);
+                                filter.setAuthenticationFailureHandler((r, s, x) -> problems.write(
+                                        x instanceof AuthenticationServiceException
+                                                ? RepositoryConnectionError.USER_TOKEN_TRUST_UNAVAILABLE
+                                                : RepositoryConnectionError.UNAUTHENTICATED, r, s));
+                                return filter;
+                            }
+                        })
+                        .authenticationEntryPoint((r, s, x) -> problems.write(RepositoryConnectionError.UNAUTHENTICATED, r, s)));
+        http.addFilterAfter(new RepositoryConnectionRequestFilter(problems, authProps, io), AuthorizationFilter.class);
+        http.addFilterBefore(new com.livingdocs.security.GitHubAuthorizationDeadlineFilter(
+                repoProps.getRequestTimeout(),
+                (r, s) -> problems.write(RepositoryConnectionError.GITHUB_VERIFICATION_UNAVAILABLE, r, s)),
+                BearerTokenAuthenticationFilter.class);
         return http.build();
     }
 

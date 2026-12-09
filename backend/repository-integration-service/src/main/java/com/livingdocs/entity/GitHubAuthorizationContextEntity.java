@@ -30,6 +30,7 @@ public class GitHubAuthorizationContextEntity {
     @Column(name = "github_user_id", length = 19) private String githubUserId;
     @Column(name = "expires_at", nullable = false) private Instant expiresAt;
     @Column(name = "token_expires_at") private Instant tokenExpiresAt;
+    @Column(name = "consumed_at") private Instant consumedAt;
     @Version @Column(name = "row_revision", nullable = false) private Long rowRevision;
 
     public GitHubAuthorizationContextEntity(GitHubAuthorizationContextBinding binding, String stateDigest,

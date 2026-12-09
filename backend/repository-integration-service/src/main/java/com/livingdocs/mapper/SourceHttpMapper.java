@@ -30,6 +30,11 @@ public interface SourceHttpMapper {
     @Mapping(target = "targetRef", expression = "java(result.targetRef())")
     @Mapping(target = "resolvedSha", expression = "java(result.resolvedSha())")
     @Mapping(target = "configRevision", expression = "java(result.configRevision())")
+    @Mapping(target = "sourceRevision", expression = "java(result.sourceRevision())")
+    @Mapping(target = "targetGeneration", expression = "java(result.targetGeneration())")
+    @Mapping(target = "sourceRepositoryId", expression = "java(result.sourceRepositoryId())")
+    @Mapping(target = "baseRef", expression = "java(result.baseRef())")
+    @Mapping(target = "baseSha", expression = "java(result.baseSha())")
     SourceSnapshotView toSnapshot(SourceResolveResult result);
 
     @Mapping(target = "validationStatus", constant = "PASS")

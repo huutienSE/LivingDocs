@@ -35,8 +35,18 @@ public class GatewaySecurityConfig {
                 .authorizeExchange(rules -> rules.anyExchange().permitAll()).build();
     }
 
-    // chay webflux
     @Bean @Order(1)
+    public SecurityWebFilterChain browserSessionChain(ServerHttpSecurity http) {
+        return http.securityMatcher(ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST,
+                        "/api/v1/auth/refresh", "/api/v1/auth/logout"))
+                .csrf(ServerHttpSecurity.CsrfSpec::disable)
+                .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
+                .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
+                .authorizeExchange(rules -> rules.anyExchange().permitAll()).build();
+    }
+
+    // chay webflux
+    @Bean @Order(2)
     public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http, UrlBasedCorsConfigurationSource corsConfigurationSource){
         return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)

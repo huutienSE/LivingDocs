@@ -5,6 +5,7 @@ import com.livingdocs.identity.dto.response.ServiceTokenResponse;
 import com.livingdocs.identity.security.ServiceJwtIssuer;
 import com.livingdocs.identity.security.WorkloadCredentialRegistry;
 import com.livingdocs.identity.security.WorkloadCredentialRegistry.InvalidWorkloadException;
+import com.livingdocs.identity.service.RepositoryBindingClient;
 import com.livingdocs.identity.service.ServiceTokenService;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -18,6 +19,7 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
             "DOCUMENT_FINAL_APPROVE", "DOCUMENT_PUBLISH");
     private final WorkloadCredentialRegistry registry;
     private final ServiceJwtIssuer issuer;
+    private final RepositoryBindingClient bindings;
 
     @Override
     public ServiceTokenResponse issue(String basicAuthorization, ServiceTokenRequest request) {
@@ -80,6 +82,10 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
         //* 4. Có Workspace ID và Repository Connection ID.
         //* 5. Không mang action hoặc actorTokenSha256.
 
+        // TRƯỜNG HỢP 3 — FLOW 2 C2: Cấp Service JWT để S03 gọi S04 API-171.
+        // Mục đích: tìm các tài liệu/phiên bản liên kết với đường dẫn hoặc symbol code thay đổi.
+        // Chỉ cấp quyền khi đúng API S04, đúng Workspace/Repository và repository binding còn ACTIVE.
+        // Đây là bước cấp quyền, chưa thực hiện tra cứu tài liệu.
         if ("authorization:evaluate".equals(request.getOperation())) {
             allowed &= ("s02".equals(workload.id()) && "REPOSITORY_CONNECT".equals(request.getAction())
                     || "s04".equals(workload.id()) && DOCUMENT_ACTIONS.contains(request.getAction()))
@@ -92,15 +98,32 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
                             ? request.getRepositoryConnectionId() == null
                             : request.getRepositoryConnectionId() != null);
         } else if ("source:validate".equals(request.getOperation())
-                || "source:resolve".equals(request.getOperation())) {
-            allowed &= ("source:validate".equals(request.getOperation()) && "s04".equals(workload.id())
+                || "source:resolve".equals(request.getOperation())
+                || "source:content".equals(request.getOperation())) {
+            allowed &= ("source:validate".equals(request.getOperation())
+                    && ("s03".equals(workload.id()) || "s04".equals(workload.id()))
                     && "/internal/v1/source/validate".equals(request.getPath())
                     || "source:resolve".equals(request.getOperation())
                     && ("s03".equals(workload.id()) || "s04".equals(workload.id()))
-                    && "/internal/v1/source/resolve".equals(request.getPath()))
+                    && "/internal/v1/source/resolve".equals(request.getPath())
+                    || "source:content".equals(request.getOperation())
+                    && "s03".equals(workload.id())
+                    && "/internal/v1/source/content".equals(request.getPath()))
                     && "livingdocs-s02-internal".equals(request.getAudience())
                     && request.getWorkspaceId() != null && request.getRepositoryConnectionId() != null
                     && request.getAction() == null && request.getActorTokenSha256() == null;
+        } else if ("document-mapping:lookup".equals(request.getOperation())) {
+            allowed &= "s03".equals(workload.id())
+                    && "livingdocs-s04-internal".equals(request.getAudience())
+                    && "/internal/v1/documents/source-links/lookup".equals(request.getPath())
+                    && request.getWorkspaceId() != null && request.getRepositoryConnectionId() != null
+                    && request.getAction() == null && request.getActorTokenSha256() == null;
+            if (allowed) {
+                var binding = bindings.lookup(request.getTenantId(), request.getWorkspaceId(),
+                        request.getRepositoryConnectionId());
+                allowed = binding != null && binding.activeFor(request.getTenantId(),
+                        request.getWorkspaceId(), request.getRepositoryConnectionId(), 0);
+            }
         } else allowed = false;
         if (!allowed) throw new WorkloadScopeException();
         return new ServiceTokenResponse(issuer.issue(workload.id(), request), "Bearer", 60);

@@ -75,10 +75,34 @@ jobs:
           docker compose exec -T postgres psql -U postgres -d livingdocs \
             -v ON_ERROR_STOP=1 < http-writer-role.sql
 
-      # 5. Build và chạy S01 cùng Gateway; Gateway dùng JWKS URL nội bộ Compose.
+      # 5. Cache Maven dependency layers across CI runs; build the images sequentially.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build S01 image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./backend/identity-organization-service
+          load: true
+          push: false
+          tags: livingdocs-identity-organization-service:latest
+          cache-from: type=gha,scope=auth-chain-s01
+          cache-to: type=gha,scope=auth-chain-s01,mode=max
+
+      - name: Build Gateway image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./infrastructure/api-gateway
+          load: true
+          push: false
+          tags: livingdocs-api-gateway:latest
+          cache-from: type=gha,scope=auth-chain-gateway
+          cache-to: type=gha,scope=auth-chain-gateway,mode=max
+
+      # Compose starts only the images built above; Gateway uses the internal JWKS URL.
       - name: Start S01 and Gateway
         working-directory: infrastructure/docker
-        run: docker compose --profile services --profile gateway up -d --build identity-organization-service api-gateway
+        run: docker compose --profile services --profile gateway up -d --no-build identity-organization-service api-gateway
 
       # 6. Chờ JWKS, management health và Gateway auth guard trước khi chạy collection.
       - name: Wait for JWKS and Gateway health
@@ -108,8 +132,8 @@ jobs:
           connect_roles="$(docker compose exec -T postgres psql -U postgres -d livingdocs -At \
             -c "SELECT string_agg(role_code, ',' ORDER BY role_code) FROM identity.role_permissions WHERE permission_code='REPOSITORY_CONNECT'")"
           echo "S01 migrations=$migrations RLS tables=$rls_tables app BYPASSRLS=$app_bypassrls app owns tenants=$app_owns_tenants connect roles=$connect_roles"
-          test "$migrations" = 9
-          test "$rls_tables" = 14
+          test "$migrations" = 11
+          test "$rls_tables" = 16
           test "$app_bypassrls" = f
           test "$app_owns_tenants" = f
           test "$connect_roles" = DEVELOPER,TECHNICAL_LEAD
@@ -122,6 +146,14 @@ jobs:
             --env-var baseUrl=http://127.0.0.1:8081 \
             --env-var gatewayUrl=http://127.0.0.1:8080 \
             --reporters cli
+
+      - name: Run LIV-187 PR-B browser session HTTP collection
+        run: |
+          set -euo pipefail
+          private_env="$(python3 tests/postman/setup-liv187-session-env.py --ci)"
+          test -f "$private_env"
+          npx --yes newman@6.2.3 run tests/postman/liv187-session-lifecycle.postman_collection.json \
+            --environment "$private_env" --reporters cli
 
       - name: Run LIV-138 API-038 and Gateway HTTP collection
         run: |

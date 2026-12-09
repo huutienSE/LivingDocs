@@ -1,7 +1,7 @@
 {
   "info": {
     "_postman_id": "a7b8c9d0-1122-4334-8556-778899aabbcc",
-    "name": "LivingDocs Flow 1 · Full E2E (LIV-163 -> LIV-151 -> LIV-162/155 -> LIV-122 -> Revoke)",
+    "name": "LivingDocs Flow 1 · Full E2E (LIV-163 -> LIV-151 -> LIV-152 -> LIV-162/155 -> LIV-122 -> Revoke)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "description": "Collection Postman Full E2E cho Flow 1 tren stack that (Gateway + S01 + S02 + PostgreSQL 18 RLS + Redis + GitHub App that). Khong chua bi mat/token/key. Chay `python tests/e2e/run_flow1_full_postman.py` (hoac `--newman`) de khoi tao moi truong co lap va import `PRIVATE.postman_environment.json` tu thu muc target."
   },
@@ -28,6 +28,14 @@
     },
     {
       "key": "installationPage",
+      "value": "1"
+    },
+    {
+      "key": "githubRepositoryId",
+      "value": "1463763176"
+    },
+    {
+      "key": "repositoryPage",
       "value": "1"
     },
     {
@@ -963,6 +971,199 @@
           ]
         },
         {
+          "name": "2.04b [Negative · API-047] Reject unknown field trackedBranch (400 INVALID_REQUEST)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{smokeContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}},\"trackedBranch\":\"main\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 INVALID_REQUEST', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.04c [Negative · API-047] Reject Missing Auth trên S02/Gateway (401)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{smokeContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401 Unauthorized', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.headers.get('WWW-Authenticate')).to.include('Bearer');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.04d [Negative · API-047] Non-member Owner bị chặn connect qua S01 API-038 (403 FORBIDDEN_SCOPE)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{smokeContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 FORBIDDEN_SCOPE', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().code).to.eql('FORBIDDEN_SCOPE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.04e [Negative · API-047] Context PENDING chưa consent bị chặn sau S01 ALLOW (409 AUTHORIZATION_CONTEXT_NOT_READY)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{smokeContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409 AUTHORIZATION_CONTEXT_NOT_READY', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_CONTEXT_NOT_READY');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "2.05 Hủy & xóa sạch Authorization Context (DELETE 204)",
           "request": {
             "method": "DELETE",
@@ -1029,11 +1230,62 @@
               }
             }
           ]
+        },
+        {
+          "name": "2.07 [Negative · API-047] Context đã hủy không dùng connect được (409 AUTHORIZATION_CONTEXT_CONSUMED)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{smokeContextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409 AUTHORIZATION_CONTEXT_CONSUMED', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_CONTEXT_CONSUMED');",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
     {
-      "name": "3 · LIV-151 Browser GitHub OAuth Consent thật (Tùy chọn — tự skip nếu chưa dán contextId)",
+      "name": "3 · LIV-151 Browser GitHub OAuth Consent + LIV-152 Connect Repository thật (Tùy chọn — tự skip nếu chưa dán contextId)",
       "description": "Chi chay sau khi da chay Folder 1 (Lead da vao Workspace voi role DEVELOPER + TECHNICAL_LEAD). Mo {{browserOrigin}}/postman/github/start tren trinh duyet bang leadEmail/password, hoan tat GitHub OAuth consent roi dan contextId tu trang completion vao bien environment `contextId`. Neu `contextId` rong (nhu khi chay Newman tu dong), folder nay se tu dong skip.",
       "event": [
         {
@@ -1190,7 +1442,118 @@
           ]
         },
         {
-          "name": "3.05 Hủy context sau khi kiểm tra (DELETE 204)",
+          "name": "3.05 [API-047] Connect Verified GitHub Repository thật qua S01 + GitHub (200 REUSED / 201 CREATED)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{contextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 REUSED hoặc 201 CREATED', () => pm.expect([200, 201]).to.include(pm.response.code));",
+                  "pm.test('Cache-Control no-store và X-Correlation-ID', () => {",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                  "  pm.expect(pm.response.headers.get('X-Correlation-ID')).to.be.a('string').and.not.empty;",
+                  "});",
+                  "const json = pm.response.json();",
+                  "pm.test('Kết nối ACTIVE, không lộ trackedBranch/credentialRef', () => {",
+                  "  pm.expect(['REPOSITORY_CONNECTION_CREATED', 'REPOSITORY_CONNECTION_REUSED']).to.include(json.code);",
+                  "  pm.expect(json.data.status).to.eql('ACTIVE');",
+                  "  pm.expect(json.data.externalRepoId).to.eql(String(pm.variables.get('githubRepositoryId')));",
+                  "  pm.expect(json.data).to.not.have.property('trackedBranch');",
+                  "  pm.expect(json.data).to.not.have.property('credentialRef');",
+                  "  pm.environment.set('repositoryConnectionId', json.data.repositoryConnectionId);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.06 [Negative · API-047] Replay contextId đã tiêu thụ sau Connect (409 AUTHORIZATION_CONTEXT_CONSUMED)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/repository-connections",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"authorizationContextId\":\"{{contextId}}\",\"installationId\":\"{{installationId}}\",\"installationPage\":{{installationPage}},\"githubRepositoryId\":\"{{githubRepositoryId}}\",\"repositoryPage\":{{repositoryPage}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409 AUTHORIZATION_CONTEXT_CONSUMED', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_CONTEXT_CONSUMED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.07 Hủy context sau khi kiểm tra (DELETE 204)",
           "request": {
             "method": "DELETE",
             "url": "{{baseUrl}}/api/v1/integrations/github/authorization-contexts/{{contextId}}",

@@ -16,4 +16,8 @@ public class SourceResolveResult {
     private final String resolvedSha;
     private final String configRevision;
     private final String sourceRevision;
+    private final Long targetGeneration;
+    private final String sourceRepositoryId;
+    private final String baseRef;
+    private final String baseSha;
 }

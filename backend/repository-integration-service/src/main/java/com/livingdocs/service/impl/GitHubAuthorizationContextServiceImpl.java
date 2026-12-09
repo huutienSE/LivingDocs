@@ -269,24 +269,7 @@ public class GitHubAuthorizationContextServiceImpl implements GitHubAuthorizatio
     }
 
     private String configurationVersion(String appId) {
-        try {
-            if (!appId.matches("[1-9][0-9]{0,18}") || Long.parseLong(appId) <= 0
-                    || !catalog.configuredClientId().matches("[A-Za-z0-9_.-]{1,128}")
-                    || properties.getContextTtl().compareTo(java.time.Duration.ofSeconds(1)) < 0
-                    || properties.getContextTtl().compareTo(java.time.Duration.ofMinutes(15)) > 0) throw new IllegalArgumentException();
-            URI origin = properties.trustedUri(properties.getBrowserOrigin());
-            URI callback = properties.trustedUri(properties.getCallbackUri());
-            URI completion = properties.trustedUri(properties.getCompletionUri());
-            if (!origin.getPath().isEmpty() || !"/api/v1/integrations/github/authorization/callback".equals(callback.getPath())
-                    || !sameOrigin(origin, callback) || !sameOrigin(origin, completion)) throw new IllegalArgumentException();
-            return GitHubAuthorizationContextCodec.digest(String.join("\n", "github-app-profile-v1", appId,
-                    properties.getAppId(), properties.getAppSlug(), properties.getAppName(), catalog.configuredClientId(),
-                    origin.toString(), callback.toString(), completion.toString()));
-        } catch (RuntimeException failed) { throw failure(GitHubAuthorizationError.GITHUB_AUTHORIZATION_CONFIG_UNAVAILABLE); }
-    }
-
-    private static boolean sameOrigin(URI left, URI right) {
-        return left.getScheme().equals(right.getScheme()) && left.getHost().equalsIgnoreCase(right.getHost()) && left.getPort() == right.getPort();
+        return catalog.configurationVersion(appId);
     }
     private static String query(String text) { return URLEncoder.encode(text, StandardCharsets.UTF_8); }
     private static GitHubAuthorizationException failure(GitHubAuthorizationError error) { return new GitHubAuthorizationException(error); }

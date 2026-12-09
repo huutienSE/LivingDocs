@@ -53,7 +53,7 @@ class GitHubInstallationTokenProviderTests {
              "permissions":{"contents":"read","pull_requests":"read","metadata":"read"}}
             """;
     private static final String REPOSITORY_RESPONSE = """
-            {"total_count":1,"repositories":[{"id":202,"node_id":"R_fixture"}]}
+            {"total_count":1,"repositories":[{"id":202,"node_id":"R_fixture","full_name":"example/repo"}]}
             """;
     private static KeyPair keyPair;
 

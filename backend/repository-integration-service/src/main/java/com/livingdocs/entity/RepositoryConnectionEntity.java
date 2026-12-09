@@ -46,6 +46,9 @@ public class RepositoryConnectionEntity {
     @Column(name = "external_repo_id", nullable = false, length = 100)
     private String externalRepoId;
 
+    @Column(name = "repository_full_name", length = 300)
+    private String repositoryFullName;
+
     @Column(name = "default_branch", length = 255)
     private String defaultBranch;
 
@@ -62,10 +65,17 @@ public class RepositoryConnectionEntity {
 
     public RepositoryConnectionEntity(UUID tenantId, UUID workspaceId, UUID githubConnectionId,
                                       String externalRepoId, String defaultBranch, String status) {
+        this(tenantId, workspaceId, githubConnectionId, externalRepoId, null, defaultBranch, status);
+    }
+
+    public RepositoryConnectionEntity(UUID tenantId, UUID workspaceId, UUID githubConnectionId,
+                                      String externalRepoId, String repositoryFullName, String defaultBranch,
+                                      String status) {
         this.tenantId = Objects.requireNonNull(tenantId, "tenantId");
         this.workspaceId = Objects.requireNonNull(workspaceId, "workspaceId");
         this.githubConnectionId = Objects.requireNonNull(githubConnectionId, "githubConnectionId");
         this.externalRepoId = Objects.requireNonNull(externalRepoId, "externalRepoId");
+        this.repositoryFullName = repositoryFullName;
         this.defaultBranch = defaultBranch;
         this.status = Objects.requireNonNull(status, "status");
     }

@@ -25,6 +25,7 @@ import com.livingdocs.model.ValidationStatus;
 import com.livingdocs.security.S01SourceServiceIdentityMapper;
 import com.livingdocs.service.RepositoryBindingService;
 import com.livingdocs.service.SourceResolveService;
+import com.livingdocs.service.SourceContentService;
 import com.livingdocs.service.SourceValidationService;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -83,6 +84,7 @@ class SourceServiceJwtHttpTests {
 
     @Autowired private MockMvc mvc;
     @MockitoBean private SourceResolveService resolver;
+    @MockitoBean private SourceContentService content;
     @MockitoBean private SourceValidationService validator;
     @MockitoBean private RepositoryBindingService bindings;
 
@@ -103,7 +105,8 @@ class SourceServiceJwtHttpTests {
     void canResolveItsBoundRepository(String workload) throws Exception {
         var scope = new SourceScope(TENANT, WORKSPACE);
         when(resolver.resolve(eq(scope), any())).thenReturn(new SourceResolveResult(
-                scope, REPOSITORY, TargetKind.BRANCH, REF, ValidationReason.CURRENT, SHA, "v1:1:1", "1"));
+                scope, REPOSITORY, TargetKind.BRANCH, REF, ValidationReason.CURRENT, SHA, "v1:1:1", "1",
+                1L, "123456", null, null));
 
         request(RESOLVE, token(workload, "source:resolve", RESOLVE, claims -> {}), REPOSITORY)
                 .andExpect(status().isOk())

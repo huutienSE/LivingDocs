@@ -42,6 +42,11 @@ livingdocs:
       rate-limit:
         # đường dẫn đến file pepper trong redis limiter sử dụng HMAC để tạo key từ email đã chuẩn hóa - HMAC-SHA256(email, pepper) -
         pepper-path: ${LOGIN_RATE_LIMIT_PEPPER_PATH:}
+    session:
+      allowed-origins: ${S01_SESSION_ALLOWED_ORIGINS:http://localhost:3000}
+      cookie-secure: ${S01_SESSION_COOKIE_SECURE:true}
+      cleanup-delay-ms: 86400000
+      cleanup-initial-delay-ms: 3600000
 
 server:
   port: ${SERVER_PORT:0}

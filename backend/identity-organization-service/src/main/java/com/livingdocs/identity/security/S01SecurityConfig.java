@@ -20,6 +20,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -34,15 +35,32 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 @Configuration
 @ConditionalOnWebApplication
+@EnableScheduling
 @SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
 @SecurityScheme(name = "workloadBasic", type = SecuritySchemeType.HTTP, scheme = "basic")
 @SecurityScheme(name = "serviceAssertion", type = SecuritySchemeType.APIKEY, in = io.swagger.v3.oas.annotations.enums.SecuritySchemeIn.HEADER,
         paramName = "X-LD-Service-Assertion")
+@SecurityScheme(name = "refreshCookie", type = SecuritySchemeType.APIKEY,
+        in = io.swagger.v3.oas.annotations.enums.SecuritySchemeIn.COOKIE, paramName = "ld_refresh")
 public class S01SecurityConfig {
-    @Bean
+    @Bean @Order(0)
+    SecurityFilterChain browserSessionChain(HttpSecurity http) throws Exception {
+        return http.securityMatcher(new OrRequestMatcher(
+                        PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/v1/auth/refresh"),
+                        PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/v1/auth/logout")))
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(routes -> routes.anyRequest().permitAll())
+                .build();
+    }
+
+    @Bean @Order(1)
     OpenApiCustomizer internalDualTokenContract() {
         return api -> api.getPaths().get("/internal/v1/authorization/evaluate").getPost()
                 .setSecurity(java.util.List.of(new SecurityRequirement()
@@ -63,12 +81,14 @@ public class S01SecurityConfig {
                                 "/swagger-ui.html", "/swagger-ui/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/me",
                                 "/api/v1/users/me/access-context").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/tenants/*/workspaces/*/repository-grants",
+                        .requestMatchers(HttpMethod.GET, "/api/v1/tenants/*/repository-grants",
+                                "/api/v1/tenants/*/workspaces/*/repository-grants",
                                 "/api/v1/tenants/*/workspaces/*/repository-grants/*").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/tenants/*/workspaces/*/repository-grants",
                                 "/api/v1/tenants/*/workspaces/*/repository-grants/*/verify",
                                 "/api/v1/tenants/*/workspaces/*/repository-grants/*/revoke").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/me/tenant-invitations",
+                                "/api/v1/tenants/*/invitations",
                                 "/api/v1/tenants/*/memberships", "/api/v1/tenants/*/workspaces",
                                 "/api/v1/tenants/*/workspaces/*/memberships",
                                 "/api/v1/tenants/*/workspaces/*/roles").authenticated()

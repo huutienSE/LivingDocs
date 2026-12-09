@@ -1,13 +1,16 @@
 package com.livingdocs.identity.service.impl;
 
 import com.livingdocs.identity.dto.response.RepositoryGrantResponse;
+import com.livingdocs.identity.dto.response.RepositoryGrantPageResponse;
 import com.livingdocs.identity.entity.RepositoryGrant;
 import com.livingdocs.identity.exception.AuthorityException;
 import com.livingdocs.identity.exception.GrantConflictException;
 import com.livingdocs.identity.model.AuthorityCommands.RequestRepositoryGrant;
 import com.livingdocs.identity.model.AuthorityCommands.RevokeAuthority;
 import com.livingdocs.identity.repository.HttpAuthorityOperationRepository;
+import com.livingdocs.identity.repository.IdentityRepository;
 import com.livingdocs.identity.repository.RepositoryGrantRepository;
+import com.livingdocs.identity.repository.WorkspaceMembershipRepository;
 import com.livingdocs.identity.repository.TenantMembershipRepository;
 import com.livingdocs.identity.repository.TenantRoleAssignmentRepository;
 import com.livingdocs.identity.security.AuthorityWriteContext;
@@ -20,6 +23,7 @@ import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.dao.DataIntegrityViolationException;
 
 @Service @RequiredArgsConstructor
@@ -31,9 +35,28 @@ public class RepositoryGrantServiceImpl implements RepositoryGrantService {
     private final TenantMembershipRepository tenantMembers;
     private final TenantRoleAssignmentRepository tenantRoles;
     private final RepositoryGrantRepository grants;
+    private final WorkspaceMembershipRepository workspaceMembers;
+    private final IdentityRepository identities;
     private final RepositoryGrantOperations operations;
     private final HttpAuthorityOperationRepository idempotency;
     private final RepositoryBindingClient bindings;
+
+    @Override
+    public RepositoryGrantPageResponse listOwnerQueue(UUID actor, UUID tenant, int page, int size) {
+        if (page < 0 || size < 1 || size > 100) throw new IllegalArgumentException("Invalid pagination");
+        var result = context.readInTenantForActor(actor, tenant, () -> {
+            try { scope.requireTenantOwner(tenant, actor, false); }
+            catch (IllegalArgumentException ex) { throw new AuthorityException("TENANT_OWNER_REQUIRED"); }
+            return grants.findOwnerQueue(tenant, PageRequest.of(page, size));
+        });
+        var items = result.getContent().stream().map(this::describe).toList();
+        context.readInTenantForActor(actor, tenant, () -> {
+            try { scope.requireTenantOwner(tenant, actor, false); }
+            catch (IllegalArgumentException ex) { throw new AuthorityException("TENANT_OWNER_REQUIRED"); }
+            return null;
+        });
+        return new RepositoryGrantPageResponse(items, result.getTotalElements(), page, size);
+    }
 
     @Override
     public RepositoryGrantResponse request(UUID actor, UUID tenant, UUID workspace, UUID member,
@@ -198,10 +221,19 @@ public class RepositoryGrantServiceImpl implements RepositoryGrantService {
     }
 
     private RepositoryGrantResponse describe(RepositoryGrant grant) {
+        String memberEmail = context.readInTenant(grant.getTenantId(), () -> {
+            var member = workspaceMembers.findById(grant.getWorkspaceMembershipId())
+                    .orElseThrow(() -> new AuthorityException("GRANT_RECIPIENT_UNAVAILABLE"));
+            if (!member.getTenantId().equals(grant.getTenantId())
+                    || !member.getWorkspaceId().equals(grant.getWorkspaceId()))
+                throw new AuthorityException("GRANT_RECIPIENT_UNAVAILABLE");
+            return identities.findById(member.getIdentityId())
+                    .orElseThrow(() -> new AuthorityException("GRANT_RECIPIENT_UNAVAILABLE")).getEmail();
+        });
         if (!"ACTIVE".equals(grant.getStatus()))
-            return new RepositoryGrantResponse(grant, false, "GRANT_REVOKED");
+            return new RepositoryGrantResponse(grant, memberEmail, false, "GRANT_REVOKED");
         if (!grant.isEffectiveCandidate())
-            return new RepositoryGrantResponse(grant, false, "GRANT_NOT_VERIFIED");
+            return new RepositoryGrantResponse(grant, memberEmail, false, "GRANT_NOT_VERIFIED");
         try {
             var evidence = bindings.lookup(grant.getTenantId(), grant.getWorkspaceId(),
                     grant.getRepositoryConnectionId());
@@ -212,10 +244,10 @@ public class RepositoryGrantServiceImpl implements RepositoryGrantService {
                     grants.findById(grant.getGrantId()).map(now -> now.isEffectiveCandidate()
                             && now.getRowVersion().equals(grant.getRowVersion())
                             && recipientStillActive(now)).orElse(false));
-            return new RepositoryGrantResponse(grant, effective,
+            return new RepositoryGrantResponse(grant, memberEmail, effective,
                     effective ? null : "BINDING_UNVERIFIED");
         } catch (RepositoryBindingClient.Unavailable ex) {
-            return new RepositoryGrantResponse(grant, false, "BINDING_UNVERIFIED");
+            return new RepositoryGrantResponse(grant, memberEmail, false, "BINDING_UNVERIFIED");
         }
     }
 

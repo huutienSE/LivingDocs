@@ -131,7 +131,8 @@ public class SourceValidationServiceImpl implements SourceValidationService {
             }
             var target = new SourceTargetKey(scope, request.repositoryConnectionId(), request.targetKind(), request.targetRef());
             Observation observation = absent ? Observation.absent()
-                    : Observation.present(Long.toString(commit.getSourceRepositoryId()), commit.getSha());
+                    : Observation.present(Long.toString(commit.getSourceRepositoryId()), commit.getSha(),
+                    commit.getBaseRef(), commit.getBaseSha());
             SourceRequestDeadline.check();
             var written = observations.writeObservation(target, authorityId, request.expectedConfigRevision(),
                     read.getObservationVersion(), observation, scope.serviceTokenExpiresAt());
