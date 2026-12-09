@@ -15,6 +15,7 @@ export const queryKeys = {
   workspaceGrants: (tenantId: string, workspaceId: string) =>
     ["tenants", tenantId, "workspaces", workspaceId, "grants"] as const,
   ownerGrants: (tenantId: string) => ["tenants", tenantId, "owner-grants"] as const,
+  ownerInvitations: (tenantId: string) => ["tenants", tenantId, "owner-invitations"] as const,
 };
 
 export async function invalidateGrantLists(client: QueryClient, tenantId: string, workspaceId: string) {
