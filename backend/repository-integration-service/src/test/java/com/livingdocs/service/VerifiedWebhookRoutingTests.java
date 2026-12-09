@@ -1,0 +1,73 @@
+package com.livingdocs.service;
+
+import com.livingdocs.webhook.*;
+import com.livingdocs.repository.*;
+import com.livingdocs.client.*;
+import com.livingdocs.model.*;
+import java.util.*;
+import java.nio.charset.StandardCharsets;
+import javax.crypto.*;
+import javax.crypto.spec.SecretKeySpec;
+import org.junit.jupiter.api.Test;
+import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.*;
+import tools.jackson.databind.json.JsonMapper;
+
+class VerifiedWebhookRoutingTests {
+    final WebhookBindingDirectory directory=mock(WebhookBindingDirectory.class);
+    final TrackedBranchStore connections=mock(TrackedBranchStore.class);
+    final EffectiveTriggerPolicyStore policies=mock(EffectiveTriggerPolicyStore.class);
+    final GitHubInstallationTokenProvider tokens=mock(GitHubInstallationTokenProvider.class);
+    final GitHubSourceClient github=mock(GitHubSourceClient.class);
+    final JpaConnectionLookup lookup=mock(JpaConnectionLookup.class);
+    final WebhookFoundation foundation=new WebhookFoundation(directory,connections,policies,tokens,github,lookup,new WebhookClassifier());
+    final byte[] secret="test-only-webhook-signing-secret".getBytes(StandardCharsets.UTF_8);
+    VerifiedWebhookParser.VerifiedPayload payload(String after,boolean deleted,String delivery) throws Exception {
+        byte[] raw=("""
+            {"installation":{"id":42},"repository":{"id":51},"tenantId":"spoofed",
+             "ref":"refs/heads/main","before":"%s","after":"%s","created":false,"deleted":%s,"forced":true}
+            """).formatted("a".repeat(40),after,deleted).getBytes(StandardCharsets.UTF_8);
+        var mac=Mac.getInstance("HmacSHA256");mac.init(new SecretKeySpec(secret,"HmacSHA256"));
+        return new VerifiedWebhookParser(new WebhookSignatureVerifier(),new JsonMapper()).parse(raw,
+                "sha256="+HexFormat.of().formatHex(mac.doFinal(raw)),"push",delivery,secret);
+    }
+    WebhookBindingDirectory.Binding seed() {
+        var binding=new WebhookBindingDirectory.Binding(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID());
+        when(connections.read(binding.tenant(),binding.repository())).thenReturn(new TrackedBranchStore.Snapshot(
+                binding.tenant(),binding.workspace(),binding.repository(),"main",List.of("refs/heads/main"),"v1:1:2","51","42","fixture.pem",9));
+        when(policies.read(binding.tenant(),binding.workspace(),binding.repository())).thenReturn(new EffectiveTriggerPolicy(7,true,false,true,true));
+        var target=mock(JpaConnectionLookup.TargetContext.class);
+        when(target.isAllowed()).thenReturn(true);
+        when(target.getConnection()).thenReturn(new SourceConnection(new SourceScope(binding.tenant(),binding.workspace()),binding.repository(),"v1:1:2",true));
+        when(lookup.findTarget(any(),eq(binding.repository()),eq(TargetKind.BRANCH),eq("refs/heads/main"))).thenReturn(Optional.of(target));
+        return binding;
+    }
+    @Test void signedPushFansOutOnlyToTrustedBindingsAndDeliveryIsNotOccurrence() throws Exception {
+        var one=seed();var two=seed();when(directory.lookup("42","51")).thenReturn(List.of(one,two));
+        var commit=mock(GitHubSourceClient.CommitObservation.class);when(commit.getSha()).thenReturn("b".repeat(40));
+        when(github.readBranch(any(),eq("refs/heads/main"))).thenReturn(Optional.of(commit));
+        var result=foundation.prepare(payload("b".repeat(40),false,UUID.randomUUID().toString()));
+        assertEquals(2,result.size());assertEquals(one,result.getFirst().binding());
+        assertEquals("a".repeat(40),result.getFirst().baseSha());assertTrue(result.getFirst().forcePush());
+        assertEquals("PUSH_BEFORE_AFTER",result.getFirst().intent().comparisonKind());
+        var retry=foundation.prepare(payload("b".repeat(40),false,UUID.randomUUID().toString()));
+        assertEquals(result.getFirst().expectedObservationVersion(),retry.getFirst().expectedObservationVersion());
+    }
+    @Test void stalePushCannotRollBackSourceAndDeletedBranchIsLifecycleOnly() throws Exception {
+        var binding=seed();when(directory.lookup("42","51")).thenReturn(List.of(binding));
+        var commit=mock(GitHubSourceClient.CommitObservation.class);when(commit.getSha()).thenReturn("c".repeat(40));
+        when(github.readBranch(any(),any())).thenReturn(Optional.of(commit));
+        assertTrue(foundation.prepare(payload("b".repeat(40),false,UUID.randomUUID().toString())).isEmpty());
+        when(github.readBranch(any(),any())).thenReturn(Optional.empty());
+        var deletion=foundation.prepare(payload("0".repeat(40),true,UUID.randomUUID().toString())).getFirst();
+        assertTrue(deletion.deleted());assertNull(deletion.intent());assertNull(deletion.headSha());
+        verify(connections,never()).replace(any(),any(),any(),any(),any(),any());
+    }
+    @Test void partialFanoutFailureDoesNotReturnACompletedDelivery() throws Exception {
+        var one=seed();var two=seed();when(directory.lookup("42","51")).thenReturn(List.of(one,two));
+        var commit=mock(GitHubSourceClient.CommitObservation.class);when(commit.getSha()).thenReturn("b".repeat(40));
+        when(github.readBranch(any(),any())).thenReturn(Optional.of(commit));
+        when(connections.read(two.tenant(),two.repository())).thenThrow(new IllegalStateException("revoked"));
+        assertThrows(IllegalStateException.class,()->foundation.prepare(payload("b".repeat(40),false,UUID.randomUUID().toString())));
+    }
+}
