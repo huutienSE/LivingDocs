@@ -26,7 +26,11 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.web.client.RestTemplate;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({GitHubAuthorizationProperties.class, RepositoryConnectionProperties.class})
+@EnableConfigurationProperties({
+        GitHubAuthorizationProperties.class,
+        RepositoryConnectionProperties.class,
+        RepositoryConnectionListProperties.class
+})
 public class GitHubAuthorizationSecurityConfiguration {
     @Bean @Order(1)
     SecurityFilterChain githubAuthorizationSecurity(HttpSecurity http, GitHubAuthorizationProperties p,
