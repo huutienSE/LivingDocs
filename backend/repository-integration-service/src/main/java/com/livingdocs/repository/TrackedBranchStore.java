@@ -45,7 +45,7 @@ public class TrackedBranchStore {
                 (String)r[3], (String)r[4], (String)r[5], ((Number)r[6]).longValue());
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
+    @Transactional(propagation = Propagation.MANDATORY)
     public Snapshot replace(UUID tenant, UUID repository, String expected, List<String> desired, UUID actor, String correlation) {
         bind(tenant);
         var parent = em.createNativeQuery("select github_connection_id from repository.repository_connections where tenant_id=:tenant and repository_connection_id=:id")
