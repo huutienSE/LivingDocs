@@ -253,7 +253,7 @@ class RepositoryConnectionListPersistenceTests {
 
         try (var lockConn = tenantConnection(tenant);
              var lockStmt = lockConn.createStatement()) {
-            lockStmt.execute("LOCK TABLE repository.repository_connections IN EXCLUSIVE MODE");
+            lockStmt.execute("LOCK TABLE repository.repository_connections IN ACCESS EXCLUSIVE MODE");
 
             var ex = assertThrows(RepositoryConnectionException.class,
                     () -> listStore.findPage(tenant, workspace, RepositoryConnectionAccessLevel.ADMIN, Set.of(), 0, 20));
@@ -320,18 +320,20 @@ class RepositoryConnectionListPersistenceTests {
             System.out.println("=== API-048 EXPLAIN ADMIN PAGE ===");
             adminPlan.forEach(System.out::println);
 
-            UUID[] scopeArray = seededIds.subList(0, 10).toArray(UUID[]::new);
+            List<UUID> scopeIds = seededIds.subList(0, 10);
             List<String> consumerPlan = explain(conn, """
                     EXPLAIN (ANALYZE, BUFFERS)
                     select r.* from repository.repository_connections r
                     where r.tenant_id = ? and r.workspace_id = ? and r.status = 'ACTIVE'
-                      and r.repository_connection_id = ANY(?)
+                      and r.repository_connection_id in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     order by r.repository_full_name asc nulls last, r.repository_connection_id asc
                     limit 20 offset 0
                     """, ps -> {
                 ps.setObject(1, tenant);
                 ps.setObject(2, workspace);
-                ps.setArray(3, conn.createArrayOf("uuid", scopeArray));
+                for (int i = 0; i < scopeIds.size(); i++) {
+                    ps.setObject(3 + i, scopeIds.get(i));
+                }
             });
             assertFalse(consumerPlan.isEmpty());
             System.out.println("=== API-048 EXPLAIN CONSUMER PAGE ===");

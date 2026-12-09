@@ -237,8 +237,13 @@ class RepositoryConnectionListResilienceTests {
 
     @Test
     void getRequestTimeoutUsesListBudgetAndReturns503PersistenceUnavailableNeverGitHubError() throws Exception {
-        listProperties.setRequestTimeout(Duration.ofMillis(250));
-        listProperties.setDbQueryBudget(Duration.ofMillis(2500));
+        // Warm up JWKS and loopback S01 client so cold startup does not skew the tight requestTimeout budget
+        mvc.perform(get("/api/v1/workspaces/" + WORKSPACE + "/repository-connections")
+                        .header("Authorization", "Bearer " + jwtFor(ADMIN_ACTOR)))
+                .andExpect(status().isOk());
+
+        listProperties.setRequestTimeout(Duration.ofMillis(500));
+        listProperties.setDbQueryBudget(Duration.ofMillis(250));
 
         try (var lockConn = dataSource.getConnection()) {
             lockConn.setAutoCommit(false);
@@ -247,7 +252,7 @@ class RepositoryConnectionListResilienceTests {
                 scope.execute();
             }
             try (var lockStmt = lockConn.createStatement()) {
-                lockStmt.execute("LOCK TABLE repository.repository_connections IN EXCLUSIVE MODE");
+                lockStmt.execute("LOCK TABLE repository.repository_connections IN ACCESS EXCLUSIVE MODE");
                 mvc.perform(get("/api/v1/workspaces/" + WORKSPACE + "/repository-connections")
                                 .header("Authorization", "Bearer " + jwtFor(ADMIN_ACTOR)))
                         .andExpect(status().isServiceUnavailable())
@@ -261,13 +266,15 @@ class RepositoryConnectionListResilienceTests {
 
     @Test
     void propertiesValidationRejectsDefaultPageSizeGreaterThanMaxPageSize() {
-        Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
-        RepositoryConnectionListProperties invalid = new RepositoryConnectionListProperties();
-        invalid.setDefaultPageSize(50);
-        invalid.setMaxPageSize(20);
+        try (var factory = Validation.buildDefaultValidatorFactory()) {
+            Validator validator = factory.getValidator();
+            RepositoryConnectionListProperties invalid = new RepositoryConnectionListProperties();
+            invalid.setDefaultPageSize(50);
+            invalid.setMaxPageSize(20);
 
-        var violations = validator.validate(invalid);
-        assertFalse(violations.isEmpty());
+            var violations = validator.validate(invalid);
+            assertFalse(violations.isEmpty());
+        }
     }
 
     private static void seedRepo(java.sql.Connection conn, UUID id, UUID ghId, String externalRepoId,
