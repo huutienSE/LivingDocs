@@ -4,6 +4,7 @@ import { apiClient, createIdempotencyKey, type ApiRequestConfig } from "@/api/cl
 import { ApiProblemError } from "@/api/client/problem";
 import {
   clearSession,
+  configureSessionRefresh,
   getAccessToken,
   setAccessToken,
   subscribeSessionExpired,
@@ -15,6 +16,8 @@ describe("apiClient interceptors", () => {
   afterEach(() => {
     apiClient.defaults.adapter = originalAdapter;
     clearSession();
+    document.cookie = "ld_csrf=; Max-Age=0; Path=/";
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -102,5 +105,43 @@ describe("apiClient interceptors", () => {
     expect(expiredSpy).toHaveBeenCalledTimes(1);
     expect(requestedUrls).toEqual(["/api/v1/users/me/access-context"]);
     unsubscribe();
+  });
+
+  it("shares one refresh and replays only reads and keyed writes with the same headers", async () => {
+    document.cookie = "ld_csrf=test-csrf; Path=/";
+    vi.stubGlobal("navigator", { locks: { request: (_name: string, run: () => unknown) => run() } });
+    setAccessToken("expired-jwt");
+    const refresh = vi.fn(async () => "fresh-jwt");
+    const disconnect = configureSessionRefresh(refresh);
+    const attempts: InternalAxiosRequestConfig[] = [];
+    apiClient.defaults.adapter = async (config) => {
+      attempts.push(config);
+      if (config.headers.get("Authorization") !== "Bearer fresh-jwt") {
+        throw { isAxiosError: true, config, response: { status: 401, headers: {}, data: "" } };
+      }
+      return { status: 200, statusText: "OK", config, headers: {}, data: "" };
+    };
+    try {
+      const results = await Promise.allSettled([
+        apiClient.get("/api/v1/read"),
+        apiClient.request({
+          method: "PATCH", url: "/api/v1/keyed", data: { value: 1 },
+          idempotencyKey: "stable-key", ifMatch: '"1"',
+        } as ApiRequestConfig),
+        apiClient.post("/api/v1/unsafe", { value: 2 }),
+      ]);
+
+      expect(results.map(({ status }) => status)).toEqual(["fulfilled", "fulfilled", "rejected"]);
+      expect(results[2]).toMatchObject({ reason: { code: "SESSION_RESTORED_RETRY_ACTION" } });
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(attempts.filter(({ url }) => url === "/api/v1/unsafe")).toHaveLength(1);
+      const keyed = attempts.filter(({ url }) => url === "/api/v1/keyed");
+      expect(keyed).toHaveLength(2);
+      expect(keyed[1].headers.get("Idempotency-Key")).toBe("stable-key");
+      expect(keyed[1].headers.get("If-Match")).toBe('"1"');
+      expect(keyed[1].data).toBe(keyed[0].data);
+    } finally {
+      disconnect();
+    }
   });
 });

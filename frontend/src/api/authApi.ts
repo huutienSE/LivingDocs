@@ -1,4 +1,6 @@
 import { requestEnvelope } from "@/api/client/envelope";
+import { ApiProblemError } from "@/api/client/problem";
+import { readSessionCsrf } from "@/auth/session";
 
 export interface RegisterPayload {
   email: string;
@@ -69,17 +71,39 @@ export async function loginWithPassword(payload: LoginPayload): Promise<LoginRes
     url: "/api/v1/auth/login",
     data: payload,
     skipAuth: true,
+    withCredentials: true,
   });
   return envelope.data;
+}
+
+async function requestBrowserSession<T>(action: "refresh" | "logout") {
+  const csrf = readSessionCsrf();
+  if (!csrf) throw new ApiProblemError({ status: 401, code: "SESSION_INVALID" });
+  return requestEnvelope<T>({
+    method: "POST",
+    url: `/api/v1/auth/${action}`,
+    headers: { "X-CSRF-Token": csrf },
+    withCredentials: true,
+    skipAuth: true,
+  });
+}
+
+export async function refreshBrowserSession(): Promise<string> {
+  return (await requestBrowserSession<LoginResult>("refresh")).data.accessToken;
+}
+
+export async function logoutBrowserSession(): Promise<void> {
+  await requestBrowserSession<void>("logout");
 }
 
 /**
  * Loads the current identity's tenant, roles, and workspace grant snapshot.
  */
-export async function fetchAccessContext(): Promise<AccessContext> {
+export async function fetchAccessContext(alreadyRefreshed = false): Promise<AccessContext> {
   const envelope = await requestEnvelope<AccessContext>({
     method: "GET",
     url: "/api/v1/users/me/access-context",
+    ...(alreadyRefreshed ? { _retriedAfterRefresh: true } : {}),
   });
   return envelope.data;
 }

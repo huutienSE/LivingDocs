@@ -133,6 +133,14 @@ export function toApiProblem(error: unknown): ApiProblemError {
 const USER_ERROR_MESSAGES: Record<string, string> = {
   INVALID_CREDENTIALS: "Incorrect email or password.",
   LOGIN_SECURITY_UNAVAILABLE: "Sign in is temporarily unavailable. Please try again shortly.",
+  SESSION_INVALID: "Your session has expired. Sign in again to continue.",
+  SESSION_REPLAYED: "Your session has expired. Sign in again to continue.",
+  SESSION_CSRF_INVALID: "We could not verify your session. Please try again.",
+  SESSION_ORIGIN_DENIED: "Your session could not be verified on this page.",
+  SESSION_SECURITY_UNAVAILABLE: "Session service is temporarily unavailable. Please try again.",
+  SESSION_RATE_LIMITED: "Too many attempts. Please wait a moment and try again.",
+  SESSION_CHANGED: "Your session changed. Please try again.",
+  SESSION_RESTORED_RETRY_ACTION: "Your session was restored. Please try your action again.",
   UNAUTHORIZED: "Your session has expired. Sign in again to continue.",
   IDENTITY_ALREADY_EXISTS: "An account with this email already exists.",
   TENANT_OWNER_REQUIRED: "Only an organization owner can perform this action.",
@@ -185,7 +193,8 @@ export function describeError(input: ApiProblem | ApiProblemError | unknown): st
         ? (input as ApiProblem)
         : toApiProblem(input);
 
-  if (problem.code === "RATE_LIMITED" && problem.retryAfterSeconds !== undefined) {
+  if ((problem.code === "RATE_LIMITED" || problem.code === "SESSION_RATE_LIMITED") &&
+      problem.retryAfterSeconds !== undefined) {
     return `Too many attempts. Please wait ${problem.retryAfterSeconds}s and try again.`;
   }
 
