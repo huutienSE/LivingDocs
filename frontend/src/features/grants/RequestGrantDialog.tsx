@@ -27,6 +27,7 @@ export interface RequestGrantDialogProps {
   workspaces?: WorkspaceSummary[];
   isTenantOwner: boolean;
   inferredWorkspaceMembershipId?: string | null;
+  initialRepositoryConnectionId?: string;
   onCreated?: (grant: RepositoryGrant) => void;
 }
 
@@ -43,6 +44,7 @@ export function RequestGrantDialog({
   workspaces = EMPTY_WORKSPACES,
   isTenantOwner,
   inferredWorkspaceMembershipId,
+  initialRepositoryConnectionId,
   onCreated,
 }: RequestGrantDialogProps) {
   const queryClient = useQueryClient();
@@ -87,10 +89,18 @@ export function RequestGrantDialog({
     reset({
       workspaceId: initialWorkspace,
       workspaceMembershipId: !isTenantOwner ? (inferredWorkspaceMembershipId ?? "") : "",
-      repositoryConnectionId: "",
+      repositoryConnectionId: initialRepositoryConnectionId ?? "",
       provenance: "",
     });
-  }, [open, fixedWorkspaceId, firstWorkspaceId, isTenantOwner, inferredWorkspaceMembershipId, reset]);
+  }, [
+    open,
+    fixedWorkspaceId,
+    firstWorkspaceId,
+    isTenantOwner,
+    inferredWorkspaceMembershipId,
+    initialRepositoryConnectionId,
+    reset,
+  ]);
 
   React.useEffect(() => {
     if (!open || !isTenantOwner || manualMemberMode) {

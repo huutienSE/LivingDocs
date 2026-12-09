@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as authApi from "@/api/authApi";
 import type { AccessContext } from "@/api/authApi";
 import { ApiProblemError } from "@/api/client/problem";
+import * as githubIntegrationApi from "@/api/githubIntegrationApi";
 import * as repositoryGrantApi from "@/api/repositoryGrantApi";
 import * as workspaceAdminApi from "@/api/workspaceAdminApi";
 import { AppProviders } from "@/app/App";
@@ -222,6 +223,9 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
   });
 
   it("uses Access Context for the technical lead's first request and supports revocation", async () => {
+    vi.spyOn(githubIntegrationApi, "getGitHubAuthorization").mockRejectedValue(
+      new ApiProblemError({ status: 503, code: "GITHUB_AUTHORIZATION_CONFIG_UNAVAILABLE" }),
+    );
     vi.spyOn(repositoryGrantApi, "listRepositoryGrants").mockResolvedValueOnce([]).mockResolvedValue([
       {
         grantId: "gr-1",

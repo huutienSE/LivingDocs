@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, RefreshCw } from "lucide-react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { formatGrantReason } from "@/api/authApi";
 import { describeError } from "@/api/client/problem";
 import { invalidateGrantLists, isAuthzErrorRequiringRefresh, queryKeys } from "@/api/queryKeys";
@@ -28,6 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { RequestGrantDialog } from "@/features/grants/RequestGrantDialog";
+import { GitHubConnectPanel } from "@/features/workspace/repositories/GitHubConnectPanel";
 import { formatStatusLabel, shortId, statusTone } from "@/lib/format";
 
 /**
@@ -35,11 +36,15 @@ import { formatStatusLabel, shortId, statusTone } from "@/lib/format";
  */
 export function WorkspaceRepositoriesPage() {
   const { workspaceId = "" } = useParams<{ workspaceId: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { accessContext, refreshAccessContext } = useAuth();
   const tenantId = accessContext?.tenantId ?? "";
 
   const [requestOpen, setRequestOpen] = React.useState(false);
+  const [prefilledConnectionId, setPrefilledConnectionId] = React.useState<string | undefined>(
+    undefined,
+  );
   const [grantToRevoke, setGrantToRevoke] = React.useState<RepositoryGrant | null>(null);
   const [actionAlert, setActionAlert] = React.useState<{
     variant: "success" | "danger";
@@ -91,7 +96,9 @@ export function WorkspaceRepositoriesPage() {
   );
   const isTenantOwner = accessContext.tenantRoles.includes("TENANT_OWNER");
   const isTechnicalLead = Boolean(workspaceGrant?.roles.includes("TECHNICAL_LEAD"));
+  const canConnectGitHub = Boolean(workspaceGrant?.permissions.includes("REPOSITORY_CONNECT"));
   const canRequestGrant = isTenantOwner || isTechnicalLead;
+  const githubContextId = searchParams.get("githubContextId");
 
   const grants = grantsQuery.data ?? [];
   const inferredWorkspaceMembershipId = workspaceGrant?.workspaceMembershipId ?? null;
@@ -104,7 +111,7 @@ export function WorkspaceRepositoriesPage() {
             Repositories
           </h1>
           <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            View repository access status and request verification for this workspace.
+            Connect GitHub repositories and manage repository access grants for this workspace.
           </p>
         </div>
 
@@ -121,13 +128,34 @@ export function WorkspaceRepositoriesPage() {
             Refresh
           </Button>
           {canRequestGrant ? (
-            <Button variant="primary" size="sm" onClick={() => setRequestOpen(true)}>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                setPrefilledConnectionId(undefined);
+                setRequestOpen(true);
+              }}
+            >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               Request Access
             </Button>
           ) : null}
         </div>
       </div>
+
+      {canConnectGitHub ? (
+        <div className="mb-6">
+          <GitHubConnectPanel
+            workspaceId={workspaceId}
+            initialContextId={githubContextId}
+            onClearContextParam={() => setSearchParams({}, { replace: true })}
+            onRequestGrantForConnection={(repoConnId) => {
+              setPrefilledConnectionId(repoConnId);
+              setRequestOpen(true);
+            }}
+          />
+        </div>
+      ) : null}
 
       {!canRequestGrant ? (
         <Alert variant="info" className="mb-4">
@@ -229,17 +257,17 @@ export function WorkspaceRepositoriesPage() {
         </Table>
       )}
 
-      <Alert variant="info" className="mt-4">
-        GitHub repository connection setup will be added in a future release. Enter an existing Repository Connection ID to request access.
-      </Alert>
-
       <RequestGrantDialog
         open={requestOpen}
-        onClose={() => setRequestOpen(false)}
+        onClose={() => {
+          setRequestOpen(false);
+          setPrefilledConnectionId(undefined);
+        }}
         tenantId={tenantId}
         fixedWorkspaceId={workspaceId}
         isTenantOwner={isTenantOwner}
         inferredWorkspaceMembershipId={inferredWorkspaceMembershipId}
+        initialRepositoryConnectionId={prefilledConnectionId}
         onCreated={() => {
           setActionAlert({
             variant: "success",
