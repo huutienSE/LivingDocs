@@ -8,7 +8,7 @@
   "report": "docs/implementation/LIV-153-repository-connection-list-implementation.md",
   "baseline": {
     "branch": "feature/LIV-153-s02-list-repository-connections",
-    "codeHeadCommit": "6456047966fef796f619b50ad5871d62b23c80f7",
+    "codeHeadCommit": "3d942ef47d48040882e3cfefcf0200b43feb57f0",
     "runtimeInfrastructure": "PostgreSQL 17 Testcontainers (Flyway V1->V7 + RLS) with controlled local HttpServer/Mockito stubs for JWKS and S01",
     "s01Modified": false,
     "flywayMigrationsAdded": 0
@@ -49,13 +49,13 @@
     "skipped": 80,
     "skippedReason": "@EnabledIfEnvironmentVariable(named = \"DB_URL\", matches = \"jdbc:postgresql:.*\") when DB_URL env var is unset",
     "liv153Suites": {
-      "totalPassed": 55,
+      "totalPassed": 57,
       "failures": 0,
       "errors": 0,
       "suites": {
         "com.livingdocs.client.S01RepositoryConnectionReadAuthorityTests": 10,
-        "com.livingdocs.http.RepositoryConnectionListHttpContractTests": 29,
-        "com.livingdocs.repository.RepositoryConnectionListPersistenceTests": 8,
+        "com.livingdocs.http.RepositoryConnectionListHttpContractTests": 30,
+        "com.livingdocs.repository.RepositoryConnectionListPersistenceTests": 9,
         "com.livingdocs.service.RepositoryConnectionListResilienceTests": 4,
         "com.livingdocs.service.RepositoryConnectionQueryServiceTests": 4
       }

@@ -15,6 +15,7 @@
 - **Status & Deletion (`D03`, `Q2`):**
   - Canonical status set: `{ACTIVE, INACTIVE, REAUTHORIZATION_REQUIRED, DISCONNECTED, DELETED}`.
   - Admin sees all `status <> 'DELETED'` rows in the authorized Tenant/Workspace; Consumer sees only `ACTIVE` rows within S01 `grant.repositoryIds` (unknown/unmapped statuses excluded).
+  - Defense-in-depth fail-closed guard: `JpaRepositoryConnectionListStore` and `RepositoryConnectionMapper` validate every persisted `status` against `RepositoryConnectionStatus.ADMIN_VISIBLE_STATUSES` / `CONSUMER_USABLE_STATUSES` and fail closed with `503 REPOSITORY_PERSISTENCE_UNAVAILABLE` if an unknown/non-canonical status is encountered in Admin reads.
 - **Pagination & Deterministic Sort (`D04`, `Q3`, `Q5`):**
   - Zero-based pagination (`page >= 0`, `size >= 1`, `default-page-size = 20`, `max-page-size = 100`). `size > maxPageSize` returns `400 INVALID_REQUEST` (no silent clamp).
   - Client `sort`, unknown, empty, or duplicate query params return `400 INVALID_REQUEST`.
@@ -55,7 +56,7 @@
   - `python -m openapi_spec_validator contracts/openapi/s02-repository.yaml` → `OK` (`exit 0`).
   - `python scripts/validate_gateway_openapi.py` → `PASS` (`132 catalogued APIs; 109 exact Gateway method+path entries; 28 route groups; no internal exposure`).
 - **Full S02 Maven Suite (`.\mvnw.cmd -B -ntp clean test` with Docker PostgreSQL 17 Testcontainers):**
-  - **LIV-153 (`55/55 PASS`):** `S01RepositoryConnectionReadAuthorityTests` (`10/10`), `RepositoryConnectionListHttpContractTests` (`29/29`), `RepositoryConnectionListPersistenceTests` (`8/8`), `RepositoryConnectionListResilienceTests` (`4/4`), `RepositoryConnectionQueryServiceTests` (`4/4`).
+  - **LIV-153 (`57/57 PASS`):** `S01RepositoryConnectionReadAuthorityTests` (`10/10`), `RepositoryConnectionListHttpContractTests` (`30/30`), `RepositoryConnectionListPersistenceTests` (`9/9`), `RepositoryConnectionListResilienceTests` (`4/4`), `RepositoryConnectionQueryServiceTests` (`4/4`).
   - **API-047 Regression (`86/86 PASS`):** `S01RepositoryConnectAuthorityTests` (`8/8`), `RepositoryConnectionHttpContractTests` (`63/63`), `RepositoryConnectionPersistenceTests` (`7/7`), `RepositoryConnectionResilienceTests` (`5/5`), `RepositoryConnectionServiceTests` (`3/3`).
   - **Module Summary (`Tests run: 385, Failures: 0, Errors: 1, Skipped: 80`):** `304/305` executed tests passed (`80` skipped because `DB_URL` is unset for live-GitHub tests); the single error is pre-existing bare `RepositoryIntegrationServiceApplicationTests.contextLoads` failing against local Windows PostgreSQL credentials (`FATAL: password authentication failed for user "ld_s02_migrator"`).
 - **Unbiased 2-Axis Audit:** Completed by independent subagent; 3 remediation commits (`deecf23`, `460e0df`, `6456047`) resolved test lock mode (`ACCESS EXCLUSIVE`), JWKS warm-up, Postman runner stack alignment, `POST` filter precedence, and S01 error-path timing metric.
