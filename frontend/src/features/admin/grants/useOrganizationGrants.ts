@@ -65,9 +65,9 @@ export function useOrganizationGrants(tenantId: string): OrganizationGrantsResul
     grants,
     pendingCount,
     incomplete: grantsQuery.data?.incomplete ?? false,
-    isLoading: workspacesQuery.isLoading || grantsQuery.isLoading,
+    isLoading: grantsQuery.isLoading,
     isFetching: workspacesQuery.isFetching || grantsQuery.isFetching,
-    error: grantsQuery.error ?? workspacesQuery.error,
+    error: grantsQuery.error,
     refetchAll,
   };
 }

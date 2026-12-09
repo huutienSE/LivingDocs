@@ -391,15 +391,12 @@ export function AdminGrantsPage() {
                       <CopyableId value={grant.repositoryConnectionId} />
                     </TableCell>
                     <TableCell>
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className="font-mono-meta text-[var(--text-secondary)]"
-                          title={grant.workspaceMembershipId}
-                        >
-                          {grant.memberEmail || shortId(grant.workspaceMembershipId)}
-                        </span>
-                        {selfRequested ? <Lozenge>YOU</Lozenge> : null}
-                      </div>
+                      <span
+                        className="font-mono-meta text-[var(--text-secondary)]"
+                        title={grant.workspaceMembershipId}
+                      >
+                        {grant.memberEmail || shortId(grant.workspaceMembershipId)}
+                      </span>
                     </TableCell>
                     <TableCell>
                       <Lozenge tone={statusTone(grant.status)}>

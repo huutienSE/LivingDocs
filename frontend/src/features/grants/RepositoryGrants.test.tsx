@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -42,12 +42,16 @@ async function signInWithContext(ctx: AccessContext) {
 
 describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
   afterEach(() => {
+    cleanup();
     clearSession();
     vi.restoreAllMocks();
   });
 
   it("enforces all 3 layers of G-04 self-verification guard without kicking owner out of /admin/grants", async () => {
-    vi.spyOn(workspaceAdminApi, "listWorkspaces").mockResolvedValue({
+    const workspaceList = vi.spyOn(workspaceAdminApi, "listWorkspaces").mockRejectedValue(
+      new ApiProblemError({ status: 403, code: "FORBIDDEN" }),
+    );
+    const workspacePage = {
       items: [
         {
           workspaceId: WS_ID,
@@ -60,7 +64,7 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
       page: 0,
       size: 100,
       totalElements: 1,
-    });
+    };
 
     vi.spyOn(workspaceAdminApi, "listWorkspaceMembers").mockResolvedValue([
       {
@@ -159,6 +163,8 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
     expect(within(rows[1]).getByRole("button", { name: "Verify" })).toBeDisabled();
     expect(within(rows[1]).getByText("Requires another owner")).toBeInTheDocument();
     expect(within(rows[1]).getByText("lead@livingdocs.io")).toBeInTheDocument();
+    expect(within(rows[1]).queryByText("YOU")).not.toBeInTheDocument();
+    expect(within(rows[1]).getByRole("cell", { name: "Workspace 33333333" })).toBeInTheDocument();
     expect(within(rows[1]).getByText("Active")).toBeInTheDocument();
     expect(within(rows[1]).getByText("Pending")).toBeInTheDocument();
     expect(ownerList).toHaveBeenCalledWith(TENANT_ID, 0, 100, expect.any(AbortSignal));
@@ -194,6 +200,11 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
       endedAt: null,
     });
 
+    workspaceList.mockResolvedValue(workspacePage);
+    const refreshButton = screen.getByRole("button", { name: "Refresh", exact: true });
+    await waitFor(() => expect(refreshButton).toBeEnabled());
+    await user.click(refreshButton);
+    expect((await screen.findAllByRole("cell", { name: "core-platform-docs" })).length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "New Request" }));
     await user.type(
       screen.getByLabelText("Repository Connection ID"),
@@ -311,6 +322,7 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
     expect(await screen.findByText("Active")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Revoke" }));
     await user.click(screen.getByRole("button", { name: "Confirm Revoke" }));
+    expect(await screen.findByText("Repository access grant revoked.")).toBeInTheDocument();
     expect(revokeSpy).toHaveBeenCalledWith(TENANT_ID, WS_ID, "gr-1");
   });
 });
