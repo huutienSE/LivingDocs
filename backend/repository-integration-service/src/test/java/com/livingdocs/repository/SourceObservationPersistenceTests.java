@@ -141,6 +141,7 @@ class SourceObservationPersistenceTests {
     @PersistenceContext private EntityManager entityManager;
     @Autowired private JpaConnectionLookup lookup;
     @Autowired private JpaSourceObservationStore store;
+    @Autowired private SourceObservationCore core;
     @Autowired private SourceTargetHeadRepository heads;
     @Autowired private PlatformTransactionManager transactions;
     @Autowired private Flyway flyway;
@@ -148,6 +149,22 @@ class SourceObservationPersistenceTests {
     @Autowired private SourceResolveService resolver;
     @MockitoBean private GitHubInstallationTokenProvider tokens;
     @MockitoBean private GitHubSourceClient github;
+
+    @Test
+    void callerRollbackAlsoRollsBackCoreObservationAndGeneration() {
+        SourceTargetKey target = fixture(TargetKind.BRANCH);
+        var initial = read(target);
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var result = core.writeObservation(target, AUTHORITY, initial.getConnection().configRevision(),
+                    0, Observation.present(AUTHORITY, A), null);
+            assertEquals(Outcome.ACCEPTED, result.getOutcome());
+            tx.setRollbackOnly();
+        });
+        assertEquals(0, read(target).getObservationVersion());
+        assertThrows(org.springframework.transaction.IllegalTransactionStateException.class,
+                () -> core.writeObservation(target, AUTHORITY, initial.getConnection().configRevision(),
+                        0, Observation.present(AUTHORITY, A), null));
+    }
     private final List<UUID> testTenants = new ArrayList<>();
 
     @Test
