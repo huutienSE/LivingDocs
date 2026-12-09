@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as authApi from "@/api/authApi";
 import type { AccessContext } from "@/api/authApi";
 import { ApiProblemError } from "@/api/client/problem";
-import { resolvePendingGitHubWorkspace } from "@/api/client/sessionConnections";
+import {
+  rememberPendingGitHubContext,
+  resolvePendingGitHubWorkspace,
+} from "@/api/client/sessionConnections";
 import * as githubIntegrationApi from "@/api/githubIntegrationApi";
 import * as repositoryGrantApi from "@/api/repositoryGrantApi";
 import { AppProviders } from "@/app/App";
@@ -427,5 +430,44 @@ describe("GitHub Authorization & Repository Connection flow", () => {
     expect(cancelSpy).toHaveBeenCalledWith(CTX_ID);
     expect(await screen.findByText("GitHub authorization session cancelled.")).toBeInTheDocument();
     expect(resolvePendingGitHubWorkspace(CTX_ID)).toBeNull();
+  });
+
+  it("auto-resets a stale GitHub authorization context and recovers to Authorize with GitHub", async () => {
+    rememberPendingGitHubContext(CTX_ID, WS_ID, "2099-12-09T10:00:00Z");
+
+    const authSpy = vi
+      .spyOn(githubIntegrationApi, "getGitHubAuthorization")
+      .mockImplementation(async (params) => {
+        if (params.authorizationContextId) {
+          throw new ApiProblemError({
+            status: 409,
+            code: "AUTHORIZATION_CONTEXT_CONSUMED",
+          });
+        }
+        return buildAuthView("NONE");
+      });
+
+    render(
+      <AppProviders>
+        <MemoryRouter>
+          <GitHubConnectPanel
+            workspaceId={WS_ID}
+            initialContextId={CTX_ID}
+            onRequestGrantForConnection={() => {}}
+          />
+        </MemoryRouter>
+      </AppProviders>,
+    );
+
+    expect(
+      await screen.findByText(
+        "This GitHub authorization session was already used or cancelled. Start authorization again.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Authorize with GitHub" }),
+    ).toBeInTheDocument();
+    expect(resolvePendingGitHubWorkspace(CTX_ID)).toBeNull();
+    expect(authSpy).toHaveBeenCalledTimes(2);
   });
 });

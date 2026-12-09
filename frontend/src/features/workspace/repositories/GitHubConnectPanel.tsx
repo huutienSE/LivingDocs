@@ -238,6 +238,14 @@ export function GitHubConnectPanel({
     authQuery.error instanceof ApiProblemError &&
     STALE_CONTEXT_CODES.has(authQuery.error.code);
 
+  React.useEffect(() => {
+    if (!isStaleContextQueryError || !activeContextId) {
+      return;
+    }
+    setBanner({ variant: "info", text: describeError(authQuery.error) });
+    resetContextState(activeContextId);
+  }, [isStaleContextQueryError, activeContextId, authQuery.error, resetContextState]);
+
   const verificationStatus = auth?.verification.status;
   const missingPermissions = auth?.verification.missingPermissions ?? [];
 
@@ -270,22 +278,15 @@ export function GitHubConnectPanel({
       <CardContent className="space-y-4">
         {banner ? <Alert variant={banner.variant}>{banner.text}</Alert> : null}
 
-        {authQuery.isLoading ? (
+        {authQuery.isLoading || isStaleContextQueryError ? (
           <LoadingState label="Checking GitHub integration..." />
         ) : isConfigUnavailable ? (
           <Alert variant="info">{describeError(authQuery.error)}</Alert>
         ) : authQuery.isError ? (
-          <div className="space-y-2">
-            <ErrorState
-              message={describeError(authQuery.error)}
-              onRetry={() => void authQuery.refetch()}
-            />
-            {isStaleContextQueryError ? (
-              <Button size="sm" onClick={() => resetContextState(activeContextId)}>
-                Reset authorization session
-              </Button>
-            ) : null}
-          </div>
+          <ErrorState
+            message={describeError(authQuery.error)}
+            onRetry={() => void authQuery.refetch()}
+          />
         ) : auth ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2.5 text-xs">
