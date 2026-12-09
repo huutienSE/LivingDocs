@@ -1851,7 +1851,7 @@ components:
         path: {type: string}
         tenantId: {type: string, format: uuid}
         workspaceId: {type: string, format: uuid, nullable: true}
-        repositoryConnectionId: {type: string, format: uuid, nullable: true, description: Required for tracked branch, DOCUMENT_* and source operations; forbidden for REPOSITORY_CONNECT.}
+        repositoryConnectionId: {type: string, format: uuid, nullable: true, description: 'Required for tracked branch, DOCUMENT_* and source operations; forbidden for REPOSITORY_CONNECT.'}
         action: {type: string, nullable: true}
         actorTokenSha256: {type: string, pattern: '^[0-9a-f]{64}$', nullable: true}
     ServiceTokenApiResponse:
@@ -1874,7 +1874,7 @@ components:
         action: {type: string, enum: [REPOSITORY_CONNECT, TRACKED_BRANCH_READ, TRACKED_BRANCH_CONFIGURE, DOCUMENT_AUTHOR, DOCUMENT_STAFF_REVIEW, DOCUMENT_FINAL_APPROVE, DOCUMENT_PUBLISH]}
         tenantId: {type: string, format: uuid}
         workspaceId: {type: string, format: uuid}
-        repositoryConnectionId: {type: string, format: uuid, nullable: true, description: Required for tracked branch and DOCUMENT_* actions; forbidden for REPOSITORY_CONNECT.}
+        repositoryConnectionId: {type: string, format: uuid, nullable: true, description: 'Required for tracked branch and DOCUMENT_* actions; forbidden for REPOSITORY_CONNECT.'}
     AuthorizationEvaluationApiResponse:
       type: object
       required: [code, message, data]
