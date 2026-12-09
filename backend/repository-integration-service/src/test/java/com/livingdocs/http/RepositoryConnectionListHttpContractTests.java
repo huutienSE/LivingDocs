@@ -226,6 +226,29 @@ class RepositoryConnectionListHttpContractTests {
     }
 
     @Test
+    void adminResponseWithUnknownStatusFailsClosedWith503PersistenceUnavailable() throws Exception {
+        Instant now = Instant.parse("2026-12-08T10:00:00Z");
+        when(queryService.list(any())).thenReturn(new RepositoryConnectionListResult(
+                RepositoryConnectionAccessLevel.ADMIN,
+                List.of(new RepositoryConnectionListRecord(
+                        REPO_CONN_ID, GITHUB_CONN_ID, "1463763176",
+                        "livingdocs-org/livingdocs-core", "main",
+                        "FUTURE_UNKNOWN", now, now)),
+                0, 20, 1L));
+
+        String raw = mvc.perform(get(ENDPOINT)
+                        .header("Authorization", "Bearer " + validUserJwt())
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("REPOSITORY_PERSISTENCE_UNAVAILABLE"))
+                .andReturn().getResponse().getContentAsString();
+
+        assertFalse(raw.contains("FUTURE_UNKNOWN"));
+    }
+
+    @Test
     void defaultPaginationUsesConfiguredDefaultPageSizeAndExplicitPageSizePassesThrough() throws Exception {
         when(queryService.list(any())).thenReturn(new RepositoryConnectionListResult(
                 RepositoryConnectionAccessLevel.CONSUMER, List.of(), 0, 20, 0L));

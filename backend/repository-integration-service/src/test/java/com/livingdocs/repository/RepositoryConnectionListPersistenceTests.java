@@ -150,6 +150,20 @@ class RepositoryConnectionListPersistenceTests {
     }
 
     @Test
+    void adminFailsClosedWithPersistenceUnavailableWhenUnknownStatusEncountered() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        UUID workspace = UUID.randomUUID();
+        UUID ghId = seedGithubConnection(tenant, "153002b");
+
+        seedRepoConnection(tenant, workspace, ghId, "211", "org/a-active", "main", RepositoryConnectionStatus.ACTIVE);
+        seedRepoConnection(tenant, workspace, ghId, "212", "org/b-unknown", "main", "FUTURE_UNKNOWN");
+
+        RepositoryConnectionException ex = assertThrows(RepositoryConnectionException.class, () -> listStore.findPage(
+                tenant, workspace, RepositoryConnectionAccessLevel.ADMIN, Set.of(), 0, 20));
+        assertEquals(RepositoryConnectionError.REPOSITORY_PERSISTENCE_UNAVAILABLE, ex.getError());
+    }
+
+    @Test
     void crossTenantAndCrossWorkspaceRowsNeverLeakAndRlsEnforced() throws Exception {
         UUID tenantA = UUID.randomUUID();
         UUID tenantB = UUID.randomUUID();
