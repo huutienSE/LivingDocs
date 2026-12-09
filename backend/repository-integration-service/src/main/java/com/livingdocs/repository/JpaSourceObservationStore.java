@@ -2,24 +2,13 @@ package com.livingdocs.repository;
 
 import com.livingdocs.entity.SourceTargetHeadEntity;
 import com.livingdocs.entity.SourceTargetKey;
-import com.livingdocs.exception.SourceApiException;
-import com.livingdocs.exception.SourceApiException.UnavailableReason;
-import com.livingdocs.model.SourceRequestDeadline;
-import com.livingdocs.model.SourceScope;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.Query;
-import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.*;
 
 /** Giao dịch B sau khi S02 đã đọc GitHub. */
 @Repository

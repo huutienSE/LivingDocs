@@ -14,8 +14,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import lombok.AccessLevel;
-import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
@@ -102,6 +100,23 @@ public class SourceObservationCore {
         SourceScope.requireActiveIdentity(identityExpiresAt, Clock.systemUTC());
         SourceRequestDeadline.check();
         return new WriteResult(Outcome.ACCEPTED, head);
+    }
+
+    /** Verified webhook proof is distinct from a user/workload token; PR4 owns admission fence rechecks. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public WriteResult writeVerifiedWebhook(com.livingdocs.webhook.WebhookFoundation.Proposal proposal) {
+        Objects.requireNonNull(proposal);
+        if (proposal.expiresAt()==null || !Instant.now().isBefore(proposal.expiresAt()))
+            throw new IllegalArgumentException("Webhook proof expired");
+        var binding=proposal.binding();
+        connections.bindTenant(binding.tenant());
+        var target=new SourceTargetKey(new SourceScope(binding.tenant(),binding.workspace()),binding.repository(),proposal.kind(),proposal.ref());
+        Observation observation=proposal.deleted() ? Observation.absent() : proposal.baseRef()==null
+                ? Observation.present(proposal.sourceRepositoryId(),proposal.headSha())
+                : Observation.present(proposal.sourceRepositoryId(),proposal.headSha(),proposal.baseRef(),proposal.baseSha());
+        return writeObservation(target,proposal.kind()==com.livingdocs.model.TargetKind.PR
+                        ? connections.findForWrite(target).orElseThrow(SourceObservationCore::unavailable).getExternalRepoId()
+                        : proposal.sourceRepositoryId(),proposal.configRevision(),proposal.expectedObservationVersion(),observation,proposal.expiresAt());
     }
 
     private Outcome lockAndCheckTarget(SourceTargetKey target, String authorityId, String expectedConfigRevision,
