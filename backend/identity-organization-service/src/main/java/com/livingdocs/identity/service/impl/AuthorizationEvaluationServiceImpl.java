@@ -15,7 +15,8 @@ import org.springframework.stereotype.Service;
 
 @Service @RequiredArgsConstructor
 public class AuthorizationEvaluationServiceImpl implements AuthorizationEvaluationService {
-    private static final Set<String> ACTIONS = Set.of("REPOSITORY_CONNECT", "DOCUMENT_AUTHOR",
+    private static final Set<String> ACTIONS = Set.of("REPOSITORY_CONNECT",
+            "TRACKED_BRANCH_READ", "TRACKED_BRANCH_CONFIGURE", "DOCUMENT_AUTHOR",
             "DOCUMENT_STAFF_REVIEW", "DOCUMENT_FINAL_APPROVE", "DOCUMENT_PUBLISH");
     private final TenantContext context;
     private final IdentityRepository identities;
@@ -31,7 +32,7 @@ public class AuthorizationEvaluationServiceImpl implements AuthorizationEvaluati
     public AuthorizationEvaluationResponse evaluate(UUID actorId, AuthorizationEvaluationRequest request) {
         // BƯỚC 1: Kiểm tra action và scope hợp lệ theo contract API-039.
         // Connect Repository: chưa có Repository Connection -> ID phải null.
-        // Document actions: phải chỉ rõ Repository Connection.
+        // Repository configuration and Document actions require a connection.
         // Sai action/scope -> exception, chưa truy vấn quyền người dùng.
         if (!ACTIONS.contains(request.getAction())
                 || ("REPOSITORY_CONNECT".equals(request.getAction())
