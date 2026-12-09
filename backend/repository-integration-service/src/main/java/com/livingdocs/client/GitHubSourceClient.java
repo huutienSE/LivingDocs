@@ -59,6 +59,7 @@ public final class GitHubSourceClient {
                 ... on Repository {
                   fullDatabaseId
                   pullRequest(number: $prNumber) {
+                    state
                     number
                     baseRepository { fullDatabaseId }
                     baseRefName
@@ -128,6 +129,12 @@ public final class GitHubSourceClient {
     }
 
     public Optional<CommitObservation> readPullRequest(RepositoryAccess access, int number) {
+        return readPullRequest(access, number, false);
+    }
+    public Optional<CommitObservation> readOpenPullRequest(RepositoryAccess access, int number) {
+        return readPullRequest(access, number, true);
+    }
+    private Optional<CommitObservation> readPullRequest(RepositoryAccess access, int number, boolean requireOpen) {
         if (number <= 0) {
             throw unavailable();
         }
@@ -136,6 +143,7 @@ public final class GitHubSourceClient {
         if (pullRequest.isNull()) {
             return Optional.empty();
         }
+        if (requireOpen && !"OPEN".equals(text(pullRequest.path("state")))) return Optional.empty();
         JsonNode actualNumber = pullRequest.path("number");
         if (!actualNumber.isIntegralNumber() || !actualNumber.canConvertToInt() || actualNumber.asInt() != number
                 || repositoryId(pullRequest.path("baseRepository")) != access.getRepositoryId()) {
