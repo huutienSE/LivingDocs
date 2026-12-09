@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum RepositoryConnectionError {
+    WEBHOOK_INGRESS_DISABLED(503, "Webhook durable admission is not enabled"),
     REPOSITORY_NOT_FOUND(404, "Repository connection was not found"),
     CONFIG_CHANGED(409, "Configuration revision has changed"),
     BRANCH_NOT_FOUND(422, "Exact branch cannot be verified"),

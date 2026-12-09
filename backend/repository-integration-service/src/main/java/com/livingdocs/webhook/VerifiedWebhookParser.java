@@ -35,7 +35,7 @@ public class VerifiedWebhookParser {
         try { return parse(raw,signature,event,delivery,secret); }
         finally { java.util.Arrays.fill(secret,(byte)0); }
     }
-    static String id(JsonNode node) {
+    public static String id(JsonNode node) {
         if (!node.isIntegralNumber() || !node.canConvertToLong() || node.asLong()<=0)
             throw new IllegalArgumentException("Invalid provider identity");
         return Long.toString(node.asLong());
