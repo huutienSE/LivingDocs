@@ -42,6 +42,46 @@ class VerifiedWebhookRoutingTests {
         when(lookup.findTarget(any(),eq(binding.repository()),eq(TargetKind.BRANCH),eq("refs/heads/main"))).thenReturn(Optional.of(target));
         return binding;
     }
+    VerifiedWebhookParser.VerifiedPayload prPayload(String action,String baseRef) throws Exception {
+        byte[] raw=("""
+          {"installation":{"id":42},"repository":{"id":51},"action":"%s","number":42,
+           "pull_request":{"number":42,"state":"open","base":{"repo":{"id":51},"ref":"%s","sha":"%s"},
+             "head":{"repo":{"id":61},"sha":"%s"}}}
+          """).formatted(action,baseRef,"a".repeat(40),"b".repeat(40)).getBytes(StandardCharsets.UTF_8);
+        var mac=Mac.getInstance("HmacSHA256");mac.init(new SecretKeySpec(secret,"HmacSHA256"));
+        return new VerifiedWebhookParser(new WebhookSignatureVerifier(),new JsonMapper()).parse(raw,
+                "sha256="+HexFormat.of().formatHex(mac.doFinal(raw)),"pull_request",UUID.randomUUID().toString(),secret);
+    }
+    WebhookBindingDirectory.Binding seedPr(String baseRef) {
+        var binding=seed();when(directory.lookup("42","51")).thenReturn(List.of(binding));
+        var target=mock(JpaConnectionLookup.TargetContext.class);when(target.isAllowed()).thenReturn(true);
+        when(target.getObservationVersion()).thenReturn(2L,3L);
+        when(target.getConnection()).thenReturn(new SourceConnection(new SourceScope(binding.tenant(),binding.workspace()),binding.repository(),"v1:1:2",true));
+        when(lookup.findTarget(any(),eq(binding.repository()),eq(TargetKind.PR),eq("42"))).thenReturn(Optional.of(target));
+        var commit=mock(GitHubSourceClient.CommitObservation.class);
+        when(commit.getSha()).thenReturn("b".repeat(40));when(commit.getBaseSha()).thenReturn("a".repeat(40));
+        when(commit.getBaseRef()).thenReturn("refs/heads/"+baseRef);when(commit.getSourceRepositoryId()).thenReturn(61L);
+        when(github.readOpenPullRequest(any(),eq(42))).thenReturn(Optional.of(commit));
+        return binding;
+    }
+    @Test void forkPreviewUsesExactBaseTipAndCapturesVersionBeforeNetwork() throws Exception {
+        seedPr("main");
+        var proposal=foundation.prepare(prPayload("opened","main")).getFirst();
+        assertEquals("refs/pull/42/head",proposal.canonicalRef());assertEquals("PR_VERIFICATION",proposal.intent().processingMode());
+        assertEquals("a".repeat(40),proposal.baseSha());assertEquals("61",proposal.sourceRepositoryId());
+        assertEquals(2,proposal.expectedObservationVersion());
+    }
+    @Test void closedPrAndRetargetToUntrackedBaseOnlyInvalidateLifecycle() throws Exception {
+        seedPr("dev");
+        var edited=foundation.prepare(prPayload("edited","dev")).getFirst();
+        assertTrue(edited.deleted());assertNull(edited.intent());
+        when(github.readPullRequestLifecycleState(any(),eq(42))).thenReturn("CLOSED");
+        var closed=foundation.prepare(prPayload("closed","main")).getFirst();
+        assertTrue(closed.deleted());assertNull(closed.intent());
+        when(github.readPullRequestLifecycleState(any(),eq(42))).thenReturn("OPEN");
+        assertTrue(foundation.prepare(prPayload("closed","main")).isEmpty());
+    }
+
     @Test void signedPushFansOutOnlyToTrustedBindingsAndDeliveryIsNotOccurrence() throws Exception {
         var one=seed();var two=seed();when(directory.lookup("42","51")).thenReturn(List.of(one,two));
         var commit=mock(GitHubSourceClient.CommitObservation.class);when(commit.getSha()).thenReturn("b".repeat(40));
