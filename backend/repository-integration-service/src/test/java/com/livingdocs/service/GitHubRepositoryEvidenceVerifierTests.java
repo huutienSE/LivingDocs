@@ -217,15 +217,23 @@ class GitHubRepositoryEvidenceVerifierTests {
                 () -> verifier.verify(USER, TENANT, WORKSPACE, authorized, INSTALLATION_ID, 1, REPOSITORY_ID, 1, "c-consumed"));
         assertEquals(RepositoryConnectionError.AUTHORIZATION_CONTEXT_CONSUMED, consumed.getError());
 
-        properties.setContextTtl(Duration.ofSeconds(1));
         UUID expiring = startAndAuthorizeContext();
-        Thread.sleep(1150);
+        new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+            entityManager.createNativeQuery("select set_config('app.tenant_id', :tenant, true)")
+                    .setParameter("tenant", TENANT.toString()).getSingleResult();
+            int updated = entityManager.createNativeQuery("""
+                    update repository.github_authorization_contexts
+                    set expires_at=created_at + interval '1 microsecond'
+                    where context_id=:id and tenant_id=:tenant and status='AUTHORIZED'
+                    """)
+                    .setParameter("id", expiring).setParameter("tenant", TENANT).executeUpdate();
+            assertEquals(1, updated);
+        });
         var expired = assertThrows(RepositoryConnectionException.class,
                 () -> verifier.verify(USER, TENANT, WORKSPACE, expiring, INSTALLATION_ID, 1, REPOSITORY_ID, 1, "c-expired"));
         assertEquals(RepositoryConnectionError.AUTHORIZATION_CONTEXT_EXPIRED, expired.getError());
         contexts.cancel(USER, expiring, "cleanup-expired");
 
-        properties.setContextTtl(Duration.ofMinutes(15));
         UUID configBound = startAndAuthorizeContext();
         properties.setClientId("Iv1.changed152");
         var changed = assertThrows(RepositoryConnectionException.class,
