@@ -4,6 +4,7 @@ import com.livingdocs.identity.entity.TenantMembership;
 import com.livingdocs.identity.entity.Workspace;
 import com.livingdocs.identity.entity.WorkspaceMembership;
 import com.livingdocs.identity.entity.WorkspaceRoleAssignment;
+import com.livingdocs.identity.exception.AuthorityException;
 import com.livingdocs.identity.model.AuthorityCommands.AddWorkspaceMember;
 import com.livingdocs.identity.model.AuthorityCommands.AssignWorkspaceRole;
 import com.livingdocs.identity.model.AuthorityCommands.CreateWorkspace;
@@ -44,10 +45,16 @@ public class WorkspaceAuthorityOperationsImpl implements WorkspaceAuthorityOpera
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public UUID addMember(AddWorkspaceMember command) {
+        checks.lockTenant(command.tenantId());
         checks.activeWorkspace(command.tenantId(), command.workspaceId());
         TenantMembership tenantMember = tenantMembers.findActive(command.tenantId(),
                 required(command.identityId(), "identityId"))
-                .orElseThrow(() -> new IllegalArgumentException("Active tenant membership required"));
+                .orElse(null);
+        if (command.expectedTenantMembershipId() != null && (tenantMember == null
+                || !command.expectedTenantMembershipId().equals(tenantMember.getMembershipId()))) {
+            throw new AuthorityException("MEMBERSHIP_NOT_AVAILABLE");
+        }
+        require(tenantMember != null, "Active tenant membership required");
         return members.saveAndFlush(new WorkspaceMembership(command.tenantId(), command.workspaceId(),
                 tenantMember.getMembershipId(), command.identityId())).getWorkspaceMembershipId();
     }
