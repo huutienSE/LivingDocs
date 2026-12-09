@@ -174,4 +174,48 @@ describe("AdminMembersPage", () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it("keeps the entered email and shows a retry message inside the invite dialog", async () => {
+    vi.spyOn(tenantAdminApi, "listTenantMembers").mockResolvedValue([]);
+    vi.spyOn(tenantAdminApi, "listOwnerInvitations").mockResolvedValue({
+      items: [], totalCount: 0, page: 0, size: 100,
+    });
+    const invite = vi.spyOn(tenantAdminApi, "inviteTenantMember")
+      .mockRejectedValueOnce(new ApiProblemError({ status: 401, code: "SESSION_RESTORED_RETRY_ACTION" }))
+      .mockResolvedValueOnce(undefined);
+
+    const user = await signInAsOwnerAndOpenMembers();
+    await user.click(screen.getByRole("button", { name: "Invite Member" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Invite Organization Member" }));
+    await user.type(dialog.getByRole("textbox", { name: "Email" }), "teammate@livingdocs.io");
+    await user.click(dialog.getByRole("button", { name: "Send Invitation" }));
+
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Your session was restored. Please try your action again.");
+    expect(dialog.getByRole("textbox", { name: "Email" })).toHaveValue("teammate@livingdocs.io");
+    await user.click(dialog.getByRole("button", { name: "Send Invitation" }));
+    expect(await screen.findByText(/Invitation request submitted/i)).toBeInTheDocument();
+    expect(invite).toHaveBeenCalledTimes(2);
+  });
+
+  it("closes the cancellation dialog and shows the retry message on the page", async () => {
+    vi.spyOn(tenantAdminApi, "listTenantMembers").mockResolvedValue([]);
+    vi.spyOn(tenantAdminApi, "listOwnerInvitations").mockResolvedValue({
+      page: 0, size: 100, totalCount: 1,
+      items: [{
+        invitationId: "pending", tenantId: TENANT_ID, recipientEmail: "teammate@livingdocs.io",
+        status: "PENDING", createdAt: "2026-12-01T00:00:00Z", expiresAt: "2099-12-02T00:00:00Z",
+      }],
+    });
+    vi.spyOn(tenantAdminApi, "cancelTenantInvitation").mockRejectedValue(
+      new ApiProblemError({ status: 401, code: "SESSION_RESTORED_RETRY_ACTION" }),
+    );
+
+    const user = await signInAsOwnerAndOpenMembers();
+    await user.click(await screen.findByRole("button", { name: "Cancel Invite" }));
+    await user.click(screen.getByRole("button", { name: "Cancel Invitation" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your session was restored. Please try your action again.");
+    expect(screen.queryByRole("dialog", { name: "Cancel Pending Invitation" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel Invite" })).toBeEnabled();
+  });
 });

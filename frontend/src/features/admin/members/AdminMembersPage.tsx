@@ -52,6 +52,7 @@ export function AdminMembersPage() {
   const tenantId = accessContext?.tenantId ?? "";
 
   const [inviteOpen, setInviteOpen] = React.useState(false);
+  const [inviteError, setInviteError] = React.useState<string | null>(null);
   const [invitationToCancel, setInvitationToCancel] = React.useState<OwnerInvitation | null>(null);
   const [memberToRevoke, setMemberToRevoke] = React.useState<TenantMembership | null>(null);
   const [receiptNotice, setReceiptNotice] = React.useState<string | null>(null);
@@ -79,6 +80,7 @@ export function AdminMembersPage() {
   const inviteMutation = useMutation({
     mutationFn: (values: EmailActionFormValues) => inviteTenantMember(tenantId, values.email),
     onMutate: () => {
+      setInviteError(null);
       setActionError(null);
       setReceiptNotice(null);
     },
@@ -91,10 +93,10 @@ export function AdminMembersPage() {
       return queryClient.invalidateQueries({ queryKey: queryKeys.ownerInvitations(tenantId) });
     },
     onError: async (error) => {
+      setInviteError(describeError(error));
       if (isAuthzErrorRequiringRefresh(error)) {
         await refreshAccessContext();
       }
-      setActionError(describeError(error));
     },
   });
 
@@ -112,10 +114,11 @@ export function AdminMembersPage() {
       return queryClient.invalidateQueries({ queryKey: queryKeys.ownerInvitations(tenantId) });
     },
     onError: async (error) => {
+      setInvitationToCancel(null);
+      setActionError(describeError(error));
       if (isAuthzErrorRequiringRefresh(error)) {
         await refreshAccessContext();
       }
-      setActionError(describeError(error));
     },
   });
 
@@ -178,6 +181,7 @@ export function AdminMembersPage() {
             size="sm"
             onClick={() => {
               inviteForm.reset();
+              setInviteError(null);
               setActionError(null);
               setInviteOpen(true);
             }}
@@ -337,6 +341,7 @@ export function AdminMembersPage() {
           onSubmit={inviteForm.handleSubmit((values) => inviteMutation.mutate(values))}
           className="space-y-4"
         >
+          {inviteError ? <Alert variant="danger">{inviteError}</Alert> : null}
           <div>
             <Label htmlFor="invite-email">Email</Label>
             <Input
