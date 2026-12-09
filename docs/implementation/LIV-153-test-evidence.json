@@ -17,8 +17,8 @@
     "contracts/openapi/s02-repository.yaml": "973e937af078abd23606a5fe248131f0079666adacdc4dcf5333ee9f6efacd87",
     "contracts/openapi/sprint3-route-inventory.json": "04c463d6a5d7da67b96761d11fa909e1c2b6405425923e92f0703d6cbad50568",
     "backend/repository-integration-service/src/main/resources/openapi/liv153-repository-connection-list.json": "d03a7bad02e50a456c9e1470b6d057bd5f78fabbacce3bba0f2b3bb875154e36",
-    "tests/postman/liv153-repository-connection-list.postman_collection.json": "7505e12ba5ad1cf77db1c367fe3436d841e08f9d2b1d2ce11cae2aa1facc962e",
-    "scripts/run_liv153_postman.py": "773cf23786980ad1aa3e0226a54bc2dc5d5256be424654041116378f80994aa9",
+    "tests/postman/liv153-repository-connection-list.postman_collection.json": "a6907d2913105230a34e089ddabc13997de8dd56f37e947f6646962ca652df17",
+    "scripts/run_liv153_postman.py": "34cdaf8c9de9ccd492555549dc240b3ac8f9edbfbff7e435527e664cb9cff14b",
     ".github/workflows/backend-ci.yaml": "d6a0400fa5e5da1cd730c79958f7a0e0fcd66e7b530a02724bc732ae1e4cb568"
   },
   "staticValidators": {
@@ -89,10 +89,18 @@
     }
   },
   "livePostmanNewman": {
-    "status": "NOT_RUN",
+    "status": "PASS",
+    "command": "python scripts/run_liv153_postman.py --newman",
     "collection": "tests/postman/liv153-repository-connection-list.postman_collection.json",
     "runner": "scripts/run_liv153_postman.py",
-    "reason": "Live multi-service JAR stack not started in this verification pass"
+    "guide": "docs/implementation/S02/LIV-153-API-048-Postman-Guide.md",
+    "stack": "Isolated real S01 + S02 + API Gateway JARs + disposable PostgreSQL 17 (RLS) + Redis 8.2",
+    "exitCode": 0,
+    "requestsTotal": 42,
+    "requestsFailed": 0,
+    "assertionsTotal": 65,
+    "assertionsFailed": 0,
+    "assertionsSkipped": 0
   },
   "unbiasedAudit": {
     "status": "PASSED_AFTER_REMEDIATION",

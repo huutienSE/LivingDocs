@@ -59,7 +59,7 @@
   - **API-047 Regression (`86/86 PASS`):** `S01RepositoryConnectAuthorityTests` (`8/8`), `RepositoryConnectionHttpContractTests` (`63/63`), `RepositoryConnectionPersistenceTests` (`7/7`), `RepositoryConnectionResilienceTests` (`5/5`), `RepositoryConnectionServiceTests` (`3/3`).
   - **Module Summary (`Tests run: 385, Failures: 0, Errors: 1, Skipped: 80`):** `304/305` executed tests passed (`80` skipped because `DB_URL` is unset for live-GitHub tests); the single error is pre-existing bare `RepositoryIntegrationServiceApplicationTests.contextLoads` failing against local Windows PostgreSQL credentials (`FATAL: password authentication failed for user "ld_s02_migrator"`).
 - **Unbiased 2-Axis Audit:** Completed by independent subagent; 3 remediation commits (`deecf23`, `460e0df`, `6456047`) resolved test lock mode (`ACCESS EXCLUSIVE`), JWKS warm-up, Postman runner stack alignment, `POST` filter precedence, and S01 error-path timing metric.
-- **Live Newman (`python scripts/run_liv153_postman.py --newman`):** **`NOT_RUN`** (collection and runner are ready; requires built S01/S02/Gateway JARs).
+- **Live Newman (`python scripts/run_liv153_postman.py --newman`):** **`PASS`** (`exitCode: 0`, `42/42` requests, `65/65` assertions, `0` failed, `0` skipped) against isolated real `S01 + S02 + API Gateway + PostgreSQL 17 (RLS) + Redis 8.2` stack. See [LIV-153-API-048-Postman-Guide.md](S02/LIV-153-API-048-Postman-Guide.md).
 
 ## 5. Known Limitations & Future Task Impact
 
