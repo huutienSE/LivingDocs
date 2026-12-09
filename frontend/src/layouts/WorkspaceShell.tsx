@@ -13,6 +13,7 @@ import { BrandMark } from "@/components/shared/BrandMark";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { SignOutButton } from "@/features/auth/SignOutButton";
 import { cn } from "@/lib/utils";
 
 /**
@@ -28,7 +29,7 @@ export function formatWorkspaceLabel(workspaceId: string): string {
 export function WorkspaceShell() {
   const navigate = useNavigate();
   const { workspaceId = "" } = useParams<{ workspaceId: string }>();
-  const { accessContext, signOut, refreshAccessContext, isRefreshingContext } = useAuth();
+  const { accessContext, refreshAccessContext, isRefreshingContext } = useAuth();
 
   const workspaceGrants = accessContext?.workspaceGrants ?? [];
   const isTenantOwner = Boolean(accessContext?.tenantRoles.includes("TENANT_OWNER"));
@@ -62,11 +63,6 @@ export function WorkspaceShell() {
     }
   };
 
-  const handleSignOut = () => {
-    signOut();
-    navigate("/login", { replace: true });
-  };
-
   return (
     <div className="flex min-h-screen flex-col bg-[var(--bg-surface)]">
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--border-default)] bg-[var(--bg-surface)] px-5">
@@ -96,9 +92,7 @@ export function WorkspaceShell() {
             />
             {isRefreshingContext ? "Refreshing..." : "Refresh"}
           </Button>
-          <Button size="sm" onClick={handleSignOut}>
-            Sign out
-          </Button>
+          <SignOutButton />
         </div>
       </header>
 

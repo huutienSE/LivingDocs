@@ -6,6 +6,7 @@ import { Lozenge } from "@/components/shared/Lozenge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useOrganizationGrants } from "@/features/admin/grants/useOrganizationGrants";
+import { SignOutButton } from "@/features/auth/SignOutButton";
 import { cn } from "@/lib/utils";
 
 const ADMIN_NAV_ITEMS = [
@@ -20,18 +21,13 @@ const ADMIN_NAV_ITEMS = [
  */
 export function TenantOwnerShell() {
   const navigate = useNavigate();
-  const { accessContext, signOut } = useAuth();
+  const { accessContext } = useAuth();
   const { pendingCount } = useOrganizationGrants(accessContext?.tenantId ?? "");
 
   const firstWorkspaceId = accessContext?.workspaceGrants[0]?.workspaceId;
   const tenantLabel = accessContext?.tenantId
     ? `Org ${accessContext.tenantId.slice(0, 8)}`
     : "Organization";
-
-  const handleSignOut = () => {
-    signOut();
-    navigate("/login", { replace: true });
-  };
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--bg-surface)]">
@@ -50,9 +46,7 @@ export function TenantOwnerShell() {
               <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           ) : null}
-          <Button size="sm" onClick={handleSignOut}>
-            Sign out
-          </Button>
+          <SignOutButton />
         </div>
       </header>
 

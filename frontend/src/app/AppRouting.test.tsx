@@ -6,6 +6,7 @@ import * as authApi from "@/api/authApi";
 import type { AccessContext } from "@/api/authApi";
 import * as tenantAdminApi from "@/api/tenantAdminApi";
 import * as workspaceAdminApi from "@/api/workspaceAdminApi";
+import { ApiProblemError } from "@/api/client/problem";
 import { AppProviders } from "@/app/App";
 import { AppRoutes } from "@/app/router";
 import { clearSession, getAccessToken } from "@/auth/session";
@@ -30,6 +31,7 @@ async function submitLoginForm(email = "user@livingdocs.io", password = "ValidPa
 
 describe("3-Shell routing from AccessContext", () => {
   afterEach(() => {
+    document.cookie = "ld_csrf=; Max-Age=0; Path=/";
     clearSession();
     vi.restoreAllMocks();
   });
@@ -39,7 +41,7 @@ describe("3-Shell routing from AccessContext", () => {
     expect(screen.getByRole("heading", { name: "Sign in to LivingDocs" })).toBeInTheDocument();
   });
 
-  it("routes identity with tenantId: null to OnboardingShell", async () => {
+  it("routes an unassigned identity to onboarding and waits for successful logout", async () => {
     const context: AccessContext = {
       identityId: "11111111-1111-4111-8111-111111111111",
       tenantId: null,
@@ -65,12 +67,24 @@ describe("3-Shell routing from AccessContext", () => {
     vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
 
     renderApp("/login");
-    await submitLoginForm();
+    const user = await submitLoginForm();
 
     expect(
       await screen.findByRole("heading", { name: "You're not in an organization yet" }),
     ).toBeInTheDocument();
     expect(screen.getByText("11111111-1111-4111-8111-111111111111")).toBeInTheDocument();
+    document.cookie = "ld_csrf=test-csrf; Path=/";
+    const logout = vi.spyOn(authApi, "logoutBrowserSession")
+      .mockRejectedValueOnce(new ApiProblemError({ status: 503, code: "SESSION_SECURITY_UNAVAILABLE" }))
+      .mockResolvedValueOnce(undefined);
+
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Session service is temporarily unavailable");
+    expect(getAccessToken()).toBe("jwt-unassigned");
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "Sign in to LivingDocs" })).toBeInTheDocument();
+    expect(getAccessToken()).toBeNull();
+    expect(logout).toHaveBeenCalledTimes(2);
   });
 
   it("routes TENANT_OWNER with workspace grant to Admin and supports switching to Workspace", async () => {

@@ -3,13 +3,20 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   fetchAccessContext,
   loginWithPassword,
+  logoutBrowserSession,
   type AccessContext,
 } from "@/api/authApi";
 import {
   clearSession,
+  beginSessionSignOut,
+  finishSessionSignOut,
+  getSessionGeneration,
+  readSessionCsrf,
   setAccessToken,
   subscribeSessionExpired,
+  withBrowserSessionLock,
 } from "@/auth/session";
+import { toApiProblem } from "@/api/client/problem";
 
 export type AuthStatus = "anonymous" | "authenticating" | "authenticated";
 
@@ -18,8 +25,9 @@ export interface AuthContextValue {
   accessContext: AccessContext | null;
   sessionExpired: boolean;
   isRefreshingContext: boolean;
+  isSigningOut: boolean;
   signIn: (email: string, password: string) => Promise<AccessContext>;
-  signOut: () => void;
+  signOut: () => Promise<void>;
   refreshAccessContext: () => Promise<AccessContext | null>;
   clearExpiredNotice: () => void;
 }
@@ -53,6 +61,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [accessContext, setAccessContext] = React.useState<AccessContext | null>(null);
   const [sessionExpired, setSessionExpired] = React.useState(false);
   const [isRefreshingContext, setIsRefreshingContext] = React.useState(false);
+  const [isSigningOut, setIsSigningOut] = React.useState(false);
+  const sessionChannel = React.useRef<BroadcastChannel | null>(null);
 
   React.useEffect(() => {
     return subscribeSessionExpired(() => {
@@ -63,42 +73,84 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   }, [queryClient]);
 
+  React.useEffect(() => {
+    if (typeof BroadcastChannel !== "function") return;
+    const channel = new BroadcastChannel("livingdocs-session");
+    sessionChannel.current = channel;
+    channel.onmessage = ({ data }) => {
+      if (data !== "LOGGED_OUT") return;
+      clearSession();
+      queryClient.clear();
+      setAccessContext(null);
+      setSessionExpired(false);
+      setStatus("anonymous");
+    };
+    return () => {
+      sessionChannel.current = null;
+      channel.close();
+    };
+  }, [queryClient]);
+
   const signIn = React.useCallback(
     async (email: string, password: string): Promise<AccessContext> => {
       setStatus("authenticating");
       setSessionExpired(false);
+      clearSession();
+      const generation = getSessionGeneration();
 
       try {
-        const login = await loginWithPassword({ email, password });
+        const login = await withBrowserSessionLock(() => loginWithPassword({ email, password }));
+        if (generation !== getSessionGeneration()) throw new Error("Your session changed.");
         setAccessToken(login.accessToken);
         const context = await fetchAccessContext();
+        if (generation !== getSessionGeneration()) throw new Error("Your session changed.");
         queryClient.setQueryData(ACCESS_CONTEXT_QUERY_KEY, context);
         setAccessContext(context);
         setStatus("authenticated");
         return context;
       } catch (error) {
-        clearSession();
-        queryClient.clear();
-        setAccessContext(null);
-        setStatus("anonymous");
+        if (generation === getSessionGeneration()) {
+          clearSession();
+          queryClient.clear();
+          setAccessContext(null);
+          setStatus("anonymous");
+        }
         throw error;
       }
     },
     [queryClient],
   );
 
-  const signOut = React.useCallback(() => {
-    clearSession();
-    queryClient.clear();
-    setAccessContext(null);
-    setSessionExpired(false);
-    setStatus("anonymous");
+  const signOut = React.useCallback(async () => {
+    if (!beginSessionSignOut()) return;
+    setIsSigningOut(true);
+    try {
+      await withBrowserSessionLock(async () => {
+        if (!readSessionCsrf()) return;
+        try {
+          await logoutBrowserSession();
+        } catch (error) {
+          if (toApiProblem(error).status !== 401) throw error;
+        }
+      });
+      clearSession();
+      queryClient.clear();
+      setAccessContext(null);
+      setSessionExpired(false);
+      setStatus("anonymous");
+      sessionChannel.current?.postMessage("LOGGED_OUT");
+    } finally {
+      finishSessionSignOut();
+      setIsSigningOut(false);
+    }
   }, [queryClient]);
 
   const refreshAccessContext = React.useCallback(async (): Promise<AccessContext | null> => {
     setIsRefreshingContext(true);
+    const generation = getSessionGeneration();
     try {
       const context = await fetchAccessContext();
+      if (generation !== getSessionGeneration()) return null;
       queryClient.setQueryData(ACCESS_CONTEXT_QUERY_KEY, context);
       setAccessContext(context);
       setStatus("authenticated");
@@ -118,6 +170,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       accessContext,
       sessionExpired,
       isRefreshingContext,
+      isSigningOut,
       signIn,
       signOut,
       refreshAccessContext,
@@ -128,6 +181,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       accessContext,
       sessionExpired,
       isRefreshingContext,
+      isSigningOut,
       signIn,
       signOut,
       refreshAccessContext,
