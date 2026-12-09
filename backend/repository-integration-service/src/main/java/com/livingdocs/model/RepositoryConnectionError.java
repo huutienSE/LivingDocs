@@ -7,6 +7,9 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum RepositoryConnectionError {
+    REPOSITORY_NOT_FOUND(404, "Repository connection was not found"),
+    CONFIG_CHANGED(409, "Configuration revision has changed"),
+    BRANCH_NOT_FOUND(422, "Exact branch cannot be verified"),
     INVALID_REQUEST(400, "Request does not match the repository connection contract"),
     UNAUTHENTICATED(401, "User identity is missing or invalid"),
     FORBIDDEN_SCOPE(403, "User does not have permission to connect a repository in this Workspace"),

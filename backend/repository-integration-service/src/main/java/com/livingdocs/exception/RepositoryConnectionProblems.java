@@ -29,7 +29,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import tools.jackson.databind.json.JsonMapper;
 
 /** RFC 9457 application/problem+json writer and MVC advice for API-047 (D09). */
-@RestControllerAdvice(assignableTypes = RepositoryConnectionController.class)
+@RestControllerAdvice(assignableTypes = {RepositoryConnectionController.class, com.livingdocs.controller.TrackedBranchController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RequiredArgsConstructor
 public class RepositoryConnectionProblems {
