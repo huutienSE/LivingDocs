@@ -499,6 +499,58 @@ class RepositoryConnectionPersistenceTests {
         }
     }
 
+    @Autowired private TrackedBranchStore trackedStore;
+    @Test
+    void replacementReadbackNoopCasRollbackAndTenantIsolation() throws Exception {
+        UUID tenant=UUID.randomUUID(), workspace=UUID.randomUUID(), actor=UUID.randomUUID();
+        UUID ctx=seedAuthorizedContext(tenant,workspace,actor,"151","cfg-v1");
+        var created=store.persistVerifiedConnection(tenant,workspace,actor,
+                evidence(ctx,"151","cfg-v1","34001","34002","org/tracked","main"),"corr-tracked");
+        UUID id=created.getRepositoryConnectionId();
+        var initial=trackedStore.read(tenant,id);
+        assertTrue(initial.trackedBranches().isEmpty());
+        var updated=trackedStore.replace(tenant,id,initial.configRevision(),List.of("refs/heads/Main","refs/heads/main"),actor,"corr-change");
+        assertEquals(List.of("refs/heads/Main","refs/heads/main"),trackedStore.read(tenant,id).trackedBranches());
+        org.junit.jupiter.api.Assertions.assertNotEquals(initial.configRevision(),updated.configRevision());
+        assertEquals(initial.bindingRevision(),updated.bindingRevision());
+        assertEquals(updated.configRevision(),trackedStore.replace(tenant,id,initial.configRevision(),updated.trackedBranches(),actor,"corr-noop").configRevision());
+        assertThrows(com.livingdocs.exception.RepositoryConnectionException.class,
+                ()->trackedStore.replace(tenant,id,initial.configRevision(),List.of(),actor,"corr-stale"));
+        assertThrows(RuntimeException.class,()->trackedStore.replace(tenant,id,updated.configRevision(),List.of(),actor,"x".repeat(65)));
+        assertEquals(updated.configRevision(),trackedStore.read(tenant,id).configRevision());
+        assertEquals(updated.trackedBranches(),trackedStore.read(tenant,id).trackedBranches());
+        assertThrows(com.livingdocs.exception.RepositoryConnectionException.class,()->trackedStore.read(UUID.randomUUID(),id));
+        var empty=trackedStore.replace(tenant,id,updated.configRevision(),List.of(),actor,"corr-empty");
+        assertTrue(empty.trackedBranches().isEmpty());
+        try(var conn=tenantConnection(tenant)) {
+            assertEquals(2,queryLong(conn,"select count(*) from repository.repository_connection_audits where repository_connection_id=? and action='TRACKED_BRANCH_CONFIGURE'",id));
+        }
+    }
+
+    @Test
+    void concurrentReplacementsHaveOneWinnerWithoutLostUpdates() throws Exception {
+        UUID tenant=UUID.randomUUID(),workspace=UUID.randomUUID(),actor=UUID.randomUUID();
+        UUID ctx=seedAuthorizedContext(tenant,workspace,actor,"151","cfg-v1");
+        UUID id=store.persistVerifiedConnection(tenant,workspace,actor,
+                evidence(ctx,"151","cfg-v1","35001","35002","org/concurrent","main"),"corr-concurrent").getRepositoryConnectionId();
+        var before=trackedStore.read(tenant,id);
+        var start=new java.util.concurrent.CountDownLatch(1);
+        try(var executor=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            java.util.List<java.util.concurrent.Future<Boolean>> futures=new java.util.ArrayList<>();
+            for(String branch:List.of("a","b")) futures.add(executor.submit(()->{
+                start.await();
+                try { trackedStore.replace(tenant,id,before.configRevision(),List.of("refs/heads/"+branch),actor,"corr-race");return true; }
+                catch(com.livingdocs.exception.RepositoryConnectionException conflict) {
+                    assertEquals(com.livingdocs.model.RepositoryConnectionError.CONFIG_CHANGED,conflict.getError());return false;
+                }
+            }));
+            start.countDown();int winners=0;
+            for(var future:futures) if(future.get(5,java.util.concurrent.TimeUnit.SECONDS)) winners++;
+            assertEquals(1,winners);
+        }
+        assertEquals(1,trackedStore.read(tenant,id).trackedBranches().size());
+    }
+
     private UUID seedAuthorizedContext(UUID tenant, UUID workspace, UUID actor, String appId, String cfgVersion) throws Exception {
         UUID contextId = UUID.randomUUID();
         Instant expires = Instant.now().plusSeconds(600);

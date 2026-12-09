@@ -143,6 +143,23 @@ class RepositoryConnectionListHttpContractTests {
         Mockito.reset(queryService);
     }
 
+    @MockitoBean private com.livingdocs.service.TrackedBranchService tracked;
+    @Test void trackedBranchHttpContractAndDisabledWebhook() throws Exception {
+        var view=new com.livingdocs.service.TrackedBranchService.View(REPO_CONN_ID,"main",List.of(),"v1:1:2");
+        when(tracked.read(any(),any(),any())).thenReturn(view);
+        when(tracked.configure(any(),any(),any(),any(),any())).thenReturn(view);
+        String path="/api/v1/repositories/"+REPO_CONN_ID+"/tracked-branches";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("Authorization","Bearer "+validUserJwt()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("TRACKED_BRANCHES_READ"))
+                .andExpect(jsonPath("$.data.trackedBranches").isEmpty());
+        mvc.perform(put(path).header("Authorization","Bearer "+validUserJwt()).contentType("application/json")
+                .content("{\"expectedConfigRevision\":\"v1:1:2\",\"trackedBranches\":[]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("TRACKED_BRANCHES_CONFIGURED"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/integrations/github/webhooks"))
+                .andExpect(status().isServiceUnavailable());
+    }
+
     @Test
     void consumerResponseContainsOnly4CommonFieldsAndOmitsAdminFieldsEvenWhenNullableFieldsAreNull() throws Exception {
         Instant now = Instant.parse("2026-12-08T10:00:00Z");
