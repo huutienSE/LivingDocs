@@ -383,7 +383,7 @@
     "method": "GET",
     "path": "/api/v1/repositories/{repositoryId}/tracked-branches",
     "business": "Tracked branches",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -392,7 +392,7 @@
     "method": "PUT",
     "path": "/api/v1/repositories/{repositoryId}/tracked-branches",
     "business": "Chọn tracked branches",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
