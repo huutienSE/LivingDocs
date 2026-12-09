@@ -47,10 +47,19 @@ public class RepositoryConnectionQueryServiceImpl implements RepositoryConnectio
         String outcome = "ERROR";
         try {
             long s01Start = System.nanoTime();
-            // [Reused: S01RepositoryConnectionReadAuthority.authorizeRead] Fresh S01 API-038 scope resolution
-            RepositoryConnectionReadAuthorization authz = readAuthority.authorizeRead(
-                    query.getActor(), query.getWorkspaceId(), query.getCorrelationId());
-            recordTimer("api048.s01.duration", "OK", System.nanoTime() - s01Start);
+            String s01Outcome = "ERROR";
+            RepositoryConnectionReadAuthorization authz;
+            try {
+                // [Reused: S01RepositoryConnectionReadAuthority.authorizeRead] Fresh S01 API-038 scope resolution
+                authz = readAuthority.authorizeRead(
+                        query.getActor(), query.getWorkspaceId(), query.getCorrelationId());
+                s01Outcome = "OK";
+            } catch (RepositoryConnectionException ex) {
+                s01Outcome = ex.getError().name();
+                throw ex;
+            } finally {
+                recordTimer("api048.s01.duration", s01Outcome, System.nanoTime() - s01Start);
+            }
             actorKind = authz.getAccessLevel().name();
 
             if (authz.getAccessLevel() == RepositoryConnectionAccessLevel.CONSUMER

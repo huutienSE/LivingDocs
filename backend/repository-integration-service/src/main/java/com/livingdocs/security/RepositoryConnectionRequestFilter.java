@@ -65,9 +65,9 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
             if (!matcher.matches() || !matcher.group(1).matches(GitHubAuthorizationQuery.UUID_PATTERN)) {
                 fail(RepositoryConnectionError.INVALID_REQUEST);
             }
-            validateAccept(request);
 
             if ("GET".equals(method)) {
+                validateAccept(request);
                 validateGetQueryParameters(request);
                 chain.doFilter(request, response);
                 return;
@@ -87,6 +87,7 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
             if (contentType == null || !MediaType.APPLICATION_JSON.isCompatibleWith(contentType)) {
                 fail(RepositoryConnectionError.UNSUPPORTED_MEDIA_TYPE);
             }
+            validateAccept(request);
             HttpServletRequest cached = bodyGuard.json(request, response);
             if (cached != null) {
                 chain.doFilter(cached, response);
