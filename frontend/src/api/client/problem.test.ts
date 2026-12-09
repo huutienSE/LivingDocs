@@ -52,6 +52,12 @@ describe("problem normalization and error messaging", () => {
       [403, "APPROVAL_FORBIDDEN", "You do not have final approval permissions in this workspace."],
       [503, "AUTHORIZATION_UNAVAILABLE", "Access verification is temporarily unavailable. Please try again shortly."],
       [503, "LOGIN_SECURITY_UNAVAILABLE", "Sign in is temporarily unavailable. Please try again shortly."],
+      [403, "TENANT_MEMBERSHIP_REQUIRED", "Your account is not an active member of this organization."],
+      [412, "ROLE_SET_CHANGED", "Roles for this member were updated elsewhere. Reload the latest roles and try again."],
+      [409, "ADMIN_CONFLICT", "This change conflicts with the current organization or membership state. Refresh and try again."],
+      [409, "GRANT_CONFLICT", "This repository access request conflicts with the current grant or repository status."],
+      [503, "BINDING_UNAVAILABLE", "Repository verification service is temporarily unavailable. Please try again shortly."],
+      [503, "AUTHORITY_UNAVAILABLE", "Access service is temporarily unavailable. Please try again shortly."],
     ];
 
     for (const [status, code, expected] of cases) {
@@ -59,6 +65,28 @@ describe("problem normalization and error messaging", () => {
       expect(msg).toBe(expected);
       expect(msg).not.toContain(code);
     }
+  });
+
+  it("translates GRANT_CONFLICT detail variants into plain product English", () => {
+    expect(
+      describeError(
+        new ApiProblemError({
+          status: 409,
+          code: "GRANT_CONFLICT",
+          detail: "Active grant already exists",
+        }),
+      ),
+    ).toBe("An active repository access request already exists for this member and repository.");
+
+    expect(
+      describeError(
+        new ApiProblemError({
+          status: 409,
+          code: "GRANT_CONFLICT",
+          detail: "Repository binding is not active",
+        }),
+      ),
+    ).toBe("This repository connection is not active yet and cannot be verified.");
   });
 
   it("includes retry seconds on 429 RATE_LIMITED responses", () => {

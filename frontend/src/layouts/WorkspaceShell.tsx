@@ -13,13 +13,14 @@ import { BrandMark } from "@/components/shared/BrandMark";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { SignOutButton } from "@/features/auth/SignOutButton";
 import { cn } from "@/lib/utils";
 
 /**
  * Formats a workspace UUID into a concise label until Workspace metadata names are loaded.
  */
-export function formatWorkspaceLabel(workspaceId: string): string {
-  return `Workspace ${workspaceId.slice(0, 8)}`;
+export function formatWorkspaceLabel(workspaceId: string, workspaceName?: string): string {
+  return workspaceName?.trim() || `Workspace ${workspaceId.slice(0, 8)}`;
 }
 
 /**
@@ -28,11 +29,13 @@ export function formatWorkspaceLabel(workspaceId: string): string {
 export function WorkspaceShell() {
   const navigate = useNavigate();
   const { workspaceId = "" } = useParams<{ workspaceId: string }>();
-  const { accessContext, signOut, refreshAccessContext, isRefreshingContext } = useAuth();
+  const { accessContext, refreshAccessContext, isRefreshingContext } = useAuth();
 
   const workspaceGrants = accessContext?.workspaceGrants ?? [];
   const isTenantOwner = Boolean(accessContext?.tenantRoles.includes("TENANT_OWNER"));
-  const workspaceLabel = formatWorkspaceLabel(workspaceId);
+  const workspaceLabel = formatWorkspaceLabel(
+    workspaceId, workspaceGrants.find((grant) => grant.workspaceId === workspaceId)?.workspaceName,
+  );
 
   const navItems = React.useMemo(
     () => [
@@ -60,11 +63,6 @@ export function WorkspaceShell() {
     if (nextId && nextId !== workspaceId) {
       navigate(`/workspaces/${nextId}`);
     }
-  };
-
-  const handleSignOut = () => {
-    signOut();
-    navigate("/login", { replace: true });
   };
 
   return (
@@ -96,9 +94,7 @@ export function WorkspaceShell() {
             />
             {isRefreshingContext ? "Refreshing..." : "Refresh"}
           </Button>
-          <Button size="sm" onClick={handleSignOut}>
-            Sign out
-          </Button>
+          <SignOutButton />
         </div>
       </header>
 
@@ -119,7 +115,7 @@ export function WorkspaceShell() {
               >
                 {workspaceGrants.map((grant) => (
                   <option key={grant.workspaceId} value={grant.workspaceId}>
-                    {formatWorkspaceLabel(grant.workspaceId)}
+                    {formatWorkspaceLabel(grant.workspaceId, grant.workspaceName)}
                   </option>
                 ))}
               </Select>
