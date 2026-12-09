@@ -28,7 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { RequestGrantDialog } from "@/features/grants/RequestGrantDialog";
-import { shortId, statusTone } from "@/lib/format";
+import { formatStatusLabel, shortId, statusTone } from "@/lib/format";
 
 /**
  * Workspace Repositories view for tracking repository grant verification and submitting new requests.
@@ -177,10 +177,10 @@ export function WorkspaceRepositoriesPage() {
                   ? "danger"
                   : "pending";
               const accessLabel = grant.effective
-                ? "ENABLED"
+                ? "Enabled"
                 : grant.status === "REVOKED"
-                  ? "DISABLED"
-                  : "PENDING";
+                  ? "Disabled"
+                  : "Pending";
 
               return (
                 <TableRow key={grant.grantId}>
@@ -188,11 +188,13 @@ export function WorkspaceRepositoriesPage() {
                     <CopyableId value={grant.repositoryConnectionId} />
                   </TableCell>
                   <TableCell>
-                    <Lozenge tone={statusTone(grant.status)}>{grant.status}</Lozenge>
+                    <Lozenge tone={statusTone(grant.status)}>
+                      {formatStatusLabel(grant.status)}
+                    </Lozenge>
                   </TableCell>
                   <TableCell>
                     <Lozenge tone={statusTone(grant.verificationStatus)}>
-                      {grant.verificationStatus}
+                      {formatStatusLabel(grant.verificationStatus)}
                     </Lozenge>
                   </TableCell>
                   <TableCell>

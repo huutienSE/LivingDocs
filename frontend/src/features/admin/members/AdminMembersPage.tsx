@@ -35,7 +35,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { emailActionSchema, type EmailActionFormValues } from "@/features/admin/members/schemas";
-import { formatDateTime, formatMemberLabel, statusTone } from "@/lib/format";
+import { formatDateTime, formatMemberLabel, formatStatusLabel, statusTone } from "@/lib/format";
 
 function invitationStatus(invitation: OwnerInvitation): string {
   return invitation.status === "PENDING" && Date.parse(invitation.expiresAt) <= Date.now()
@@ -243,7 +243,9 @@ export function AdminMembersPage() {
                     <CopyableId value={member.membershipId} />
                   </TableCell>
                   <TableCell>
-                    <Lozenge tone={statusTone(member.status)}>{member.status}</Lozenge>
+                    <Lozenge tone={statusTone(member.status)}>
+                      {formatStatusLabel(member.status)}
+                    </Lozenge>
                   </TableCell>
                   <TableCell className="text-[var(--text-secondary)]">
                     {formatDateTime(member.joinedAt)}
@@ -304,7 +306,9 @@ export function AdminMembersPage() {
                     return (
                       <TableRow key={invitation.invitationId}>
                         <TableCell className="break-all">{invitation.recipientEmail}</TableCell>
-                        <TableCell><Lozenge tone={statusTone(status)}>{status[0] + status.slice(1).toLowerCase()}</Lozenge></TableCell>
+                        <TableCell>
+                          <Lozenge tone={statusTone(status)}>{formatStatusLabel(status)}</Lozenge>
+                        </TableCell>
                         <TableCell>{formatDateTime(invitation.expiresAt)}</TableCell>
                         <TableCell className="text-right">
                           {status === "PENDING" ? (

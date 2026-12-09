@@ -159,6 +159,8 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
     expect(within(rows[1]).getByRole("button", { name: "Verify" })).toBeDisabled();
     expect(within(rows[1]).getByText("Requires another owner")).toBeInTheDocument();
     expect(within(rows[1]).getByText("lead@livingdocs.io")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Active")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Pending")).toBeInTheDocument();
     expect(ownerList).toHaveBeenCalledWith(TENANT_ID, 0, 100, expect.any(AbortSignal));
 
     // Layer 3: clicking Verify on prior-session self request returns 403 SELF_VERIFICATION_DENIED -> disables row without leaving /admin/grants
@@ -306,7 +308,8 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
       expect.any(String),
     );
 
-    await user.click(await screen.findByRole("button", { name: "Revoke" }));
+    expect(await screen.findByText("Active")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Revoke" }));
     await user.click(screen.getByRole("button", { name: "Confirm Revoke" }));
     expect(revokeSpy).toHaveBeenCalledWith(TENANT_ID, WS_ID, "gr-1");
   });

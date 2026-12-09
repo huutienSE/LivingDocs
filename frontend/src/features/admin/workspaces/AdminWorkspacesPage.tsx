@@ -31,7 +31,7 @@ import {
   createWorkspaceSchema,
   type CreateWorkspaceFormValues,
 } from "@/features/admin/workspaces/schemas";
-import { formatDateTime, statusTone } from "@/lib/format";
+import { formatDateTime, formatStatusLabel, statusTone } from "@/lib/format";
 
 const PAGE_SIZE = 20;
 
@@ -210,7 +210,9 @@ export function AdminWorkspacesPage() {
                     <CopyableId value={workspace.workspaceId} />
                   </TableCell>
                   <TableCell>
-                    <Lozenge tone={statusTone(workspace.status)}>{workspace.status}</Lozenge>
+                    <Lozenge tone={statusTone(workspace.status)}>
+                      {formatStatusLabel(workspace.status)}
+                    </Lozenge>
                   </TableCell>
                   <TableCell className="text-[var(--text-secondary)]">
                     {formatDateTime(workspace.createdAt)}

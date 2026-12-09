@@ -35,7 +35,7 @@ import {
   type EnrichedRepositoryGrant,
 } from "@/features/admin/grants/useOrganizationGrants";
 import { RequestGrantDialog } from "@/features/grants/RequestGrantDialog";
-import { formatDateTime, shortId, statusTone } from "@/lib/format";
+import { formatDateTime, formatStatusLabel, shortId, statusTone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type GrantFilter = "ALL" | "PENDING" | "VERIFIED" | "REVOKED";
@@ -402,11 +402,13 @@ export function AdminGrantsPage() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Lozenge tone={statusTone(grant.status)}>{grant.status}</Lozenge>
+                      <Lozenge tone={statusTone(grant.status)}>
+                        {formatStatusLabel(grant.status)}
+                      </Lozenge>
                     </TableCell>
                     <TableCell>
                       <Lozenge tone={statusTone(grant.verificationStatus)}>
-                        {grant.verificationStatus}
+                        {formatStatusLabel(grant.verificationStatus)}
                       </Lozenge>
                     </TableCell>
                     <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
