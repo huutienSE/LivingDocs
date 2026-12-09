@@ -47,7 +47,7 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !PATH_PATTERN.matcher(request.getRequestURI()).matches();
+        return !PATH_PATTERN.matcher(request.getRequestURI()).matches() && !request.getRequestURI().matches("^/api/v1/repositories/[^/]+/tracked-branches$");
     }
 
     @Override
@@ -58,17 +58,19 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
                 fail(RepositoryConnectionError.USER_TOKEN_TRUST_UNAVAILABLE);
             }
             String method = request.getMethod();
-            if (!"GET".equals(method) && !"POST".equals(method)) {
+            boolean tracked = request.getRequestURI().contains("/tracked-branches");
+            if (!"GET".equals(method) && !(tracked ? "PUT" : "POST").equals(method)) {
                 fail(RepositoryConnectionError.METHOD_NOT_ALLOWED);
             }
-            Matcher matcher = PATH_PATTERN.matcher(request.getRequestURI());
+            Matcher matcher = (tracked ? Pattern.compile("^/api/v1/repositories/([^/]+)/tracked-branches$") : PATH_PATTERN).matcher(request.getRequestURI());
             if (!matcher.matches() || !matcher.group(1).matches(GitHubAuthorizationQuery.UUID_PATTERN)) {
                 fail(RepositoryConnectionError.INVALID_REQUEST);
             }
 
             if ("GET".equals(method)) {
                 validateAccept(request);
-                validateGetQueryParameters(request);
+                if (tracked && request.getQueryString()!=null) fail(RepositoryConnectionError.INVALID_REQUEST);
+                if (!tracked) validateGetQueryParameters(request);
                 chain.doFilter(request, response);
                 return;
             }

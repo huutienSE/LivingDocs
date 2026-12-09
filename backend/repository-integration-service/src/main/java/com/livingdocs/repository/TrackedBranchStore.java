@@ -45,6 +45,47 @@ public class TrackedBranchStore {
                 (String)r[3], (String)r[4], (String)r[5], ((Number)r[6]).longValue());
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
+    public Snapshot replace(UUID tenant, UUID repository, String expected, List<String> desired, UUID actor, String correlation) {
+        bind(tenant);
+        var parent = em.createNativeQuery("select github_connection_id from repository.repository_connections where tenant_id=:tenant and repository_connection_id=:id")
+                .setParameter("tenant",tenant).setParameter("id",repository).getResultList();
+        if (parent.isEmpty()) throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_NOT_FOUND);
+        em.createNativeQuery("select github_connection_id from repository.github_connections where tenant_id=:tenant and github_connection_id=:id for update")
+                .setParameter("tenant",tenant).setParameter("id",parent.getFirst()).getSingleResult();
+        Object lockedParent = em.createNativeQuery("select github_connection_id from repository.repository_connections where tenant_id=:tenant and repository_connection_id=:id for update")
+                .setParameter("tenant",tenant).setParameter("id",repository).getSingleResult();
+        if (!parent.getFirst().equals(lockedParent)) throw new RepositoryConnectionException(RepositoryConnectionError.CONFIG_CHANGED);
+        Snapshot before = snapshot(tenant, repository);
+        if (before.trackedBranches().equals(desired)) return before;
+        if (!before.configRevision().equals(expected)) throw new RepositoryConnectionException(RepositoryConnectionError.CONFIG_CHANGED);
+        for (String ref : before.trackedBranches()) {
+            if (!desired.contains(ref)) em.createNativeQuery("update repository.tracked_branches set active=false where tenant_id=:tenant and repository_connection_id=:id and ref_name=:ref and active=true")
+                    .setParameter("tenant",tenant).setParameter("id",repository).setParameter("ref",ref).executeUpdate();
+        }
+        for (String ref : desired) {
+            if (!before.trackedBranches().contains(ref)) em.createNativeQuery("""
+                    insert into repository.tracked_branches(tenant_id,repository_connection_id,ref_name,active)
+                    values (:tenant,:id,:ref,true) on conflict (tenant_id,repository_connection_id,ref_name)
+                    do update set active=true where not repository.tracked_branches.active
+                    """).setParameter("tenant",tenant).setParameter("id",repository).setParameter("ref",ref).executeUpdate();
+        }
+        Snapshot after = snapshot(tenant, repository);
+        var json = new tools.jackson.databind.json.JsonMapper();
+        em.createNativeQuery("""
+                insert into repository.repository_connection_audits
+                    (tenant_id,workspace_id,actor_identity_id,action,github_connection_id,repository_connection_id,
+                     external_installation_ref,external_repo_id,outcome,correlation_id,before_refs,after_refs,config_revision_before,config_revision_after)
+                values (:tenant,:workspace,:actor,'TRACKED_BRANCH_CONFIGURE',:github,:id,:installation,:external,'UPDATED',:correlation,
+                        cast(:before as jsonb),cast(:after as jsonb),:oldRevision,:newRevision)
+                """).setParameter("tenant",tenant).setParameter("workspace",before.workspaceId()).setParameter("actor",actor)
+                .setParameter("github",lockedParent).setParameter("id",repository).setParameter("installation",before.installationRef())
+                .setParameter("external",before.externalRepoId()).setParameter("correlation",correlation)
+                .setParameter("before",json.writeValueAsString(before.trackedBranches())).setParameter("after",json.writeValueAsString(desired))
+                .setParameter("oldRevision",before.configRevision()).setParameter("newRevision",after.configRevision()).executeUpdate();
+        return after;
+    }
+
     public record Snapshot(UUID tenantId, UUID workspaceId, UUID repositoryConnectionId, String defaultBranch,
                            List<String> trackedBranches, String configRevision, String externalRepoId,
                            String installationRef, String credentialRef, long bindingRevision) {

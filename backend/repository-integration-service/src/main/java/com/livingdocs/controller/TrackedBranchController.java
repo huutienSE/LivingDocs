@@ -28,4 +28,14 @@ public class TrackedBranchController {
                 () -> service.read(actor, repositoryId, (String)request.getAttribute(SourceCorrelationFilter.ATTRIBUTE)));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(SuccessResponse.of(SuccessCode.TRACKED_BRANCHES_READ,result));
     }
+    public record Update(String expectedConfigRevision, java.util.List<String> trackedBranches) {}
+    @PutMapping(consumes="application/json", produces="application/json")
+    @Operation(operationId="api058_put", summary="Replace configured tracked branches")
+    public ResponseEntity<SuccessResponse<TrackedBranchService.View>> configure(@PathVariable UUID repositoryId,
+            @RequestBody Update body, @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        var actor = new GitHubAuthorizationUser(UUID.fromString(jwt.getSubject()), jwt.getTokenValue());
+        var result = requests.execute(GitHubAuthorizationDeadlineFilter.deadline(request), () -> service.configure(actor,
+                repositoryId, body.expectedConfigRevision(),body.trackedBranches(),(String)request.getAttribute(SourceCorrelationFilter.ATTRIBUTE)));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(SuccessResponse.of(SuccessCode.TRACKED_BRANCHES_CONFIGURED,result));
+    }
 }
