@@ -1,5 +1,6 @@
 import * as React from "react";
-import { RefreshCw } from "lucide-react";
+import { ArrowRight, CheckSquare, Folder, RefreshCw, Users } from "lucide-react";
+import { Link } from "react-router-dom";
 import { formatPermissionLabel, formatRoleLabel } from "@/api/authApi";
 import { describeError } from "@/api/client/problem";
 import { useAuth } from "@/auth/AuthProvider";
@@ -56,15 +57,15 @@ export function AdminOverviewPage() {
 
       <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Card className="p-3.5">
-          <div className="text-xs font-medium text-[var(--text-secondary)]">Organization ID</div>
+          <div className="text-xs font-medium text-[var(--text-secondary)]">Organization</div>
           <div className="font-mono-meta mt-1.5 break-all text-[var(--text-primary)]">
-            {accessContext.tenantId ?? "None"}
+            {accessContext.tenantName?.trim() || "Organization"}
           </div>
         </Card>
         <Card className="p-3.5">
-          <div className="text-xs font-medium text-[var(--text-secondary)]">Account ID</div>
+          <div className="text-xs font-medium text-[var(--text-secondary)]">Account</div>
           <div className="font-mono-meta mt-1.5 break-all text-[var(--text-primary)]">
-            {accessContext.identityId}
+            {accessContext.email || accessContext.identityId}
           </div>
         </Card>
         <Card className="p-3.5">
@@ -75,7 +76,7 @@ export function AdminOverviewPage() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+      <div className="mb-4 grid grid-cols-1 gap-3.5 md:grid-cols-2">
         <Card className="p-4">
           <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-[0.03em] text-[var(--text-secondary)]">
             Organization Roles
@@ -104,6 +105,44 @@ export function AdminOverviewPage() {
           </div>
         </Card>
       </div>
+
+      <Card className="p-4">
+        <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-[0.03em] text-[var(--text-secondary)]">
+          Quick Actions
+        </h2>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <Link
+            to="/admin/grants"
+            className="flex items-center justify-between rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[13px] font-medium text-[var(--text-primary)] no-underline hover:bg-[var(--bg-subtle)]"
+          >
+            <span className="flex items-center gap-2">
+              <CheckSquare className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+              Access Queue
+            </span>
+            <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+          </Link>
+          <Link
+            to="/admin/workspaces"
+            className="flex items-center justify-between rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[13px] font-medium text-[var(--text-primary)] no-underline hover:bg-[var(--bg-subtle)]"
+          >
+            <span className="flex items-center gap-2">
+              <Folder className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+              Workspaces
+            </span>
+            <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+          </Link>
+          <Link
+            to="/admin/members"
+            className="flex items-center justify-between rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[13px] font-medium text-[var(--text-primary)] no-underline hover:bg-[var(--bg-subtle)]"
+          >
+            <span className="flex items-center gap-2">
+              <Users className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+              Members
+            </span>
+            <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+          </Link>
+        </div>
+      </Card>
     </div>
   );
 }
