@@ -80,6 +80,7 @@ public class RepositoryGrantServiceImpl implements RepositoryGrantService {
             // kiểm quyền trước → chuyển DB writer role → xử lý ghi → commit/rollback.
             grantId = writer.asHuman(tenant, actor, "HTTP repository grant request",
                 () -> { // // Khối kiểm tra quyền: Kiểm người gửi có quyền yêu cầu Grant và người nhận có hợp lệ không.
+                    checks.lockTenant(tenant);
                     if (owner(tenant, actor)) scope.requireTenantOwner(tenant, actor, false);
                     else {
                         // Technical Lead chỉ được tự yêu cầu cho chính mình.
@@ -180,6 +181,7 @@ public class RepositoryGrantServiceImpl implements RepositoryGrantService {
         // Lambda 1: kiểm lại quyền và Grant có bị thay đổi không.
         // Lambda 2: cập nhật Grant thành VERIFIED nếu đủ điều kiện.
         writer.asHuman(tenant, actor, "HTTP repository grant verification", () -> {
+            checks.lockTenant(tenant);
             if (!owner(tenant, actor)) throw new AuthorityException("GRANT_SCOPE_DENIED");
             scope.requireTenantOwner(tenant, actor, false);
             RepositoryGrant current = scopedGrant(tenant, workspace, grantId);
@@ -209,6 +211,7 @@ public class RepositoryGrantServiceImpl implements RepositoryGrantService {
     public RepositoryGrantResponse revoke(UUID actor, UUID tenant, UUID workspace, UUID grantId) {
         requireTenant(actor, tenant);
         writer.asHuman(tenant, actor, "HTTP repository grant revocation", () -> {
+            checks.lockTenant(tenant);
             RepositoryGrant grant = scopedGrant(tenant, workspace, grantId);
             if (owner(tenant, actor)) scope.requireTenantOwner(tenant, actor, false);
             else if (!recipient(grant, actor)) throw new AuthorityException("GRANT_SCOPE_DENIED");
