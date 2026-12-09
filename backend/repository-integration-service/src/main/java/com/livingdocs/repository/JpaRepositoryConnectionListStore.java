@@ -9,6 +9,7 @@ import com.livingdocs.model.RepositoryConnectionAccessLevel;
 import com.livingdocs.model.RepositoryConnectionError;
 import com.livingdocs.model.RepositoryConnectionListRecord;
 import com.livingdocs.model.RepositoryConnectionListResult;
+import com.livingdocs.model.RepositoryConnectionStatus;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
@@ -19,6 +20,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Repository;
@@ -37,6 +40,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 public class JpaRepositoryConnectionListStore implements RepositoryConnectionListStore {
+
+    private static final Logger log = LoggerFactory.getLogger(JpaRepositoryConnectionListStore.class);
 
     private final RepositoryConnectionRepository repositoryConnections;
     private final EntityManager entityManager;
@@ -140,15 +145,26 @@ public class JpaRepositoryConnectionListStore implements RepositoryConnectionLis
         recordDuration("api048.db.page.duration", accessLevel, System.nanoTime() - pageStart);
 
         List<RepositoryConnectionListRecord> records = entities.stream()
-                .map(entity -> new RepositoryConnectionListRecord(
-                        entity.getRepositoryConnectionId(),
-                        entity.getGithubConnectionId(),
-                        entity.getExternalRepoId(),
-                        entity.getRepositoryFullName(),
-                        entity.getDefaultBranch(),
-                        entity.getStatus(),
-                        entity.getCreatedAt(),
-                        entity.getUpdatedAt()))
+                .map(entity -> {
+                    String status = entity.getStatus();
+                    boolean validStatus = accessLevel == RepositoryConnectionAccessLevel.ADMIN
+                            ? RepositoryConnectionStatus.isAdminVisible(status)
+                            : RepositoryConnectionStatus.isConsumerUsable(status);
+                    if (!validStatus) {
+                        log.warn("Encountered non-canonical or disallowed repository connection status during API-048 read (accessLevel={})",
+                                accessLevel);
+                        throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_PERSISTENCE_UNAVAILABLE);
+                    }
+                    return new RepositoryConnectionListRecord(
+                            entity.getRepositoryConnectionId(),
+                            entity.getGithubConnectionId(),
+                            entity.getExternalRepoId(),
+                            entity.getRepositoryFullName(),
+                            entity.getDefaultBranch(),
+                            status,
+                            entity.getCreatedAt(),
+                            entity.getUpdatedAt());
+                })
                 .toList();
 
         return new RepositoryConnectionListResult(accessLevel, records, page, size, totalElements);

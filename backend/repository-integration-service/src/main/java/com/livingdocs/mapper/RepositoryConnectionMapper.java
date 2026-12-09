@@ -4,10 +4,13 @@ import com.livingdocs.dto.response.AdminRepositoryConnectionListItemView;
 import com.livingdocs.dto.response.RepositoryConnectionListItemView;
 import com.livingdocs.dto.response.RepositoryConnectionListView;
 import com.livingdocs.dto.response.RepositoryConnectionView;
+import com.livingdocs.exception.RepositoryConnectionException;
 import com.livingdocs.model.RepositoryConnectResult;
 import com.livingdocs.model.RepositoryConnectionAccessLevel;
+import com.livingdocs.model.RepositoryConnectionError;
 import com.livingdocs.model.RepositoryConnectionListRecord;
 import com.livingdocs.model.RepositoryConnectionListResult;
+import com.livingdocs.model.RepositoryConnectionStatus;
 import java.util.List;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -47,7 +50,15 @@ public interface RepositoryConnectionMapper {
     default RepositoryConnectionListView toListView(RepositoryConnectionListResult result) {
         boolean isAdmin = result.getAccessLevel() == RepositoryConnectionAccessLevel.ADMIN;
         List<RepositoryConnectionListItemView> items = result.getItems().stream()
-                .map(record -> isAdmin ? (RepositoryConnectionListItemView) toAdminItem(record) : toConsumerItem(record))
+                .map(record -> {
+                    boolean validStatus = isAdmin
+                            ? RepositoryConnectionStatus.isAdminVisible(record.getStatus())
+                            : RepositoryConnectionStatus.isConsumerUsable(record.getStatus());
+                    if (!validStatus) {
+                        throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_PERSISTENCE_UNAVAILABLE);
+                    }
+                    return isAdmin ? (RepositoryConnectionListItemView) toAdminItem(record) : toConsumerItem(record);
+                })
                 .toList();
         return new RepositoryConnectionListView(items, result.getPage(), result.getSize(), result.getTotalElements());
     }
