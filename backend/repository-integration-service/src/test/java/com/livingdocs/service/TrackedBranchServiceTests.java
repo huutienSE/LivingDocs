@@ -54,6 +54,14 @@ class TrackedBranchServiceTests {
             assertThrows(RepositoryConnectionException.class, () -> service.configure(actor, repo, "v1:1:2", refs, "corr"));
         verifyNoInteractions(github);
     }
+    @Test void expiredRequestAfterProviderVerificationCannotMutateConfiguration() {
+        seed(List.of("refs/heads/main"));
+        try(var deadline=GitHubAuthorizationDeadline.bind(System.nanoTime()-1)) {
+            assertThrows(com.livingdocs.exception.GitHubAuthorizationException.class,
+                    ()->service.configure(actor,repo,"v1:1:2",List.of(),"corr"));
+        }
+        verify(store,never()).replace(any(),any(),any(),any(),any(),any());
+    }
     @Test void deniedAuthorityCannotReadOrMutateConfiguration() {
         seed(List.of());
         doThrow(new RepositoryConnectionException(RepositoryConnectionError.FORBIDDEN_SCOPE)).when(authority)
