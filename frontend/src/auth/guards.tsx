@@ -1,11 +1,26 @@
 import { Navigate, Outlet, useParams } from "react-router-dom";
 import { resolveHomeRoute, useAuth } from "@/auth/AuthProvider";
+import { describeError } from "@/api/client/problem";
+import { ErrorState } from "@/components/shared/ErrorState";
+import { LoadingState } from "@/components/shared/LoadingState";
+
+function SessionRestoreState() {
+  const { restoreError, retrySessionRestore } = useAuth();
+  return (
+    <div className="mx-auto max-w-lg px-4 pt-12">
+      {restoreError
+        ? <ErrorState title="Could not restore your session" message={describeError(restoreError)} onRetry={retrySessionRestore} />
+        : <LoadingState label="Restoring your session..." />}
+    </div>
+  );
+}
 
 /**
  * Redirects already-authenticated users away from public landing and auth routes.
  */
 export function PublicOnlyRoute() {
   const { status, accessContext } = useAuth();
+  if (status === "bootstrapping" || status === "restoreFailed") return <SessionRestoreState />;
   if (status === "authenticated" && accessContext) {
     return <Navigate to={resolveHomeRoute(accessContext)} replace />;
   }
@@ -17,6 +32,7 @@ export function PublicOnlyRoute() {
  */
 export function RequireAuthRoute() {
   const { status, accessContext, sessionExpired } = useAuth();
+  if (status === "bootstrapping" || status === "restoreFailed") return <SessionRestoreState />;
   if (status !== "authenticated" || !accessContext) {
     const target = sessionExpired ? "/login?reason=expired" : "/login";
     return <Navigate to={target} replace />;

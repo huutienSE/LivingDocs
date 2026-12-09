@@ -33,7 +33,50 @@ describe("3-Shell routing from AccessContext", () => {
   afterEach(() => {
     document.cookie = "ld_csrf=; Max-Age=0; Path=/";
     clearSession();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("holds a public route during browser session restore and offers retry after a transient error", async () => {
+    document.cookie = "ld_csrf=test-csrf; Path=/";
+    vi.stubGlobal("navigator", {
+      locks: { request: (_name: string, run: () => Promise<unknown>) => run() },
+    });
+    const refresh = vi.spyOn(authApi, "refreshBrowserSession")
+      .mockRejectedValueOnce(new ApiProblemError({ status: 503, code: "SESSION_SECURITY_UNAVAILABLE" }))
+      .mockResolvedValueOnce("jwt-restored");
+    const access = vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue({
+      identityId: "11111111-1111-4111-8111-111111111111",
+      tenantId: null,
+      authzRevision: 0,
+      evaluatedAt: "2026-12-05T02:00:00Z",
+      tenantRoles: [],
+      tenantPermissions: [],
+      workspaceGrants: [],
+    });
+    vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
+
+    renderApp("/login");
+    expect(screen.getByRole("status")).toHaveTextContent("Restoring your session");
+    expect(screen.queryByRole("heading", { name: "Sign in to LivingDocs" })).not.toBeInTheDocument();
+    expect(await screen.findByText("Could not restore your session")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "You're not in an organization yet" })).toBeInTheDocument();
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(access).toHaveBeenCalledWith(true);
+  });
+
+  it("leaves the protected route loading until a rejected refresh resolves", async () => {
+    document.cookie = "ld_csrf=test-csrf; Path=/";
+    vi.stubGlobal("navigator", {
+      locks: { request: (_name: string, run: () => Promise<unknown>) => run() },
+    });
+    vi.spyOn(authApi, "refreshBrowserSession").mockRejectedValue(
+      new ApiProblemError({ status: 403, code: "SESSION_CSRF_INVALID" }),
+    );
+    renderApp("/admin");
+    expect(screen.getByRole("status")).toHaveTextContent("Restoring your session");
+    expect(await screen.findByRole("heading", { name: "Sign in to LivingDocs" })).toBeInTheDocument();
   });
 
   it("redirects unauthenticated access to /admin back to /login", () => {

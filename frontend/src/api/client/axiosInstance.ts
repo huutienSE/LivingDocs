@@ -85,7 +85,10 @@ apiClient.interceptors.response.use(
     }
 
     if (reqConfig._retriedAfterRefresh) {
-      notifySessionExpired();
+      const token = getAccessToken();
+      if (!token || reqConfig.headers.get("Authorization") === `Bearer ${token}`) {
+        notifySessionExpired();
+      }
       throw problem;
     }
 

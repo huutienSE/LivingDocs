@@ -4,21 +4,26 @@ import {
   fetchAccessContext,
   loginWithPassword,
   logoutBrowserSession,
+  refreshBrowserSession,
   type AccessContext,
 } from "@/api/authApi";
 import {
   clearSession,
   beginSessionSignOut,
+  canRestoreBrowserSession,
+  configureSessionRefresh,
   finishSessionSignOut,
+  getAccessToken,
   getSessionGeneration,
   readSessionCsrf,
+  refreshSessionAccessToken,
   setAccessToken,
   subscribeSessionExpired,
   withBrowserSessionLock,
 } from "@/auth/session";
-import { toApiProblem } from "@/api/client/problem";
+import { ApiProblemError, toApiProblem } from "@/api/client/problem";
 
-export type AuthStatus = "anonymous" | "authenticating" | "authenticated";
+export type AuthStatus = "anonymous" | "authenticating" | "authenticated" | "bootstrapping" | "restoreFailed";
 
 export interface AuthContextValue {
   status: AuthStatus;
@@ -26,6 +31,8 @@ export interface AuthContextValue {
   sessionExpired: boolean;
   isRefreshingContext: boolean;
   isSigningOut: boolean;
+  restoreError: ApiProblemError | null;
+  retrySessionRestore: () => void;
   signIn: (email: string, password: string) => Promise<AccessContext>;
   signOut: () => Promise<void>;
   refreshAccessContext: () => Promise<AccessContext | null>;
@@ -57,16 +64,22 @@ export function resolveHomeRoute(ctx: AccessContext): string {
  */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
-  const [status, setStatus] = React.useState<AuthStatus>("anonymous");
+  const [status, setStatus] = React.useState<AuthStatus>(
+    () => canRestoreBrowserSession() ? "bootstrapping" : "anonymous",
+  );
   const [accessContext, setAccessContext] = React.useState<AccessContext | null>(null);
   const [sessionExpired, setSessionExpired] = React.useState(false);
   const [isRefreshingContext, setIsRefreshingContext] = React.useState(false);
   const [isSigningOut, setIsSigningOut] = React.useState(false);
+  const [restoreError, setRestoreError] = React.useState<ApiProblemError | null>(null);
   const sessionChannel = React.useRef<BroadcastChannel | null>(null);
+  const restoring = React.useRef(false);
+  const retryRestoreAfter = React.useRef(0);
 
   React.useEffect(() => {
     return subscribeSessionExpired(() => {
       setAccessContext(null);
+      setRestoreError(null);
       setStatus("anonymous");
       setSessionExpired(true);
       queryClient.clear();
@@ -82,6 +95,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearSession();
       queryClient.clear();
       setAccessContext(null);
+      setRestoreError(null);
       setSessionExpired(false);
       setStatus("anonymous");
     };
@@ -90,6 +104,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       channel.close();
     };
   }, [queryClient]);
+
+  const restoreSession = React.useCallback(async () => {
+    if (restoring.current || Date.now() < retryRestoreAfter.current) return;
+    restoring.current = true;
+    setRestoreError(null);
+    setStatus("bootstrapping");
+    const generation = getSessionGeneration();
+    try {
+      const token = getAccessToken() ?? await refreshSessionAccessToken();
+      if (generation !== getSessionGeneration()) return;
+      if (!token) {
+        setStatus("anonymous");
+        return;
+      }
+      const context = await fetchAccessContext(true);
+      if (generation !== getSessionGeneration()) return;
+      queryClient.setQueryData(ACCESS_CONTEXT_QUERY_KEY, context);
+      setAccessContext(context);
+      setStatus("authenticated");
+    } catch (error) {
+      if (generation !== getSessionGeneration()) return;
+      const problem = toApiProblem(error);
+      if (problem.status === 401 || problem.status === 403) {
+        clearSession();
+        queryClient.clear();
+        setStatus("anonymous");
+      } else {
+        retryRestoreAfter.current = Date.now() + (problem.retryAfterSeconds ?? 0) * 1000;
+        setRestoreError(problem);
+        setStatus("restoreFailed");
+      }
+    } finally {
+      restoring.current = false;
+    }
+  }, [queryClient]);
+
+  React.useEffect(() => {
+    const disconnect = configureSessionRefresh(refreshBrowserSession);
+    if (canRestoreBrowserSession()) void restoreSession();
+    return disconnect;
+  }, [restoreSession]);
 
   const signIn = React.useCallback(
     async (email: string, password: string): Promise<AccessContext> => {
@@ -171,6 +226,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       sessionExpired,
       isRefreshingContext,
       isSigningOut,
+      restoreError,
+      retrySessionRestore: restoreSession,
       signIn,
       signOut,
       refreshAccessContext,
@@ -182,6 +239,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       sessionExpired,
       isRefreshingContext,
       isSigningOut,
+      restoreError,
+      restoreSession,
       signIn,
       signOut,
       refreshAccessContext,
