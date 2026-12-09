@@ -201,7 +201,7 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
     });
 
     workspaceList.mockResolvedValue(workspacePage);
-    const refreshButton = screen.getByRole("button", { name: "Refresh", exact: true });
+    const refreshButton = screen.getByRole("button", { name: "Refresh" });
     await waitFor(() => expect(refreshButton).toBeEnabled());
     await user.click(refreshButton);
     expect((await screen.findAllByRole("cell", { name: "core-platform-docs" })).length).toBeGreaterThan(0);
