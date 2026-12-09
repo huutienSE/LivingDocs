@@ -12,16 +12,20 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.http.MediaType;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** Pre-controller HTTP framing, path UUID, media-type and bounded JSON body guard for API-047. */
+/** Pre-controller HTTP framing, path UUID, query parameter, media-type and bounded JSON body guard for API-047 & API-048. */
 public final class RepositoryConnectionRequestFilter extends OncePerRequestFilter {
 
     private static final Pattern PATH_PATTERN = Pattern.compile("^/api/v1/workspaces/([^/]+)/repository-connections$");
+    private static final Set<String> ALLOWED_GET_QUERY_PARAMS = Set.of("page", "size");
     private final RepositoryConnectionProblems problems;
     private final GitHubAuthorizationProperties authConfig;
     private final GitHubAuthorizationBodyGuard bodyGuard;
@@ -53,13 +57,22 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
             if (!authConfig.isAllowLocalHttp() && !request.isSecure()) {
                 fail(RepositoryConnectionError.USER_TOKEN_TRUST_UNAVAILABLE);
             }
-            if (!"POST".equals(request.getMethod())) {
+            String method = request.getMethod();
+            if (!"GET".equals(method) && !"POST".equals(method)) {
                 fail(RepositoryConnectionError.METHOD_NOT_ALLOWED);
             }
             Matcher matcher = PATH_PATTERN.matcher(request.getRequestURI());
             if (!matcher.matches() || !matcher.group(1).matches(GitHubAuthorizationQuery.UUID_PATTERN)) {
                 fail(RepositoryConnectionError.INVALID_REQUEST);
             }
+            validateAccept(request);
+
+            if ("GET".equals(method)) {
+                validateGetQueryParameters(request);
+                chain.doFilter(request, response);
+                return;
+            }
+
             if ((request.getQueryString() != null && !request.getQueryString().isEmpty())
                     || !request.getParameterMap().isEmpty()) {
                 fail(RepositoryConnectionError.INVALID_REQUEST);
@@ -74,19 +87,6 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
             if (contentType == null || !MediaType.APPLICATION_JSON.isCompatibleWith(contentType)) {
                 fail(RepositoryConnectionError.UNSUPPORTED_MEDIA_TYPE);
             }
-            String accept = request.getHeader("Accept");
-            if (accept != null) {
-                List<MediaType> accepted;
-                try {
-                    accepted = MediaType.parseMediaTypes(accept);
-                } catch (IllegalArgumentException malformed) {
-                    fail(RepositoryConnectionError.NOT_ACCEPTABLE);
-                    return;
-                }
-                if (accepted.stream().noneMatch(t -> t.getQualityValue() > 0 && t.isCompatibleWith(MediaType.APPLICATION_JSON))) {
-                    fail(RepositoryConnectionError.NOT_ACCEPTABLE);
-                }
-            }
             HttpServletRequest cached = bodyGuard.json(request, response);
             if (cached != null) {
                 chain.doFilter(cached, response);
@@ -95,6 +95,49 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
             problems.write(rejected.getError(), request, response);
         } catch (GitHubAuthorizationException rejected) {
             problems.write(RepositoryConnectionError.fromAuthorizationError(rejected.getError()), request, response);
+        }
+    }
+
+    private static void validateAccept(HttpServletRequest request) {
+        String accept = request.getHeader("Accept");
+        if (accept != null) {
+            List<MediaType> accepted;
+            try {
+                accepted = MediaType.parseMediaTypes(accept);
+            } catch (IllegalArgumentException malformed) {
+                fail(RepositoryConnectionError.NOT_ACCEPTABLE);
+                return;
+            }
+            if (accepted.stream().noneMatch(t -> t.getQualityValue() > 0 && t.isCompatibleWith(MediaType.APPLICATION_JSON))) {
+                fail(RepositoryConnectionError.NOT_ACCEPTABLE);
+            }
+        }
+    }
+
+    private static void validateGetQueryParameters(HttpServletRequest request) {
+        String rawQuery = request.getQueryString();
+        if (rawQuery != null) {
+            if (rawQuery.isEmpty()) {
+                fail(RepositoryConnectionError.INVALID_REQUEST);
+            }
+            Set<String> seenKeys = new HashSet<>();
+            for (String segment : rawQuery.split("&", -1)) {
+                if (segment.isEmpty()) {
+                    fail(RepositoryConnectionError.INVALID_REQUEST);
+                }
+                String[] pair = segment.split("=", 2);
+                String key = pair[0];
+                if (!ALLOWED_GET_QUERY_PARAMS.contains(key) || pair.length < 2 || pair[1].isEmpty() || !seenKeys.add(key)) {
+                    fail(RepositoryConnectionError.INVALID_REQUEST);
+                }
+            }
+        }
+        for (Map.Entry<String, String[]> entry : request.getParameterMap().entrySet()) {
+            String key = entry.getKey();
+            String[] values = entry.getValue();
+            if (!ALLOWED_GET_QUERY_PARAMS.contains(key) || values == null || values.length != 1 || values[0].isEmpty()) {
+                fail(RepositoryConnectionError.INVALID_REQUEST);
+            }
         }
     }
 
