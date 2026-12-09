@@ -57,15 +57,15 @@ export function AdminOverviewPage() {
 
       <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Card className="p-3.5">
-          <div className="text-xs font-medium text-[var(--text-secondary)]">Organization ID</div>
+          <div className="text-xs font-medium text-[var(--text-secondary)]">Organization</div>
           <div className="font-mono-meta mt-1.5 break-all text-[var(--text-primary)]">
-            {accessContext.tenantId ?? "None"}
+            {accessContext.tenantName?.trim() || "Organization"}
           </div>
         </Card>
         <Card className="p-3.5">
-          <div className="text-xs font-medium text-[var(--text-secondary)]">Account ID</div>
+          <div className="text-xs font-medium text-[var(--text-secondary)]">Account</div>
           <div className="font-mono-meta mt-1.5 break-all text-[var(--text-primary)]">
-            {accessContext.identityId}
+            {accessContext.email || accessContext.identityId}
           </div>
         </Card>
         <Card className="p-3.5">

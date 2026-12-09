@@ -19,8 +19,8 @@ import { cn } from "@/lib/utils";
 /**
  * Formats a workspace UUID into a concise label until Workspace metadata names are loaded.
  */
-export function formatWorkspaceLabel(workspaceId: string): string {
-  return `Workspace ${workspaceId.slice(0, 8)}`;
+export function formatWorkspaceLabel(workspaceId: string, workspaceName?: string): string {
+  return workspaceName?.trim() || `Workspace ${workspaceId.slice(0, 8)}`;
 }
 
 /**
@@ -33,7 +33,9 @@ export function WorkspaceShell() {
 
   const workspaceGrants = accessContext?.workspaceGrants ?? [];
   const isTenantOwner = Boolean(accessContext?.tenantRoles.includes("TENANT_OWNER"));
-  const workspaceLabel = formatWorkspaceLabel(workspaceId);
+  const workspaceLabel = formatWorkspaceLabel(
+    workspaceId, workspaceGrants.find((grant) => grant.workspaceId === workspaceId)?.workspaceName,
+  );
 
   const navItems = React.useMemo(
     () => [
@@ -113,7 +115,7 @@ export function WorkspaceShell() {
               >
                 {workspaceGrants.map((grant) => (
                   <option key={grant.workspaceId} value={grant.workspaceId}>
-                    {formatWorkspaceLabel(grant.workspaceId)}
+                    {formatWorkspaceLabel(grant.workspaceId, grant.workspaceName)}
                   </option>
                 ))}
               </Select>

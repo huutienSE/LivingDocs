@@ -33,6 +33,8 @@ export interface RepositoryGrantStatus {
 
 export interface WorkspaceGrant {
   workspaceId: string;
+  workspaceName?: string;
+  workspaceMembershipId?: string;
   roles: string[];
   permissions: string[];
   repositoryIds: string[];
@@ -41,7 +43,9 @@ export interface WorkspaceGrant {
 
 export interface AccessContext {
   identityId: string;
+  email?: string;
   tenantId: string | null;
+  tenantName?: string | null;
   authzRevision: number;
   evaluatedAt: string;
   tenantRoles: string[];

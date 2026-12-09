@@ -47,7 +47,7 @@ export function WorkspaceOverviewPage() {
     return null;
   }
 
-  const workspaceLabel = formatWorkspaceLabel(workspaceId);
+  const workspaceLabel = formatWorkspaceLabel(workspaceId, grant.workspaceName);
   const repositories = grant.repositoryGrantStatuses ?? [];
 
   return (

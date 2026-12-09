@@ -98,7 +98,7 @@ export function WorkspaceRepositoriesPage() {
   const canRequestGrant = isTenantOwner || isTechnicalLead;
 
   const grants = grantsQuery.data ?? [];
-  const inferredWorkspaceMembershipId = grants[0]?.workspaceMembershipId ?? null;
+  const inferredWorkspaceMembershipId = workspaceGrant?.workspaceMembershipId ?? null;
 
   return (
     <div>
@@ -159,13 +159,6 @@ export function WorkspaceRepositoriesPage() {
             canRequestGrant
               ? "Submit a repository access request so an organization owner can verify it."
               : "Ask a Technical Lead or Organization Owner to request access for this workspace."
-          }
-          action={
-            canRequestGrant ? (
-              <Button variant="primary" size="sm" onClick={() => setRequestOpen(true)}>
-                Request Access
-              </Button>
-            ) : undefined
           }
         />
       ) : (

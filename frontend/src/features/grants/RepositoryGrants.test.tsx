@@ -200,8 +200,8 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("allows TECHNICAL_LEAD to request access with manual/prefilled workspaceMembershipId and revoke", async () => {
-    vi.spyOn(repositoryGrantApi, "listRepositoryGrants").mockResolvedValue([
+  it("uses Access Context for the technical lead's first request and supports revocation", async () => {
+    vi.spyOn(repositoryGrantApi, "listRepositoryGrants").mockResolvedValueOnce([]).mockResolvedValue([
       {
         grantId: "gr-1",
         tenantId: TENANT_ID,
@@ -259,6 +259,8 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
       workspaceGrants: [
         {
           workspaceId: WS_ID,
+          workspaceName: "Platform",
+          workspaceMembershipId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
           roles: ["TECHNICAL_LEAD"],
           permissions: ["WORKSPACE_VIEW", "DOCUMENT_READ", "REPOSITORY_CONNECT"],
           repositoryIds: [],
@@ -273,10 +275,7 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
 
     await user.click(screen.getByRole("button", { name: "Request Access" }));
 
-    // Auto-prefilled from existing grant!
-    expect(screen.getByLabelText("Workspace Member")).toHaveValue(
-      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-    );
+    expect(screen.queryByLabelText("Workspace Member")).not.toBeInTheDocument();
 
     await user.type(
       screen.getByLabelText("Repository Connection ID"),
@@ -299,7 +298,7 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
       expect.any(String),
     );
 
-    await user.click(screen.getByRole("button", { name: "Revoke" }));
+    await user.click(await screen.findByRole("button", { name: "Revoke" }));
     await user.click(screen.getByRole("button", { name: "Confirm Revoke" }));
     expect(revokeSpy).toHaveBeenCalledWith(TENANT_ID, WS_ID, "gr-1");
   });

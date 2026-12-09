@@ -199,60 +199,64 @@ export function RequestGrantDialog({
           </div>
         ) : null}
 
-        <div>
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <Label htmlFor="grant-member-id" className="mb-0">
-              Workspace Member
-            </Label>
-            {isTenantOwner && members.length > 0 ? (
-              <button
-                type="button"
-                className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
-                onClick={() => {
-                  const nextManual = !manualMemberMode;
-                  setManualMemberMode(nextManual);
-                  form.setValue(
-                    "workspaceMembershipId",
-                    nextManual ? "" : members[0].workspaceMembershipId,
-                  );
-                }}
-              >
-                {manualMemberMode ? "Choose from list" : "Enter membership ID manually"}
-              </button>
-            ) : null}
-          </div>
-
-          {isTenantOwner && !manualMemberMode && members.length > 0 ? (
-            <Select id="grant-member-id" {...form.register("workspaceMembershipId")}>
-              {members.map((member) => (
-                <option key={member.workspaceMembershipId} value={member.workspaceMembershipId}>
-                  {formatMemberLabel(member)} ({shortId(member.workspaceMembershipId)})
-                </option>
-              ))}
-            </Select>
-          ) : (
-            <div>
-              <Input
-                id="grant-member-id"
-                placeholder="Workspace Membership ID (UUID)"
-                className="font-mono-meta"
-                hasError={Boolean(form.formState.errors.workspaceMembershipId)}
-                {...form.register("workspaceMembershipId")}
-              />
-              {!isTenantOwner && !inferredWorkspaceMembershipId ? (
-                <p className="mt-1 text-xs text-[var(--text-muted)]">
-                  Ask your organization owner for your Workspace Membership ID from Workspace Settings if this is your first request.
-                </p>
+        {!isTenantOwner && inferredWorkspaceMembershipId ? (
+          <input type="hidden" {...form.register("workspaceMembershipId")} />
+        ) : (
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <Label htmlFor="grant-member-id" className="mb-0">
+                Workspace Member
+              </Label>
+              {isTenantOwner && members.length > 0 ? (
+                <button
+                  type="button"
+                  className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
+                  onClick={() => {
+                    const nextManual = !manualMemberMode;
+                    setManualMemberMode(nextManual);
+                    form.setValue(
+                      "workspaceMembershipId",
+                      nextManual ? "" : members[0].workspaceMembershipId,
+                    );
+                  }}
+                >
+                  {manualMemberMode ? "Choose from list" : "Enter membership ID manually"}
+                </button>
               ) : null}
             </div>
-          )}
 
-          {form.formState.errors.workspaceMembershipId ? (
-            <p className="mt-1 text-xs text-[var(--danger-text)]">
-              {form.formState.errors.workspaceMembershipId.message}
-            </p>
-          ) : null}
-        </div>
+            {isTenantOwner && !manualMemberMode && members.length > 0 ? (
+              <Select id="grant-member-id" {...form.register("workspaceMembershipId")}>
+                {members.map((member) => (
+                  <option key={member.workspaceMembershipId} value={member.workspaceMembershipId}>
+                    {formatMemberLabel(member)} ({shortId(member.workspaceMembershipId)})
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <div>
+                <Input
+                  id="grant-member-id"
+                  placeholder="Workspace Membership ID (UUID)"
+                  className="font-mono-meta"
+                  hasError={Boolean(form.formState.errors.workspaceMembershipId)}
+                  {...form.register("workspaceMembershipId")}
+                />
+                {!isTenantOwner && !inferredWorkspaceMembershipId ? (
+                  <p className="mt-1 text-xs text-[var(--text-muted)]">
+                    Ask your organization owner for your Workspace Membership ID from Workspace Settings if this is your first request.
+                  </p>
+                ) : null}
+              </div>
+            )}
+
+            {form.formState.errors.workspaceMembershipId ? (
+              <p className="mt-1 text-xs text-[var(--danger-text)]">
+                {form.formState.errors.workspaceMembershipId.message}
+              </p>
+            ) : null}
+          </div>
+        )}
 
         <div>
           <Label htmlFor="grant-repo-id">Repository Connection ID</Label>

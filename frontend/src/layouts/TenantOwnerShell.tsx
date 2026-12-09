@@ -25,9 +25,7 @@ export function TenantOwnerShell() {
   const { pendingCount } = useOrganizationGrants(accessContext?.tenantId ?? "");
 
   const firstWorkspaceId = accessContext?.workspaceGrants[0]?.workspaceId;
-  const tenantLabel = accessContext?.tenantId
-    ? `Org ${accessContext.tenantId.slice(0, 8)}`
-    : "Organization";
+  const tenantLabel = accessContext?.tenantName?.trim() || "Organization";
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--bg-surface)]">

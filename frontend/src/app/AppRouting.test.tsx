@@ -133,7 +133,9 @@ describe("3-Shell routing from AccessContext", () => {
   it("routes TENANT_OWNER with workspace grant to Admin and supports switching to Workspace", async () => {
     const context: AccessContext = {
       identityId: "5c94a297-169d-4fea-8582-a22f82dd799e",
+      email: "owner@livingdocs.io",
       tenantId: "22222222-2222-4222-8222-222222222222",
+      tenantName: "LivingDocs Engineering",
       authzRevision: 8,
       evaluatedAt: "2026-12-05T02:00:00Z",
       tenantRoles: ["TENANT_OWNER"],
@@ -141,6 +143,7 @@ describe("3-Shell routing from AccessContext", () => {
       workspaceGrants: [
         {
           workspaceId: "33333333-3333-4333-8333-333333333333",
+          workspaceName: "Documentation Platform",
           roles: ["DEVELOPER", "TECHNICAL_LEAD"],
           permissions: ["WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_AUTHOR"],
           repositoryIds: [],
@@ -176,9 +179,12 @@ describe("3-Shell routing from AccessContext", () => {
     const user = await submitLoginForm("owner@livingdocs.io");
 
     expect(await screen.findByRole("heading", { name: "Organization Overview" })).toBeInTheDocument();
+    expect(screen.getByText("owner@livingdocs.io")).toBeInTheDocument();
+    expect(screen.getAllByText("LivingDocs Engineering")).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: /Open Workspace/ }));
 
     expect(await screen.findByRole("heading", { name: "Workspace Overview" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Documentation Platform" })).toBeInTheDocument();
     expect(screen.getByText("rc-frontend")).toBeInTheDocument();
     expect(screen.getByText("Ready for authoring and review")).toBeInTheDocument();
 
