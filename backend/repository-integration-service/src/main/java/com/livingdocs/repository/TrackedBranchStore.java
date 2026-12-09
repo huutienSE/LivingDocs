@@ -20,6 +20,7 @@ public class TrackedBranchStore {
     }
 
     private void bind(UUID tenant) {
+        com.livingdocs.model.GitHubAuthorizationDeadline.check();
         em.createNativeQuery("select set_config('app.tenant_id', :tenant, true), set_config('statement_timeout','1500ms',true), set_config('lock_timeout','1000ms',true)")
                 .setParameter("tenant", tenant.toString()).getSingleResult();
     }
@@ -57,6 +58,7 @@ public class TrackedBranchStore {
                 .setParameter("tenant",tenant).setParameter("id",repository).getSingleResult();
         if (!parent.getFirst().equals(lockedParent)) throw new RepositoryConnectionException(RepositoryConnectionError.CONFIG_CHANGED);
         Snapshot before = snapshot(tenant, repository);
+        com.livingdocs.model.GitHubAuthorizationDeadline.check();
         if (before.trackedBranches().equals(desired)) return before;
         if (!before.configRevision().equals(expected)) throw new RepositoryConnectionException(RepositoryConnectionError.CONFIG_CHANGED);
         for (String ref : before.trackedBranches()) {
@@ -83,6 +85,7 @@ public class TrackedBranchStore {
                 .setParameter("external",before.externalRepoId()).setParameter("correlation",correlation)
                 .setParameter("before",json.writeValueAsString(before.trackedBranches())).setParameter("after",json.writeValueAsString(desired))
                 .setParameter("oldRevision",before.configRevision()).setParameter("newRevision",after.configRevision()).executeUpdate();
+        com.livingdocs.model.GitHubAuthorizationDeadline.check();
         return after;
     }
 

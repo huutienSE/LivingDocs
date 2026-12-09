@@ -52,12 +52,16 @@ public class TrackedBranchServiceImpl implements com.livingdocs.service.TrackedB
             try {
                 var access = tokens.openRepository(new SourceScope(tenant,snapshot.workspaceId()),snapshot.installationRef(),
                         snapshot.externalRepoId(),snapshot.credentialRef(),snapshot.configRevision());
-                for (String ref : desired) if (github.readBranch(access,ref).isEmpty())
+                for (String ref : desired) {
+                    GitHubAuthorizationDeadline.check();
+                    if (github.readBranch(access,ref).isEmpty())
                     throw new com.livingdocs.exception.RepositoryConnectionException(RepositoryConnectionError.BRANCH_NOT_FOUND);
+                }
             } catch (com.livingdocs.exception.SourceApiException failure) {
                 throw new com.livingdocs.exception.RepositoryConnectionException(RepositoryConnectionError.GITHUB_VERIFICATION_UNAVAILABLE);
             }
         }
+        GitHubAuthorizationDeadline.check();
         return view(transaction.execute(status->store.replace(tenant,id,expected,desired,actor.getIdentityId(),correlation)));
     }
 
