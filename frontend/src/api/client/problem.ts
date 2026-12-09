@@ -154,16 +154,42 @@ const USER_ERROR_MESSAGES: Record<string, string> = {
   GRANT_CONFLICT: "This repository access request conflicts with the current grant or repository status.",
   BINDING_UNAVAILABLE: "Repository verification service is temporarily unavailable. Please try again shortly.",
   REVIEW_FORBIDDEN: "You do not have reviewer permissions in this workspace.",
+  FORBIDDEN_SCOPE: "You do not have permission to submit drafts for this document.",
   APPROVAL_FORBIDDEN: "You do not have final approval permissions in this workspace.",
+  DOCUMENT_CREATION_FORBIDDEN: "You do not have permission to create documents for this repository.",
+  COLLECTION_NOT_FOUND: "The selected collection could not be found in this workspace.",
+  COLLECTION_NOT_ACTIVE: "The selected collection is inactive and cannot accept new documents.",
+  DOCUMENT_NOT_FOUND: "The requested document could not be found.",
+  TEMPLATE_VERSION_NOT_FOUND: "The selected template version could not be found.",
+  SOURCE_TARGET_NOT_FOUND: "The selected branch or pull request could not be found in this repository.",
+  DOCUMENT_SOURCE_REQUIRED: "Bind a repository source context before updating or submitting this draft.",
+  STALE_SHA: "The target branch or pull request has new commits. Refresh source details and retry.",
+  SOURCE_RESOLVE_UNAVAILABLE: "Unable to verify the repository branch or pull request right now. Try again shortly.",
   DOCUMENT_VERSION_NOT_FOUND: "The requested document version could not be found.",
   STATE_TRANSITION_FORBIDDEN: "This action is not allowed for the current item status.",
   REVISION_CONFLICT: "This item changed while you were editing. Refresh and try again.",
   PRECONDITION_FAILED: "This item changed while you were editing. Refresh and try again.",
   PRECONDITION_REQUIRED: "Refresh the latest version before saving changes.",
+  INVALID_IF_MATCH: "Refresh the latest version before saving changes.",
   IDEMPOTENCY_CONFLICT: "A matching request is already being processed with different data.",
+  REPLAY_SNAPSHOT_UNAVAILABLE: "The previous submission receipt is unavailable. Refresh and verify the current status.",
   SOURCE_CHANGED_REVALIDATION_REQUIRED: "The repository changed since last review. Revalidate before continuing.",
+  RETURN_REASON_REQUIRED: "Provide feedback explaining what needs revision before returning this draft.",
+  SUBMIT_EVIDENCE_REQUIRED: "Source evidence is required before submitting this draft for review.",
+  REVIEW_EVIDENCE_REQUIRED: "Attach or capture source evidence before passing this review.",
+  REVIEW_EVIDENCE_INVALID: "One or more selected evidence items are invalid for this version.",
+  SOURCE_EVIDENCE_INSUFFICIENT: "Source verification evidence is incomplete for submission or review.",
+  EVIDENCE_LIMIT_EXCEEDED: "Too many evidence references were selected. Reduce the selection and try again.",
+  DUPLICATE_EVIDENCE: "Each evidence item can only be referenced once.",
+  SOURCE_VALIDATION_UNAVAILABLE: "Source verification service is temporarily unavailable. Try again shortly.",
+  CONCURRENT_REVIEW: "Another review update occurred at the same time. Refresh and try again.",
+  EDIT_SCOPE_INVALID: "Only plain prose paragraphs from the original draft can be edited directly.",
+  EDIT_SNAPSHOT_UNAVAILABLE: "Unable to load the current prose snapshot for editing. Refresh and try again.",
+  EDIT_BASE_CHANGED: "Draft content changed before your edit was applied. Reload the review context and retry.",
+  SELF_APPROVAL_FORBIDDEN: "You cannot approve your own submission. Ask another manager.",
   AUTHORIZATION_UNAVAILABLE: "Access verification is temporarily unavailable. Please try again shortly.",
   AUTHORITY_UNAVAILABLE: "Access service is temporarily unavailable. Please try again shortly.",
+  PERSISTENCE_ERROR: "A server error occurred while saving changes. Please try again.",
   RATE_LIMITED: "Too many attempts. Please wait a moment and try again.",
   INVALID_REQUEST: "Please check your input and try again.",
   NETWORK_ERROR: "Unable to connect to the server. Please try again.",
@@ -210,6 +236,9 @@ export function describeError(input: ApiProblem | ApiProblemError | unknown): st
     return mapped;
   }
 
+  if (problem.status === 400) {
+    return USER_ERROR_MESSAGES.INVALID_REQUEST;
+  }
   if (problem.status === 401) {
     return USER_ERROR_MESSAGES.UNAUTHORIZED;
   }
@@ -222,11 +251,17 @@ export function describeError(input: ApiProblem | ApiProblemError | unknown): st
   if (problem.status === 409 || problem.status === 412) {
     return USER_ERROR_MESSAGES.REVISION_CONFLICT;
   }
+  if (problem.status === 422) {
+    return "The request could not be completed with the current content or evidence.";
+  }
   if (problem.status === 429) {
     return USER_ERROR_MESSAGES.RATE_LIMITED;
   }
   if (problem.status === 503) {
     return USER_ERROR_MESSAGES.AUTHORIZATION_UNAVAILABLE;
+  }
+  if (problem.status >= 500) {
+    return "Something went wrong on the server. Please try again.";
   }
 
   return problem.detail ?? "Something went wrong. Please try again.";

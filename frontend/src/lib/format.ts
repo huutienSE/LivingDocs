@@ -56,19 +56,65 @@ export function formatStatusLabel(status: string): string {
 }
 
 /**
+ * Returns the UTF-8 byte length of a string for backend byte-budget validation.
+ */
+export function utf8ByteLength(value: string): number {
+  return new TextEncoder().encode(value).length;
+}
+
+/**
+ * Formats an uppercase enum token into concise human-readable product English.
+ */
+export function formatWorkflowLabel(value: string | null | undefined): string {
+  if (!value) {
+    return "—";
+  }
+  switch (value) {
+    case "IN_REVIEW":
+      return "In Review";
+    case "STAFF_REVIEW":
+      return "Staff Review";
+    case "MANAGER_APPROVAL":
+      return "Manager Approval";
+    case "NEEDS_REVALIDATION":
+      return "Needs Revalidation";
+    case "RETURN_FOR_REVISION":
+      return "Returned for Revision";
+    case "TRACKED_BRANCH":
+      return "Branch";
+    case "PR":
+      return "Pull Request";
+    default:
+      return value
+        .toLowerCase()
+        .split("_")
+        .map((part) => (part.length > 0 ? part[0].toUpperCase() + part.slice(1) : ""))
+        .join(" ");
+  }
+}
+
+/**
  * Maps status and verification strings to semantic Lozenge tones.
  */
 export function statusTone(value: string): "success" | "pending" | "danger" | "neutral" {
   switch (value) {
     case "ACTIVE":
     case "VERIFIED":
+    case "APPROVED":
+    case "PUBLISHED":
+    case "PASS":
       return "success";
     case "PENDING":
+    case "IN_REVIEW":
+    case "STAFF_REVIEW":
+    case "MANAGER_APPROVAL":
       return "pending";
     case "REVOKED":
     case "REJECTED":
     case "CANCELLED":
     case "EXPIRED":
+    case "NEEDS_REVALIDATION":
+    case "RETURN_FOR_REVISION":
       return "danger";
     default:
       return "neutral";

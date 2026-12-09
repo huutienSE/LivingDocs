@@ -1,4 +1,5 @@
 import { clearSelfRequestedGrants } from "@/api/client/selfRequestedGrants";
+import { clearSessionDocuments } from "@/api/client/sessionDocuments";
 
 export type SessionExpiredListener = () => void;
 
@@ -92,6 +93,7 @@ export function clearSession(): void {
   refreshing = null;
   accessToken = null;
   clearSelfRequestedGrants();
+  clearSessionDocuments();
 }
 
 /**
