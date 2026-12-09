@@ -20,7 +20,7 @@ class VerifiedWebhookRoutingTests {
     final GitHubInstallationTokenProvider tokens=mock(GitHubInstallationTokenProvider.class);
     final GitHubSourceClient github=mock(GitHubSourceClient.class);
     final JpaConnectionLookup lookup=mock(JpaConnectionLookup.class);
-    final WebhookFoundation foundation=new WebhookFoundation(directory,connections,policies,tokens,github,lookup,new WebhookClassifier());
+    final WebhookFoundation foundation=new com.livingdocs.service.impl.WebhookFoundationImpl(directory,connections,policies,tokens,github,lookup,new WebhookClassifier());
     final byte[] secret="test-only-webhook-signing-secret".getBytes(StandardCharsets.UTF_8);
     VerifiedWebhookParser.VerifiedPayload payload(String after,boolean deleted,String delivery) throws Exception {
         byte[] raw=("""

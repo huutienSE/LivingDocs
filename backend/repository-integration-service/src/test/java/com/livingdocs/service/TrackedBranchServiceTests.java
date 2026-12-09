@@ -16,7 +16,7 @@ class TrackedBranchServiceTests {
     final S01RepositoryConnectAuthorityClient authority = mock(S01RepositoryConnectAuthorityClient.class);
     final GitHubInstallationTokenProvider tokens = mock(GitHubInstallationTokenProvider.class);
     final GitHubSourceClient github = mock(GitHubSourceClient.class);
-    final TrackedBranchService service = new TrackedBranchService(store, authority, tokens, github);
+    final TrackedBranchService service = new com.livingdocs.service.impl.TrackedBranchServiceImpl(store, authority, tokens, github, mock(org.springframework.transaction.PlatformTransactionManager.class));
     TrackedBranchStore.Snapshot snapshot(List<String> refs) {
         return new TrackedBranchStore.Snapshot(tenant, workspace, repo, "main", refs, "v1:1:2", "42", "51", "secret-ref", 9);
     }
@@ -44,7 +44,8 @@ class TrackedBranchServiceTests {
         when(store.replace(eq(tenant), eq(repo), eq("v1:1:2"), eq(List.of()), eq(actor.getIdentityId()), eq("corr")))
                 .thenReturn(snapshot(List.of()));
         assertTrue(service.configure(actor, repo, "v1:1:2", List.of(), "corr").trackedBranches().isEmpty());
-        verifyNoInteractions(tokens, github);
+        verify(tokens).openRepository(any(),eq("51"),eq("42"),eq("secret-ref"),eq("v1:1:2"));
+        verifyNoInteractions(github);
     }
     @Test void changedStaleSetAndInvalidRefsAreRejected() {
         seed(List.of());

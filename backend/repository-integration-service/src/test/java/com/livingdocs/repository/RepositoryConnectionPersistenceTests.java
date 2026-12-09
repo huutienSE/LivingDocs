@@ -500,6 +500,11 @@ class RepositoryConnectionPersistenceTests {
     }
 
     @Autowired private TrackedBranchStore trackedStore;
+    @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
+    private TrackedBranchStore.Snapshot replaceTracked(UUID tenant,UUID id,String expected,List<String> refs,UUID actor,String correlation) {
+        return new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+                .execute(tx->trackedStore.replace(tenant,id,expected,refs,actor,correlation));
+    }
     @Test
     void replacementReadbackNoopCasRollbackAndTenantIsolation() throws Exception {
         UUID tenant=UUID.randomUUID(), workspace=UUID.randomUUID(), actor=UUID.randomUUID();
@@ -509,18 +514,18 @@ class RepositoryConnectionPersistenceTests {
         UUID id=created.getRepositoryConnectionId();
         var initial=trackedStore.read(tenant,id);
         assertTrue(initial.trackedBranches().isEmpty());
-        var updated=trackedStore.replace(tenant,id,initial.configRevision(),List.of("refs/heads/Main","refs/heads/main"),actor,"corr-change");
+        var updated=replaceTracked(tenant,id,initial.configRevision(),List.of("refs/heads/Main","refs/heads/main"),actor,"corr-change");
         assertEquals(List.of("refs/heads/Main","refs/heads/main"),trackedStore.read(tenant,id).trackedBranches());
         org.junit.jupiter.api.Assertions.assertNotEquals(initial.configRevision(),updated.configRevision());
         assertEquals(initial.bindingRevision(),updated.bindingRevision());
-        assertEquals(updated.configRevision(),trackedStore.replace(tenant,id,initial.configRevision(),updated.trackedBranches(),actor,"corr-noop").configRevision());
+        assertEquals(updated.configRevision(),replaceTracked(tenant,id,initial.configRevision(),updated.trackedBranches(),actor,"corr-noop").configRevision());
         assertThrows(com.livingdocs.exception.RepositoryConnectionException.class,
-                ()->trackedStore.replace(tenant,id,initial.configRevision(),List.of(),actor,"corr-stale"));
-        assertThrows(RuntimeException.class,()->trackedStore.replace(tenant,id,updated.configRevision(),List.of(),actor,"x".repeat(65)));
+                ()->replaceTracked(tenant,id,initial.configRevision(),List.of(),actor,"corr-stale"));
+        assertThrows(RuntimeException.class,()->replaceTracked(tenant,id,updated.configRevision(),List.of(),actor,"x".repeat(65)));
         assertEquals(updated.configRevision(),trackedStore.read(tenant,id).configRevision());
         assertEquals(updated.trackedBranches(),trackedStore.read(tenant,id).trackedBranches());
         assertThrows(com.livingdocs.exception.RepositoryConnectionException.class,()->trackedStore.read(UUID.randomUUID(),id));
-        var empty=trackedStore.replace(tenant,id,updated.configRevision(),List.of(),actor,"corr-empty");
+        var empty=replaceTracked(tenant,id,updated.configRevision(),List.of(),actor,"corr-empty");
         assertTrue(empty.trackedBranches().isEmpty());
         try(var conn=tenantConnection(tenant)) {
             assertEquals(2,queryLong(conn,"select count(*) from repository.repository_connection_audits where repository_connection_id=? and action='TRACKED_BRANCH_CONFIGURE'",id));
@@ -539,7 +544,7 @@ class RepositoryConnectionPersistenceTests {
             java.util.List<java.util.concurrent.Future<Boolean>> futures=new java.util.ArrayList<>();
             for(String branch:List.of("a","b")) futures.add(executor.submit(()->{
                 start.await();
-                try { trackedStore.replace(tenant,id,before.configRevision(),List.of("refs/heads/"+branch),actor,"corr-race");return true; }
+                try { replaceTracked(tenant,id,before.configRevision(),List.of("refs/heads/"+branch),actor,"corr-race");return true; }
                 catch(com.livingdocs.exception.RepositoryConnectionException conflict) {
                     assertEquals(com.livingdocs.model.RepositoryConnectionError.CONFIG_CHANGED,conflict.getError());return false;
                 }
