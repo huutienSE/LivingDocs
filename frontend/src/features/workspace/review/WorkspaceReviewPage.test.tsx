@@ -13,11 +13,16 @@ import { clearSession } from "@/auth/session";
 const STAFF_ID = "88888888-8888-4888-8888-888888888888";
 const TENANT_ID = "22222222-2222-4222-8222-222222222222";
 const WS_ID = "33333333-3333-4333-8333-333333333333";
+const OTHER_WS_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const DOC_ID = "66666666-6666-4666-8666-666666666666";
 const VER_ID = "77777777-7777-4777-8777-777777777777";
 const EV_ID = "99999999-9999-4999-8999-999999999999";
 
-async function signInReviewer(permissions = ["WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_STAFF_REVIEW"]) {
+async function signInReviewer(
+  permissions = ["WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_STAFF_REVIEW"],
+  roles = ["STAFF"],
+  extraGrants: AccessContext["workspaceGrants"] = [],
+) {
   const ctx: AccessContext = {
     identityId: STAFF_ID,
     tenantId: TENANT_ID,
@@ -28,11 +33,12 @@ async function signInReviewer(permissions = ["WORKSPACE_VIEW", "DOCUMENT_READ", 
     workspaceGrants: [
       {
         workspaceId: WS_ID,
-        roles: ["STAFF"],
+        roles,
         permissions,
-        repositoryIds: [],
+        repositoryIds: permissions.includes("DOCUMENT_READ") ? ["repo-1"] : [],
         repositoryGrantStatuses: [],
       },
+      ...extraGrants,
     ],
   };
 
@@ -373,5 +379,46 @@ describe("WorkspaceReviewPage", () => {
     expect(
       await screen.findByText("You do not have reviewer permissions in this workspace."),
     ).toBeInTheDocument();
+  });
+
+  it("links Staff without document access to Repositories without querying the review queue", async () => {
+    const listQueue = vi.spyOn(reviewApi, "listReviewQueue");
+    const getContext = vi.spyOn(reviewApi, "getReviewContext");
+
+    await signInReviewer(["WORKSPACE_VIEW"]);
+
+    expect(screen.getByText("Repository access required")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View repository access" }))
+      .toHaveAttribute("href", `/workspaces/${WS_ID}/repositories`);
+    expect(screen.queryByRole("button", { name: "Inspect" })).not.toBeInTheDocument();
+    expect(listQueue).not.toHaveBeenCalled();
+    expect(getContext).not.toHaveBeenCalled();
+  });
+
+  it("requires the Staff role even when a Developer can read documents", async () => {
+    const listQueue = vi.spyOn(reviewApi, "listReviewQueue");
+
+    await signInReviewer(["WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_AUTHOR"], ["DEVELOPER"]);
+
+    expect(screen.getByText("Staff access required")).toBeInTheDocument();
+    expect(listQueue).not.toHaveBeenCalled();
+  });
+
+  it("offers the all-workspace queue when only another workspace is readable", async () => {
+    const listQueue = vi.spyOn(reviewApi, "listReviewQueue").mockResolvedValue({
+      items: [], page: 0, size: 20, totalElements: 0,
+    });
+    const user = await signInReviewer(["WORKSPACE_VIEW"], ["STAFF"], [{
+      workspaceId: OTHER_WS_ID,
+      roles: ["STAFF"],
+      permissions: ["WORKSPACE_VIEW", "DOCUMENT_READ"],
+      repositoryIds: ["repo-2"],
+      repositoryGrantStatuses: [],
+    }]);
+
+    expect(listQueue).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Show all review workspaces" }));
+    expect(await screen.findByText("No submitted versions waiting for review")).toBeInTheDocument();
+    expect(listQueue).toHaveBeenCalledExactlyOnceWith({ page: 0, size: 20 });
   });
 });

@@ -3,7 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import { FolderOpen, RefreshCw } from "lucide-react";
 import { useForm } from "react-hook-form";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import type { DriftSeverity } from "@/api/authoringApi";
 import { describeError } from "@/api/client/problem";
 import { queryKeys } from "@/api/queryKeys";
@@ -53,6 +53,14 @@ export function WorkspaceReviewPage() {
   const [scopeCurrentOnly, setScopeCurrentOnly] = React.useState(true);
   const [driftFilter, setDriftFilter] = React.useState<DriftSeverity | "">("");
   const [selectedVersionId, setSelectedVersionId] = React.useState<string>("");
+  const currentGrant = accessContext?.workspaceGrants.find((grant) => grant.workspaceId === workspaceId);
+  const readableStaffGrants = accessContext?.workspaceGrants.filter(
+    (grant) => grant.roles.includes("STAFF") &&
+      grant.permissions.includes("WORKSPACE_VIEW") && grant.permissions.includes("DOCUMENT_READ"),
+  ) ?? [];
+  const canReadQueue = readableStaffGrants.some(
+    (grant) => !scopeCurrentOnly || grant.workspaceId === workspaceId,
+  );
 
   const openVersionForm = useForm<OpenVersionFormValues>({
     resolver: zodResolver(openVersionSchema),
@@ -72,14 +80,15 @@ export function WorkspaceReviewPage() {
   const queueQuery = useQuery({
     queryKey: queryKeys.reviewQueue(queueParams),
     queryFn: () => listReviewQueue(queueParams),
+    enabled: canReadQueue,
   });
 
   React.useEffect(() => {
     const items = queueQuery.data?.items ?? [];
-    if (!selectedVersionId && items.length > 0) {
+    if (canReadQueue && !selectedVersionId && items.length > 0) {
       setSelectedVersionId(items[0].versionId);
     }
-  }, [queueQuery.data, selectedVersionId]);
+  }, [canReadQueue, queueQuery.data, selectedVersionId]);
 
   React.useEffect(() => {
     setSelectedVersionId("");
@@ -89,13 +98,37 @@ export function WorkspaceReviewPage() {
     (item) => item.versionId === selectedVersionId,
   );
   const targetWorkspaceId = selectedQueueItem?.workspaceId ?? workspaceId;
-  const canReview = Boolean(
-    accessContext?.workspaceGrants.some(
-      (g) =>
-        g.workspaceId === targetWorkspaceId &&
-        g.permissions.includes("DOCUMENT_STAFF_REVIEW"),
-    ),
+  const canReview = readableStaffGrants.some(
+    (grant) => grant.workspaceId === targetWorkspaceId && grant.permissions.includes("DOCUMENT_STAFF_REVIEW"),
   );
+
+  if (!canReadQueue) {
+    const isStaff = currentGrant?.roles.includes("STAFF");
+    return (
+      <div className="space-y-4">
+        <h1 className="text-xl font-semibold text-[var(--text-primary)]">Staff Review</h1>
+        <EmptyState
+          title={isStaff ? "Repository access required" : "Staff access required"}
+          description={isStaff
+            ? "Ask your organization owner to verify your repository access for this workspace."
+            : "Staff members with document access can review submitted versions in this workspace."}
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          {isStaff ? (
+            <Link
+              to={`/workspaces/${workspaceId}/repositories`}
+              className="text-sm font-medium text-[var(--accent-primary)] hover:underline"
+            >
+              View repository access
+            </Link>
+          ) : null}
+          {readableStaffGrants.length > 0 ? (
+            <Button size="sm" onClick={() => setScopeCurrentOnly(false)}>Show all review workspaces</Button>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
