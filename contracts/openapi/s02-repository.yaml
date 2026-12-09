@@ -3181,6 +3181,8 @@ paths:
         '401': *id001
         '403': *id001
         '404': *id001
+        '405': *id001
+        '406': *id001
         '409': *id001
         '503': *id001
       security:
@@ -3213,7 +3215,11 @@ paths:
         '401': *id001
         '403': *id001
         '404': *id001
+        '405': *id001
+        '406': *id001
         '409': *id001
+        '413': *id001
+        '415': *id001
         '422': *id001
         '503': *id001
       security:
@@ -4809,6 +4815,7 @@ components:
         trackedBranches:
           type: array
           uniqueItems: true
+          maxItems: 100
           description: Complete desired set. Empty array disables tracking; no implicit default branch.
           items:
             type: string
