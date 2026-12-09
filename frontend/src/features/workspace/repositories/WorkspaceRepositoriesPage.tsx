@@ -4,7 +4,7 @@ import { Plus, RefreshCw } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { formatGrantReason } from "@/api/authApi";
 import { describeError } from "@/api/client/problem";
-import { isAuthzErrorRequiringRefresh, queryKeys } from "@/api/queryKeys";
+import { invalidateGrantLists, isAuthzErrorRequiringRefresh, queryKeys } from "@/api/queryKeys";
 import {
   listRepositoryGrants,
   revokeRepositoryGrant,
@@ -61,9 +61,7 @@ export function WorkspaceRepositoriesPage() {
     onSuccess: async () => {
       setGrantToRevoke(null);
       await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.workspaceGrants(tenantId, workspaceId),
-        }),
+        invalidateGrantLists(queryClient, tenantId, workspaceId),
         refreshAccessContext(),
       ]);
       setActionAlert({
@@ -76,9 +74,7 @@ export function WorkspaceRepositoriesPage() {
       if (isAuthzErrorRequiringRefresh(error)) {
         await refreshAccessContext();
       }
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.workspaceGrants(tenantId, workspaceId),
-      });
+      await invalidateGrantLists(queryClient, tenantId, workspaceId);
       setActionAlert({
         variant: "danger",
         message: describeError(error),

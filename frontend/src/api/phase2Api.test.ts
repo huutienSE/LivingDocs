@@ -1,7 +1,9 @@
 import { AxiosHeaders, type AxiosAdapter, type InternalAxiosRequestConfig } from "axios";
 import { afterEach, describe, expect, it } from "vitest";
 import { apiClient } from "@/api/client/axiosInstance";
+import { collectOwnerPages } from "@/api/client/ownerPages";
 import {
+  listOwnerRepositoryGrants,
   requestRepositoryGrant,
   revokeRepositoryGrant,
   verifyRepositoryGrant,
@@ -25,6 +27,37 @@ describe("Phase 2 S01 API clients", () => {
   afterEach(() => {
     apiClient.defaults.adapter = originalAdapter;
     clearSession();
+  });
+
+  it("loads the owner grant queue across pages and caps an overstated total", async () => {
+    const calls: number[] = [];
+    let totalCount = 101;
+    apiClient.defaults.adapter = async (config) => {
+      expect(config.url).toBe("/api/v1/tenants/t-1/repository-grants");
+      const { page, size } = config.params;
+      calls.push(page);
+      expect(size).toBe(100);
+      const items = Array.from({ length: Math.min(size, totalCount - page * size) },
+        (_, index) => ({ grantId: String(page * size + index) }));
+      return { status: 200, statusText: "OK", config, headers: {},
+        data: { code: "REPOSITORY_GRANTS_LOADED", message: "ok", data: { items, totalCount, page, size } } };
+    };
+
+    const collect = () => collectOwnerPages(
+      (page, size) => listOwnerRepositoryGrants("t-1", page, size),
+      (grant) => grant.grantId,
+    );
+    const complete = await collect();
+    expect(complete.incomplete).toBe(false);
+    expect(complete.items).toHaveLength(101);
+    expect(calls).toEqual([0, 1]);
+
+    calls.length = 0;
+    totalCount = 1_000_000;
+    const partial = await collect();
+    expect(partial.incomplete).toBe(true);
+    expect(partial.items).toHaveLength(2_000);
+    expect(calls).toHaveLength(20);
   });
 
   it("handles 202 empty receipts and 204 deletes in tenantAdminApi", async () => {

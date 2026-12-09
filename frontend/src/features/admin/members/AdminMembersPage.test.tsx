@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as authApi from "@/api/authApi";
+import * as repositoryGrantApi from "@/api/repositoryGrantApi";
 import type { AccessContext } from "@/api/authApi";
 import { ApiProblemError } from "@/api/client/problem";
 import * as tenantAdminApi from "@/api/tenantAdminApi";
@@ -31,6 +32,7 @@ async function signInAsOwnerAndOpenMembers() {
     expiresIn: 900,
   });
   vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(ownerCtx);
+  vi.spyOn(repositoryGrantApi, "listOwnerRepositoryGrants").mockResolvedValue({ items: [], totalCount: 0, page: 0, size: 100 });
   vi.spyOn(workspaceAdminApi, "listWorkspaces").mockResolvedValue({
     items: [],
     page: 0,

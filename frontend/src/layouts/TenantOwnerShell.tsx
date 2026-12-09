@@ -22,7 +22,7 @@ const ADMIN_NAV_ITEMS = [
 export function TenantOwnerShell() {
   const navigate = useNavigate();
   const { accessContext } = useAuth();
-  const { pendingCount } = useOrganizationGrants(accessContext?.tenantId ?? "");
+  const { pendingCount, incomplete } = useOrganizationGrants(accessContext?.tenantId ?? "");
 
   const firstWorkspaceId = accessContext?.workspaceGrants[0]?.workspaceId;
   const tenantLabel = accessContext?.tenantName?.trim() || "Organization";
@@ -73,7 +73,7 @@ export function TenantOwnerShell() {
                     <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>{label}</span>
                   </span>
-                  {to === "/admin/grants" && pendingCount > 0 ? (
+                  {to === "/admin/grants" && !incomplete && pendingCount > 0 ? (
                     <span className="font-mono-meta rounded-[3px] border border-[var(--pending-border)] bg-[var(--pending-bg)] px-1.5 text-[11px] font-semibold text-[var(--pending-text)]">
                       {pendingCount}
                     </span>

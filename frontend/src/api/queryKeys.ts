@@ -1,4 +1,5 @@
 import { ApiProblemError } from "@/api/client/problem";
+import type { QueryClient } from "@tanstack/react-query";
 
 export const queryKeys = {
   ownInvitations: ["tenant-invitations", "own"] as const,
@@ -13,7 +14,15 @@ export const queryKeys = {
     ["tenants", tenantId, "workspaces", workspaceId, "roles"] as const,
   workspaceGrants: (tenantId: string, workspaceId: string) =>
     ["tenants", tenantId, "workspaces", workspaceId, "grants"] as const,
+  ownerGrants: (tenantId: string) => ["tenants", tenantId, "owner-grants"] as const,
 };
+
+export async function invalidateGrantLists(client: QueryClient, tenantId: string, workspaceId: string) {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.ownerGrants(tenantId) }),
+    client.invalidateQueries({ queryKey: queryKeys.workspaceGrants(tenantId, workspaceId) }),
+  ]);
+}
 
 /**
  * Returns true when a 403 error indicates changed role/membership permissions

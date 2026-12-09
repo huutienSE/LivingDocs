@@ -33,6 +33,7 @@ async function signInAsOwner() {
     expiresIn: 900,
   });
   vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(ownerCtx);
+  vi.spyOn(repositoryGrantApi, "listOwnerRepositoryGrants").mockResolvedValue({ items: [], totalCount: 0, page: 0, size: 100 });
 
   render(
     <AppProviders>

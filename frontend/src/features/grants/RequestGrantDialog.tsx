@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { createIdempotencyKey } from "@/api/client/axiosInstance";
 import { describeError } from "@/api/client/problem";
 import { markGrantSelfRequested } from "@/api/client/selfRequestedGrants";
-import { isAuthzErrorRequiringRefresh, queryKeys } from "@/api/queryKeys";
+import { invalidateGrantLists, isAuthzErrorRequiringRefresh, queryKeys } from "@/api/queryKeys";
 import { requestRepositoryGrant, type RepositoryGrant } from "@/api/repositoryGrantApi";
 import { listWorkspaceMembers, type WorkspaceSummary } from "@/api/workspaceAdminApi";
 import { useAuth } from "@/auth/AuthProvider";
@@ -146,9 +146,7 @@ export function RequestGrantDialog({
       idempotencyRef.current = null;
       markGrantSelfRequested(created.grantId);
       await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.workspaceGrants(tenantId, created.workspaceId),
-        }),
+        invalidateGrantLists(queryClient, tenantId, created.workspaceId),
         refreshAccessContext(),
       ]);
       onCreated?.(created);

@@ -8,7 +8,7 @@ import {
   markGrantSelfRequested,
   subscribeSelfRequestedGrants,
 } from "@/api/client/selfRequestedGrants";
-import { isAuthzErrorRequiringRefresh, queryKeys } from "@/api/queryKeys";
+import { invalidateGrantLists, isAuthzErrorRequiringRefresh } from "@/api/queryKeys";
 import { revokeRepositoryGrant, verifyRepositoryGrant } from "@/api/repositoryGrantApi";
 import { useAuth } from "@/auth/AuthProvider";
 import { CopyableId } from "@/components/shared/CopyableId";
@@ -75,15 +75,14 @@ export function AdminGrantsPage() {
   const [, forceSelfSync] = React.useReducer((count: number) => count + 1, 0);
   React.useEffect(() => subscribeSelfRequestedGrants(forceSelfSync), []);
 
-  const { workspaces, grants, isLoading, isFetching, error, refetchAll } =
+  const { workspaces, grants, incomplete, isLoading, isFetching, error, refetchAll } =
     useOrganizationGrants(tenantId);
 
   const checkSelfRequested = React.useCallback(
     (grant: EnrichedRepositoryGrant): boolean => {
-      if (grant.operatorIdentityId && grant.operatorIdentityId === accessContext?.identityId) {
-        return true;
-      }
-      return isGrantSelfRequested(grant.grantId);
+      return grant.operatorIdentityId
+        ? grant.operatorIdentityId === accessContext?.identityId
+        : isGrantSelfRequested(grant.grantId);
     },
     [accessContext?.identityId],
   );
@@ -96,9 +95,7 @@ export function AdminGrantsPage() {
     },
     onSuccess: async (updated) => {
       await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.workspaceGrants(tenantId, updated.workspaceId),
-        }),
+        invalidateGrantLists(queryClient, tenantId, updated.workspaceId),
         refreshAccessContext(),
       ]);
       setActionAlert({
@@ -118,9 +115,7 @@ export function AdminGrantsPage() {
       if (isAuthzErrorRequiringRefresh(err)) {
         await refreshAccessContext();
       }
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.workspaceGrants(tenantId, grant.workspaceId),
-      });
+      await invalidateGrantLists(queryClient, tenantId, grant.workspaceId);
       setActionAlert({
         variant: "danger",
         message: describeError(err),
@@ -137,9 +132,7 @@ export function AdminGrantsPage() {
     onSuccess: async (updated) => {
       setGrantToRevoke(null);
       await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.workspaceGrants(tenantId, updated.workspaceId),
-        }),
+        invalidateGrantLists(queryClient, tenantId, updated.workspaceId),
         refreshAccessContext(),
       ]);
       setActionAlert({
@@ -152,9 +145,7 @@ export function AdminGrantsPage() {
       if (isAuthzErrorRequiringRefresh(err)) {
         await refreshAccessContext();
       }
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.workspaceGrants(tenantId, grant.workspaceId),
-      });
+      await invalidateGrantLists(queryClient, tenantId, grant.workspaceId);
       setActionAlert({
         variant: "danger",
         message: describeError(err),
@@ -165,6 +156,10 @@ export function AdminGrantsPage() {
   const pendingTotal = grants.filter((g) => matchesFilter(g, "PENDING")).length;
   const verifiedTotal = grants.filter((g) => matchesFilter(g, "VERIFIED")).length;
   const revokedTotal = grants.filter((g) => matchesFilter(g, "REVOKED")).length;
+  const workspaceOptions = new Map([
+    ...grants.map((grant) => [grant.workspaceId, grant.workspaceName] as const),
+    ...workspaces.map((workspace) => [workspace.workspaceId, workspace.name] as const),
+  ]);
 
   const normalizedQuery = searchTerm.trim().toLowerCase();
   const filteredGrants = grants.filter((grant) => {
@@ -180,6 +175,7 @@ export function AdminGrantsPage() {
         grant.repositoryConnectionId,
         grant.grantId,
         grant.workspaceMembershipId,
+        grant.memberEmail ?? "",
       ]
         .join(" ")
         .toLowerCase();
@@ -258,6 +254,11 @@ export function AdminGrantsPage() {
           {actionAlert.message}
         </Alert>
       ) : null}
+      {incomplete ? (
+        <Alert variant="warning" className="mb-4">
+          Some access requests could not be loaded. Filters and counts apply to the requests shown.
+        </Alert>
+      ) : null}
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card className="p-3.5">
@@ -318,9 +319,9 @@ export function AdminGrantsPage() {
             className="h-[30px] w-full sm:w-48"
           >
             <option value="ALL">All workspaces</option>
-            {workspaces.map((ws) => (
-              <option key={ws.workspaceId} value={ws.workspaceId}>
-                {ws.name}
+            {[...workspaceOptions].map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
               </option>
             ))}
           </Select>
@@ -395,7 +396,7 @@ export function AdminGrantsPage() {
                           className="font-mono-meta text-[var(--text-secondary)]"
                           title={grant.workspaceMembershipId}
                         >
-                          {shortId(grant.workspaceMembershipId)}
+                          {grant.memberEmail || shortId(grant.workspaceMembershipId)}
                         </span>
                         {selfRequested ? <Lozenge>YOU</Lozenge> : null}
                       </div>
@@ -484,6 +485,9 @@ export function AdminGrantsPage() {
                   </div>
                   <div className="mt-0.5">
                     <CopyableId value={selectedGrant.workspaceMembershipId} full />
+                    {selectedGrant.memberEmail ? (
+                      <div className="mt-1 break-all text-xs">{selectedGrant.memberEmail}</div>
+                    ) : null}
                   </div>
                 </div>
                 <div>

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as authApi from "@/api/authApi";
+import * as repositoryGrantApi from "@/api/repositoryGrantApi";
 import type { AccessContext } from "@/api/authApi";
 import * as tenantAdminApi from "@/api/tenantAdminApi";
 import * as workspaceAdminApi from "@/api/workspaceAdminApi";
@@ -173,6 +174,7 @@ describe("3-Shell routing from AccessContext", () => {
       size: 100,
       totalElements: 0,
     });
+    vi.spyOn(repositoryGrantApi, "listOwnerRepositoryGrants").mockResolvedValue({ items: [], totalCount: 0, page: 0, size: 100 });
     vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
 
     renderApp("/login");

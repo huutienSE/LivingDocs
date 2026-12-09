@@ -75,12 +75,17 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
       },
     ]);
 
-    vi.spyOn(repositoryGrantApi, "listRepositoryGrants").mockResolvedValue([
+    const ownerList = vi.spyOn(repositoryGrantApi, "listOwnerRepositoryGrants").mockResolvedValue({
+      page: 0,
+      size: 100,
+      totalCount: 3,
+      items: [
       {
         grantId: "gr-pre-disabled",
         tenantId: TENANT_ID,
         workspaceId: WS_ID,
         workspaceMembershipId: "wm-lead-1",
+        memberEmail: "lead@livingdocs.io",
         repositoryConnectionId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
         status: "ACTIVE",
         verificationStatus: "PENDING",
@@ -124,7 +129,8 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
         endedAt: null,
         operatorIdentityId: LEAD_ID,
       },
-    ]);
+      ],
+    });
 
     const verifySpy = vi
       .spyOn(repositoryGrantApi, "verifyRepositoryGrant")
@@ -152,6 +158,8 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
     // rows[0] is header, rows[1] is gr-pre-disabled, rows[2] is gr-prior-session-self
     expect(within(rows[1]).getByRole("button", { name: "Verify" })).toBeDisabled();
     expect(within(rows[1]).getByText("Requires another owner")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("lead@livingdocs.io")).toBeInTheDocument();
+    expect(ownerList).toHaveBeenCalledWith(TENANT_ID, 0, 100, expect.any(AbortSignal));
 
     // Layer 3: clicking Verify on prior-session self request returns 403 SELF_VERIFICATION_DENIED -> disables row without leaving /admin/grants
     const row2Verify = within(rows[2]).getByRole("button", { name: "Verify" });
