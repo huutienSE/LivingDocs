@@ -1,16 +1,36 @@
-import { Navigate, Outlet, useParams } from "react-router-dom";
+import { Navigate, Outlet, useNavigate, useParams } from "react-router-dom";
 import { resolveHomeRoute, useAuth } from "@/auth/AuthProvider";
 import { describeError } from "@/api/client/problem";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
+import { Button } from "@/components/ui/button";
 
 function SessionRestoreState() {
-  const { restoreError, retrySessionRestore } = useAuth();
+  const { restoreError, restoreRetryBlocked, retrySessionRestore, abandonSessionRestore } = useAuth();
+  const navigate = useNavigate();
+  const message = restoreError?.retryAfterSeconds
+    ? restoreRetryBlocked
+      ? `Please wait up to ${restoreError.retryAfterSeconds} seconds before trying again.`
+      : "You can try restoring your session again."
+    : describeError(restoreError);
   return (
     <div className="mx-auto max-w-lg px-4 pt-12">
-      {restoreError
-        ? <ErrorState title="Could not restore your session" message={describeError(restoreError)} onRetry={retrySessionRestore} />
-        : <LoadingState label="Restoring your session..." />}
+      {restoreError ? (
+        <>
+          <ErrorState
+            title="Could not restore your session"
+            message={message}
+            onRetry={retrySessionRestore}
+            retryDisabled={restoreRetryBlocked}
+          />
+          <Button className="mt-3" onClick={() => {
+            abandonSessionRestore();
+            navigate("/login", { replace: true });
+          }}>
+            Sign in
+          </Button>
+        </>
+      ) : <LoadingState label="Restoring your session..." />}
     </div>
   );
 }

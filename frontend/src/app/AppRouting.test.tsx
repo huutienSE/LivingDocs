@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -32,10 +32,57 @@ async function submitLoginForm(email = "user@livingdocs.io", password = "ValidPa
 
 describe("3-Shell routing from AccessContext", () => {
   afterEach(() => {
+    vi.useRealTimers();
     document.cookie = "ld_csrf=; Max-Age=0; Path=/";
     clearSession();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("enables Try again when Retry-After elapses", async () => {
+    vi.useFakeTimers();
+    document.cookie = "ld_csrf=test-csrf; Path=/";
+    vi.stubGlobal("navigator", {
+      locks: { request: (_name: string, run: () => Promise<unknown>) => run() },
+    });
+    const refresh = vi.spyOn(authApi, "refreshBrowserSession")
+      .mockRejectedValueOnce(new ApiProblemError({
+        status: 429, code: "SESSION_RATE_LIMITED", retryAfterSeconds: 45,
+      }))
+      .mockRejectedValueOnce(new ApiProblemError({ status: 401, code: "SESSION_INVALID" }));
+
+    await act(async () => { renderApp("/login"); });
+    const retry = screen.getByRole("button", { name: "Try again" });
+    expect(retry).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Please wait up to 45 seconds");
+    await act(async () => { await vi.advanceTimersByTimeAsync(44_999); });
+    expect(retry).toBeDisabled();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(retry).toBeEnabled();
+    await act(async () => { fireEvent.click(retry); });
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("heading", { name: "Sign in to LivingDocs" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["/login", 429, "SESSION_RATE_LIMITED", 45],
+    ["/admin", 503, "SESSION_SECURITY_UNAVAILABLE", undefined],
+  ])("can sign in from %s after a failed restore", async (path, status, code, retryAfterSeconds) => {
+    document.cookie = "ld_csrf=test-csrf; Path=/";
+    vi.stubGlobal("navigator", {
+      locks: { request: (_name: string, run: () => Promise<unknown>) => run() },
+    });
+    const refresh = vi.spyOn(authApi, "refreshBrowserSession").mockRejectedValue(
+      new ApiProblemError({ status, code, retryAfterSeconds }),
+    );
+
+    renderApp(path);
+    expect(await screen.findByText("Could not restore your session")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("heading", { name: "Sign in to LivingDocs" })).toBeInTheDocument();
+    expect(getAccessToken()).toBeNull();
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it("holds a public route during browser session restore and offers retry after a transient error", async () => {

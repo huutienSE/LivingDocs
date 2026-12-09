@@ -32,7 +32,9 @@ export interface AuthContextValue {
   isRefreshingContext: boolean;
   isSigningOut: boolean;
   restoreError: ApiProblemError | null;
+  restoreRetryBlocked: boolean;
   retrySessionRestore: () => void;
+  abandonSessionRestore: () => void;
   signIn: (email: string, password: string) => Promise<AccessContext>;
   signOut: () => Promise<void>;
   refreshAccessContext: () => Promise<AccessContext | null>;
@@ -72,9 +74,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isRefreshingContext, setIsRefreshingContext] = React.useState(false);
   const [isSigningOut, setIsSigningOut] = React.useState(false);
   const [restoreError, setRestoreError] = React.useState<ApiProblemError | null>(null);
+  const [restoreRetryAt, setRestoreRetryAt] = React.useState(0);
   const sessionChannel = React.useRef<BroadcastChannel | null>(null);
   const restoring = React.useRef(false);
-  const retryRestoreAfter = React.useRef(0);
+
+  React.useEffect(() => {
+    if (!restoreRetryAt) return;
+    const timer = window.setTimeout(() => setRestoreRetryAt(0), restoreRetryAt - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [restoreRetryAt]);
+
+  const abandonSessionRestore = React.useCallback(() => {
+    clearSession();
+    queryClient.clear();
+    setAccessContext(null);
+    setRestoreError(null);
+    setRestoreRetryAt(0);
+    setSessionExpired(false);
+    setStatus("anonymous");
+  }, [queryClient]);
 
   React.useEffect(() => {
     return subscribeSessionExpired(() => {
@@ -92,21 +110,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     sessionChannel.current = channel;
     channel.onmessage = ({ data }) => {
       if (data !== "LOGGED_OUT") return;
-      clearSession();
-      queryClient.clear();
-      setAccessContext(null);
-      setRestoreError(null);
-      setSessionExpired(false);
-      setStatus("anonymous");
+      abandonSessionRestore();
     };
     return () => {
       sessionChannel.current = null;
       channel.close();
     };
-  }, [queryClient]);
+  }, [abandonSessionRestore]);
 
   const restoreSession = React.useCallback(async () => {
-    if (restoring.current || Date.now() < retryRestoreAfter.current) return;
+    if (restoring.current) return;
     restoring.current = true;
     setRestoreError(null);
     setStatus("bootstrapping");
@@ -131,7 +144,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         queryClient.clear();
         setStatus("anonymous");
       } else {
-        retryRestoreAfter.current = Date.now() + (problem.retryAfterSeconds ?? 0) * 1000;
+        setRestoreRetryAt(problem.retryAfterSeconds ? Date.now() + problem.retryAfterSeconds * 1000 : 0);
         setRestoreError(problem);
         setStatus("restoreFailed");
       }
@@ -227,7 +240,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isRefreshingContext,
       isSigningOut,
       restoreError,
-      retrySessionRestore: restoreSession,
+      restoreRetryBlocked: restoreRetryAt > 0,
+      retrySessionRestore: () => {
+        if (Date.now() >= restoreRetryAt) void restoreSession();
+      },
+      abandonSessionRestore,
       signIn,
       signOut,
       refreshAccessContext,
@@ -240,7 +257,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isRefreshingContext,
       isSigningOut,
       restoreError,
+      restoreRetryAt,
       restoreSession,
+      abandonSessionRestore,
       signIn,
       signOut,
       refreshAccessContext,
