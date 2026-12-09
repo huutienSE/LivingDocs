@@ -309,13 +309,13 @@ class RepositoryConnectionHttpContractTests {
     }
 
     @Test
-    void unsupportedMethodsReturn405WithAllowPost() throws Exception {
+    void unsupportedMethodsReturn405WithAllowGetAndPost() throws Exception {
         String jwt = validUserJwt();
         for (var builder : new org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder[]{
                 put(ENDPOINT), delete(ENDPOINT), patch(ENDPOINT)}) {
             mvc.perform(builder.header("Authorization", "Bearer " + jwt).content(new byte[0]))
                     .andExpect(status().isMethodNotAllowed())
-                    .andExpect(header().string("Allow", "POST"))
+                    .andExpect(header().string("Allow", "GET, POST"))
                     .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                     .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
         }
