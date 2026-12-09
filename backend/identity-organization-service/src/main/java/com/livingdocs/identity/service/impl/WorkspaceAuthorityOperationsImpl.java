@@ -9,6 +9,7 @@ import com.livingdocs.identity.model.AuthorityCommands.AddWorkspaceMember;
 import com.livingdocs.identity.model.AuthorityCommands.AssignWorkspaceRole;
 import com.livingdocs.identity.model.AuthorityCommands.CreateWorkspace;
 import com.livingdocs.identity.model.AuthorityCommands.RevokeAuthority;
+import com.livingdocs.identity.repository.MembershipRevocationRepository;
 import com.livingdocs.identity.repository.TenantMembershipRepository;
 import com.livingdocs.identity.repository.WorkspaceMembershipRepository;
 import com.livingdocs.identity.repository.WorkspaceRepository;
@@ -31,6 +32,7 @@ public class WorkspaceAuthorityOperationsImpl implements WorkspaceAuthorityOpera
     private final WorkspaceRepository workspaces;
     private final WorkspaceMembershipRepository members;
     private final WorkspaceRoleAssignmentRepository roles;
+    private final MembershipRevocationRepository revocations;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -73,11 +75,13 @@ public class WorkspaceAuthorityOperationsImpl implements WorkspaceAuthorityOpera
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void revokeMember(RevokeAuthority command) {
+        checks.lockTenant(command.tenantId());
         WorkspaceMembership member = members.findById(required(command.targetId(), "targetId"))
                 .orElseThrow(() -> new IllegalArgumentException("Workspace membership not found"));
         require(command.tenantId().equals(member.getTenantId()), "Workspace membership scope mismatch");
         member.revoke();
         members.saveAndFlush(member);
+        revocations.revokeUnderWorkspaceMembership(member.getTenantId(), member.getWorkspaceMembershipId());
     }
 
     @Override
