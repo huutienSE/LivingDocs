@@ -37,6 +37,44 @@ export const queryKeys = {
     page === undefined
       ? (["document-versions", versionId, "review-history"] as const)
       : (["document-versions", versionId, "review-history", page, size] as const),
+  approvalQueue: (page?: number, size?: number) =>
+    page === undefined
+      ? (["approval-queue"] as const)
+      : (["approval-queue", page, size] as const),
+  approvalContext: (versionId: string) =>
+    ["document-versions", versionId, "approval-context"] as const,
+  approvalHistory: (versionId: string, page?: number, size?: number) =>
+    page === undefined
+      ? (["document-versions", versionId, "approval-history"] as const)
+      : (["document-versions", versionId, "approval-history", page, size] as const),
+  githubAuthorization: (
+    workspaceId: string,
+    authorizationContextId?: string,
+    installationId?: string,
+    installationPage?: number,
+  ) =>
+    [
+      "integrations",
+      "github",
+      "authorization",
+      workspaceId,
+      authorizationContextId ?? "",
+      installationId ?? "",
+      installationPage ?? "",
+    ] as const,
+  githubInstallations: (contextId: string, page: number) =>
+    ["integrations", "github", "contexts", contextId, "installations", page] as const,
+  githubRepositories: (contextId: string, installationId: string, page: number) =>
+    [
+      "integrations",
+      "github",
+      "contexts",
+      contextId,
+      "installations",
+      installationId,
+      "repositories",
+      page,
+    ] as const,
 };
 
 export async function invalidateGrantLists(client: QueryClient, tenantId: string, workspaceId: string) {
@@ -54,6 +92,7 @@ export function isAuthzErrorRequiringRefresh(error: unknown): boolean {
   return (
     error instanceof ApiProblemError &&
     error.status === 403 &&
-    error.code !== "SELF_VERIFICATION_DENIED"
+    error.code !== "SELF_VERIFICATION_DENIED" &&
+    error.code !== "SELF_APPROVAL_FORBIDDEN"
   );
 }
