@@ -79,14 +79,27 @@ public class TenantContext {
         tx.setReadOnly(true);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         return tx.execute(status -> {
-            jdbc.queryForObject("SELECT set_config('app.identity_id', ?, true)", String.class,
-                    identityId.toString());
-            Boolean active = jdbc.queryForObject("""
-                    SELECT EXISTS (SELECT 1 FROM identity.identities
-                    WHERE identity_id = ? AND status = 'ACTIVE')
-                    """, Boolean.class, identityId);
-            if (!Boolean.TRUE.equals(active)) throw new AuthorityException("IDENTITY_INACTIVE");
-            return work.get(); // sẽ chạy đúng cai lambda truyền ở bên ngoài
+            requireActiveIdentity(identityId);
+            return work.get();
         });
+    }
+
+    public <T> T writeForIdentity(UUID verifiedIdentityId, Supplier<T> work) {
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return tx.execute(status -> {
+            requireActiveIdentity(verifiedIdentityId);
+            return work.get();
+        });
+    }
+
+    private void requireActiveIdentity(UUID identityId) {
+        jdbc.queryForObject("SELECT set_config('app.identity_id', ?, true)", String.class,
+                identityId.toString());
+        Boolean active = jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM identity.identities
+                WHERE identity_id = ? AND status = 'ACTIVE')
+                """, Boolean.class, identityId);
+        if (!Boolean.TRUE.equals(active)) throw new AuthorityException("IDENTITY_INACTIVE");
     }
 }
