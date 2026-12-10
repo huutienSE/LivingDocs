@@ -12,6 +12,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,6 +58,12 @@ public class SourceRequestExecutor implements AutoCloseable {
         if (!slots.tryAcquire()) {
             throw unavailable();
         }
+        var released = new AtomicBoolean();
+        Runnable releaseSlot = () -> {
+            if (released.compareAndSet(false, true)) {
+                slots.release();
+            }
+        };
         var task = new FutureTask<T>(() -> {
             try (deadline) {
                 deadline.bind();
@@ -64,6 +71,9 @@ public class SourceRequestExecutor implements AutoCloseable {
                 T result = operation.get();
                 SourceRequestDeadline.check();
                 return result;
+            } finally {
+                // Release before FutureTask makes a completed result visible to the caller.
+                releaseSlot.run();
             }
         });
         try {
@@ -71,11 +81,12 @@ public class SourceRequestExecutor implements AutoCloseable {
                 try {
                     task.run();
                 } finally {
-                    slots.release();
+                    // Cancellation before the worker starts skips the callable above.
+                    releaseSlot.run();
                 }
             });
         } catch (RuntimeException rejected) {
-            slots.release();
+            releaseSlot.run();
             throw unavailable();
         }
         try {
