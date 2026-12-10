@@ -1,12 +1,13 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as authApi from "@/api/authApi";
 import * as platformApi from "@/api/platformProvisioningApi";
 import * as repositoryGrantApi from "@/api/repositoryGrantApi";
 import type { AccessContext } from "@/api/authApi";
 import * as tenantAdminApi from "@/api/tenantAdminApi";
+import * as tenantProvisioningApi from "@/api/tenantProvisioningApi";
 import * as workspaceAdminApi from "@/api/workspaceAdminApi";
 import { ApiProblemError } from "@/api/client/problem";
 import { AppProviders } from "@/app/App";
@@ -32,6 +33,10 @@ async function submitLoginForm(email = "user@livingdocs.io", password = "ValidPa
 }
 
 describe("3-Shell routing from AccessContext", () => {
+  beforeEach(() => {
+    vi.spyOn(tenantProvisioningApi, "listOwnTenantProvisioningRequests")
+      .mockResolvedValue({ items: [], page: 0, size: 20, totalElements: 0 });
+  });
   afterEach(() => {
     vi.useRealTimers();
     document.cookie = "ld_csrf=; Max-Age=0; Path=/";
@@ -53,7 +58,7 @@ describe("3-Shell routing from AccessContext", () => {
       .mockResolvedValue({ items: [], page: 0, size: 20, totalElements: 0 });
     renderApp();
     await submitLoginForm();
-    expect(await screen.findByRole("heading", { name: "Tenant provisioning requests" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Organization requests" })).toBeInTheDocument();
     expect(screen.getByText("Platform Admin")).toBeInTheDocument();
   });
 

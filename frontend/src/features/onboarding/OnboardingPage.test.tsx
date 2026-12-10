@@ -69,6 +69,20 @@ describe("OnboardingPage", () => {
     expect(screen.queryByLabelText("Organization name")).not.toBeInTheDocument();
   });
 
+  it("shows Approved as waiting for organization setup without another submission action", async () => {
+    vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
+    vi.mocked(provisioningApi.listOwnTenantProvisioningRequests).mockResolvedValue({
+      ...emptyRequests, totalElements: 1, items: [{
+        requestId: "approved-request", organizationName: "Engineering", purpose: null,
+        createdAt: "2026-12-10T00:00:00Z", status: "APPROVED",
+      }],
+    });
+    await signInAsUnassigned();
+    expect(await screen.findByText("Approved. Organization setup is pending.")).toBeInTheDocument();
+    expect(screen.getByText("Approved", { exact: true })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Request an organization" })).not.toBeInTheDocument();
+  });
+
   it("reuses the key on network retry and sends a fresh key after rejection", async () => {
     vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
     const pending: TenantProvisioningRequest = {
