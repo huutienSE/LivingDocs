@@ -70,6 +70,12 @@ Final full verification on source/test revision `1eab68a`: **BUILD SUCCESS**, **
 
 The verification-only POM is a copy of the repository POM with just `build.directory` and `build.finalName` changed. A structural XML comparison confirmed those are its only semantic changes. It is removed after verification; production build configuration is unchanged. Future runs can use the existing `livingdocs.build.directory` Maven property to choose a fresh output directory. Use a fresh isolated DB as several existing fixtures commit fixed UUID/provider IDs and cannot be rerun against retained fixture data.
 
+### Post-review D15 and live update
+
+The 456-test result above is the earlier `1eab68a` checkpoint. Subsequent review found CI S02 counts lagging V8–V10 and the ingress body/deadline limits incomplete. Commits `3bb3e55` and `082454c` fix these with dedicated behavior tests committed first. The internal ingress service bounds raw body/headers and uses one deadline through HMAC, parsing and proposal preparation; it does not enable API-068 or perform durable admission. `SourceResolveService` and `SourceValidationService` were not changed to make live tests pass.
+
+The two previously skipped GitHub live cases passed against a fresh database and the configured real GitHub repository (**2/2, no skips**). The post-fix full `mvn verify` with those live cases enabled passed **462/462**, 0 failures/errors/skips, and packaged the JAR. This proves branch HEAD/SHA validation and workspace isolation, not webhook ACK or outbox delivery. A prior direct test attempt left the old disposable Docker source database at Flyway V5 after a pre-existing populated-data V6 backfill failed under FORCE RLS; the fresh test database and original volume were removed/retained respectively as detailed in the [task record](LIV-160-161-124.md). See [Test Guide](LIV-160-161-124-Test-Guide.md) for Windows/macOS replay.
+
 ## Process deviations
 
 The initial behavior tests were committed before the six business slices. Coverage gaps found during review were addressed with additional test-only commits after implementation. Therefore the stronger execution-plan claim that **all** tests were frozen before production is not satisfied. Follow-up production fixes are separate commits instead of rewriting the local test-first history. This is an explicit deviation from the one-production-commit-per-slice plan; the six original `(S)` commits remain easy to identify.
