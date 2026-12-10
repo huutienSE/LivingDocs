@@ -627,7 +627,7 @@ paths:
       description: 'LIV-191. Requires fresh PLATFORM_PROVISIONING_REQUEST_READ. Order by createdAt descending, then requestId descending.'
       security: [{bearerAuth: []}]
       parameters:
-        - {name: status, in: query, schema: {type: string, enum: [PENDING, APPROVED, REJECTED, PROVISIONED], default: PENDING}}
+        - {name: status, in: query, schema: {type: string, enum: [PENDING, APPROVED, REJECTED, PROVISIONED, INVALIDATED], default: PENDING}}
         - {name: page, in: query, schema: {type: integer, format: int32, minimum: 0, default: 0}}
         - {name: size, in: query, schema: {type: integer, format: int32, minimum: 1, maximum: 100, default: 20}}
       responses:
@@ -674,6 +674,47 @@ paths:
         '404': {$ref: '#/components/responses/Problem'}
         '409':
           description: 'IDEMPOTENCY_CONFLICT, PROVISIONING_REQUEST_ALREADY_DECIDED, PROVISIONING_REQUEST_VERSION_CONFLICT or PROVISIONING_REQUESTER_INELIGIBLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '500': {$ref: '#/components/responses/Problem'}
+  /api/v1/platform/tenants:
+    post:
+      tags: [S01 Public]
+      operationId: api015_post
+      x-api-id: API-015
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      summary: Provision a Tenant and its Initial Owner
+      description: 'Requires fresh PLATFORM_TENANT_PROVISION and PLATFORM_INITIAL_OWNER_ASSIGN. Tenant name and Initial Owner come from the approved request. Verified loss of requester eligibility commits INVALIDATED and returns 409. A matching replay returns the committed outcome.'
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlatformTenantProvisionRequest'}
+      responses:
+        '201':
+          description: Tenant and Initial Owner created
+          headers: {Cache-Control: {schema: {type: string, enum: [no-store]}}, X-Correlation-ID: {schema: {type: string}}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformTenantProvisionedApiResponse'}
+        '200':
+          description: Replay of committed provisioning
+          headers: {Cache-Control: {schema: {type: string, enum: [no-store]}}, X-Correlation-ID: {schema: {type: string}}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformTenantProvisionedApiResponse'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409':
+          description: 'IDEMPOTENCY_CONFLICT, PROVISIONING_REQUEST_NOT_APPROVED, PROVISIONING_REQUEST_VERSION_CONFLICT, PROVISIONING_REQUEST_ALREADY_PROVISIONED, PROVISIONING_REQUEST_APPROVAL_UNVERIFIED or PROVISIONING_REQUEST_APPROVAL_INVALIDATED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -1799,7 +1840,7 @@ components:
         requestId: {type: string, format: uuid}
         organizationName: {type: string}
         purpose: {type: string, nullable: true}
-        status: {type: string, enum: [PENDING, APPROVED, PROVISIONED, REJECTED]}
+        status: {type: string, enum: [PENDING, APPROVED, PROVISIONED, REJECTED, INVALIDATED]}
         createdAt: {type: string, format: date-time}
     TenantProvisioningRequestPage:
       type: object
@@ -2329,7 +2370,7 @@ components:
         requesterIdentityId: {type: string, format: uuid}
         organizationName: {type: string}
         purpose: {type: string, nullable: true}
-        status: {type: string, enum: [PENDING, APPROVED, REJECTED, PROVISIONED]}
+        status: {type: string, enum: [PENDING, APPROVED, REJECTED, PROVISIONED, INVALIDATED]}
         createdAt: {type: string, format: date-time}
         version: {type: integer, format: int64, minimum: 0}
     PlatformProvisioningRequestPage:
@@ -2340,6 +2381,31 @@ components:
         page: {type: integer, format: int32, minimum: 0}
         size: {type: integer, format: int32, minimum: 1, maximum: 100}
         totalElements: {type: integer, format: int64, minimum: 0}
+    PlatformTenantProvisionRequest:
+      type: object
+      additionalProperties: false
+      required: [approvedProvisionRequestId, expectedVersion]
+      properties:
+        approvedProvisionRequestId: {type: string, format: uuid}
+        expectedVersion: {type: integer, format: int64, minimum: 0}
+    PlatformTenantProvisionedView:
+      type: object
+      required: [approvedProvisionRequestId, tenantId, tenantName, tenantStatus, initialOwnerIdentityId, initialOwnerMembershipId, provisionedAt]
+      properties:
+        approvedProvisionRequestId: {type: string, format: uuid}
+        tenantId: {type: string, format: uuid}
+        tenantName: {type: string}
+        tenantStatus: {type: string, enum: [ACTIVE]}
+        initialOwnerIdentityId: {type: string, format: uuid}
+        initialOwnerMembershipId: {type: string, format: uuid}
+        provisionedAt: {type: string, format: date-time}
+    PlatformTenantProvisionedApiResponse:
+      allOf:
+        - {$ref: '#/components/schemas/ApiResponseBase'}
+        - type: object
+          properties:
+            code: {type: string, enum: [TENANT_PROVISIONED]}
+            data: {$ref: '#/components/schemas/PlatformTenantProvisionedView'}
     PlatformProvisioningDecisionView:
       type: object
       required: [requestId, status, version, decidedAt]

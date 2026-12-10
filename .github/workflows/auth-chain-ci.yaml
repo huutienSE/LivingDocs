@@ -75,6 +75,8 @@ jobs:
           SQL
           docker compose exec -T postgres psql -U postgres -d livingdocs \
             -v ON_ERROR_STOP=1 < http-writer-role.sql
+          docker compose exec -T postgres psql -U postgres -d livingdocs \
+            -v ON_ERROR_STOP=1 < platform-provisioning-writer-role.sql
 
       # 5. Cache Maven dependency layers across CI runs; build the images sequentially.
       - name: Set up Docker Buildx
@@ -132,12 +134,27 @@ jobs:
             -c "SELECT pg_get_userbyid(relowner)='ld_s01_app' FROM pg_class WHERE oid='identity.tenants'::regclass")"
           connect_roles="$(docker compose exec -T postgres psql -U postgres -d livingdocs -At \
             -c "SELECT string_agg(role_code, ',' ORDER BY role_code) FROM identity.role_permissions WHERE permission_code='REPOSITORY_CONNECT'")"
+          provision_writer_scoped="$(docker compose exec -T postgres psql -U postgres -d livingdocs -At -v ON_ERROR_STOP=1 <<'SQL'
+          SELECT NOT (writer.rolcanlogin OR writer.rolsuper OR writer.rolbypassrls)
+              AND NOT (membership.inherit_option OR membership.admin_option) AND membership.set_option
+              AND receipts.relforcerowsecurity
+              AND has_column_privilege(writer.oid, 'identity.tenants', 'tenant_id', 'INSERT')
+              AND NOT has_any_column_privilege(writer.oid, 'identity.tenants', 'UPDATE')
+              AND NOT has_any_column_privilege('ld_s01_app', 'identity.tenants', 'INSERT')
+          FROM pg_roles writer
+          JOIN pg_auth_members membership ON membership.roleid = writer.oid
+          JOIN pg_roles app ON app.oid = membership.member AND app.rolname = 'ld_s01_app'
+          JOIN pg_class receipts ON receipts.oid = 'identity.tenant_provisioning_receipts'::regclass
+          WHERE writer.rolname = 'ld_s01_platform_provision_writer';
+          SQL
+          )"
           echo "S01 migrations=$migrations RLS tables=$rls_tables app BYPASSRLS=$app_bypassrls app owns tenants=$app_owns_tenants connect roles=$connect_roles"
-          test "$migrations" = 15
-          test "$rls_tables" = 18
+          test "$migrations" = 16
+          test "$rls_tables" = 19
           test "$app_bypassrls" = f
           test "$app_owns_tenants" = f
           test "$connect_roles" = DEVELOPER,TECHNICAL_LEAD
+          test "$provision_writer_scoped" = t
 
       # 7. Một lượt Newman kiểm tra Login, JWT/JWKS, Gateway và Redis rate limit.
       # Chỉ in báo cáo CLI; không lưu access token hoặc response thành artifact.
@@ -199,17 +216,18 @@ jobs:
           npx --yes newman@6.2.3 run tests/postman/flow1-platform-requests.postman_collection.json \
             --environment "$private_env" --bail --reporters cli
 
-      - name: Run LIV-191 Platform provision request decision collection
+      - name: Run LIV-191 decisions and LIV-192 provisioning collections
         run: |
           set -euo pipefail
           private_env="$(python3 tests/postman/setup-flow1-platform-provisioning-decisions-env.py --ci)"
           docker_dir="$GITHUB_WORKSPACE/infrastructure/docker"
           bootstrap_login=ld_bootstrap_liv191
           cleanup() {
+            rm -f "$private_env"
+            if [ -n "${liv192_env:-}" ]; then rm -f "$liv192_env"; fi
             docker compose --project-directory "$docker_dir" exec -T postgres psql \
               -U postgres -d livingdocs -v bootstrap_login="$bootstrap_login" \
               < "$docker_dir/bootstrap-disable.sql"
-            rm -f "$private_env"
           }
           admin_id="$(node -e 'const fs = require("node:fs"); const vars = JSON.parse(fs.readFileSync(process.argv[1])).values; process.stdout.write(vars.find(v => v.key === "adminIdentityId").value);' "$private_env")"
           docker compose --project-directory "$docker_dir" exec -T postgres psql \
@@ -221,6 +239,9 @@ jobs:
             -v reason='LIV-191 isolated CI fixture bootstrap' < "$docker_dir/bootstrap-platform-admin.sql"
           npx --yes newman@6.2.3 run tests/postman/flow1-platform-provisioning-decisions.postman_collection.json \
             --environment "$private_env" --bail --reporters cli
+          liv192_env="$(python3 tests/postman/setup-flow1-platform-provision-tenant-env.py --admin-environment "$private_env")"
+          npx --yes newman@6.2.3 run tests/postman/flow1-platform-provision-tenant.postman_collection.json \
+            --environment "$liv192_env" --bail --reporters cli
 
       # 8. In trạng thái container để hỗ trợ chẩn đoán, không in key/pepper.
       - name: Show container status

@@ -96,6 +96,7 @@ public class S01SecurityConfig {
                                 "/api/v1/tenants/*/workspaces/*/roles").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/tenant-provisioning-requests",
                                 "/api/v1/platform/tenant-provisioning-requests/*/decisions",
+                                "/api/v1/platform/tenants",
                                 "/api/v1/users/me/tenant-invitations/*/accept",
                                 "/api/v1/tenants/*/invitations", "/api/v1/tenants/*/invitations/cancel",
                                 "/api/v1/tenants/*/workspaces",

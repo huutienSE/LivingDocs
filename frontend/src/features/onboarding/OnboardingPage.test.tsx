@@ -96,6 +96,25 @@ describe("OnboardingPage", () => {
     expect(submit.mock.calls[2][1]).not.toEqual(submit.mock.calls[1][1]);
   });
 
+  it("uses the existing session to enter Tenant Owner administration after provisioning", async () => {
+    vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
+    const { user, fetchCtxSpy } = await signInAsUnassigned();
+    await screen.findByText("Pending Invitations");
+    fetchCtxSpy.mockResolvedValue({
+      identityId: "11111111-1111-4111-8111-111111111111",
+      tenantId: "22222222-2222-4222-8222-222222222222",
+      tenantName: "Provisioned organization",
+      authzRevision: 4,
+      evaluatedAt: "2026-12-10T00:00:00Z",
+      tenantRoles: ["TENANT_OWNER"],
+      tenantPermissions: ["TENANT_ADMIN"],
+      workspaceGrants: [],
+    });
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByRole("navigation", { name: "Organization navigation" })).toBeInTheDocument();
+    expect(authApi.loginWithPassword).toHaveBeenCalledTimes(1);
+  });
+
   it("displays pending invitations and redirects after accepting an invitation", async () => {
     vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([
       {
