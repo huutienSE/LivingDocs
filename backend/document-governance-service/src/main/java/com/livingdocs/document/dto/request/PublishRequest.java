@@ -5,7 +5,7 @@ import com.livingdocs.document.exception.ReviewErrorCode;
 import com.livingdocs.document.exception.ReviewRequestException;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-@Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
+@Schema(name = "PublishRequest", type = "object", additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
 public final class PublishRequest {
     @JsonAnySetter
     public void rejectProperty(String name, Object value) {

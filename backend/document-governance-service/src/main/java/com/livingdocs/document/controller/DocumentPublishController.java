@@ -33,7 +33,10 @@ public class DocumentPublishController {
     public record PublishApiResponse(@Schema(allowableValues = "DOCUMENT_PUBLISHED") String code,
                                      String message, PublishedDocumentVersionView data) {}
 
-    @Operation(operationId = "api127_post", tags = "S04 Public")
+    @Operation(operationId = "api127_post", tags = "S04 Public",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = PublishRequest.class))))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Committed Publish result or stored replay",
                     headers = {
