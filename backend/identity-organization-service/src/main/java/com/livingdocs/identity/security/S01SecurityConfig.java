@@ -19,6 +19,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.HttpMethod;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.http.MediaType;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -68,7 +70,7 @@ public class S01SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JdbcTemplate jdbc) throws Exception {
         ObjectMapper json = new ObjectMapper();
         return http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -82,7 +84,10 @@ public class S01SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/me",
                                 "/api/v1/users/me/access-context",
                                 "/api/v1/tenant-provisioning-requests/me",
-                                "/api/v1/platform/tenant-provisioning-requests").authenticated()
+                                "/api/v1/platform/tenant-provisioning-requests", "/api/v1/platform/overview",
+                                "/api/v1/platform/tenants", "/api/v1/platform/tenants/*",
+                                "/api/v1/platform/identities", "/api/v1/platform/identities/*",
+                                "/api/v1/platform/s01/audit-events").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/tenants/*/repository-grants",
                                 "/api/v1/tenants/*/workspaces/*/repository-grants",
                                 "/api/v1/tenants/*/workspaces/*/repository-grants/*").authenticated()
@@ -104,7 +109,9 @@ public class S01SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/tenants/*/memberships/*",
                                 "/api/v1/tenants/*/workspaces/*/memberships/*").authenticated()
                         .requestMatchers(HttpMethod.PUT,
-                                "/api/v1/tenants/*/workspaces/*/memberships/*/roles").authenticated()
+                                "/api/v1/tenants/*/workspaces/*/memberships/*/roles",
+                                "/api/v1/platform/tenants/*/status", "/api/v1/platform/identities/*/status",
+                                "/api/v1/platform/identities/*/platform-admin").authenticated()
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, ignored) -> {
@@ -113,6 +120,9 @@ public class S01SecurityConfig {
                         })
                         .accessDeniedHandler((request, response, ignored) ->
                                 writeProblem(json, request, response, 403, "AUTHZ_DENIED")))
+                .addFilterAfter(new AccessTokenLifecycleGuard(jdbc,
+                        (request, response, status, code) -> writeProblem(json, request, response, status, code)),
+                        BearerTokenAuthenticationFilter.class)
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> {})
                         .authenticationEntryPoint((request, response, ignored) -> {
                             response.setHeader("WWW-Authenticate", "Bearer");
@@ -211,7 +221,7 @@ public class S01SecurityConfig {
         response.setHeader("X-Correlation-ID", correlation);
         response.setHeader("Cache-Control", "no-store");
         json.writeValue(response.getOutputStream(), Map.of(
-                "type", "about:blank", "title", status == 401 ? "Unauthenticated" : "Forbidden",
+                "type", "about:blank", "title", status == 401 ? "Unauthenticated" : status == 503 ? "Service unavailable" : "Forbidden",
                 "status", status, "detail", "The request is not authorized",
                 "instance", "urn:uuid:" + UUID.randomUUID(), "code", code,
                 "correlationId", correlation));
