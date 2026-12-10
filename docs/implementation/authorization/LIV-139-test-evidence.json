@@ -1,0 +1,177 @@
+{
+  "date": "2026-12-11",
+  "timezone": "Asia/Bangkok",
+  "base": "3424c6551c1ad5b198ea1c1f736494ea86a7cdd7",
+  "branch": "codex/LIV-139-oauth-foundation",
+  "verification": [
+    {
+      "scope": "targeted OAuth, Login, Registration, Session Maven verify",
+      "tests": 47,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log": "backend/identity-organization-service/target/liv139-final-verify.log",
+      "base": "4196da530e6ef2d7c98f261000fb6b6c4da5161e"
+    },
+    {
+      "scope": "OAuth Maven verify after final same-origin GET change",
+      "tests": 22,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log": "backend/identity-organization-service/target/liv139-oauth-final.log",
+      "base": "4196da530e6ef2d7c98f261000fb6b6c4da5161e"
+    },
+    {
+      "scope": "full S01 after coverage, concurrency and formatting review",
+      "command": "mvn -o -f backend/identity-organization-service/pom.xml -B -ntp '-Dlivingdocs.security.session.cookie-secure=true' verify",
+      "tests": 137,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "oauthRelatedTests": 42,
+      "package": "PASS",
+      "completedAt": "2026-12-10T23:55:29+07:00",
+      "log": "backend/identity-organization-service/target/liv139-full-review-final.log",
+      "base": "4196da530e6ef2d7c98f261000fb6b6c4da5161e"
+    },
+    {
+      "scope": "full S01 after develop b34776d sync and OAuth migration V17 renumbering",
+      "base": "b34776da2b56af77a3ceabac0136f746a4955d69",
+      "command": "mvn -o -f backend/identity-organization-service/pom.xml -B -ntp '-Dlivingdocs.security.session.cookie-secure=true' verify",
+      "tests": 146,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "oauthRelatedTests": 42,
+      "package": "PASS",
+      "completedAt": "2026-12-11T00:08:35+07:00",
+      "duration": "04:58",
+      "log": "backend/identity-organization-service/target/liv139-develop-sync-verify.log"
+    }
+  ],
+  "staticOpenApi": "PASS",
+  "gatewayInventory": "PASS",
+  "liveProvider": "NOT RUN",
+  "browser": "NOT RUN",
+  "fullS01Suite": "PASS",
+  "remoteCI": "NOT RUN",
+  "postman": "NOT RUN",
+  "reviewReadiness": "LOCAL_TECHNICAL_REVIEW_READY; DEFAULT_FRONTEND_PARALLEL_RUN_HAD_TWO_TIMING_FAILURES; REMOTE_CI_AND_INDEPENDENT_REVIEW_PENDING",
+  "reviewFindings": {
+    "session_context_lock_order": "FIXED",
+    "jpa_stale_entity_before_lock": "FIXED_WITH_SCALAR_PROJECTION",
+    "named_migrator_and_force_rls": "PASS",
+    "migration_count_assertion": "UPDATED_16_TO_17_AFTER_LIV192",
+    "pom_java_sql_format": "CLEANED"
+  },
+  "coverageMetric": "case/AC matrix, not measured line/branch percentage",
+  "developSync": {
+    "incoming": "LIV-192 PR #74",
+    "oauthMigration": "V17",
+    "expectedMigrations": 17,
+    "expectedRlsTables": 21,
+    "verification": {
+      "gatewayRouting": {
+        "tests": 14,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "log": "backend/identity-organization-service/target/liv139-develop-sync-gateway.log"
+      },
+      "frontendChangedSuites": {
+        "files": 3,
+        "tests": 16,
+        "result": "PASS",
+        "typecheck": "PASS",
+        "log": "backend/identity-organization-service/target/liv139-develop-sync-frontend.log"
+      },
+      "migrationVersionUniqueness": {
+        "S01": 17,
+        "S02": 7,
+        "S04": 11,
+        "duplicates": 0
+      },
+      "inventory": {
+        "apis": 143,
+        "gatewayEntries": 114,
+        "routeGroups": 33,
+        "internalExposure": false
+      },
+      "ciYaml": "PASS",
+      "originalIndexBinaryPatch": "UNCHANGED",
+      "packagedMigrations": {
+        "count": 17,
+        "V16": "http_tenant_provisioning",
+        "V17": "oauth_external_identities_and_contexts",
+        "staleOAuthV16": false
+      },
+      "logNotes": "Non-failing Netty/Redis teardown warnings and frontend negative network-case stderr retained in logs; test runners exited 0."
+    }
+  },
+  "localPersistentDatabaseUpgrade": {
+    "completedAt": "2026-12-11T00:45:45.211450+07:00",
+    "beforeVersion": 14,
+    "afterVersion": 17,
+    "applied": 3,
+    "rerun": 0,
+    "installedBy": "ld_s01_migrator",
+    "rlsTables": 21,
+    "forceRls": "PASS",
+    "writerPrivileges": "PASS",
+    "businessDataDigest": "UNCHANGED",
+    "counts": {
+      "identities": 16,
+      "tenants": 3,
+      "memberships": 14
+    },
+    "backupArchiveReadable": true,
+    "environment": "existing local Docker livingdocs database; not remote production",
+    "backup": "custom-format pg_dump outside repository; pg_restore --list PASS; full restore not exercised",
+    "rolePreflight": "infrastructure/docker/platform-provisioning-writer-role.sql applied before V16",
+    "log": "backend/identity-organization-service/target/liv139-real-db-upgrade.log",
+    "applicationStack": "S01 and other application containers remain stopped",
+    "runnerNote": "Initial standalone validate reported pending V15/V16/V17 before migration; migrate with default checksum validation then validate and no-op rerun succeeded."
+  },
+  "finalReview": {
+    "scope": "LIV-139 only; V17 migration, foundation code, contracts, tests, evidence and required CI counts",
+    "jiraCheckedAt": "2026-12-11T00:45:45.211450+07:00",
+    "jiraUpdated": "2026-12-10T22:37:10.594+07:00",
+    "result": "NO_NEW_IN_SCOPE_BLOCKER_FOUND",
+    "independentApproval": "PENDING",
+    "excludedFiles": [
+      ".gitignore",
+      ".codegraph/.gitignore"
+    ]
+  },
+  "latestDevelopSync": {
+    "incoming": "LIV-193 PR #75 frontend only",
+    "base": "3424c6551c1ad5b198ea1c1f736494ea86a7cdd7",
+    "previousBase": "b34776da2b56af77a3ceabac0136f746a4955d69",
+    "method": "rebase seven unpublished task commits",
+    "conflicts": 0,
+    "s01SourceTreeUnchanged": true,
+    "contractsTreeUnchanged": true,
+    "s01Verification": "146/146 result remains applicable: exact S01 subtree unchanged",
+    "s01Tree": "c6c4d0484a2ed09835a5fb2c4721fa6972863802",
+    "frontendDefaultParallel": {
+      "tests": 138,
+      "passed": 136,
+      "failed": 2,
+      "failures": [
+        "RepositoryGrants.test.tsx: 5000ms timeout",
+        "GitHubConnect.test.tsx: async ErrorState text wait"
+      ],
+      "log": "backend/identity-organization-service/target/liv139-final-frontend.log"
+    },
+    "frontendSerial": {
+      "files": 23,
+      "tests": 138,
+      "failures": 0,
+      "result": "PASS",
+      "typecheck": "PASS",
+      "command": "npm test -- --maxWorkers=1; npm run typecheck",
+      "log": "backend/identity-organization-service/target/liv139-final-frontend-serial.log"
+    }
+  }
+}
