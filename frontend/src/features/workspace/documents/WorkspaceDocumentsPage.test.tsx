@@ -6,6 +6,7 @@ import * as authApi from "@/api/authApi";
 import type { AccessContext } from "@/api/authApi";
 import * as authoringApi from "@/api/authoringApi";
 import { ApiProblemError } from "@/api/client/problem";
+import * as githubIntegrationApi from "@/api/githubIntegrationApi";
 import { AppProviders } from "@/app/App";
 import { AppRoutes } from "@/app/router";
 import { clearSession } from "@/auth/session";
@@ -49,6 +50,14 @@ async function signInAuthor(options?: {
     expiresIn: 900,
   });
   vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(ctx);
+  vi.spyOn(githubIntegrationApi, "listAllWorkspaceRepositoryConnections").mockResolvedValue([
+    {
+      repositoryConnectionId: REPO_ID,
+      repositoryFullName: "acme/billing-service",
+      defaultBranch: "main",
+      status: "ACTIVE",
+    },
+  ]);
 
   render(
     <AppProviders>
@@ -211,12 +220,16 @@ describe("WorkspaceDocumentsPage", () => {
     // 1. Create document using verified repository quick-select
     const newDocButtons = await screen.findAllByRole("button", { name: /New Document/i });
     await user.click(newDocButtons[0]);
+    expect(
+      await screen.findByRole("option", { name: "acme/billing-service (55555555)" }),
+    ).toBeInTheDocument();
     await user.type(screen.getByLabelText("Document Title"), "Billing Service Runbook");
     await user.type(screen.getByLabelText("Collection ID"), COL_ID);
     await user.selectOptions(screen.getByLabelText("Verified repositories"), REPO_ID);
     await user.click(screen.getByRole("button", { name: "Create Document" }));
 
     expect(await screen.findByRole("heading", { name: "Billing Service Runbook" })).toBeInTheDocument();
+    expect(await screen.findByText("acme/billing-service")).toBeInTheDocument();
 
     // 2. Create draft
     const newDraftButtons = await screen.findAllByRole("button", { name: "New Draft" });

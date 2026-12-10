@@ -122,7 +122,6 @@ describe("GitHub Authorization & Repository Connection flow", () => {
         <MemoryRouter>
           <GitHubConnectPanel
             workspaceId={WS_ID}
-            onRequestGrantForConnection={() => {}}
             onRedirect={redirectSpy}
           />
         </MemoryRouter>
@@ -141,6 +140,7 @@ describe("GitHub Authorization & Repository Connection flow", () => {
     vi.spyOn(githubIntegrationApi, "getGitHubAuthorization").mockResolvedValue(
       buildAuthView("AUTHORIZED", CTX_ID),
     );
+    vi.spyOn(githubIntegrationApi, "listAllWorkspaceRepositoryConnections").mockResolvedValue([]);
     vi.spyOn(repositoryGrantApi, "listRepositoryGrants").mockResolvedValue([]);
     const instSpy = vi
       .spyOn(githubIntegrationApi, "listGitHubInstallations")
@@ -300,7 +300,6 @@ describe("GitHub Authorization & Repository Connection flow", () => {
           <GitHubConnectPanel
             workspaceId={WS_ID}
             initialContextId={CTX_ID}
-            onRequestGrantForConnection={() => {}}
           />
         </MemoryRouter>
       </AppProviders>,
@@ -320,6 +319,7 @@ describe("GitHub Authorization & Repository Connection flow", () => {
     vi.spyOn(githubIntegrationApi, "getGitHubAuthorization").mockRejectedValue(
       new ApiProblemError({ status: 503, code: "GITHUB_AUTHORIZATION_CONFIG_UNAVAILABLE" }),
     );
+    vi.spyOn(githubIntegrationApi, "listAllWorkspaceRepositoryConnections").mockResolvedValue([]);
     vi.spyOn(repositoryGrantApi, "listRepositoryGrants").mockResolvedValue([
       {
         grantId: "gr-1",
@@ -357,6 +357,7 @@ describe("GitHub Authorization & Repository Connection flow", () => {
       hasNext: false,
       items: [],
     });
+    vi.spyOn(githubIntegrationApi, "listAllWorkspaceRepositoryConnections").mockResolvedValue([]);
     vi.spyOn(repositoryGrantApi, "listRepositoryGrants").mockResolvedValue([]);
 
     const ctx = buildLeadContext([
@@ -418,7 +419,6 @@ describe("GitHub Authorization & Repository Connection flow", () => {
           <GitHubConnectPanel
             workspaceId={WS_ID}
             initialContextId={CTX_ID}
-            onRequestGrantForConnection={() => {}}
           />
         </MemoryRouter>
       </AppProviders>,
@@ -453,7 +453,6 @@ describe("GitHub Authorization & Repository Connection flow", () => {
           <GitHubConnectPanel
             workspaceId={WS_ID}
             initialContextId={CTX_ID}
-            onRequestGrantForConnection={() => {}}
           />
         </MemoryRouter>
       </AppProviders>,
@@ -469,5 +468,96 @@ describe("GitHub Authorization & Repository Connection flow", () => {
     ).toBeInTheDocument();
     expect(resolvePendingGitHubWorkspace(CTX_ID)).toBeNull();
     expect(authSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("loads persisted connected repositories via API-048 for Consumer and Admin views and labels grants", async () => {
+    vi.spyOn(githubIntegrationApi, "listAllWorkspaceRepositoryConnections").mockResolvedValue([
+      {
+        repositoryConnectionId: CONN_ID,
+        repositoryFullName: "acme/platform-docs",
+        defaultBranch: "refs/heads/main",
+        status: "ACTIVE",
+      },
+    ]);
+    vi.spyOn(repositoryGrantApi, "listRepositoryGrants").mockResolvedValue([
+      {
+        grantId: "gr-1",
+        tenantId: TENANT_ID,
+        workspaceId: WS_ID,
+        workspaceMembershipId: MEMBERSHIP_ID,
+        repositoryConnectionId: CONN_ID,
+        status: "ACTIVE",
+        verificationStatus: "VERIFIED",
+        verificationSource: null,
+        effectiveReason: null,
+        effective: true,
+        verifiedBindingRevision: 1,
+        verifiedAt: "2026-12-09T02:00:00Z",
+        endedAt: null,
+      },
+    ]);
+
+    const consumerCtx: AccessContext = {
+      identityId: LEAD_ID,
+      tenantId: TENANT_ID,
+      authzRevision: 1,
+      evaluatedAt: "2026-12-10T03:00:00Z",
+      tenantRoles: [],
+      tenantPermissions: [],
+      workspaceGrants: [
+        {
+          workspaceId: WS_ID,
+          workspaceName: "Platform Docs",
+          workspaceMembershipId: MEMBERSHIP_ID,
+          roles: ["DEVELOPER"],
+          permissions: ["WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_AUTHOR"],
+          repositoryIds: [CONN_ID],
+          repositoryGrantStatuses: [],
+        },
+      ],
+    };
+
+    const user = await signInAtRoute("/login", consumerCtx);
+    await screen.findByRole("heading", { name: "Workspace Overview" });
+    await user.click(screen.getByRole("link", { name: "Repositories" }));
+
+    expect(await screen.findByRole("heading", { name: /Connected Repositories \(1\)/ })).toBeInTheDocument();
+    expect((await screen.findAllByText("acme/platform-docs")).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("refs/heads/main")).toBeInTheDocument();
+    expect(screen.queryByText("Connect GitHub Repository")).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Updated" })).not.toBeInTheDocument();
+  });
+
+  it("shows ErrorState for Connected Repositories when API-048 fails while keeping grants table usable", async () => {
+    vi.spyOn(githubIntegrationApi, "getGitHubAuthorization").mockResolvedValue(buildAuthView("NONE"));
+    vi.spyOn(githubIntegrationApi, "listAllWorkspaceRepositoryConnections").mockRejectedValue(
+      new ApiProblemError({ status: 503, code: "REPOSITORY_PERSISTENCE_UNAVAILABLE" }),
+    );
+    vi.spyOn(repositoryGrantApi, "listRepositoryGrants").mockResolvedValue([
+      {
+        grantId: "gr-1",
+        tenantId: TENANT_ID,
+        workspaceId: WS_ID,
+        workspaceMembershipId: MEMBERSHIP_ID,
+        repositoryConnectionId: CONN_ID,
+        status: "ACTIVE",
+        verificationStatus: "VERIFIED",
+        verificationSource: null,
+        effectiveReason: null,
+        effective: true,
+        verifiedBindingRevision: 1,
+        verifiedAt: "2026-12-09T02:00:00Z",
+        endedAt: null,
+      },
+    ]);
+
+    const user = await signInAtRoute("/login");
+    await screen.findByRole("heading", { name: "Workspace Overview" });
+    await user.click(screen.getByRole("link", { name: "Repositories" }));
+
+    expect(
+      await screen.findByText("Repository connection service is temporarily unavailable. Please try again shortly."),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Verified")).toBeInTheDocument();
   });
 });

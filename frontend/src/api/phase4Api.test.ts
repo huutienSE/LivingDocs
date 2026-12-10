@@ -12,8 +12,10 @@ import {
   cancelGitHubAuthorizationContext,
   connectWorkspaceRepository,
   getGitHubAuthorization,
+  listAllWorkspaceRepositoryConnections,
   listGitHubInstallations,
   listGitHubRepositories,
+  listWorkspaceRepositoryConnections,
   startGitHubAuthorizationContext,
 } from "@/api/githubIntegrationApi";
 import { isAuthzErrorRequiringRefresh } from "@/api/queryKeys";
@@ -367,5 +369,83 @@ describe("Phase 4 S04 Approval & S02 GitHub API clients", () => {
         new ApiProblemError({ status: 403, code: "APPROVAL_FORBIDDEN" }),
       ),
     ).toBe(true);
+  });
+
+  it("handles S02 API-048 workspace repository connections pagination", async () => {
+    setAccessToken("jwt-member");
+    const calls: Array<{ url?: string; params?: Record<string, unknown> }> = [];
+
+    const firstPageItems = Array.from({ length: 100 }, (_, index) => ({
+      repositoryConnectionId: `rc-${index}`,
+      repositoryFullName: `acme/repo-${index}`,
+      defaultBranch: "main",
+      status: "ACTIVE",
+    }));
+
+    const adapter: AxiosAdapter = async (config) => {
+      const params = config.params as Record<string, unknown> | undefined;
+      calls.push({ url: config.url, params });
+      const page = Number(params?.page ?? 0);
+      const size = Number(params?.size ?? 20);
+
+      if (size === 20) {
+        return {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          config,
+          data: {
+            code: "REPOSITORY_CONNECTIONS_LISTED",
+            message: "ok",
+            data: {
+              items: [firstPageItems[0]],
+              page: 0,
+              size: 20,
+              totalElements: 1,
+            },
+          },
+        };
+      }
+
+      return {
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        config,
+        data: {
+          code: "REPOSITORY_CONNECTIONS_LISTED",
+          message: "ok",
+          data: {
+            items:
+              page === 0
+                ? firstPageItems
+                : [
+                    {
+                      repositoryConnectionId: "rc-100",
+                      repositoryFullName: "acme/repo-100",
+                      defaultBranch: "develop",
+                      status: "ACTIVE",
+                    },
+                  ],
+            page,
+            size,
+            totalElements: 101,
+          },
+        },
+      };
+    };
+    apiClient.defaults.adapter = adapter;
+
+    const singlePage = await listWorkspaceRepositoryConnections("ws-1", 0, 20);
+    expect(calls[0].url).toBe("/api/v1/workspaces/ws-1/repository-connections");
+    expect(calls[0].params).toEqual({ page: 0, size: 20 });
+    expect(singlePage.totalElements).toBe(1);
+    expect(singlePage.items[0].repositoryFullName).toBe("acme/repo-0");
+
+    const all = await listAllWorkspaceRepositoryConnections("ws-1");
+    expect(calls[1].params).toEqual({ page: 0, size: 100 });
+    expect(calls[2].params).toEqual({ page: 1, size: 100 });
+    expect(all).toHaveLength(101);
+    expect(all[100].repositoryFullName).toBe("acme/repo-100");
   });
 });
