@@ -3151,6 +3151,7 @@ components:
       example: {}
     PublishApiResponse:
       type: object
+      additionalProperties: false
       required: [code, message, data]
       properties:
         code: {type: string, enum: [DOCUMENT_PUBLISHED]}

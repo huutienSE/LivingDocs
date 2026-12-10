@@ -79,7 +79,7 @@ public class DocumentPublishRepository {
                 .metadataJson(metadata).build());
     }
 
-    public Receipt save(DocumentVersion version, UUID actor, String key, long expected, int status, String response) {
+    public void save(DocumentVersion version, UUID actor, String key, long expected, int status, String response) {
         entities.createNativeQuery("""
                 INSERT INTO document.publish_receipts
                     (tenant_id, workspace_id, document_version_id, actor_id, idempotency_key,
@@ -89,7 +89,6 @@ public class DocumentPublishRepository {
                 .setParameter("version", version.id()).setParameter("actor", actor).setParameter("key", key)
                 .setParameter("expected", expected).setParameter("status", status).setParameter("response", response)
                 .executeUpdate();
-        return receipt(version, actor, key).orElseThrow();
     }
 
     public Optional<Receipt> receipt(DocumentVersion version, UUID actor, String key) {
