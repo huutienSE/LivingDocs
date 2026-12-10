@@ -125,6 +125,25 @@ class DocumentPublishApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
+    void runtimeOpenApiPublishesConcreteRequestResponseAndProblemShapes() throws Exception {
+        var f = fixture();
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/v3/api-docs"))
+                .header("Authorization", "Bearer " + token(f.manager())).GET().build();
+        var response = send(request);
+        assertThat(response.statusCode()).isEqualTo(200);
+        var openApi = json.readTree(response.body());
+        var operation = openApi.path("paths").path("/api/v1/document-versions/{versionId}/publish").path("post");
+        assertThat(operation.path("requestBody").path("content").path("application/json").path("schema").path("$ref").asString())
+                .endsWith("/PublishRequest");
+        assertThat(operation.path("responses").path("200").path("content").path("application/json").path("schema").path("$ref").asString())
+                .endsWith("/PublishApiResponse");
+        assertThat(operation.path("responses").path("503").path("content").path("application/problem+json").path("schema").path("$ref").asString())
+                .endsWith("/Problem");
+        assertThat(openApi.path("components").path("schemas").path("PublishedDocumentVersionView").path("properties").has("publishedAt"))
+                .isTrue();
+    }
+
+    @Test
     void receiptFailureRollsBackTheVersionAndAuditThenRetrySucceeds() throws Exception {
         var f = approved();
         String constraint = "test_receipt_" + f.version().toString().replace("-", "");
