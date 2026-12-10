@@ -11,7 +11,9 @@ import com.livingdocs.document.security.ManagerEligibilityGuard;
 import com.livingdocs.document.repository.DocumentVersionRepository;
 import com.livingdocs.document.service.DocumentPublishService;
 import com.livingdocs.document.service.SourceReviewGuard;
+import java.sql.SQLException;
 import java.time.Instant;
+import java.util.function.Supplier;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.UUID;
@@ -59,8 +61,9 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
         var approved = prepared.approval();
         String approvedGeneration = approvedGeneration(prepared.version(), approved);
         SourceReviewValidation source = validateSource(prepared.version(), correlation);
-        return new TransactionTemplate(transactions).execute(tx -> {
+        return write(() -> {
             versions.setTenant(actor.tenantId());
+            writes.boundLockWait();
             var before = visible(versionId, actor, true);
             requireFreshAuthorization(before, authorization);
             var replay = replay(before, actor.identityId(), key, expectedRevision);
@@ -74,6 +77,19 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
             requireCurrent(before, source, approvedGeneration, Instant.now());
             return record(before, actor.identityId(), key, correlation, authorization, source, approved, now);
         });
+    }
+
+    private Outcome write(Supplier<Outcome> action) {
+        try {
+            return new TransactionTemplate(transactions).execute(tx -> action.get());
+        } catch (RuntimeException error) {
+            for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+                if (cause instanceof SQLException sql && "55P03".equals(sql.getSQLState())) {
+                    throw new PublishException(ReviewErrorCode.PUBLISH_BUSY, "Retry with the same Idempotency-Key.");
+                }
+            }
+            throw error;
+        }
     }
 
     private record Prepared(DocumentVersion version, ApprovalProof approval, Outcome outcome) {}

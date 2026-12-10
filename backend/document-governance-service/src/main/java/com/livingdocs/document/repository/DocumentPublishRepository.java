@@ -21,6 +21,11 @@ public class DocumentPublishRepository {
     private final DocumentVersionJpaRepository versions;
     private final DocumentAuditJpaRepository audits;
 
+    public void boundLockWait() {
+        entities.createNativeQuery("SELECT set_config('lock_timeout', '2000ms', true)", String.class)
+                .getSingleResult();
+    }
+
     public Optional<ApprovalProof> approval(DocumentVersion version) {
         var rows = entities.createNativeQuery("""
                 SELECT d.approval_decision_id, d.approver_identity_id,
