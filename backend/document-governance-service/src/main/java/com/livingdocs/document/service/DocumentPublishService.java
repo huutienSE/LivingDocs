@@ -9,6 +9,6 @@ public interface DocumentPublishService {
     Outcome publish(UUID versionId, long expectedRevision, String key, Jwt jwt, String correlation);
 
     sealed interface Outcome permits Published, RevalidationRequired {}
-    record Published(SuccessResponse<PublishedDocumentVersionView> response) implements Outcome {}
+    record Published(SuccessResponse<PublishedDocumentVersionView> response, String etag) implements Outcome {}
     record RevalidationRequired(UUID occurrenceId, String correlationId, String detail) implements Outcome {}
 }

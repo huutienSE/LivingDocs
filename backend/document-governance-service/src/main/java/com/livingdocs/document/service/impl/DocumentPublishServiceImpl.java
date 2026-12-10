@@ -1,7 +1,6 @@
 package com.livingdocs.document.service.impl;
 
 import com.livingdocs.document.client.S01PublishAuthorizationClient;
-import com.livingdocs.document.dto.response.PublishedDocumentVersionView;
 import com.livingdocs.document.dto.response.SuccessResponse;
 import com.livingdocs.document.mapper.DocumentPublishMapper;
 import com.livingdocs.document.exception.*;
@@ -26,7 +25,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.*;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
@@ -119,7 +117,7 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
         if (stored.status() == 409) {
             return json.readValue(stored.response(), RevalidationRequired.class);
         }
-        return new Published(json.readValue(stored.response(), new TypeReference<SuccessResponse<PublishedDocumentVersionView>>() {}));
+        return json.readValue(stored.response(), Published.class);
     }
 
     private String approvedGeneration(DocumentVersion version, ApprovalProof approval) {
@@ -251,7 +249,8 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
         metadata.put("sourceValidation", source);
         writes.audit(before, DocumentState.PUBLISHED, actor, "DOCUMENT_PUBLISHED", now, json.writeValueAsString(metadata));
         var response = SuccessResponse.of(SuccessCode.DOCUMENT_PUBLISHED, mapper.toView(before, revision, now));
-        writes.save(before, actor, key, before.revision(), 200, json.writeValueAsString(response));
-        return new Published(response);
+        var published = new Published(response, VersionRevisionTag.format(before.id(), revision));
+        writes.save(before, actor, key, before.revision(), 200, json.writeValueAsString(published));
+        return published;
     }
 }

@@ -92,7 +92,7 @@ public class DocumentPublishController {
                 (String) servlet.getAttribute(RequestCorrelationFilter.ATTRIBUTE));
         return switch (outcome) {
             case DocumentPublishService.Published published -> ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                    .eTag(VersionEtags.format(versionId, published.response().getData().getRevision()))
+                    .eTag(published.etag())
                     .body(published.response());
             case DocumentPublishService.RevalidationRequired conflict -> throw new RecordedPublishSourceConflict(
                     conflict.occurrenceId(), conflict.correlationId(), conflict.detail());
