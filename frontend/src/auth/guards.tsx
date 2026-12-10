@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useNavigate, useParams } from "react-router-dom";
-import { resolveHomeRoute, useAuth } from "@/auth/AuthProvider";
+import { canReadPlatformQueue, resolveHomeRoute, useAuth } from "@/auth/AuthProvider";
 import { describeError } from "@/api/client/problem";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
@@ -57,6 +57,13 @@ export function RequireAuthRoute() {
     const target = sessionExpired ? "/login?reason=expired" : "/login";
     return <Navigate to={target} replace />;
   }
+  return <Outlet />;
+}
+
+export function RequirePlatformAdminRoute() {
+  const { accessContext } = useAuth();
+  if (!accessContext) return <Navigate to="/login" replace />;
+  if (!canReadPlatformQueue(accessContext)) return <Navigate to={resolveHomeRoute(accessContext)} replace />;
   return <Outlet />;
 }
 

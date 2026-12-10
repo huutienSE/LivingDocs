@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import {
   PublicOnlyRoute,
   RequireAuthRoute,
+  RequirePlatformAdminRoute,
   RequireTenantOwnerRoute,
   RequireWorkspaceAccessRoute,
 } from "@/auth/guards";
@@ -21,6 +22,8 @@ import { WorkspaceRepositoriesPage } from "@/features/workspace/repositories/Wor
 import { WorkspaceReviewPage } from "@/features/workspace/review/WorkspaceReviewPage";
 import { WorkspaceOverviewPage } from "@/features/workspace/WorkspaceOverviewPage";
 import { OnboardingShell } from "@/layouts/OnboardingShell";
+import { PlatformAdminShell } from "@/layouts/PlatformAdminShell";
+import { PlatformProvisioningRequestsPage } from "@/features/platform/PlatformProvisioningRequestsPage";
 import { TenantOwnerShell } from "@/layouts/TenantOwnerShell";
 import { WorkspaceShell } from "@/layouts/WorkspaceShell";
 
@@ -41,6 +44,13 @@ export function AppRoutes() {
 
         <Route element={<OnboardingShell />}>
           <Route path="/onboarding" element={<OnboardingPage />} />
+        </Route>
+
+        <Route element={<RequirePlatformAdminRoute />}>
+          <Route path="/platform" element={<PlatformAdminShell />}>
+            <Route index element={<Navigate to="provisioning-requests" replace />} />
+            <Route path="provisioning-requests" element={<PlatformProvisioningRequestsPage />} />
+          </Route>
         </Route>
 
         <Route element={<RequireTenantOwnerRoute />}>
