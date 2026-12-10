@@ -5,9 +5,7 @@ import com.livingdocs.document.dto.request.PublishRequest;
 import com.livingdocs.document.dto.response.PublishedDocumentVersionView;
 import com.livingdocs.document.dto.response.PublishProblem;
 import com.livingdocs.document.dto.response.SuccessResponse;
-import com.livingdocs.document.exception.ApiProblems;
-import com.livingdocs.document.exception.ReviewErrorCode;
-import java.net.URI;
+import com.livingdocs.document.exception.RecordedPublishSourceConflict;
 import com.livingdocs.document.service.DocumentPublishService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -32,7 +30,6 @@ import org.springframework.web.bind.annotation.*;
 public class DocumentPublishController {
     private final DocumentPublishService publish;
 
-    private final ApiProblems problems;
 
     @Operation(operationId = "api127_post", tags = "S04 Public",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -97,24 +94,9 @@ public class DocumentPublishController {
             case DocumentPublishService.Published published -> ResponseEntity.ok().cacheControl(CacheControl.noStore())
                     .eTag(VersionEtags.format(versionId, published.response().getData().getRevision()))
                     .body(published.response());
-            case DocumentPublishService.RevalidationRequired conflict -> throw new RecordedSourceConflict(conflict);
+            case DocumentPublishService.RevalidationRequired conflict -> throw new RecordedPublishSourceConflict(
+                    conflict.occurrenceId(), conflict.correlationId(), conflict.detail());
         };
     }
 
-    @ExceptionHandler(RecordedSourceConflict.class)
-    public ResponseEntity<ProblemDetail> sourceChanged(RecordedSourceConflict error, HttpServletRequest request) {
-        var result = error.outcome;
-        var problem = problems.create(request, ReviewErrorCode.SOURCE_CHANGED_REVALIDATION_REQUIRED, result.detail());
-        problem.setInstance(URI.create("urn:uuid:" + result.occurrenceId()));
-        problem.setProperty("correlationId", result.correlationId());
-        return ResponseEntity.status(HttpStatus.CONFLICT).cacheControl(CacheControl.noStore())
-                .contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
-    }
-
-    private static final class RecordedSourceConflict extends RuntimeException {
-        private final DocumentPublishService.RevalidationRequired outcome;
-        private RecordedSourceConflict(DocumentPublishService.RevalidationRequired outcome) {
-            this.outcome = outcome;
-        }
-    }
 }
