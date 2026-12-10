@@ -6,6 +6,8 @@ import com.livingdocs.identity.security.WorkloadCredentialRegistry.RegistryUnava
 import com.livingdocs.identity.service.impl.ServiceTokenServiceImpl.WorkloadScopeException;
 import com.livingdocs.identity.service.RepositoryBindingClient;
 import com.livingdocs.identity.service.PlatformProvisioningRequestService.DecisionFailure;
+import com.livingdocs.identity.service.PlatformTenantProvisioningService.ProvisioningFailure;
+import com.livingdocs.identity.service.PlatformTenantProvisioningService.Reason;
 import com.livingdocs.identity.service.TenantProvisioningRequestService.Conflict;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -92,6 +94,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ProblemDetail> platformDecision(DecisionFailure ex, HttpServletRequest request) {
         String title = ex.getStatus() == HttpStatus.NOT_FOUND ? "Not found" : "Conflict";
         return problem(ex.getStatus(), ex.getCode(), title, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(ProvisioningFailure.class)
+    public ResponseEntity<ProblemDetail> tenantProvisioning(ProvisioningFailure ex, HttpServletRequest request) {
+        boolean missing = ex.getReason() == Reason.NOT_FOUND;
+        return problem(missing ? HttpStatus.NOT_FOUND : HttpStatus.CONFLICT, ex.getReason().getCode(),
+                missing ? "Not found" : "Conflict", ex.getMessage(), request);
     }
 
     @ExceptionHandler(AdminConflictException.class)
@@ -202,7 +211,8 @@ public class GlobalExceptionHandler {
         if (request.getRequestURI().startsWith("/api/v1/auth/")
                 || request.getRequestURI().startsWith("/internal/v1/")
                 || request.getRequestURI().startsWith("/api/v1/tenant-provisioning-requests")
-                || request.getRequestURI().startsWith("/api/v1/platform/tenant-provisioning-requests")) {
+                || request.getRequestURI().startsWith("/api/v1/platform/tenant-provisioning-requests")
+                || request.getRequestURI().equals("/api/v1/platform/tenants")) {
             builder.header("Cache-Control", "no-store");
         }
         return builder.body(body);
