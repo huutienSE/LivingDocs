@@ -21,6 +21,35 @@ public class DocumentPublishRepository {
     private final DocumentVersionJpaRepository versions;
     private final DocumentAuditJpaRepository audits;
 
+    public Optional<ApprovalProof> approval(DocumentVersion version) {
+        var rows = entities.createNativeQuery("""
+                SELECT d.approval_decision_id, d.approver_identity_id,
+                       a.metadata->>'contentRevisionId', a.metadata->>'sourceValidation'
+                FROM document.approval_decisions d
+                JOIN document.document_audits a ON a.tenant_id=d.tenant_id
+                  AND a.document_version_id=d.document_version_id AND a.workspace_id=:workspace
+                  AND a.repository_connection_id=:repository AND a.action='MANAGER_FINAL_APPROVE'
+                  AND a.actor_ref=cast(d.approver_identity_id as text)
+                  AND a.metadata->>'decisionId'=cast(d.approval_decision_id as text)
+                WHERE d.tenant_id=:tenant AND d.document_version_id=:version
+                  AND d.decision='FINAL_APPROVE' AND d.resulting_state='APPROVED'
+                  AND d.resulting_revision=:revision
+                  AND a.metadata->>'newRevision'=cast(d.resulting_revision as text)
+                  AND a.metadata->'authorization'->>'action'='DOCUMENT_FINAL_APPROVE'
+                  AND a.metadata->'authorization'->>'decisionId' IS NOT NULL
+                  AND a.metadata->'authorization'->>'tenantId'=cast(d.tenant_id as text)
+                  AND a.metadata->'authorization'->>'workspaceId'=cast(a.workspace_id as text)
+                  AND a.metadata->'authorization'->>'repositoryConnectionId'=cast(a.repository_connection_id as text)
+                """, Object[].class).setParameter("tenant", version.tenantId()).setParameter("version", version.id())
+                .setParameter("workspace", version.workspaceId()).setParameter("repository", version.repositoryConnectionId())
+                .setParameter("revision", version.revision()).getResultList();
+        if (rows.size() != 1) return Optional.empty();
+        Object[] row = rows.getFirst();
+        return Optional.of(new ApprovalProof((UUID) row[0], (UUID) row[1], (String) row[2], (String) row[3]));
+    }
+
+    public record ApprovalProof(UUID decisionId, UUID approverId, String contentRevisionId, String sourceReceipt) {}
+
     public long transition(DocumentVersion before, DocumentState next, Instant publishedAt) {
         var row = versions.findById(before.id()).orElseThrow(ReviewRevisionConflictException::new);
         if (!row.getTenantId().equals(before.tenantId()) || row.getRevision() != before.revision()

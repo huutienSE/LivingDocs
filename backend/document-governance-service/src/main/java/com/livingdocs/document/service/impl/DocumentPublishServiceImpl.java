@@ -4,7 +4,10 @@ import com.livingdocs.document.client.S01PublishAuthorizationClient;
 import com.livingdocs.document.dto.response.*;
 import com.livingdocs.document.exception.*;
 import com.livingdocs.document.model.*;
+import com.livingdocs.document.repository.DocumentContentRevisionJpaRepository;
 import com.livingdocs.document.repository.DocumentPublishRepository;
+import com.livingdocs.document.repository.DocumentPublishRepository.ApprovalProof;
+import com.livingdocs.document.security.ManagerEligibilityGuard;
 import com.livingdocs.document.repository.DocumentVersionRepository;
 import com.livingdocs.document.service.DocumentPublishService;
 import com.livingdocs.document.service.SourceReviewGuard;
@@ -27,6 +30,8 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
     private final DocumentPublishRepository writes;
     private final S01PublishAuthorizationClient authority;
     private final SourceReviewGuard sources;
+    private final DocumentContentRevisionJpaRepository contents;
+    private final ManagerEligibilityGuard eligibility;
     private final PlatformTransactionManager transactions;
     private final JsonMapper json;
 
@@ -38,18 +43,61 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
         read.setReadOnly(true);
         var initial = read.execute(tx -> {
             versions.setTenant(actor.tenantId());
-            return versions.find(versionId, actor.tenantId(), false).orElseThrow(DocumentVersionNotFoundException::new);
+            return visible(versionId, actor, false);
         });
         var authorization = authority.requireAllowed(initial, jwt.getTokenValue(), correlation);
-        requireApproved(initial, expectedRevision);
+        ApprovalProof approved = read.execute(tx -> {
+            versions.setTenant(actor.tenantId());
+            requireApproved(initial, expectedRevision);
+            return requireApproval(initial);
+        });
         var source = sources.requireCurrent(initial, correlation);
         return new TransactionTemplate(transactions).execute(tx -> {
             versions.setTenant(actor.tenantId());
-            var before = versions.find(versionId, actor.tenantId(), true).orElseThrow(DocumentVersionNotFoundException::new);
+            var before = visible(versionId, actor, true);
+            requireFreshAuthorization(before, authorization);
             if (!before.equals(initial)) throw new ReviewRevisionConflictException();
             source.requireMatches(before, Instant.now());
-            return record(before, actor.identityId(), key, correlation, authorization, source);
+            if (!approved.equals(requireApproval(before))) throw invalidApproval();
+            return record(before, actor.identityId(), key, correlation, authorization, source, approved);
         });
+    }
+
+    private DocumentVersion visible(UUID id, S01AccessContext actor, boolean lock) {
+        var version = versions.find(id, actor.tenantId(), lock).orElseThrow(DocumentVersionNotFoundException::new);
+        if (actor.grants().stream().noneMatch(g -> g.workspaceId().equals(version.workspaceId())
+                && g.permissions().contains("DOCUMENT_READ")
+                && (version.repositoryConnectionId() == null || g.repositoryIds().contains(version.repositoryConnectionId())))) {
+            throw new DocumentVersionNotFoundException();
+        }
+        return version;
+    }
+
+    private static void requireFreshAuthorization(DocumentVersion version, AuthorizationDecision decision) {
+        if (!decision.appliesTo(version, S01PublishAuthorizationClient.ACTION)) {
+            throw new ReviewRevisionConflictException();
+        }
+        if (!decision.evaluatedAt().plusSeconds(30).isAfter(Instant.now())) {
+            throw new ApprovalAuthorizationUnavailableException();
+        }
+    }
+
+    private ApprovalProof requireApproval(DocumentVersion version) {
+        var approval = writes.approval(version).orElseThrow(DocumentPublishServiceImpl::invalidApproval);
+        var content = contents.findFirstByTenantIdAndVersionIdOrderByRevisionNoDesc(version.tenantId(), version.id())
+                .orElseThrow(DocumentPublishServiceImpl::invalidApproval);
+        if (!content.getId().toString().equals(approval.contentRevisionId())) throw invalidApproval();
+        try {
+            eligibility.requireEligible(version, approval.approverId());
+        } catch (StaffEditException error) {
+            throw invalidApproval();
+        }
+        return approval;
+    }
+
+    private static PublishException invalidApproval() {
+        return new PublishException(ReviewErrorCode.STATE_TRANSITION_FORBIDDEN,
+                "The current version does not have a valid Final Approval.");
     }
 
     private void requireApproved(DocumentVersion version, long revision) {
@@ -60,7 +108,7 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
     }
 
     private Outcome record(DocumentVersion before, UUID actor, String key, String correlation,
-                           AuthorizationDecision authorization, SourceReviewValidation source) {
+                           AuthorizationDecision authorization, SourceReviewValidation source, ApprovalProof approval) {
         var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         long revision = writes.transition(before, DocumentState.PUBLISHED, now);
         var metadata = new LinkedHashMap<String, Object>();
@@ -68,6 +116,8 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
         metadata.put("newRevision", revision);
         metadata.put("correlationId", correlation);
         metadata.put("authorization", authorization);
+        metadata.put("approvalDecisionId", approval.decisionId());
+        metadata.put("contentRevisionId", approval.contentRevisionId());
         metadata.put("sourceValidation", source);
         writes.audit(before, DocumentState.PUBLISHED, actor, "DOCUMENT_PUBLISHED", now, json.writeValueAsString(metadata));
         var binding = new ReviewResponse.SourceBinding(before.repositoryConnectionId(), before.sourceTargetKind(),
