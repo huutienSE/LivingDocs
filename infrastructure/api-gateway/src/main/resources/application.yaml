@@ -167,10 +167,18 @@ spring:
             predicates:
               - Path=/api/v1/workspaces/{workspaceId}/documents,/api/v1/documents/{documentId}/versions,/api/v1/document-versions/{versionId}/regenerate,/api/v1/document-versions/{versionId}/submit,/api/v1/document-versions/{versionId}/revalidations,/api/v1/document-versions/{versionId}/review-comments,/api/v1/document-versions/{versionId}/staff-decisions,/api/v1/document-versions/{versionId}/manager-decisions
               - Method=POST
+          - id: s04-post-api-127
+            uri: ${S04_SERVICE_URI:http://127.0.0.1:8084}
+            # API-038, API-039 and API-070 complete within separate downstream budgets.
+            metadata:
+              response-timeout: 35000
+            predicates:
+              - Path=/api/v1/document-versions/{versionId}/publish
+              - Method=POST
           - id: s04-post-api-126-139
             uri: ${S04_SERVICE_URI:http://127.0.0.1:8084}
             predicates:
-              - Path=/api/v1/document-versions/{versionId}/approval-assignments,/api/v1/document-versions/{versionId}/publish,/api/v1/document-versions/{versionId}/exports,/api/v1/workspaces/{workspaceId}/collections,/api/v1/knowledge/search,/api/v1/workspaces/{workspaceId}/templates
+              - Path=/api/v1/document-versions/{versionId}/approval-assignments,/api/v1/document-versions/{versionId}/exports,/api/v1/workspaces/{workspaceId}/collections,/api/v1/knowledge/search,/api/v1/workspaces/{workspaceId}/templates
               - Method=POST
           - id: s04-patch-api-102-134
             uri: ${S04_SERVICE_URI:http://127.0.0.1:8084}

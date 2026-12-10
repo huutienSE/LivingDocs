@@ -2317,29 +2317,29 @@ paths:
               schema:
                 $ref: '#/components/schemas/PublishApiResponse'
         '400':
-          $ref: '#/components/responses/Problem'
+          $ref: '#/components/responses/PublishProblem'
         '401':
-          $ref: '#/components/responses/Problem'
+          $ref: '#/components/responses/PublishProblem'
         '403':
-          $ref: '#/components/responses/Problem'
+          $ref: '#/components/responses/PublishProblem'
         '404':
-          $ref: '#/components/responses/Problem'
+          $ref: '#/components/responses/PublishProblem'
         '406':
-          $ref: '#/components/responses/Problem'
+          $ref: '#/components/responses/PublishProblem'
         '409':
-          $ref: '#/components/responses/Problem'
+          $ref: '#/components/responses/PublishProblem'
         '412':
-          $ref: '#/components/responses/Problem'
+          $ref: '#/components/responses/PublishProblem'
         '415':
-          $ref: '#/components/responses/Problem'
+          $ref: '#/components/responses/PublishProblem'
         '422':
-          $ref: '#/components/responses/Problem'
+          $ref: '#/components/responses/PublishProblem'
         '428':
-          $ref: '#/components/responses/Problem'
+          $ref: '#/components/responses/PublishProblem'
         '500':
-          $ref: '#/components/responses/Problem'
+          $ref: '#/components/responses/PublishProblem'
         '503':
-          $ref: '#/components/responses/Problem'
+          $ref: '#/components/responses/PublishProblem'
   /api/v1/document-versions/{versionId}/exports:
     post:
       tags:
@@ -2985,6 +2985,12 @@ components:
       bearerFormat: JWT
       description: Internal service identity; không public qua Gateway.
   responses:
+    PublishProblem:
+      description: RFC 9457 Publish failure with LivingDocs code and correlation ID.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/PublishProblem'
     Problem:
       description: RFC 9457 + LivingDocs code/correlationId
       content:
@@ -3122,6 +3128,23 @@ components:
       additionalProperties: true
       description: 'CHƯA CHỐT: shape DTO dự kiến theo LD-API-001; service owner phải thay bằng properties/required
         cụ thể trước khi tuyên bố contract stable. Không dùng làm client codegen chính thức.'
+    PublishProblem:
+      type: object
+      required: [type, title, status, detail, instance, code, correlationId]
+      properties:
+        type: {type: string, format: uri}
+        title: {type: string}
+        status: {type: integer, format: int32}
+        detail: {type: string}
+        instance: {type: string, format: uri}
+        code:
+          type: string
+          enum: [UNAUTHENTICATED, PUBLISH_FORBIDDEN, DOCUMENT_VERSION_NOT_FOUND, INVALID_REQUEST,
+            INVALID_IF_MATCH, NOT_ACCEPTABLE, UNSUPPORTED_MEDIA_TYPE, STATE_TRANSITION_FORBIDDEN,
+            SOURCE_CHANGED_REVALIDATION_REQUIRED, IDEMPOTENCY_CONFLICT, REVISION_CONFLICT,
+            SOURCE_EVIDENCE_INSUFFICIENT, PRECONDITION_REQUIRED, PERSISTENCE_ERROR,
+            AUTHORIZATION_UNAVAILABLE, SOURCE_VALIDATION_UNAVAILABLE, PUBLISH_BUSY]
+        correlationId: {type: string}
     PublishRequest:
       type: object
       additionalProperties: false
