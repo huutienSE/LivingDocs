@@ -27,7 +27,7 @@ class WebhookFoundationTests {
     }
     @Test void verifiesExactRawBytesBeforeParsing() throws Exception {
         byte[] body = "{\"installation\":{\"id\":42},\"repository\":{\"id\":51}}".getBytes(StandardCharsets.UTF_8);
-        var verifier = new WebhookSignatureVerifier();
+        var verifier = new WebhookSignatureVerifier(new com.livingdocs.config.WebhookIngressProperties(null,null,null,null));
         verifier.verify(body, sign(body), SECRET);
         assertThrows(IllegalArgumentException.class, () -> verifier.verify((new String(body, StandardCharsets.UTF_8)+" ").getBytes(StandardCharsets.UTF_8), sign(body), SECRET));
         for (String invalid : List.of("", "sha1=abc", "sha256="+"0".repeat(64)))

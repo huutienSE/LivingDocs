@@ -102,11 +102,11 @@ class WebhookIngressLimitsTests {
     @Test void bodyParsingAndPreparationSpendOneClockWithoutBudgetRestart() throws Exception {
         var nanos=new AtomicLong();byte[] raw=fixture("push");
         var limits=new WebhookIngressProperties(null,null,null,Duration.ofMillis(100));
-        InputStream body=new ByteArrayInputStream(raw) {
+        InputStream body=new FilterInputStream(new ByteArrayInputStream(raw)) {
             boolean first=true;
             @Override public synchronized int read(byte[] bytes,int off,int len) {
                 if(first){nanos.addAndGet(Duration.ofMillis(40).toNanos());first=false;}
-                return super.read(bytes,off,len);
+                return in.read(bytes,off,len);
             }
         };
         when(foundation.prepare(any())).thenAnswer(call->{

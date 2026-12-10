@@ -14,13 +14,17 @@ import static org.junit.jupiter.api.Assertions.*;
 import tools.jackson.databind.json.JsonMapper;
 
 class VerifiedWebhookRoutingTests {
+    final com.livingdocs.config.WebhookIngressProperties limits=new com.livingdocs.config.WebhookIngressProperties(null,null,null,null);
+    final com.livingdocs.service.impl.SourceRequestExecutor requests=new com.livingdocs.service.impl.SourceRequestExecutor(
+            new com.livingdocs.config.SourceRequestProperties(java.time.Duration.ofSeconds(15)),2);
+    @org.junit.jupiter.api.AfterEach void closeRequests(){requests.close();}
     final WebhookBindingDirectory directory=mock(WebhookBindingDirectory.class);
     final TrackedBranchStore connections=mock(TrackedBranchStore.class);
     final EffectiveTriggerPolicyStore policies=mock(EffectiveTriggerPolicyStore.class);
     final GitHubInstallationTokenProvider tokens=mock(GitHubInstallationTokenProvider.class);
     final GitHubSourceClient github=mock(GitHubSourceClient.class);
     final JpaConnectionLookup lookup=mock(JpaConnectionLookup.class);
-    final WebhookFoundation foundation=new com.livingdocs.service.impl.WebhookFoundationImpl(directory,connections,policies,tokens,github,lookup,new WebhookClassifier());
+    final WebhookFoundation foundation=new com.livingdocs.service.impl.WebhookFoundationImpl(directory,connections,policies,tokens,github,lookup,new WebhookClassifier(),requests);
     final byte[] secret="test-only-webhook-signing-secret".getBytes(StandardCharsets.UTF_8);
     VerifiedWebhookParser.VerifiedPayload payload(String after,boolean deleted,String delivery) throws Exception {
         byte[] raw=("""
@@ -28,7 +32,7 @@ class VerifiedWebhookRoutingTests {
              "ref":"refs/heads/main","before":"%s","after":"%s","created":false,"deleted":%s,"forced":true}
             """).formatted("a".repeat(40),after,deleted).getBytes(StandardCharsets.UTF_8);
         var mac=Mac.getInstance("HmacSHA256");mac.init(new SecretKeySpec(secret,"HmacSHA256"));
-        return new VerifiedWebhookParser(new WebhookSignatureVerifier(),new JsonMapper()).parse(raw,
+        return new VerifiedWebhookParser(new WebhookSignatureVerifier(limits),new JsonMapper(),limits).parse(raw,
                 "sha256="+HexFormat.of().formatHex(mac.doFinal(raw)),"push",delivery,secret);
     }
     WebhookBindingDirectory.Binding seed() {
@@ -49,7 +53,7 @@ class VerifiedWebhookRoutingTests {
              "head":{"repo":{"id":61},"sha":"%s"}}}
           """).formatted(action,baseRef,"a".repeat(40),"b".repeat(40)).getBytes(StandardCharsets.UTF_8);
         var mac=Mac.getInstance("HmacSHA256");mac.init(new SecretKeySpec(secret,"HmacSHA256"));
-        return new VerifiedWebhookParser(new WebhookSignatureVerifier(),new JsonMapper()).parse(raw,
+        return new VerifiedWebhookParser(new WebhookSignatureVerifier(limits),new JsonMapper(),limits).parse(raw,
                 "sha256="+HexFormat.of().formatHex(mac.doFinal(raw)),"pull_request",UUID.randomUUID().toString(),secret);
     }
     WebhookBindingDirectory.Binding seedPr(String baseRef) {
