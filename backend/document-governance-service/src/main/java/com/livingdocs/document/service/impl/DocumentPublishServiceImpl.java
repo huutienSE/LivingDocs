@@ -46,18 +46,26 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
             return visible(versionId, actor, false);
         });
         var authorization = authority.requireAllowed(initial, jwt.getTokenValue(), correlation);
-        ApprovalProof approved = read.execute(tx -> {
+        var prepared = read.execute(tx -> {
             versions.setTenant(actor.tenantId());
-            requireApproved(initial, expectedRevision);
-            return requireApproval(initial);
+            var current = visible(versionId, actor, false);
+            requireFreshAuthorization(current, authorization);
+            var replay = replay(current, actor.identityId(), key, expectedRevision);
+            if (replay != null) return new Prepared(current, null, replay);
+            requireApproved(current, expectedRevision);
+            return new Prepared(current, requireApproval(current), null);
         });
-        String approvedGeneration = approvedGeneration(initial, approved);
-        SourceReviewValidation source = validateSource(initial, correlation);
+        if (prepared.outcome() != null) return prepared.outcome();
+        var approved = prepared.approval();
+        String approvedGeneration = approvedGeneration(prepared.version(), approved);
+        SourceReviewValidation source = validateSource(prepared.version(), correlation);
         return new TransactionTemplate(transactions).execute(tx -> {
             versions.setTenant(actor.tenantId());
             var before = visible(versionId, actor, true);
             requireFreshAuthorization(before, authorization);
-            if (!before.equals(initial)) throw new ReviewRevisionConflictException();
+            var replay = replay(before, actor.identityId(), key, expectedRevision);
+            if (replay != null) return replay;
+            if (!before.equals(prepared.version())) throw new ReviewRevisionConflictException();
             if (!approved.equals(requireApproval(before))) throw invalidApproval();
             var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
             if (source == null) {
@@ -66,6 +74,16 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
             requireCurrent(before, source, approvedGeneration, Instant.now());
             return record(before, actor.identityId(), key, correlation, authorization, source, approved, now);
         });
+    }
+
+    private record Prepared(DocumentVersion version, ApprovalProof approval, Outcome outcome) {}
+
+    private Outcome replay(DocumentVersion version, UUID actor, String key, long expectedRevision) {
+        var stored = writes.receipt(version, actor, key).orElse(null);
+        if (stored == null) return null;
+        // Version/scope/actor are in the unique key. The only accepted body is {}.
+        if (stored.expectedRevision() != expectedRevision) throw new ReviewIdempotencyConflictException();
+        return new Outcome(stored.status(), stored.status() == 200 ? expectedRevision + 1 : null, stored.response());
     }
 
     private String approvedGeneration(DocumentVersion version, ApprovalProof approval) {
