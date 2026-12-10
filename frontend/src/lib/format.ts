@@ -41,11 +41,13 @@ export function formatDateTime(iso: string | null | undefined): string {
 const statusLabels: Record<string, string> = {
   ACCEPTED: "Accepted",
   ACTIVE: "Active",
+  APPROVED: "Approved",
   ARCHIVED: "Archived",
   CANCELLED: "Cancelled",
   ENDED: "Ended",
   EXPIRED: "Expired",
   PENDING: "Pending",
+  PROVISIONED: "Provisioned",
   REJECTED: "Rejected",
   REVOKED: "Revoked",
   VERIFIED: "Verified",
@@ -122,6 +124,7 @@ export function statusTone(value: string): "success" | "pending" | "danger" | "n
     case "VERIFIED":
     case "APPROVED":
     case "PUBLISHED":
+    case "PROVISIONED":
     case "PASS":
     case "FINAL_APPROVE":
     case "VERIFIED_SUFFICIENT":
