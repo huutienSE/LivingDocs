@@ -73,6 +73,18 @@ class DocumentPublishApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
+    void cannotPublishContentAppendedAfterFinalApproval() throws Exception {
+        var f = approved();
+        execute("""
+            INSERT INTO document.content_revisions(tenant_id, document_version_id, revision_no,
+                content_ref, content_text, content_format, editor_identity_id)
+            VALUES (?, ?, 2, 'draft/2', 'Different content', 'TEXT', ?)
+            """, f.tenant(), f.version(), f.author());
+        problem(send(publish(f, "different-content", etag(f, 1), "{}")), 409, "STATE_TRANSITION_FORBIDDEN");
+        assertThat(snapshot(f.version())).isEqualTo("APPROVED||1|1|1");
+    }
+
+    @Test
     void sourceGenerationAndFreshnessBlockEvenWhenShaMatches() throws Exception {
         var f = approved();
         source.overrides.put(f.version(), version -> proof(version, "2", Instant.now()));
@@ -162,6 +174,10 @@ class DocumentPublishApiIntegrationTest extends PostgresTestSupport {
 
     private Fixture approved() throws Exception {
         var f = fixture();
+        execute("""
+            UPDATE document.content_revisions SET content_text='Reviewed content', content_format='TEXT'
+            WHERE document_version_id=?
+            """, f.version());
         source.overrides.put(f.version(), version -> proof(version, "1", Instant.now()));
         var decision = json.writeValueAsString(Map.of("decision", "FINAL_APPROVE",
             "reason", "Verified source", "evidenceRefs", java.util.List.of(f.evidence())));
