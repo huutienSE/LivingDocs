@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createIdempotencyKey } from "@/api/client/axiosInstance";
 import { ApiProblemError, describeError } from "@/api/client/problem";
 import {
-  decidePlatformProvisioningRequest, listPlatformProvisioningRequests,
+  decidePlatformProvisioningRequest, listPlatformProvisioningRequests, provisionPlatformTenant,
   type PlatformProvisioningItem, type ProvisioningDecision, type ProvisioningStatus,
 } from "@/api/platformProvisioningApi";
 import { useAuth } from "@/auth/AuthProvider";
@@ -17,20 +17,25 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDateTime, formatStatusLabel, statusTone } from "@/lib/format";
 
-const STATUSES: ProvisioningStatus[] = ["PENDING", "APPROVED", "REJECTED", "PROVISIONED"];
+const STATUSES: ProvisioningStatus[] = ["PENDING", "APPROVED", "REJECTED", "PROVISIONED", "INVALIDATED"];
 
 export function PlatformProvisioningRequestsPage() {
   const { accessContext, refreshAccessContext } = useAuth();
   const queryClient = useQueryClient();
   const scopeKey = ["platformProvisioningQueue", accessContext?.identityId];
-  const canDecide = accessContext?.platformAuthority?.permissions.includes("PLATFORM_PROVISIONING_REQUEST_DECIDE");
+  const permissions = accessContext?.platformAuthority?.permissions ?? [];
+  const canDecide = permissions.includes("PLATFORM_PROVISIONING_REQUEST_DECIDE");
+  const canProvision = permissions.includes("PLATFORM_TENANT_PROVISION")
+    && permissions.includes("PLATFORM_INITIAL_OWNER_ASSIGN");
   const [status, setStatus] = useState<ProvisioningStatus>("PENDING");
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<{ item: PlatformProvisioningItem; decision: ProvisioningDecision }>();
+  const [provisioning, setProvisioning] = useState<PlatformProvisioningItem>();
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null);
+  const provisionAttempt = useRef<{ requestId: string; version: number; key: string } | null>(null);
   const queue = useQuery({
     queryKey: [...scopeKey, status, page],
     queryFn: async ({ signal }) => {
@@ -76,7 +81,44 @@ export function PlatformProvisioningRequestsPage() {
     },
   });
 
+  const provision = useMutation({
+    mutationFn: (item: PlatformProvisioningItem) => {
+      if (provisionAttempt.current?.requestId !== item.requestId || provisionAttempt.current.version !== item.version) {
+        provisionAttempt.current = { requestId: item.requestId, version: item.version, key: createIdempotencyKey() };
+      }
+      return provisionPlatformTenant(item.requestId, item.version, provisionAttempt.current.key);
+    },
+    onMutate: () => { setError(""); setNotice(""); },
+    onSuccess: async ({ tenantName }) => {
+      provisionAttempt.current = null;
+      setProvisioning(undefined);
+      setStatus("PROVISIONED");
+      setPage(0);
+      setNotice(`Tenant ${tenantName} was provisioned.`);
+      await queryClient.invalidateQueries({ queryKey: scopeKey });
+    },
+    onError: async (failure) => {
+      setError(describeError(failure));
+      if (failure instanceof ApiProblemError && failure.status === 409) {
+        provisionAttempt.current = null;
+        setProvisioning(undefined);
+        if (failure.code === "PROVISIONING_REQUEST_APPROVAL_INVALIDATED") {
+          setError("The requester is no longer eligible. The approval has been invalidated.");
+          setStatus("INVALIDATED");
+          setPage(0);
+        }
+        await queryClient.invalidateQueries({ queryKey: scopeKey });
+      }
+      if (failure instanceof ApiProblemError && failure.status === 403) {
+        setProvisioning(undefined);
+        await refreshAccessContext().catch(() => undefined);
+      }
+    },
+  });
+  const busy = decision.isPending || provision.isPending;
+
   function select(item: PlatformProvisioningItem, action: ProvisioningDecision) {
+    setProvisioning(undefined);
     setSelected({ item, decision: action });
     setReason("");
     setError("");
@@ -88,10 +130,11 @@ export function PlatformProvisioningRequestsPage() {
       <h1 className="text-xl font-semibold">Tenant provisioning requests</h1>
       <label className="block w-48 space-y-1">
         <span>Status</span>
-        <Select value={status} disabled={decision.isPending} onChange={(event) => {
+        <Select value={status} disabled={busy} onChange={(event) => {
           setStatus(event.target.value as ProvisioningStatus);
           setPage(0);
           setSelected(undefined);
+          setProvisioning(undefined);
         }}>
           {STATUSES.map((value) => <option key={value} value={value}>{formatStatusLabel(value)}</option>)}
         </Select>
@@ -118,6 +161,26 @@ export function PlatformProvisioningRequestsPage() {
                 <Button disabled={decision.isPending} onClick={() => select(item, "REJECT")}>Reject</Button>
               </div>
             )}
+            {canProvision && item.status === "APPROVED" && (
+              provisioning?.requestId === item.requestId ? (
+                <div className="space-y-2">
+                  <p>Create a Tenant and assign this requester as the Initial Owner?</p>
+                  <div className="flex gap-2">
+                    <Button variant="primary" disabled={busy} onClick={() => provision.mutate(provisioning)}>
+                      Confirm provisioning
+                    </Button>
+                    <Button disabled={busy} onClick={() => setProvisioning(undefined)}>Cancel</Button>
+                  </div>
+                </div>
+              ) : (
+                <Button disabled={busy} onClick={() => {
+                  setSelected(undefined);
+                  setProvisioning(item);
+                  setError("");
+                  setNotice("");
+                }}>Provision Tenant</Button>
+              )
+            )}
             {selected?.item.requestId === item.requestId && (
               <form className="space-y-2" onSubmit={(event) => {
                 event.preventDefault();
@@ -139,13 +202,14 @@ export function PlatformProvisioningRequestsPage() {
           </Card>
         ))}
         <div className="flex items-center gap-3">
-          <Button disabled={page === 0 || decision.isPending} onClick={() => {
+          <Button disabled={page === 0 || busy} onClick={() => {
             setSelected(undefined);
+            setProvisioning(undefined);
             setPage(page - 1);
           }}>Previous</Button>
           <span>Page {page + 1}</span>
-          <Button disabled={(page + 1) * queue.data.size >= queue.data.totalElements || decision.isPending}
-            onClick={() => { setSelected(undefined); setPage(page + 1); }}>Next</Button>
+          <Button disabled={(page + 1) * queue.data.size >= queue.data.totalElements || busy}
+            onClick={() => { setSelected(undefined); setProvisioning(undefined); setPage(page + 1); }}>Next</Button>
         </div>
       </>}
     </section>
