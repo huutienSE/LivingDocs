@@ -14,11 +14,12 @@ import { LoginPage } from "@/features/auth/LoginPage";
 import { RegisterPage } from "@/features/auth/RegisterPage";
 import { LandingPage } from "@/features/landing/LandingPage";
 import { OnboardingPage } from "@/features/onboarding/OnboardingPage";
+import { WorkspaceApprovalsPage } from "@/features/workspace/approvals/WorkspaceApprovalsPage";
 import { WorkspaceDocumentsPage } from "@/features/workspace/documents/WorkspaceDocumentsPage";
+import { GitHubAuthCompletePage } from "@/features/workspace/repositories/GitHubAuthCompletePage";
 import { WorkspaceRepositoriesPage } from "@/features/workspace/repositories/WorkspaceRepositoriesPage";
 import { WorkspaceReviewPage } from "@/features/workspace/review/WorkspaceReviewPage";
 import { WorkspaceOverviewPage } from "@/features/workspace/WorkspaceOverviewPage";
-import { WorkspaceSectionPlaceholder } from "@/features/workspace/WorkspaceSectionPlaceholder";
 import { OnboardingShell } from "@/layouts/OnboardingShell";
 import { TenantOwnerShell } from "@/layouts/TenantOwnerShell";
 import { WorkspaceShell } from "@/layouts/WorkspaceShell";
@@ -36,6 +37,8 @@ export function AppRoutes() {
       </Route>
 
       <Route element={<RequireAuthRoute />}>
+        <Route path="/integrations/github/complete" element={<GitHubAuthCompletePage />} />
+
         <Route element={<OnboardingShell />}>
           <Route path="/onboarding" element={<OnboardingPage />} />
         </Route>
@@ -55,15 +58,7 @@ export function AppRoutes() {
             <Route index element={<WorkspaceOverviewPage />} />
             <Route path="documents" element={<WorkspaceDocumentsPage />} />
             <Route path="review" element={<WorkspaceReviewPage />} />
-            <Route
-              path="approvals"
-              element={
-                <WorkspaceSectionPlaceholder
-                  title="Approvals"
-                  description="Perform final approval and publish verified documentation."
-                />
-              }
-            />
+            <Route path="approvals" element={<WorkspaceApprovalsPage />} />
             <Route path="repositories" element={<WorkspaceRepositoriesPage />} />
           </Route>
         </Route>

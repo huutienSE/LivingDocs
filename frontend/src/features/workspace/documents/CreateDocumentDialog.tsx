@@ -16,11 +16,13 @@ import {
   createDocumentSchema,
   type CreateDocumentFormValues,
 } from "@/features/workspace/documents/schemas";
+import { shortId } from "@/lib/format";
 
 export interface CreateDocumentDialogProps {
   open: boolean;
   workspaceId: string;
   repositoryIds?: string[];
+  repositoryLabels?: Record<string, string>;
   onClose: () => void;
   onCreated: (doc: DocumentCreatedResponse) => void;
 }
@@ -32,6 +34,7 @@ export function CreateDocumentDialog({
   open,
   workspaceId,
   repositoryIds = [],
+  repositoryLabels,
   onClose,
   onCreated,
 }: CreateDocumentDialogProps) {
@@ -143,11 +146,14 @@ export function CreateDocumentDialog({
               className="mb-1.5 font-mono text-xs"
             >
               <option value="">Select a verified repository or enter ID below...</option>
-              {repositoryIds.map((repoId) => (
-                <option key={repoId} value={repoId}>
-                  {repoId}
-                </option>
-              ))}
+              {repositoryIds.map((repoId) => {
+                const label = repositoryLabels?.[repoId];
+                return (
+                  <option key={repoId} value={repoId}>
+                    {label ? `${label} (${shortId(repoId)})` : repoId}
+                  </option>
+                );
+              })}
             </Select>
           ) : null}
           <Input

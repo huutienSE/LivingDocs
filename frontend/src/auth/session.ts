@@ -1,4 +1,5 @@
 import { clearSelfRequestedGrants } from "@/api/client/selfRequestedGrants";
+import { clearPendingGitHubContexts, clearSessionConnections } from "@/api/client/sessionConnections";
 import { clearSessionDocuments } from "@/api/client/sessionDocuments";
 
 export type SessionExpiredListener = () => void;
@@ -94,6 +95,8 @@ export function clearSession(): void {
   accessToken = null;
   clearSelfRequestedGrants();
   clearSessionDocuments();
+  clearSessionConnections();
+  clearPendingGitHubContexts();
 }
 
 /**
