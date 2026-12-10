@@ -46,6 +46,7 @@ const statusLabels: Record<string, string> = {
   CANCELLED: "Cancelled",
   ENDED: "Ended",
   EXPIRED: "Expired",
+  INVALIDATED: "Invalidated",
   PENDING: "Pending",
   PROVISIONED: "Provisioned",
   REJECTED: "Rejected",
@@ -141,6 +142,7 @@ export function statusTone(value: string): "success" | "pending" | "danger" | "n
     case "REVOKED":
     case "REJECTED":
     case "CANCELLED":
+    case "INVALIDATED":
     case "EXPIRED":
     case "NEEDS_REVALIDATION":
     case "RETURN_FOR_REVISION":

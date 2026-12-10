@@ -99,7 +99,7 @@ class GatewayRoutingIntegrationTest {
     }
 
     @Test
-    void routesPlatformQueueAndDecisionsWithJwtAndKeepsProvisionBlocked() {
+    void routesPlatformQueueDecisionsAndProvisioningWithJwt() {
         String queue = "/api/v1/platform/tenant-provisioning-requests";
         String decision = queue + "/22222222-2222-4222-8222-222222222222/decisions";
         client.get().uri(queue).exchange().expectStatus().isUnauthorized();
@@ -110,7 +110,12 @@ class GatewayRoutingIntegrationTest {
         client.post().uri(decision).headers(headers -> headers.setBearerAuth("routing-token"))
                 .header("X-Correlation-ID", "liv191-decision").exchange().expectStatus().isOk()
                 .expectBody(String.class).isEqualTo("S01|POST|" + decision + "|liv191-decision");
-        client.post().uri("/api/v1/platform/tenants").headers(headers -> headers.setBearerAuth("routing-token"))
+        String provision = "/api/v1/platform/tenants";
+        client.post().uri(provision).exchange().expectStatus().isUnauthorized();
+        client.post().uri(provision).headers(headers -> headers.setBearerAuth("routing-token"))
+                .header("X-Correlation-ID", "liv192-provision").exchange().expectStatus().isOk()
+                .expectBody(String.class).isEqualTo("S01|POST|" + provision + "|liv192-provision");
+        client.get().uri(provision).headers(headers -> headers.setBearerAuth("routing-token"))
                 .exchange().expectStatus().isNotFound();
     }
 

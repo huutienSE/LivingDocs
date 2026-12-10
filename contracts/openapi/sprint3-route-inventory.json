@@ -108,6 +108,15 @@
     "gatewayEnabled": true
   },
   {
+    "apiId": "API-015",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/platform/tenants",
+    "business": "Platform Admin tạo Tenant và gán Initial Owner",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
     "apiId": "API-016",
     "service": "S01",
     "method": "GET",

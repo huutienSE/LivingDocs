@@ -14,7 +14,7 @@ public class TenantProvisioningRequestView {
     private final String organizationName;
     @Schema(nullable = true)
     private final String purpose;
-    @Schema(allowableValues = {"PENDING", "APPROVED", "PROVISIONED", "REJECTED"})
+    @Schema(allowableValues = {"PENDING", "APPROVED", "PROVISIONED", "REJECTED", "INVALIDATED"})
     private final String status;
     private final Instant createdAt;
 }

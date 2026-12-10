@@ -800,7 +800,7 @@
       ]
     },
     {
-      "name": "Provisioning remains outside this slice",
+      "name": "Provisioning rejects malformed input",
       "request": {
         "method": "POST",
         "header": [
@@ -825,7 +825,7 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
             ]
           }
         }

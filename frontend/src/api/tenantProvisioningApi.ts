@@ -7,7 +7,7 @@ export interface TenantProvisioningRequestInput {
 
 export interface TenantProvisioningRequest extends TenantProvisioningRequestInput {
   requestId: string;
-  status: "PENDING" | "APPROVED" | "REJECTED" | "PROVISIONED";
+  status: "PENDING" | "APPROVED" | "REJECTED" | "PROVISIONED" | "INVALIDATED";
   createdAt: string;
 }
 

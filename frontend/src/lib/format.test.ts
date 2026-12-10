@@ -7,6 +7,7 @@ describe("provisioning status presentation", () => {
     ["APPROVED", "Approved", "success"],
     ["REJECTED", "Rejected", "danger"],
     ["PROVISIONED", "Provisioned", "success"],
+    ["INVALIDATED", "Invalidated", "danger"],
     ["FUTURE_STATUS", "Unknown", "neutral"],
   ])("labels %s without exposing raw enums", (status, label, tone) => {
     expect(formatStatusLabel(status)).toBe(label);

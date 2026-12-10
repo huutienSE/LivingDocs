@@ -59,6 +59,11 @@ spring:
             predicates:
               - Path=/api/v1/platform/tenant-provisioning-requests/{requestId}/decisions
               - Method=POST
+          - id: s01-post-liv-192-platform-tenant
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/platform/tenants
+              - Method=POST
           - id: s01-get-liv-162-grants
             uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
             predicates:

@@ -17,7 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatDateTime, formatStatusLabel, shortId, statusTone } from "@/lib/format";
 import { ProvisioningRequestDetailPanel } from "./ProvisioningRequestDetailPanel";
 
-const STATUSES: ProvisioningStatus[] = ["PENDING", "APPROVED", "REJECTED", "PROVISIONED"];
+const STATUSES: ProvisioningStatus[] = ["PENDING", "APPROVED", "REJECTED", "PROVISIONED", "INVALIDATED"];
 
 export function PlatformProvisioningRequestsPage() {
   const { accessContext, refreshAccessContext } = useAuth();

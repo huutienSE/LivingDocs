@@ -359,7 +359,7 @@ class PlatformProvisioningRequestIntegrationTest {
         var fresh = new JdbcTemplate(new DriverManagerDataSource(url, DB.getUsername(), DB.getPassword()));
         fresh.execute("CREATE SCHEMA identity AUTHORIZATION ld_s01_migrator");
         fresh.execute("GRANT USAGE ON SCHEMA identity TO ld_s01_app");
-        assertThat(migration(url).load().migrate().migrationsExecuted).isEqualTo(15);
+        assertThat(migration(url).load().migrate().migrationsExecuted).isEqualTo(16);
         assertThat(fresh.queryForObject("""
                 SELECT count(*) FROM pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid
                 WHERE n.nspname='identity' AND c.relname IN
@@ -377,7 +377,7 @@ class PlatformProvisioningRequestIntegrationTest {
                 .andExpect(jsonPath("$.paths['" + ROOT + "/{requestId}/decisions'].post.operationId").value("api014_post"))
                 .andExpect(jsonPath("$.components.schemas.PlatformProvisioningDecisionRequest.properties.reason.minLength").value(8))
                 .andExpect(jsonPath("$.components.schemas.AccessContextResponse.properties.platformAuthority").exists())
-                .andExpect(jsonPath("$.paths['/api/v1/platform/tenants']").doesNotExist());
+                .andExpect(jsonPath("$.paths['/api/v1/platform/tenants'].post.operationId").value("api015_post"));
     }
 
     private static void waitForDecisionLock() throws InterruptedException {
