@@ -11,7 +11,7 @@ export interface TenantProvisioningRequest extends TenantProvisioningRequestInpu
   createdAt: string;
 }
 
-interface TenantProvisioningRequestPage {
+export interface TenantProvisioningRequestPage {
   items: TenantProvisioningRequest[];
   page: number;
   size: number;
