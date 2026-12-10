@@ -44,6 +44,7 @@ public class DocumentApprovalDecisionServiceImpl implements DocumentApprovalDeci
     private final DocumentVersionRepository versions;
     private final ApprovalDecisionRepository decisions;
     private final DocumentAuditRepository audits;
+    private final com.livingdocs.document.repository.DocumentContentRevisionJpaRepository contents;
     private final ManagerDecisionPolicy policy;
     private final ManagerEligibilityGuard eligibilityGuard;
     private final SourceReviewGuard sourceGuard;
@@ -135,12 +136,16 @@ public class DocumentApprovalDecisionServiceImpl implements DocumentApprovalDeci
         if (validation != null) {
             validation.requireMatches(before, Instant.now());
         }
+        UUID contentRevisionId = command.decision() == ManagerDecisionAction.FINAL_APPROVE
+                ? contents.findFirstByTenantIdAndVersionIdOrderByRevisionNoDesc(before.tenantId(), before.id())
+                        .map(com.livingdocs.document.entity.DocumentContentRevisionEntity::getId).orElse(null)
+                : null;
         versions.updateManagerDecision(before, after);
         var result = ManagerDecisionResult.recorded(decision, before);
         var snapshot = snapshots.encode(result);
         decisions.insert(decision, snapshot);
         audits.insert(new ManagerApprovalAudit(UUID.randomUUID(), before, after, actor.identityId(),
-                decision, correlationId, now, validation, authorization));
+                decision, correlationId, now, validation, authorization, contentRevisionId));
         return result;
     }
 

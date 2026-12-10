@@ -7,4 +7,4 @@ import java.util.UUID;
 public record ManagerApprovalAudit(UUID id, DocumentVersion before, DocumentVersion after,
                                    UUID actorId, ManagerDecision decision, String correlationId,
                                    Instant occurredAt, SourceReviewValidation sourceValidation,
-                                   AuthorizationDecision authorization) {}
+                                   AuthorizationDecision authorization, UUID contentRevisionId) {}
