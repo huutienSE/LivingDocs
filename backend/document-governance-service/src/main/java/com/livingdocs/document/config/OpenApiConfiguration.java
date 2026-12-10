@@ -36,12 +36,12 @@ public class OpenApiConfiguration {
             var route = api.getPaths().get("/api/v1/document-versions/{versionId}/publish");
             if (route == null) return;
             var schemas = api.getComponents().getSchemas();
-            var view = schemas.get("PublishedDocumentVersionView");
+            Schema<?> view = schemas.get("PublishedDocumentVersionView");
             allowOnlyNull(view.getProperties().get("reviewStage"));
 
             var response = route.getPost().getResponses().get("200").getContent().get("application/json").getSchema();
             String reference = response.get$ref();
-            var envelope = reference == null ? response : schemas.get(reference.substring(reference.lastIndexOf('/') + 1));
+            Schema<?> envelope = reference == null ? response : schemas.get(reference.substring(reference.lastIndexOf('/') + 1));
             var successCode = new StringSchema();
             successCode.setEnum(List.of(SuccessCode.DOCUMENT_PUBLISHED.getWireCode()));
             envelope.getProperties().put("code", successCode);
