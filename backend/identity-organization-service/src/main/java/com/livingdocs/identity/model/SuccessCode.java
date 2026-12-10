@@ -7,6 +7,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum SuccessCode {
 
+    OAUTH_STARTED("OAUTH_STARTED", "OAuth started"),
+    OAUTH_REAUTHENTICATED("OAUTH_REAUTHENTICATED", "Identity reauthenticated"),
+    OAUTH_LINKED("OAUTH_LINKED", "Provider linked"),
     IDENTITY_REGISTERED("IDENTITY_REGISTERED", "Registration completed"),
     LOGIN_SUCCEEDED("LOGIN_SUCCEEDED", "Login completed"),
     SESSION_REFRESHED("SESSION_REFRESHED", "Session refreshed"),

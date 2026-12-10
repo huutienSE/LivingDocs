@@ -36,6 +36,11 @@ public class GlobalExceptionHandler {
     private static final Pattern SAFE_CORRELATION_ID = Pattern.compile("[A-Za-z0-9._:-]{1,128}");
     private static final MediaType PROBLEM_JSON = MediaType.parseMediaType("application/problem+json");
 
+    @ExceptionHandler(OAuthException.class)
+    public ResponseEntity<ProblemDetail> oauth(OAuthException ex, HttpServletRequest request) {
+        return problem(ex.getStatus(), ex.getCode(), "OAuth rejected", ex.getMessage(), request);
+    }
+
     @ExceptionHandler(InvalidWorkloadException.class)
     public ResponseEntity<ProblemDetail> invalidWorkload(Exception ex, HttpServletRequest request) {
         return problem(HttpStatus.UNAUTHORIZED, "INVALID_WORKLOAD_CREDENTIAL", "Unauthenticated",
