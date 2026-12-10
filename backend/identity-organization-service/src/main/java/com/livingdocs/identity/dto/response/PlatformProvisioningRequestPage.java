@@ -19,7 +19,7 @@ public class PlatformProvisioningRequestPage {
     @Schema(minimum = "0")
     private final long totalElements;
 
-    public enum Status { PENDING, APPROVED, REJECTED, PROVISIONED }
+    public enum Status { PENDING, APPROVED, REJECTED, PROVISIONED, INVALIDATED }
 
     @Getter
     @RequiredArgsConstructor
