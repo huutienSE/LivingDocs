@@ -29,6 +29,7 @@ public class TenantMembershipOperationsImpl implements TenantMembershipOperation
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public UUID add(AddTenantMember command) {
+        checks.lockTenant(command.tenantId());
         checks.activeTenant(command.tenantId());
         checks.activeIdentity(command.identityId());
         require(members.findActive(command.tenantId(), command.identityId()).isEmpty(),
@@ -42,6 +43,7 @@ public class TenantMembershipOperationsImpl implements TenantMembershipOperation
     public UUID assignOwner(AssignTenantOwner command) {
         checks.lockTenant(command.tenantId());
         checks.activeTenant(command.tenantId());
+        checks.activeIdentity(command.identityId());
         TenantMembership member = members.findActive(command.tenantId(), required(command.identityId(), "identityId"))
                 .orElseThrow(() -> new IllegalArgumentException("Active tenant membership required"));
         return roles.saveAndFlush(new TenantRoleAssignment(command.tenantId(), member.getMembershipId(),
@@ -66,7 +68,7 @@ public class TenantMembershipOperationsImpl implements TenantMembershipOperation
                 .anyMatch(role -> "TENANT_OWNER".equals(role.getRoleCode()))) {
 
             // 6. Nếu là Owner, Tenant phải còn ít nhất 1 Owner khác.
-            require(checks.activeOwnerCount(command.tenantId()) > 1, "Cannot revoke last Tenant Owner");
+            require(checks.activeOwnerCount(command.tenantId(), member.getMembershipId()) > 0, "Cannot revoke last Tenant Owner");
         }
         // 7. Chuyển Membership ACTIVE -> REVOKED.
         member.revoke();
@@ -83,7 +85,7 @@ public class TenantMembershipOperationsImpl implements TenantMembershipOperation
                 .orElseThrow(() -> new IllegalArgumentException("Tenant role not found"));
         require(command.tenantId().equals(role.getTenantId()) && "TENANT_OWNER".equals(role.getRoleCode()),
                 "Tenant Owner assignment required");
-        require(checks.activeOwnerCount(command.tenantId()) > 1, "Cannot revoke last Tenant Owner");
+        require(checks.activeOwnerCount(command.tenantId(), role.getTenantMembershipId()) > 0, "Cannot revoke last Tenant Owner");
         role.revoke();
         roles.saveAndFlush(role);
     }
