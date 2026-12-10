@@ -1,0 +1,1672 @@
+{
+  "info": {
+    "name": "LIV-194 Platform Administration",
+    "description": "Run once per private environment against the livingdocs stack. Only test identities are mutated.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Unauthenticated overview",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/overview"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+              "if (pm.response.code !== 401) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login admin",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{adminEmail}}\", \"password\": \"{{adminPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"adminToken\", pm.response.json().data.accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read overview",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/overview"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"S01 counts and no-store\", () => { pm.expect(pm.response.json().data.effectivePlatformAdmins).to.be.at.least(1); pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Register owner",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{ownerEmail}}\", \"password\": \"{{ownerPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"ownerId\", pm.response.json().data.identityId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login owner",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{ownerEmail}}\", \"password\": \"{{ownerPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"ownerToken\", pm.response.json().data.accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Register member",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{memberEmail}}\", \"password\": \"{{memberPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"memberId\", pm.response.json().data.identityId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login member",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{memberEmail}}\", \"password\": \"{{memberPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"memberToken\", pm.response.json().data.accessToken);",
+              "const cookies = pm.response.headers.all().filter(h => h.key.toLowerCase() === 'set-cookie').map(h => h.value);",
+              "const pick = name => cookies.find(value => value.startsWith(name + '=')).split(';')[0].slice(name.length + 1);",
+              "pm.collectionVariables.set(\"memberRefresh\", pick('ld_refresh'));",
+              "pm.collectionVariables.set(\"memberCsrf\", pick('ld_csrf'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Register temporaryAdmin",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{temporaryAdminEmail}}\", \"password\": \"{{temporaryAdminPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"temporaryAdminId\", pm.response.json().data.identityId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login temporaryAdmin",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{temporaryAdminEmail}}\", \"password\": \"{{temporaryAdminPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"temporaryAdminToken\", pm.response.json().data.accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ordinary Identity cannot read audit",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{memberToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/s01/audit-events"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+              "if (pm.response.code !== 403) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"PLATFORM_PERMISSION_REQUIRED\", () => { pm.expect(pm.response.json().code).to.eql('PLATFORM_PERMISSION_REQUIRED'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Requester submits Tenant request",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{submitKey}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/tenant-provisioning-requests",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"organizationName\": \"{{tenantName}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"requestId\", pm.response.json().data.requestId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Approve Tenant request",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{decisionKey}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/tenant-provisioning-requests/{{requestId}}/decisions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"decision\": \"APPROVE\", \"expectedVersion\": 0, \"reason\": \"LIV-194 approved fixture\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Provision Tenant through API-015",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{provisionKey}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/tenants",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"approvedProvisionRequestId\": \"{{requestId}}\", \"expectedVersion\": 1}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"tenantId\", pm.response.json().data.tenantId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "List Tenant in directory",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/tenants?q={{tenantName}}&size=1"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"Fixture listed\", () => { pm.expect(pm.response.json().data.items[0].tenantId).to.eql(pm.collectionVariables.get('tenantId')); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Owner invites member",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/invitations",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{memberEmail}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 202', () => pm.response.to.have.status(202));",
+              "if (pm.response.code !== 202) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Member discovers invitation",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{memberToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/users/me/tenant-invitations"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"invitationId\", pm.response.json().data[0].invitationId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Load current Tenant revision",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/tenants/{{tenantId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"tenantRev\", pm.response.json().data.authzRevision);",
+              "pm.collectionVariables.set(\"initialRev\", pm.response.json().data.authzRevision);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Suspend Tenant",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/tenants/{{tenantId}}/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"SUSPENDED\",\"expectedAuthzRevision\":{{tenantRev}},\"reason\":\"LIV-194 suspend fixture\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"tenantRev\", pm.response.json().data.authzRevision);",
+              "pm.test(\"Suspended and revision bumped once\", () => { pm.expect(pm.response.json().data.status).to.eql('SUSPENDED'); pm.expect(pm.response.json().data.authzRevision).to.eql(Number(pm.collectionVariables.get('initialRev')) + 1); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Stale Tenant mutation conflicts",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/tenants/{{tenantId}}/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"SUSPENDED\",\"expectedAuthzRevision\":{{initialRev}},\"reason\":\"LIV-194 stale fixture\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "if (pm.response.code !== 409) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"STALE_VERSION\", () => { pm.expect(pm.response.json().code).to.eql('STALE_VERSION'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Same-state PUT keeps revision",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/tenants/{{tenantId}}/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"SUSPENDED\",\"expectedAuthzRevision\":{{tenantRev}},\"reason\":\"LIV-194 no-op fixture\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"Same revision\", () => { pm.expect(pm.response.json().data.authzRevision).to.eql(Number(pm.collectionVariables.get('tenantRev'))); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Owner effective authority denied",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/users/me/access-context"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+              "if (pm.response.code !== 403) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"TENANT_INACTIVE\", () => { pm.expect(pm.response.json().code).to.eql('TENANT_INACTIVE'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Suspended Tenant blocks acceptance",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{memberToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/users/me/tenant-invitations/{{invitationId}}/accept"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+              "if (pm.response.code !== 403) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"TENANT_INACTIVE\", () => { pm.expect(pm.response.json().code).to.eql('TENANT_INACTIVE'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reactivate Tenant",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/tenants/{{tenantId}}/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"ACTIVE\",\"expectedAuthzRevision\":{{tenantRev}},\"reason\":\"LIV-194 reactivate fixture\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"tenantRev\", pm.response.json().data.authzRevision);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Owner context restored",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/users/me/access-context"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"Existing Owner\", () => { pm.expect(pm.response.json().data.tenantRoles).to.include('TENANT_OWNER'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Accept invitation after reactivation",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{memberToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/users/me/tenant-invitations/{{invitationId}}/accept"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Directory masks email",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/identities?email={{memberEmail}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"One minimized result\", () => { const items = pm.response.json().data.items; pm.expect(items).to.have.lengthOf(1); pm.expect(items[0]).not.to.have.property('email'); pm.expect(items[0].emailMasked).to.include('***@'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read Identity detail/version",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/identities/{{memberId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"memberVersion\", pm.response.json().data.version);",
+              "pm.test(\"Membership retained\", () => { pm.expect(pm.response.json().data.activeTenantId).to.eql(pm.collectionVariables.get('tenantId')); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Member cannot become Platform Admin",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/identities/{{memberId}}/platform-admin",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"assigned\":true,\"expectedVersion\":{{memberVersion}},\"reason\":\"LIV-194 reject mixed authority\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "if (pm.response.code !== 409) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"PLATFORM_TARGET_INELIGIBLE\", () => { pm.expect(pm.response.json().code).to.eql('PLATFORM_TARGET_INELIGIBLE'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Last Tenant Owner cannot be disabled",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/identities/{{ownerId}}/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\": \"DISABLED\", \"expectedVersion\": 0, \"reason\": \"LIV-194 continuity guard\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "if (pm.response.code !== 409) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"LAST_ELIGIBLE_TENANT_OWNER\", () => { pm.expect(pm.response.json().code).to.eql('LAST_ELIGIBLE_TENANT_OWNER'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Disable ordinary member",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/identities/{{memberId}}/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"DISABLED\",\"expectedVersion\":{{memberVersion}},\"reason\":\"LIV-194 disable test member\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"memberVersion\", pm.response.json().data.version);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Disabled Identity cannot sign in",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{memberEmail}}\", \"password\": \"{{memberPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+              "if (pm.response.code !== 401) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"INVALID_CREDENTIALS\", () => { pm.expect(pm.response.json().code).to.eql('INVALID_CREDENTIALS'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Enable ordinary member",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/identities/{{memberId}}/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"ACTIVE\",\"expectedVersion\":{{memberVersion}},\"reason\":\"LIV-194 enable test member\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Old JWT remains revoked",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{memberToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/users/me/access-context"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+              "if (pm.response.code !== 401) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"ACCESS_TOKEN_REVOKED\", () => { pm.expect(pm.response.json().code).to.eql('ACCESS_TOKEN_REVOKED'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Old refresh remains revoked",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Cookie",
+            "value": "ld_refresh={{memberRefresh}}; ld_csrf={{memberCsrf}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{memberCsrf}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/refresh"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+              "if (pm.response.code !== 401) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"SESSION_INVALID\", () => { pm.expect(pm.response.json().code).to.eql('SESSION_INVALID'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login member",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{memberEmail}}\", \"password\": \"{{memberPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"memberNewToken\", pm.response.json().data.accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "New login can read prior membership",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{memberNewToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/users/me/access-context"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"Same Tenant\", () => { pm.expect(pm.response.json().data.tenantId).to.eql(pm.collectionVariables.get('tenantId')); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Owner prepares invitation for temporary Admin",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/tenants/{{tenantId}}/invitations",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{temporaryAdminEmail}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 202', () => pm.response.to.have.status(202));",
+              "if (pm.response.code !== 202) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Temporary Admin candidate discovers invitation",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{temporaryAdminToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/users/me/tenant-invitations"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"tempInvitation\", pm.response.json().data[0].invitationId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Grant disposable Platform Admin",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/identities/{{temporaryAdminId}}/platform-admin",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"assigned\": true, \"expectedVersion\": 0, \"reason\": \"LIV-194 grant disposable Admin\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"tempVersion\", pm.response.json().data.version);",
+              "pm.collectionVariables.set(\"tempRevision\", pm.response.json().data.platformAuthzRevision);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Grant no-op does not bump revision",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/identities/{{temporaryAdminId}}/platform-admin",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"assigned\":true,\"expectedVersion\":{{tempVersion}},\"reason\":\"LIV-194 no-op assignment\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"Same Platform revision\", () => { pm.expect(pm.response.json().data.platformAuthzRevision).to.eql(Number(pm.collectionVariables.get('tempRevision'))); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Existing JWT sees new Platform permission",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{temporaryAdminToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/overview"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Active Platform Admin cannot accept Tenant membership",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{temporaryAdminToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/users/me/tenant-invitations/{{tempInvitation}}/accept"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "if (pm.response.code !== 409) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"ADMIN_CONFLICT\", () => { pm.expect(pm.response.json().code).to.eql('ADMIN_CONFLICT'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Disposable Admin cannot revoke self",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{temporaryAdminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/identities/{{temporaryAdminId}}/platform-admin",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"assigned\":false,\"expectedVersion\":{{tempVersion}},\"reason\":\"LIV-194 verify self revoke guard\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "if (pm.response.code !== 409) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"PLATFORM_SELF_ACTION_FORBIDDEN\", () => { pm.expect(pm.response.json().code).to.eql('PLATFORM_SELF_ACTION_FORBIDDEN'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Revoke disposable Platform Admin",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/identities/{{temporaryAdminId}}/platform-admin",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"assigned\":false,\"expectedVersion\":{{tempVersion}},\"reason\":\"LIV-194 revoke disposable Admin\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Revoked JWT cannot read Platform overview",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{temporaryAdminToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/overview"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+              "if (pm.response.code !== 403) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"PLATFORM_PERMISSION_REQUIRED\", () => { pm.expect(pm.response.json().code).to.eql('PLATFORM_PERMISSION_REQUIRED'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tenant audit records exactly one suspension",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/s01/audit-events?targetKind=TENANT&targetId={{tenantId}}&action=TENANT_SUSPENDED"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"One suspension audit\", () => { const entries = pm.response.json().data.items; pm.expect(entries).to.have.lengthOf(1); pm.expect(entries[0].correlationId).to.be.a('string'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Platform audit paginates fixture actions",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/s01/audit-events?targetKind=TENANT&targetId={{tenantId}}&size=1"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.collectionVariables.set(\"auditCursor\", pm.response.json().data.nextCursor);",
+              "pm.collectionVariables.set(\"firstAudit\", pm.response.json().data.items[0].auditId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read next audit row",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/s01/audit-events?targetKind=TENANT&targetId={{tenantId}}&size=1&cursor={{auditCursor}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"Distinct next event\", () => { pm.expect(pm.response.json().data.items[0].auditId).not.to.eql(pm.collectionVariables.get('firstAudit')); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Provisioning audit visible in S01",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/platform/s01/audit-events?targetKind=PROVISIONING_REQUEST&targetId={{requestId}}&action=TENANT_PROVISIONED"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code !== 200) { pm.execution.setNextRequest(null); return; }",
+              "pm.test(\"Existing PR3 audit\", () => { pm.expect(pm.response.json().data.items).to.have.lengthOf(1); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

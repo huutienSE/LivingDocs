@@ -5,5 +5,5 @@ import com.livingdocs.identity.dto.response.AuthorizationEvaluationResponse;
 import java.util.UUID;
 
 public interface AuthorizationEvaluationService {
-    AuthorizationEvaluationResponse evaluate(UUID actorId, AuthorizationEvaluationRequest request);
+    AuthorizationEvaluationResponse evaluate(UUID actorId, long authnVersion, AuthorizationEvaluationRequest request);
 }

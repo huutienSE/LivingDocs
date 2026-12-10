@@ -301,7 +301,7 @@ class TenantProvisioningRequestIntegrationTest {
                 .andExpect(jsonPath("$.components.schemas.TenantProvisioningRequestCreate.properties.organizationName.minLength").value(1))
                 .andExpect(jsonPath("$.components.schemas.TenantProvisioningRequestCreate.properties.organizationName.maxLength").value(255))
                 .andExpect(jsonPath("$.components.schemas.TenantProvisioningRequestCreate.additionalProperties").value(false))
-                .andExpect(jsonPath("$.paths['/api/v1/platform/tenants']").doesNotExist());
+                .andExpect(jsonPath("$.paths['/api/v1/platform/tenants'].post.operationId").value("api015_post"));
     }
 
     private Actor register() {

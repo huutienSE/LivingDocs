@@ -69,6 +69,31 @@ describe("OnboardingPage", () => {
     expect(screen.queryByLabelText("Organization name")).not.toBeInTheDocument();
   });
 
+  it("updates the organization status when Refresh finds an approved request", async () => {
+    vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
+    const pending: TenantProvisioningRequest = {
+      requestId: "engineering-request", organizationName: "Engineering", purpose: null,
+      createdAt: "2026-12-10T00:00:00Z", status: "PENDING",
+    };
+    const list = vi.mocked(provisioningApi.listOwnTenantProvisioningRequests);
+    list.mockResolvedValue({ ...emptyRequests, totalElements: 1, items: [pending] });
+
+    const { user } = await signInAsUnassigned();
+    expect(await screen.findByText("Pending", { exact: true })).toBeInTheDocument();
+    expect(screen.getByText("Waiting for invitation")).toBeInTheDocument();
+
+    list.mockResolvedValue({
+      ...emptyRequests, totalElements: 1, items: [{ ...pending, status: "APPROVED" }],
+    });
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+
+    expect(await screen.findByText("Organization setup is pending", { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText("Waiting for invitation")).not.toBeInTheDocument();
+    expect(screen.getByText("Approved. Organization setup is pending.")).toBeInTheDocument();
+    expect(screen.getByText("Approved", { exact: true })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Request an organization" })).not.toBeInTheDocument();
+  });
+
   it("reuses the key on network retry and sends a fresh key after rejection", async () => {
     vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
     const pending: TenantProvisioningRequest = {
@@ -94,6 +119,25 @@ describe("OnboardingPage", () => {
     await user.click(screen.getByRole("button", { name: /refresh/i }));
     await user.click(await screen.findByRole("button", { name: "Request an organization" }));
     expect(submit.mock.calls[2][1]).not.toEqual(submit.mock.calls[1][1]);
+  });
+
+  it("uses the existing session to enter Tenant Owner administration after provisioning", async () => {
+    vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
+    const { user, fetchCtxSpy } = await signInAsUnassigned();
+    await screen.findByText("Pending Invitations");
+    fetchCtxSpy.mockResolvedValue({
+      identityId: "11111111-1111-4111-8111-111111111111",
+      tenantId: "22222222-2222-4222-8222-222222222222",
+      tenantName: "Provisioned organization",
+      authzRevision: 4,
+      evaluatedAt: "2026-12-10T00:00:00Z",
+      tenantRoles: ["TENANT_OWNER"],
+      tenantPermissions: ["TENANT_ADMIN"],
+      workspaceGrants: [],
+    });
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByRole("navigation", { name: "Organization navigation" })).toBeInTheDocument();
+    expect(authApi.loginWithPassword).toHaveBeenCalledTimes(1);
   });
 
   it("displays pending invitations and redirects after accepting an invitation", async () => {

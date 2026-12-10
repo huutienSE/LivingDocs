@@ -16,7 +16,7 @@ interface PlatformProvisioningPage {
   totalElements: number;
 }
 
-interface DecisionView {
+export interface DecisionView {
   requestId: string;
   status: "APPROVED" | "REJECTED";
   version: number;
@@ -37,6 +37,28 @@ export async function decidePlatformProvisioningRequest(requestId: string, decis
   const result = await requestEnvelope<DecisionView>({
     method: "POST", url: `${queueUrl}/${encodeURIComponent(requestId)}/decisions`, idempotencyKey,
     data: { decision, reason, expectedVersion },
+  });
+  return result.data;
+}
+
+interface ProvisionedTenant {
+  approvedProvisionRequestId: string;
+  tenantId: string;
+  tenantName: string;
+  tenantStatus: "ACTIVE";
+  initialOwnerIdentityId: string;
+  initialOwnerMembershipId: string;
+  provisionedAt: string;
+}
+
+export async function provisionPlatformTenant(
+  approvedProvisionRequestId: string, expectedVersion: number, idempotencyKey: string,
+): Promise<ProvisionedTenant> {
+  const result = await requestEnvelope<ProvisionedTenant>({
+    method: "POST",
+    url: "/api/v1/platform/tenants",
+    idempotencyKey,
+    data: { approvedProvisionRequestId, expectedVersion },
   });
   return result.data;
 }

@@ -2,6 +2,9 @@ import { ApiProblemError } from "@/api/client/problem";
 import type { QueryClient } from "@tanstack/react-query";
 
 export const queryKeys = {
+  platformProvisioning: (identityId: string) => ["platform-provisioning", identityId] as const,
+  platformProvisioningPage: (identityId: string, revision: number, status: string, page: number) =>
+    ["platform-provisioning", identityId, revision, status, page, 20] as const,
   ownInvitations: ["tenant-invitations", "own"] as const,
   tenantMembers: (tenantId: string) => ["tenants", tenantId, "members"] as const,
   workspaces: (tenantId: string, page?: number, size?: number) =>

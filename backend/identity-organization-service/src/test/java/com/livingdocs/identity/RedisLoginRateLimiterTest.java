@@ -46,7 +46,7 @@ class RedisLoginRateLimiterTest {
         LoginServiceImpl login = new LoginServiceImpl(repository, encoder, limiter);
 
         assertThat(login.verifyCredentials(" Person@Example.com ", "correct-password"))
-                .isEqualTo(identityId);
+                .isEqualTo(new com.livingdocs.identity.service.LoginService.AuthenticatedIdentity(identityId, 0));
         clearInvocations(encoder);
         assertThatThrownBy(() -> login.verifyCredentials("person@example.com", "wrong-password"))
                 .isInstanceOf(InvalidCredentialsException.class)

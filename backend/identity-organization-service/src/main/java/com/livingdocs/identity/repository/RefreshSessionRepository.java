@@ -9,10 +9,12 @@ public interface RefreshSessionRepository {
     void create(UUID sessionId, UUID identityId, String tokenHash, String csrfHash,
             Instant now, Instant absoluteExpiresAt, Instant idleExpiresAt);
 
-    /** Must be called inside the same transaction as rotate or revoke. */
-    Optional<RefreshSessionRecord> lockByTokenHash(String tokenHash);
+    record LockedSession(RefreshSessionRecord session, Long authnVersion) {}
 
-    boolean isIdentityActive(UUID identityId);
+    /** Locks Identity before the session row, in the same transaction as rotation. */
+    Optional<LockedSession> lockByTokenHash(String tokenHash);
+
+    Long lockActiveIdentity(UUID identityId);
 
     void rotate(UUID sessionId, String oldHash, String newHash, Instant now, Instant idleExpiresAt);
 

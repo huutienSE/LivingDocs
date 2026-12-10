@@ -87,27 +87,12 @@ class AccessContextIntegrationTest {
                                 "PLATFORM_PROVISIONING_REQUEST_DECIDE")))
                 .andExpect(jsonPath("$.data.platformAuthority.authzRevision").isNumber());
 
-        UUID tenant = UUID.randomUUID();
-        admin().update("INSERT INTO identity.tenants(tenant_id, name) VALUES (?, 'Mixed authority')", tenant);
-        admin().update("INSERT INTO identity.tenant_memberships(tenant_id,identity_id) VALUES (?,?)",
-                tenant, platformAdmin);
-        mvc.perform(get("/api/v1/users/me/access-context").header("Authorization", "Bearer " + jwt))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.tenantId").value(tenant.toString()))
-                .andExpect(jsonPath("$.data.tenantPermissions").isEmpty())
-                .andExpect(jsonPath("$.data.platformAuthority.roles[0]").value("PLATFORM_ADMIN"));
-
-        admin().update("UPDATE identity.tenants SET status='SUSPENDED' WHERE tenant_id=?", tenant);
-        mvc.perform(get("/api/v1/users/me/access-context").header("Authorization", "Bearer " + jwt))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.tenantId").value(org.hamcrest.Matchers.nullValue()))
-                .andExpect(jsonPath("$.data.workspaceGrants").isEmpty())
-                .andExpect(jsonPath("$.data.platformAuthority.roles[0]").value("PLATFORM_ADMIN"));
-
         admin().update("""
                 UPDATE identity.platform_role_assignments SET status='REVOKED', ended_at=CURRENT_TIMESTAMP
                 WHERE identity_id=?
                 """, platformAdmin);
         mvc.perform(get("/api/v1/users/me/access-context").header("Authorization", "Bearer " + jwt))
-                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("TENANT_INACTIVE"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.platformAuthority").value(org.hamcrest.Matchers.nullValue()));
     }
 
     @DynamicPropertySource

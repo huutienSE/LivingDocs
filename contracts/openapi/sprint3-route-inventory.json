@@ -108,6 +108,15 @@
     "gatewayEnabled": true
   },
   {
+    "apiId": "API-015",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/platform/tenants",
+    "business": "Platform Admin tạo Tenant và gán Initial Owner",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
     "apiId": "API-016",
     "service": "S01",
     "method": "GET",
@@ -1173,6 +1182,87 @@
     "path": "/api/v1/tenants/{tenantId}/repository-grants",
     "business": "List Tenant Repository Grants for current active Tenant Owner",
     "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-173",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/overview",
+    "business": "Read S01 Platform overview",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-174",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/tenants",
+    "business": "List Platform Tenants",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-175",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/tenants/{tenantId}",
+    "business": "Read a Platform Tenant",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-176",
+    "service": "S01",
+    "method": "PUT",
+    "path": "/api/v1/platform/tenants/{tenantId}/status",
+    "business": "Suspend or reactivate a Tenant",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-177",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/identities",
+    "business": "List Platform Identities",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-178",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/identities/{identityId}",
+    "business": "Read a Platform Identity",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-179",
+    "service": "S01",
+    "method": "PUT",
+    "path": "/api/v1/platform/identities/{identityId}/status",
+    "business": "Disable or enable an Identity",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-180",
+    "service": "S01",
+    "method": "PUT",
+    "path": "/api/v1/platform/identities/{identityId}/platform-admin",
+    "business": "Grant or revoke Platform Admin",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-181",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/s01/audit-events",
+    "business": "List S01 administrative audit events",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   }
 ]

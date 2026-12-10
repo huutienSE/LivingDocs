@@ -167,7 +167,8 @@ def validate_platform_provisioning_contract(inventory):
     by_id = {row['apiId']: row for row in inventory}
     root = '/api/v1/platform/tenant-provisioning-requests'
     for api_id, method, path in (
-            ('API-013', 'get', root), ('API-014', 'post', root + '/{requestId}/decisions')):
+            ('API-013', 'get', root), ('API-014', 'post', root + '/{requestId}/decisions'),
+            ('API-015', 'post', '/api/v1/platform/tenants')):
         operation = spec['paths'][path][method]
         row = by_id[api_id]
         if (operation['x-api-id'] != api_id or operation['security'] != [{'bearerAuth': []}]
@@ -178,8 +179,29 @@ def validate_platform_provisioning_contract(inventory):
     if not any(p['name'] == 'Idempotency-Key' and p['required'] and p['schema']['format'] == 'uuid'
                for p in decision['parameters']) or '409' not in decision['responses']:
         fail('API-014 thiếu Idempotency-Key UUID hoặc conflict contract.')
-    if ('/api/v1/platform/tenants' in spec['paths'] or 'API-015' in by_id):
-        fail('API-015 chưa thuộc phạm vi public.')
+    provision = spec['paths']['/api/v1/platform/tenants']['post']
+    if (not any(p['name'] == 'Idempotency-Key' and p['required'] and p['schema']['format'] == 'uuid'
+                for p in provision['parameters'])
+            or not {'200', '201', '409'}.issubset(provision['responses'])):
+        fail('API-015 thiếu Idempotency-Key hoặc provisioning outcome contract.')
+    status_filter = next(p for p in spec['paths'][root]['get']['parameters'] if p['name'] == 'status')
+    if 'INVALIDATED' not in status_filter['schema']['enum']:
+        fail('API-013 thiếu bộ lọc INVALIDATED.')
+
+def validate_platform_administration_contract(inventory):
+    spec = read_yaml(SPECS / 's01-identity.yaml')
+    rows = {row['apiId']: row for row in inventory}
+    for number in range(173, 182):
+        api_id = f'API-{number}'
+        row = rows[api_id]
+        operation = spec['paths'][row['path']][row['method'].lower()]
+        if (row['service'] != 'S01' or row['state'] != 'IMPLEMENTED' or not row['gatewayEnabled']
+                or operation['x-api-id'] != api_id or not operation.get('x-platform-permission')
+                or operation['security'] != [{'bearerAuth': []}]
+                or operation['responses']['200']['headers']['Cache-Control']['schema']['enum'] != ['no-store']):
+            fail(f'{api_id} platform contract or exposure mismatch.')
+        if row['method'] == 'PUT' and ('requestBody' not in operation or '409' not in operation['responses']):
+            fail(f'{api_id} missing lifecycle request or conflict contract.')
 
 def main():
     inventory = json.loads(INVENTORY.read_text(encoding='utf-8'))
@@ -263,6 +285,7 @@ def main():
     validate_login_contract(inventory)
     validate_access_context_contract(inventory)
     validate_platform_provisioning_contract(inventory)
+    validate_platform_administration_contract(inventory)
     # Static contract checks; real domain E2E is tracked separately.
     cors_source = (ROOT / 'infrastructure/api-gateway/src/main/java/com/livingdocs/gateway/config/GatewayCorsConfig.java').read_text(encoding='utf-8')
     for required in ('"If-Match"', '"Idempotency-Key"', '"ETag"', 'cors.setAllowCredentials(false)'):

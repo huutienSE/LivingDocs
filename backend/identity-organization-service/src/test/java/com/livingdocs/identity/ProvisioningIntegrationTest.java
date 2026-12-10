@@ -162,8 +162,23 @@ class ProvisioningIntegrationTest {
                 SET status='ACTIVE', ended_at=NULL WHERE identity_id=?
                 """, operator);
 
-        // Platform authority cannot administer the new tenant without a separate
-        // Tenant Owner assignment. A test fixture grants that assignment explicitly.
+        UUID ineligibleTenant = UUID.randomUUID();
+        ProvisioningManifest ineligibleOwner = manifest("CREATE_TENANT", ineligibleTenant, operator);
+        ineligibleOwner.setIdentityId(operator);
+        ineligibleOwner.setRoleCode("TENANT_OWNER");
+        ineligibleOwner.setName("Active Platform Admin cannot join a Tenant");
+        assertThatThrownBy(() -> provisioning.apply(ineligibleOwner, digest('9')))
+                .isInstanceOf(RuntimeException.class)
+                .hasRootCauseInstanceOf(org.postgresql.util.PSQLException.class)
+                .rootCause().satisfies(cause -> assertThat(((java.sql.SQLException) cause).getSQLState())
+                        .isEqualTo("P1947"));
+        assertThat(admin.queryForObject("SELECT count(*) FROM identity.tenants WHERE tenant_id=?",
+                Integer.class, ineligibleTenant)).isZero();
+        assertThat(admin.queryForObject("SELECT count(*) FROM identity.provisioning_operations WHERE operation_id=?",
+                Integer.class, ineligibleOwner.getOperationId())).isZero();
+
+        // Platform authority alone cannot administer the Tenant.
+
         ProvisioningManifest denied = manifest("CREATE_WORKSPACE", tenant, operator);
         denied.setWorkspaceId(UUID.randomUUID());
         denied.setName("Denied");
@@ -171,6 +186,11 @@ class ProvisioningIntegrationTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(admin.queryForObject("SELECT count(*) FROM identity.provisioning_operations WHERE operation_id=?",
                 Integer.class, denied.getOperationId())).isZero();
+        // Keep the named DB operator mapping, then move the Identity into Tenant authority.
+        admin.update("""
+                UPDATE identity.platform_role_assignments SET status='REVOKED',ended_at=now()
+                WHERE identity_id=? AND status='ACTIVE'
+                """, operator);
         UUID operatorMember = UUID.randomUUID();
         admin.update("INSERT INTO identity.tenant_memberships(membership_id,tenant_id,identity_id) VALUES (?,?,?)",
                 operatorMember, tenant, operator);
