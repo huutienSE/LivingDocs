@@ -51,16 +51,69 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
             requireApproved(initial, expectedRevision);
             return requireApproval(initial);
         });
-        var source = sources.requireCurrent(initial, correlation);
+        String approvedGeneration = approvedGeneration(initial, approved);
+        SourceReviewValidation source = validateSource(initial, correlation);
         return new TransactionTemplate(transactions).execute(tx -> {
             versions.setTenant(actor.tenantId());
             var before = visible(versionId, actor, true);
             requireFreshAuthorization(before, authorization);
             if (!before.equals(initial)) throw new ReviewRevisionConflictException();
-            source.requireMatches(before, Instant.now());
             if (!approved.equals(requireApproval(before))) throw invalidApproval();
-            return record(before, actor.identityId(), key, correlation, authorization, source, approved);
+            var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+            if (source == null) {
+                return recordStale(before, actor.identityId(), key, correlation, authorization, approved, now);
+            }
+            requireCurrent(before, source, approvedGeneration, Instant.now());
+            return record(before, actor.identityId(), key, correlation, authorization, source, approved, now);
         });
+    }
+
+    private String approvedGeneration(DocumentVersion version, ApprovalProof approval) {
+        if (version.sourceSha() == null || version.sourceTargetKind() == null || version.sourceTargetRef() == null
+                || version.sourceConfigRevision() == null || approval.sourceReceipt() == null) {
+            throw new SourceEvidenceInsufficientException();
+        }
+        try {
+            var receipt = json.readTree(approval.sourceReceipt());
+            String generation = receipt.path("sourceRevision").asString();
+            if (!generation.matches("[1-9][0-9]{0,18}")
+                    || receipt.path("validationId").asString().isBlank()
+                    || !version.id().toString().equals(receipt.path("versionId").asString())
+                    || !version.tenantId().toString().equals(receipt.path("tenantId").asString())
+                    || !version.workspaceId().toString().equals(receipt.path("workspaceId").asString())
+                    || !version.repositoryConnectionId().toString().equals(receipt.path("repositoryConnectionId").asString())
+                    || receipt.path("versionRevision").asLong(-1) != version.revision() - 1
+                    || !version.sourceSha().equalsIgnoreCase(receipt.path("validatedHeadSha").asString())
+                    || !version.sourceTargetKind().equals(receipt.path("targetKind").asString())
+                    || !version.sourceTargetRef().equals(receipt.path("targetRef").asString())
+                    || !version.sourceConfigRevision().equals(receipt.path("configRevision").asString())) {
+                throw new SourceEvidenceInsufficientException();
+            }
+            return generation;
+        } catch (tools.jackson.core.JacksonException error) {
+            throw new SourceEvidenceInsufficientException();
+        }
+    }
+
+    /** A null result is reserved for an authenticated upstream STALE_SHA response. */
+    private SourceReviewValidation validateSource(DocumentVersion version, String correlation) {
+        try {
+            return sources.requireCurrent(version, correlation);
+        } catch (SourceChangedException changed) {
+            if (changed.confirmsStaleSha()) return null;
+            throw changed;
+        }
+    }
+
+    private void requireCurrent(DocumentVersion version, SourceReviewValidation source, String generation, Instant now) {
+        source.requireMatches(version, now);
+        if (!version.sourceTargetKind().equals(source.targetKind()) || !version.sourceTargetRef().equals(source.targetRef())
+                || !version.sourceConfigRevision().equals(source.configRevision())
+                || source.sourceRevision() == null || !source.sourceRevision().matches("[1-9][0-9]{0,18}")
+                || source.expiresAt().isAfter(source.checkedAt().plusSeconds(30))) {
+            throw SourceReviewValidation.unavailable();
+        }
+        if (!generation.equals(source.sourceRevision())) throw new SourceChangedException();
     }
 
     private DocumentVersion visible(UUID id, S01AccessContext actor, boolean lock) {
@@ -107,10 +160,27 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
         }
     }
 
-    private Outcome record(DocumentVersion before, UUID actor, String key, String correlation,
-                           AuthorizationDecision authorization, SourceReviewValidation source, ApprovalProof approval) {
-        var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        long revision = writes.transition(before, DocumentState.PUBLISHED, now);
+    private Outcome recordStale(DocumentVersion before, UUID actor, String key, String correlation,
+                                AuthorizationDecision authorization, ApprovalProof approval, Instant now) {
+        long revision = writes.transition(before, DocumentState.NEEDS_REVALIDATION, null);
+        var metadata = auditMetadata(before, revision, correlation, authorization, approval);
+        metadata.put("priorCheckpoint", "APPROVED");
+        metadata.put("reason", "STALE_SHA");
+        writes.audit(before, DocumentState.NEEDS_REVALIDATION, actor, "PUBLISH_SOURCE_STALE", now,
+                json.writeValueAsString(metadata));
+        var code = ReviewErrorCode.SOURCE_CHANGED_REVALIDATION_REQUIRED;
+        var problem = json.createObjectNode()
+                .put("type", "urn:livingdocs:problem:source-changed-revalidation-required")
+                .put("title", code.getStatus().getReasonPhrase()).put("status", code.getStatus().value())
+                .put("detail", "The bound source changed and requires revalidation.")
+                .put("instance", "urn:uuid:" + UUID.randomUUID()).put("code", code.getWireCode())
+                .put("correlationId", correlation);
+        var receipt = writes.save(before, actor, key, before.revision(), 409, json.writeValueAsString(problem));
+        return new Outcome(receipt.status(), null, receipt.response());
+    }
+
+    private static LinkedHashMap<String, Object> auditMetadata(DocumentVersion before, long revision,
+            String correlation, AuthorizationDecision authorization, ApprovalProof approval) {
         var metadata = new LinkedHashMap<String, Object>();
         metadata.put("previousRevision", before.revision());
         metadata.put("newRevision", revision);
@@ -118,6 +188,17 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
         metadata.put("authorization", authorization);
         metadata.put("approvalDecisionId", approval.decisionId());
         metadata.put("contentRevisionId", approval.contentRevisionId());
+        metadata.put("targetKind", before.sourceTargetKind());
+        metadata.put("targetRef", before.sourceTargetRef());
+        metadata.put("configRevision", before.sourceConfigRevision());
+        return metadata;
+    }
+
+    private Outcome record(DocumentVersion before, UUID actor, String key, String correlation,
+                           AuthorizationDecision authorization, SourceReviewValidation source,
+                           ApprovalProof approval, Instant now) {
+        long revision = writes.transition(before, DocumentState.PUBLISHED, now);
+        var metadata = auditMetadata(before, revision, correlation, authorization, approval);
         metadata.put("sourceValidation", source);
         writes.audit(before, DocumentState.PUBLISHED, actor, "DOCUMENT_PUBLISHED", now, json.writeValueAsString(metadata));
         var binding = new ReviewResponse.SourceBinding(before.repositoryConnectionId(), before.sourceTargetKind(),
