@@ -545,6 +545,73 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UserProfilePatch'
+  /api/v1/tenant-provisioning-requests:
+    post:
+      tags: [S01 Public]
+      operationId: api011_post
+      x-api-id: API-011
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      summary: Submit a Tenant Provisioning Request
+      description: 'LIV-190. Creates a PENDING request for the active JWT subject without an active Tenant Membership. One PENDING or APPROVED request per Identity. Replay with the same key and normalized body returns the current representation.'
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TenantProvisioningRequestCreate'}
+            example: {organizationName: LivingDocs Flow 1 Acceptance, purpose: Technical documentation}
+      responses:
+        '201':
+          description: Request created
+          headers: {Cache-Control: {schema: {type: string, enum: [no-store]}}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TenantProvisioningSubmissionApiResponse'}
+        '200':
+          description: Idempotent replay returns the same ID and current status
+          headers: {Cache-Control: {schema: {type: string, enum: [no-store]}}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TenantProvisioningSubmissionApiResponse'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/IdentityInactive'}
+        '409':
+          description: 'IDEMPOTENCY_CONFLICT, TENANT_PROVISIONING_REQUEST_ALREADY_OPEN or ACTIVE_TENANT_MEMBERSHIP_EXISTS'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '415':
+          description: Unsupported request content type
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /api/v1/tenant-provisioning-requests/me:
+    get:
+      tags: [S01 Public]
+      operationId: api012_get
+      x-api-id: API-012
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      summary: List the signed-in Identity's Tenant Provisioning Requests
+      description: 'LIV-190. Requester-only list, also available after joining a Tenant. Order by createdAt descending, then requestId descending.'
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: page, in: query, schema: {type: integer, format: int32, minimum: 0, default: 0}}
+        - {name: size, in: query, schema: {type: integer, format: int32, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200':
+          description: Page of own requests
+          headers: {Cache-Control: {schema: {type: string, enum: [no-store]}}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TenantProvisioningRequestsApiResponse'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/IdentityInactive'}
   /api/v1/tenants/current:
     get:
       tags:
@@ -1398,7 +1465,7 @@ components:
           schema: {$ref: '#/components/schemas/Problem'}
           example: {type: 'about:blank', title: Forbidden, status: 403, detail: Current authority is unavailable for this identity, instance: 'urn:uuid:44444444-4444-4444-8444-444444444444', code: TENANT_OWNER_REQUIRED, correlationId: example-correlation-id}
     IdentityInactive:
-      description: Inactive Identity cannot read its Invitations.
+      description: Inactive Identity cannot use this operation.
       content:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
@@ -1643,6 +1710,54 @@ components:
       summary: GET after revoke has its own success code and cannot authorize
       value: {code: REPOSITORY_GRANT_LOADED, message: Repository grant loaded, data: *revokedGrantData}
   schemas:
+    TenantProvisioningRequestCreate:
+      type: object
+      additionalProperties: false
+      required: [organizationName]
+      properties:
+        organizationName:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Nonblank after stripping leading and trailing whitespace.
+        purpose:
+          type: string
+          maxLength: 500
+          nullable: true
+          description: Stripped before validation. Blank values are stored as null.
+    TenantProvisioningRequestView:
+      type: object
+      required: [requestId, organizationName, purpose, status, createdAt]
+      properties:
+        requestId: {type: string, format: uuid}
+        organizationName: {type: string}
+        purpose: {type: string, nullable: true}
+        status: {type: string, enum: [PENDING, APPROVED, PROVISIONED, REJECTED]}
+        createdAt: {type: string, format: date-time}
+    TenantProvisioningRequestPage:
+      type: object
+      required: [items, page, size, totalElements]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/TenantProvisioningRequestView'}
+        page: {type: integer, format: int32, minimum: 0}
+        size: {type: integer, format: int32, minimum: 1, maximum: 100}
+        totalElements: {type: integer, format: int64, minimum: 0}
+    TenantProvisioningSubmissionApiResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [TENANT_PROVISIONING_REQUEST_CREATED]}
+        message: {type: string}
+        data: {$ref: '#/components/schemas/TenantProvisioningRequestView'}
+    TenantProvisioningRequestsApiResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [TENANT_PROVISIONING_REQUESTS_LOADED]}
+        message: {type: string}
+        data: {$ref: '#/components/schemas/TenantProvisioningRequestPage'}
     InviteTenantMemberRequest:
       type: object
       additionalProperties: false

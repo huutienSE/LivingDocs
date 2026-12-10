@@ -39,6 +39,16 @@ spring:
             predicates:
               - Path=/api/v1/users/me/access-context
               - Method=GET
+          - id: s01-post-liv-190-provisioning-request
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/tenant-provisioning-requests
+              - Method=POST
+          - id: s01-get-liv-190-own-provisioning-requests
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/tenant-provisioning-requests/me
+              - Method=GET
           - id: s01-get-liv-162-grants
             uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
             predicates:
