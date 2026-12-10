@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as authApi from "@/api/authApi";
+import * as platformApi from "@/api/platformProvisioningApi";
 import * as repositoryGrantApi from "@/api/repositoryGrantApi";
 import type { AccessContext } from "@/api/authApi";
 import * as tenantAdminApi from "@/api/tenantAdminApi";
@@ -37,6 +38,41 @@ describe("3-Shell routing from AccessContext", () => {
     clearSession();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("lands a Platform-only Identity on the Platform queue", async () => {
+    vi.spyOn(authApi, "loginWithPassword").mockResolvedValue({
+      accessToken: "jwt-platform", tokenType: "Bearer", expiresIn: 900,
+    });
+    vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue({
+      identityId: "platform", tenantId: null, authzRevision: 0, evaluatedAt: "2026-12-10T00:00:00Z",
+      tenantRoles: [], tenantPermissions: [], workspaceGrants: [],
+      platformAuthority: { roles: ["PLATFORM_ADMIN"], permissions: ["PLATFORM_PROVISIONING_REQUEST_READ"], authzRevision: 2 },
+    });
+    vi.spyOn(platformApi, "listPlatformProvisioningRequests")
+      .mockResolvedValue({ items: [], page: 0, size: 20, totalElements: 0 });
+    renderApp();
+    await submitLoginForm();
+    expect(await screen.findByRole("heading", { name: "Tenant provisioning requests" })).toBeInTheDocument();
+    expect(screen.getByText("Platform Admin")).toBeInTheDocument();
+  });
+
+  it("preserves the Tenant Owner landing for mixed authority and exposes the Platform entry", async () => {
+    vi.spyOn(authApi, "loginWithPassword").mockResolvedValue({
+      accessToken: "jwt-mixed", tokenType: "Bearer", expiresIn: 900,
+    });
+    vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue({
+      identityId: "mixed", tenantId: "tenant", authzRevision: 1, evaluatedAt: "2026-12-10T00:00:00Z",
+      tenantRoles: ["TENANT_OWNER"], tenantPermissions: ["TENANT_ADMIN"], workspaceGrants: [],
+      platformAuthority: { roles: ["PLATFORM_ADMIN"], permissions: ["PLATFORM_PROVISIONING_REQUEST_READ"], authzRevision: 2 },
+    });
+    vi.spyOn(repositoryGrantApi, "listOwnerRepositoryGrants")
+      .mockResolvedValue({ items: [], page: 0, size: 20, totalCount: 0 });
+    renderApp();
+    await submitLoginForm();
+    expect(await screen.findByRole("link", { name: "Platform Admin" }))
+      .toHaveAttribute("href", "/platform/provisioning-requests");
+    expect(screen.getByRole("navigation", { name: "Organization navigation" })).toBeInTheDocument();
   });
 
   it("enables Try again when Retry-After elapses", async () => {
