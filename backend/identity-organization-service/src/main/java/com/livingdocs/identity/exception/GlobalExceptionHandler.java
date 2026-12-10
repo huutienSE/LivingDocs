@@ -5,6 +5,7 @@ import com.livingdocs.identity.security.WorkloadCredentialRegistry.InvalidWorklo
 import com.livingdocs.identity.security.WorkloadCredentialRegistry.RegistryUnavailableException;
 import com.livingdocs.identity.service.impl.ServiceTokenServiceImpl.WorkloadScopeException;
 import com.livingdocs.identity.service.RepositoryBindingClient;
+import com.livingdocs.identity.service.PlatformProvisioningRequestService.DecisionFailure;
 import com.livingdocs.identity.service.TenantProvisioningRequestService.Conflict;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -85,6 +86,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Conflict.class)
     public ResponseEntity<ProblemDetail> provisioningRequestConflict(Conflict ex, HttpServletRequest request) {
         return problem(HttpStatus.CONFLICT, ex.code(), "Conflict", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(DecisionFailure.class)
+    public ResponseEntity<ProblemDetail> platformDecision(DecisionFailure ex, HttpServletRequest request) {
+        String title = ex.getStatus() == HttpStatus.NOT_FOUND ? "Not found" : "Conflict";
+        return problem(ex.getStatus(), ex.getCode(), title, ex.getMessage(), request);
     }
 
     @ExceptionHandler(AdminConflictException.class)
@@ -187,18 +194,27 @@ public class GlobalExceptionHandler {
         body.setInstance(URI.create("urn:uuid:" + UUID.randomUUID()));
         body.setProperty("code", code);
 
-        String incoming = request.getHeader("X-Correlation-ID");
-        String correlationId = incoming != null && SAFE_CORRELATION_ID.matcher(incoming).matches()
-                ? incoming : UUID.randomUUID().toString();
+        String correlationId = correlationId(request);
         body.setProperty("correlationId", correlationId);
 
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(status).contentType(PROBLEM_JSON)
                 .header("X-Correlation-ID", correlationId);
         if (request.getRequestURI().startsWith("/api/v1/auth/")
                 || request.getRequestURI().startsWith("/internal/v1/")
-                || request.getRequestURI().startsWith("/api/v1/tenant-provisioning-requests")) {
+                || request.getRequestURI().startsWith("/api/v1/tenant-provisioning-requests")
+                || request.getRequestURI().startsWith("/api/v1/platform/tenant-provisioning-requests")) {
             builder.header("Cache-Control", "no-store");
         }
         return builder.body(body);
+    }
+
+    public static String correlationId(HttpServletRequest request) {
+        String attribute = GlobalExceptionHandler.class.getName() + ".correlationId";
+        if (request.getAttribute(attribute) instanceof String saved) return saved;
+        String incoming = request.getHeader("X-Correlation-ID");
+        String id = incoming != null && SAFE_CORRELATION_ID.matcher(incoming).matches()
+                ? incoming : UUID.randomUUID().toString();
+        request.setAttribute(attribute, id);
+        return id;
     }
 }
