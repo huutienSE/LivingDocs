@@ -1,11 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as authApi from "@/api/authApi";
 import type { AccessContext } from "@/api/authApi";
 import { ApiProblemError } from "@/api/client/problem";
 import * as tenantAdminApi from "@/api/tenantAdminApi";
+import * as provisioningApi from "@/api/tenantProvisioningApi";
+import type { TenantProvisioningRequest } from "@/api/tenantProvisioningApi";
 import * as workspaceAdminApi from "@/api/workspaceAdminApi";
 import { AppProviders } from "@/app/App";
 import { AppRoutes } from "@/app/router";
@@ -48,7 +50,12 @@ async function signInAsUnassigned() {
   return { user, fetchCtxSpy };
 }
 
-describe("OnboardingPage pending invitations", () => {
+const emptyRequests = { items: [], page: 0, size: 20, totalElements: 0 };
+
+describe("OnboardingPage", () => {
+  beforeEach(() => {
+    vi.spyOn(provisioningApi, "listOwnTenantProvisioningRequests").mockResolvedValue(emptyRequests);
+  });
   afterEach(() => {
     clearSession();
     vi.restoreAllMocks();
@@ -125,4 +132,58 @@ describe("OnboardingPage pending invitations", () => {
       await screen.findByText("This invitation is no longer active or has expired."),
     ).toBeInTheDocument();
   });
+
+  it("submits a request, reuses its key after a network failure, and shows PENDING after readback", async () => {
+    vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
+    const own = vi.mocked(provisioningApi.listOwnTenantProvisioningRequests);
+    const request: TenantProvisioningRequest = {
+      requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      organizationName: "Engineering",
+      purpose: "Documentation",
+      status: "PENDING",
+      createdAt: "2026-12-10T00:00:00Z",
+    };
+    const submit = vi.spyOn(provisioningApi, "submitTenantProvisioningRequest")
+      .mockRejectedValueOnce(new ApiProblemError({ status: 0, code: "NETWORK_ERROR", detail: "Connection interrupted" }))
+      .mockImplementationOnce(async () => {
+        own.mockResolvedValue({ ...emptyRequests, items: [request], totalElements: 1 });
+        return request;
+      });
+    const { user } = await signInAsUnassigned();
+
+    await user.type(await screen.findByLabelText("Organization name"), " Engineering ");
+    await user.type(screen.getByLabelText("Purpose (optional)"), " Documentation ");
+    await user.click(screen.getByRole("button", { name: "Request an organization" }));
+    await screen.findByText("Unable to connect to the server. Please try again.");
+    await user.click(screen.getByRole("button", { name: "Request an organization" }));
+
+    expect(await screen.findByText("Engineering")).toBeInTheDocument();
+    expect(screen.getByText("Pending", { exact: true })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Request an organization" })).not.toBeInTheDocument();
+    expect(submit.mock.calls[0]).toEqual([{ organizationName: "Engineering", purpose: "Documentation" }, expect.any(String)]);
+    expect(submit.mock.calls[1]).toEqual(submit.mock.calls[0]);
+  });
+
+  it("reloads its list after a concurrent open request conflict", async () => {
+    vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
+    const own = vi.mocked(provisioningApi.listOwnTenantProvisioningRequests);
+    vi.spyOn(provisioningApi, "submitTenantProvisioningRequest").mockImplementation(async () => {
+      own.mockResolvedValue({ ...emptyRequests, totalElements: 1, items: [{
+        requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        organizationName: "Existing organization",
+        purpose: null,
+        status: "APPROVED",
+        createdAt: "2026-12-10T00:00:00Z",
+      }] });
+      throw new ApiProblemError({ status: 409, code: "TENANT_PROVISIONING_REQUEST_ALREADY_OPEN" });
+    });
+    const { user } = await signInAsUnassigned();
+
+    await user.type(await screen.findByLabelText("Organization name"), "Engineering");
+    await user.click(screen.getByRole("button", { name: "Request an organization" }));
+
+    expect(await screen.findByText("Existing organization")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Request an organization" })).not.toBeInTheDocument();
+  });
+
 });
