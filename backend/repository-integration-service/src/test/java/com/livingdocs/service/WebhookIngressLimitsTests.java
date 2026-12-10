@@ -104,7 +104,7 @@ class WebhookIngressLimitsTests {
         var limits=new WebhookIngressProperties(null,null,null,Duration.ofMillis(100));
         InputStream body=new FilterInputStream(new ByteArrayInputStream(raw)) {
             boolean first=true;
-            @Override public synchronized int read(byte[] bytes,int off,int len) {
+            @Override public synchronized int read(byte[] bytes,int off,int len) throws IOException {
                 if(first){nanos.addAndGet(Duration.ofMillis(40).toNanos());first=false;}
                 return in.read(bytes,off,len);
             }
