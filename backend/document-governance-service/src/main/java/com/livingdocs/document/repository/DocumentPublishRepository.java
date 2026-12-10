@@ -6,6 +6,7 @@ import com.livingdocs.document.model.DocumentState;
 import com.livingdocs.document.model.DocumentVersion;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -89,15 +90,15 @@ public class DocumentPublishRepository {
     }
 
     public Optional<Receipt> receipt(DocumentVersion version, UUID actor, String key) {
-        return entities.createNativeQuery("""
+        List<?> rows = entities.createNativeQuery("""
                 SELECT expected_revision, result_status, cast(response as text)
                 FROM document.publish_receipts
                 WHERE tenant_id=:tenant AND workspace_id=:workspace AND document_version_id=:version
                   AND actor_id=:actor AND idempotency_key=:key
                 """, Object[].class).setParameter("tenant", version.tenantId())
                 .setParameter("workspace", version.workspaceId()).setParameter("version", version.id())
-                .setParameter("actor", actor).setParameter("key", key).getResultList().stream().findFirst()
-                .map(Object[].class::cast)
+                .setParameter("actor", actor).setParameter("key", key).getResultList();
+        return rows.stream().findFirst().map(Object[].class::cast)
                 .map(row -> new Receipt(((Number) row[0]).longValue(), ((Number) row[1]).intValue(), (String) row[2]));
     }
 
