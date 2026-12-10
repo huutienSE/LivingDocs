@@ -3,7 +3,7 @@ package com.livingdocs.document.controller;
 import com.livingdocs.document.config.RequestCorrelationFilter;
 import com.livingdocs.document.dto.request.PublishRequest;
 import com.livingdocs.document.dto.response.PublishedDocumentVersionView;
-import com.livingdocs.document.dto.response.ReviewProblem;
+import com.livingdocs.document.dto.response.PublishProblem;
 import com.livingdocs.document.service.DocumentPublishService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -48,40 +48,40 @@ public class DocumentPublishController {
                             schema = @Schema(implementation = PublishApiResponse.class))),
             @ApiResponse(responseCode = "400", description = "Invalid request or ETag",
                     content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ReviewProblem.class))),
+                            schema = @Schema(implementation = PublishProblem.class))),
             @ApiResponse(responseCode = "401", description = "Unauthenticated",
                     content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ReviewProblem.class))),
+                            schema = @Schema(implementation = PublishProblem.class))),
             @ApiResponse(responseCode = "403", description = "Publish permission is required",
                     content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ReviewProblem.class))),
+                            schema = @Schema(implementation = PublishProblem.class))),
             @ApiResponse(responseCode = "404", description = "Version is not visible",
                     content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ReviewProblem.class))),
+                            schema = @Schema(implementation = PublishProblem.class))),
             @ApiResponse(responseCode = "406", description = "Unsupported response media type",
                     content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ReviewProblem.class))),
+                            schema = @Schema(implementation = PublishProblem.class))),
             @ApiResponse(responseCode = "409", description = "State, source or idempotency conflict",
                     content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ReviewProblem.class))),
+                            schema = @Schema(implementation = PublishProblem.class))),
             @ApiResponse(responseCode = "412", description = "Version revision conflict",
                     content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ReviewProblem.class))),
+                            schema = @Schema(implementation = PublishProblem.class))),
             @ApiResponse(responseCode = "415", description = "Unsupported request media type",
                     content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ReviewProblem.class))),
+                            schema = @Schema(implementation = PublishProblem.class))),
             @ApiResponse(responseCode = "422", description = "Insufficient persisted source evidence",
                     content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ReviewProblem.class))),
+                            schema = @Schema(implementation = PublishProblem.class))),
             @ApiResponse(responseCode = "428", description = "If-Match is required",
                     content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ReviewProblem.class))),
+                            schema = @Schema(implementation = PublishProblem.class))),
             @ApiResponse(responseCode = "500", description = "Persistence failure",
                     content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ReviewProblem.class))),
+                            schema = @Schema(implementation = PublishProblem.class))),
             @ApiResponse(responseCode = "503", description = "Authorization, source validation or write lock unavailable",
                     content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ReviewProblem.class)))
+                            schema = @Schema(implementation = PublishProblem.class)))
     })
     @PostMapping(path = "/api/v1/document-versions/{versionId}/publish", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
