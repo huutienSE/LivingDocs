@@ -83,6 +83,22 @@ class DocumentPublishApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
+    void confirmedStaleShaRecordsRevalidationOnceAndReplaysTheConflict() throws Exception {
+        var f = approved();
+        source.overrides.put(f.version(), version -> {
+            throw new com.livingdocs.document.exception.SourceChangedException(true);
+        });
+        var request = publish(f, "stale", etag(f, 1), "{}");
+        var blocked = send(request);
+        problem(blocked, 409, "SOURCE_CHANGED_REVALIDATION_REQUIRED");
+        assertThat(snapshot(f.version())).isEqualTo("NEEDS_REVALIDATION||2|1|2");
+        assertThat(scalar("SELECT source_sha FROM document.document_versions WHERE document_version_id=?", f.version())).isEqualTo(SHA_A);
+        assertThat(scalar("SELECT metadata->>'priorCheckpoint' FROM document.document_audits WHERE document_version_id=? AND action='PUBLISH_SOURCE_STALE'", f.version())).isEqualTo("APPROVED");
+        assertThat(send(request).body()).isEqualTo(blocked.body());
+        assertThat(snapshot(f.version())).isEqualTo("NEEDS_REVALIDATION||2|1|2");
+    }
+
+    @Test
     void concurrentNewRequestsAndReplayRespectKeyAndCurrentAuthorization() throws Exception {
         var f = approved();
         problem(send(publish(f, "missing-etag", null, "{}")), 428, "PRECONDITION_REQUIRED");
