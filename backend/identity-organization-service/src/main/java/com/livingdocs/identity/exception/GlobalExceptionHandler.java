@@ -5,6 +5,7 @@ import com.livingdocs.identity.security.WorkloadCredentialRegistry.InvalidWorklo
 import com.livingdocs.identity.security.WorkloadCredentialRegistry.RegistryUnavailableException;
 import com.livingdocs.identity.service.impl.ServiceTokenServiceImpl.WorkloadScopeException;
 import com.livingdocs.identity.service.RepositoryBindingClient;
+import com.livingdocs.identity.service.TenantProvisioningRequestService.Conflict;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.net.URI;
@@ -79,6 +80,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(GrantConflictException.class)
     public ResponseEntity<ProblemDetail> grantConflict(Exception ex, HttpServletRequest request) {
         return problem(HttpStatus.CONFLICT, "GRANT_CONFLICT", "Conflict", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(Conflict.class)
+    public ResponseEntity<ProblemDetail> provisioningRequestConflict(Conflict ex, HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, ex.code(), "Conflict", ex.getMessage(), request);
     }
 
     @ExceptionHandler(AdminConflictException.class)
@@ -189,7 +195,8 @@ public class GlobalExceptionHandler {
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(status).contentType(PROBLEM_JSON)
                 .header("X-Correlation-ID", correlationId);
         if (request.getRequestURI().startsWith("/api/v1/auth/")
-                || request.getRequestURI().startsWith("/internal/v1/")) {
+                || request.getRequestURI().startsWith("/internal/v1/")
+                || request.getRequestURI().startsWith("/api/v1/tenant-provisioning-requests")) {
             builder.header("Cache-Control", "no-store");
         }
         return builder.body(body);
