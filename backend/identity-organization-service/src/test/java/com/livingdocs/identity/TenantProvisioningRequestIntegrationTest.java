@@ -6,6 +6,13 @@ import com.livingdocs.identity.security.JwtTokenIssuer;
 import com.livingdocs.identity.security.TenantContext;
 import com.livingdocs.identity.service.RegistrationService;
 import com.livingdocs.identity.service.TenantProvisioningRequestService;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.KeyPairGenerator;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -65,7 +72,7 @@ class TenantProvisioningRequestIntegrationTest {
             .withInitScript("s01-test-schema.sql");
 
     @DynamicPropertySource
-    static void database(DynamicPropertyRegistry properties) {
+    static void configureProperties(DynamicPropertyRegistry properties) throws GeneralSecurityException, IOException {
         var admin = admin();
         admin.execute("CREATE ROLE ld_s01_migrator LOGIN NOBYPASSRLS PASSWORD '" + MIGRATOR_PASSWORD + "'");
         admin.execute("ALTER SCHEMA identity OWNER TO ld_s01_migrator");
@@ -77,6 +84,15 @@ class TenantProvisioningRequestIntegrationTest {
         properties.add("DB_PASSWORD", () -> "test_app_password");
         properties.add("FLYWAY_USERNAME", () -> "ld_s01_migrator");
         properties.add("FLYWAY_PASSWORD", () -> MIGRATOR_PASSWORD);
+
+        var generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        var keyPair = generator.generateKeyPair();
+        Path privateKey = writePem("PRIVATE KEY", keyPair.getPrivate().getEncoded());
+        Path publicKey = writePem("PUBLIC KEY", keyPair.getPublic().getEncoded());
+        properties.add("livingdocs.security.jwt.private-key-path", privateKey::toString);
+        properties.add("livingdocs.security.jwt.public-key-path", publicKey::toString);
+        properties.add("livingdocs.security.jwt.previous-public-key-path", () -> "");
     }
 
     @Autowired MockMvc mvc;
@@ -356,6 +372,16 @@ class TenantProvisioningRequestIntegrationTest {
                 SELECT count(*) FROM identity.tenant_provisioning_request_audit
                 WHERE request_id=? AND action='REQUEST_CREATED'
                 """, Long.class, id);
+    }
+
+    private static Path writePem(String type, byte[] encoded) throws IOException {
+        Path path = Files.createTempFile("liv190-test-jwt-", ".pem");
+        path.toFile().deleteOnExit();
+        String content = "-----BEGIN " + type + "-----\n"
+                + Base64.getMimeEncoder(64, new byte[]{'\n'}).encodeToString(encoded)
+                + "\n-----END " + type + "-----\n";
+        Files.writeString(path, content, StandardCharsets.US_ASCII);
+        return path;
     }
 
     private static JdbcTemplate admin() {
