@@ -321,7 +321,7 @@ function TenantProvisioningPanel({ identityId, canRequest }: { identityId: strin
 
   return (
     <Card className="p-6">
-      <h2 className="text-sm font-semibold text-[var(--text-primary)]">Tenant provisioning requests</h2>
+      <h2 className="text-sm font-semibold text-[var(--text-primary)]">Your organization requests</h2>
       {submitError ? <Alert variant="danger" className="mt-3">{submitError}</Alert> : null}
       {requests.isLoading ? (
         <LoadingState label="Loading your requests..." />
@@ -340,7 +340,9 @@ function TenantProvisioningPanel({ identityId, canRequest }: { identityId: strin
               ))}
             </ul>
           ) : null}
-          {open ? <Alert variant="info">You already have an open request.</Alert> : null}
+          {open ? <Alert variant="info">{items.some(request => request.status === "APPROVED")
+            ? "Approved. Organization setup is pending."
+            : "You already have an open request."}</Alert> : null}
           {canRequest && !open ? (
             <form className="mt-3 max-w-xl space-y-3" onSubmit={(event) => {
               event.preventDefault();

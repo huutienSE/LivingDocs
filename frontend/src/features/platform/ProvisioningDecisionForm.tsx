@@ -16,6 +16,7 @@ import { provisioningDecisionSchema, type ProvisioningDecisionValues } from "./s
 interface Props {
   item: PlatformProvisioningItem;
   canDecide: boolean;
+  disabled?: boolean;
   onLockChange: (locked: boolean) => void;
   onReload: () => Promise<boolean>;
   onPermissionDenied: () => Promise<void>;
@@ -24,7 +25,7 @@ interface Props {
 
 type Recovery = "none" | "uncertain" | "review" | "ineligible" | "blocked" | "closed" | "denied";
 
-export function ProvisioningDecisionForm({ item, canDecide, onLockChange, onReload, onPermissionDenied, onSuccess }: Props) {
+export function ProvisioningDecisionForm({ item, canDecide, disabled = false, onLockChange, onReload, onPermissionDenied, onSuccess }: Props) {
   const [recovery, setRecovery] = useState<Recovery>("none");
   const [error, setError] = useState("");
   const [reviewReady, setReviewReady] = useState(false);
@@ -42,6 +43,7 @@ export function ProvisioningDecisionForm({ item, canDecide, onLockChange, onRelo
   async function reload() {
     setReloading(true);
     try { return await onReload(); }
+    catch { return false; }
     finally { setReloading(false); }
   }
 
@@ -149,19 +151,19 @@ export function ProvisioningDecisionForm({ item, canDecide, onLockChange, onRelo
       <Button className="mt-2" size="sm" disabled={reloading} onClick={() => void reload()}>Refresh status</Button>
     </Alert>}
     {recovery !== "closed" && <form className="space-y-3" noValidate onSubmit={form.handleSubmit(values => {
-      if (sending.current || !canDecide || item.status !== "PENDING" || recovery === "review" || recovery === "blocked"
+      if (sending.current || disabled || !canDecide || item.status !== "PENDING" || recovery === "review" || recovery === "blocked"
           || (recovery === "ineligible" && values.decision === "APPROVE")) return;
       sending.current = true;
       setError("");
       mutation.mutate(values);
     })}>
       <div role="group" aria-label="Decision" className="flex gap-2">
-        <Button className="flex-1" aria-pressed={action === "APPROVE"}
+        <Button className="min-h-11 flex-1 sm:min-h-8" aria-pressed={action === "APPROVE"}
           variant={action === "APPROVE" ? "primary" : "default"}
-          disabled={locked || recovery === "ineligible" || recovery === "blocked"}
+          disabled={disabled || locked || recovery === "ineligible" || recovery === "blocked"}
           onClick={() => form.setValue("decision", "APPROVE")}>Approve</Button>
-        <Button className="flex-1" aria-pressed={action === "REJECT"} variant="dangerOutline"
-          disabled={locked || recovery === "blocked"}
+        <Button className={`min-h-11 flex-1 sm:min-h-8 ${action === "REJECT" ? "bg-[var(--danger-bg)]" : ""}`} aria-pressed={action === "REJECT"} variant="dangerOutline"
+          disabled={disabled || locked || recovery === "blocked"}
           onClick={() => form.setValue("decision", "REJECT")}>Reject</Button>
       </div>
       <div>
@@ -181,13 +183,13 @@ export function ProvisioningDecisionForm({ item, canDecide, onLockChange, onRelo
         ? "Approval moves this request to Approved. Organization setup is a separate step."
         : "Rejecting closes this request. The requester can submit a new request."}</p>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant={action === "APPROVE" ? "primary" : "dangerOutline"}
-          disabled={mutation.isPending || reloading || recovery === "review" || recovery === "blocked"
+        <Button type="submit" className="min-h-11 sm:min-h-8" variant={action === "APPROVE" ? "primary" : "dangerOutline"}
+          disabled={disabled || mutation.isPending || reloading || recovery === "review" || recovery === "blocked"
             || (recovery === "ineligible" && action === "APPROVE")}>
           {mutation.isPending ? "Submitting..." : recovery === "uncertain" ? "Retry same decision"
             : action === "APPROVE" ? "Confirm approval" : "Confirm rejection"}
         </Button>
-        <Button disabled={locked || recovery === "blocked"} onClick={() => { form.setValue("reason", ""); form.clearErrors(); form.setFocus("reason"); }}>Clear</Button>
+        <Button className="min-h-11 sm:min-h-8" disabled={locked || recovery === "blocked"} onClick={() => { form.setValue("reason", ""); form.clearErrors(); form.setFocus("reason"); }}>Clear</Button>
       </div>
     </form>}
   </div>;
