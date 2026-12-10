@@ -166,6 +166,8 @@ class DocumentPublishApiIntegrationTest extends PostgresTestSupport {
                 .endsWith("/PublishProblem");
         var published = schemas.path("PublishedDocumentVersionView").path("properties");
         assertThat(published.has("publishedAt")).isTrue();
+        assertThat(published.path("state").path("enum").size()).isEqualTo(1);
+        assertThat(published.path("state").path("enum").get(0).asString()).isEqualTo("PUBLISHED");
         var stage = published.path("reviewStage");
         assertThat(stage.path("nullable").asBoolean()).isTrue();
         assertThat(stage.path("enum").size()).isEqualTo(1);
