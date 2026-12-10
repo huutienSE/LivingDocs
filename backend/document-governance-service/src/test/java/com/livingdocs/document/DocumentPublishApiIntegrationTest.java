@@ -51,6 +51,8 @@ class DocumentPublishApiIntegrationTest extends PostgresTestSupport {
         assertThat(snapshot(f.version())).isEqualTo("PUBLISHED||2|1|2");
         assertThat(scalar("SELECT count(*) FROM document.document_versions WHERE document_version_id=? AND published_at IS NOT NULL", f.version())).isEqualTo(1L);
         assertThat(scalar("SELECT count(*) FROM document.publish_receipts WHERE document_version_id=?", f.version())).isEqualTo(1L);
+        assertThat(scalar("SELECT response->>'etag' FROM document.publish_receipts WHERE document_version_id=?", f.version()))
+                .isEqualTo(etag(f, 2));
         assertThat(scalar("""
             SELECT count(*) FROM document.document_audits a
             JOIN document.content_revisions c ON c.document_version_id=a.document_version_id
