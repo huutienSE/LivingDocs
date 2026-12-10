@@ -80,7 +80,8 @@ public class S01SecurityConfig {
                                 "/actuator/health/**", "/v3/api-docs", "/v3/api-docs/**",
                                 "/swagger-ui.html", "/swagger-ui/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/me",
-                                "/api/v1/users/me/access-context").authenticated()
+                                "/api/v1/users/me/access-context",
+                                "/api/v1/tenant-provisioning-requests/me").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/tenants/*/repository-grants",
                                 "/api/v1/tenants/*/workspaces/*/repository-grants",
                                 "/api/v1/tenants/*/workspaces/*/repository-grants/*").authenticated()
@@ -92,7 +93,8 @@ public class S01SecurityConfig {
                                 "/api/v1/tenants/*/memberships", "/api/v1/tenants/*/workspaces",
                                 "/api/v1/tenants/*/workspaces/*/memberships",
                                 "/api/v1/tenants/*/workspaces/*/roles").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/users/me/tenant-invitations/*/accept",
+                        .requestMatchers(HttpMethod.POST, "/api/v1/tenant-provisioning-requests",
+                                "/api/v1/users/me/tenant-invitations/*/accept",
                                 "/api/v1/tenants/*/invitations", "/api/v1/tenants/*/invitations/cancel",
                                 "/api/v1/tenants/*/workspaces",
                                 "/api/v1/tenants/*/workspaces/*/memberships").authenticated()

@@ -132,8 +132,8 @@ jobs:
           connect_roles="$(docker compose exec -T postgres psql -U postgres -d livingdocs -At \
             -c "SELECT string_agg(role_code, ',' ORDER BY role_code) FROM identity.role_permissions WHERE permission_code='REPOSITORY_CONNECT'")"
           echo "S01 migrations=$migrations RLS tables=$rls_tables app BYPASSRLS=$app_bypassrls app owns tenants=$app_owns_tenants connect roles=$connect_roles"
-          test "$migrations" = 12
-          test "$rls_tables" = 16
+          test "$migrations" = 14
+          test "$rls_tables" = 18
           test "$app_bypassrls" = f
           test "$app_owns_tenants" = f
           test "$connect_roles" = DEVELOPER,TECHNICAL_LEAD
@@ -190,6 +190,13 @@ jobs:
           npx --yes newman@6.2.3 run tests/postman/liv163-onboarding-admin.postman_collection.json \
             --folder "Route smoke" \
             --env-var gatewayUrl=http://127.0.0.1:8080 --reporters cli
+
+      - name: Run LIV-190 Tenant Provisioning Request collection
+        run: |
+          set -euo pipefail
+          private_env="$(python3 tests/postman/setup-flow1-platform-requests-env.py)"
+          npx --yes newman@6.2.3 run tests/postman/flow1-platform-requests.postman_collection.json \
+            --environment "$private_env" --bail --reporters cli
 
       # 8. In trạng thái container để hỗ trợ chẩn đoán, không in key/pepper.
       - name: Show container status

@@ -80,7 +80,8 @@ public class WorkspaceMembershipAdministrationServiceImpl
                         }
 
                         // tao workspace membership
-                        UUID id = operations.addMember(new AddWorkspaceMember(tenantId, workspaceId, parent.getIdentityId()));
+                        UUID id = operations.addMember(new AddWorkspaceMember(
+                                tenantId, workspaceId, parent.getIdentityId(), tenantMembershipId));
                         return response(members.findById(id).orElseThrow(), 0);
                     });
         } catch (DataIntegrityViolationException ex) {

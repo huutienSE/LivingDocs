@@ -5,6 +5,7 @@ import com.livingdocs.identity.entity.TenantRoleAssignment;
 import com.livingdocs.identity.model.AuthorityCommands.AddTenantMember;
 import com.livingdocs.identity.model.AuthorityCommands.AssignTenantOwner;
 import com.livingdocs.identity.model.AuthorityCommands.RevokeAuthority;
+import com.livingdocs.identity.repository.MembershipRevocationRepository;
 import com.livingdocs.identity.repository.TenantMembershipRepository;
 import com.livingdocs.identity.repository.TenantRoleAssignmentRepository;
 import com.livingdocs.identity.service.TenantMembershipOperations;
@@ -23,6 +24,7 @@ public class TenantMembershipOperationsImpl implements TenantMembershipOperation
     private final AuthorityInvariants checks;
     private final TenantMembershipRepository members;
     private final TenantRoleAssignmentRepository roles;
+    private final MembershipRevocationRepository revocations;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -70,8 +72,7 @@ public class TenantMembershipOperationsImpl implements TenantMembershipOperation
         member.revoke();
 
         members.saveAndFlush(member);
-        // Child rows remain historical, but every effective lookup must require an
-        // ACTIVE parent. This is tested via API-038 and the future fresh evaluator.
+        revocations.revokeUnderTenantMembership(member.getTenantId(), member.getMembershipId());
     }
 
     @Override

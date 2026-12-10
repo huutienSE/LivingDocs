@@ -72,6 +72,24 @@
     "gatewayEnabled": true
   },
   {
+    "apiId": "API-011",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/tenant-provisioning-requests",
+    "business": "Gửi yêu cầu cấp Tenant",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-012",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/tenant-provisioning-requests/me",
+    "business": "Xem yêu cầu cấp Tenant của bản thân",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
     "apiId": "API-016",
     "service": "S01",
     "method": "GET",
