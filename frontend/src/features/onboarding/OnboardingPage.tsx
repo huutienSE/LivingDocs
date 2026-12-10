@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { createIdempotencyKey } from "@/api/client/axiosInstance";
@@ -14,6 +14,7 @@ import {
   listOwnTenantProvisioningRequests,
   submitTenantProvisioningRequest,
   type TenantProvisioningRequestInput,
+  type TenantProvisioningRequestPage,
 } from "@/api/tenantProvisioningApi";
 import { resolveHomeRoute, useAuth } from "@/auth/AuthProvider";
 import { CopyableId } from "@/components/shared/CopyableId";
@@ -50,6 +51,12 @@ export function OnboardingPage() {
   const [acceptingId, setAcceptingId] = React.useState<string | null>(null);
 
   const hasTenant = Boolean(accessContext?.tenantId);
+  const requestsKey = provisioningRequestsKey(accessContext?.identityId ?? "");
+  const requests = useQuery({
+    queryKey: requestsKey,
+    queryFn: ({ signal }) => listOwnTenantProvisioningRequests(signal),
+    enabled: Boolean(accessContext),
+  });
 
   const invitationsQuery = useQuery({
     queryKey: queryKeys.ownInvitations,
@@ -98,7 +105,7 @@ export function OnboardingPage() {
       const [updated] = await Promise.all([
         refreshAccessContext(),
         !hasTenant ? invitationsQuery.refetch() : Promise.resolve(null),
-        queryClient.invalidateQueries({ queryKey: provisioningRequestsKey(accessContext.identityId) }),
+        queryClient.invalidateQueries({ queryKey: requestsKey }),
       ]);
       if (updated) {
         const nextRoute = resolveHomeRoute(updated);
@@ -112,6 +119,10 @@ export function OnboardingPage() {
   };
 
   const invitations: TenantInvitation[] = invitationsQuery.data ?? [];
+  const hasApprovedRequest = requests.data?.items.some(({ status }) => status === "APPROVED");
+  const organizationStatus = hasTenant
+    ? "Assigned — awaiting workspace role"
+    : hasApprovedRequest ? "Organization setup is pending" : "Waiting for invitation";
 
   return (
     <div className="space-y-4">
@@ -173,13 +184,14 @@ export function OnboardingPage() {
               Organization Status
             </div>
             <div className="text-[13px] font-medium text-[var(--text-primary)]">
-              {hasTenant ? "Assigned — awaiting workspace role" : "Waiting for invitation"}
+              {organizationStatus}
             </div>
           </div>
         </div>
       </Card>
 
       <TenantProvisioningPanel key={accessContext.identityId} identityId={accessContext.identityId}
+        requests={requests}
         canRequest={!hasTenant && !accessContext.platformAuthority?.roles.includes("PLATFORM_ADMIN")} />
 
       {!hasTenant ? (
@@ -264,13 +276,13 @@ export function OnboardingPage() {
 }
 
 
-function TenantProvisioningPanel({ identityId, canRequest }: { identityId: string; canRequest: boolean }) {
+function TenantProvisioningPanel({ identityId, canRequest, requests }: {
+  identityId: string;
+  canRequest: boolean;
+  requests: UseQueryResult<TenantProvisioningRequestPage>;
+}) {
   const queryClient = useQueryClient();
   const queryKey = provisioningRequestsKey(identityId);
-  const requests = useQuery({
-    queryKey,
-    queryFn: ({ signal }) => listOwnTenantProvisioningRequests(signal),
-  });
   const [organizationName, setOrganizationName] = React.useState("");
   const [purpose, setPurpose] = React.useState("");
   const [submitError, setSubmitError] = React.useState<string | null>(null);
@@ -321,7 +333,7 @@ function TenantProvisioningPanel({ identityId, canRequest }: { identityId: strin
 
   return (
     <Card className="p-6">
-      <h2 className="text-sm font-semibold text-[var(--text-primary)]">Tenant provisioning requests</h2>
+      <h2 className="text-sm font-semibold text-[var(--text-primary)]">Your organization requests</h2>
       {submitError ? <Alert variant="danger" className="mt-3">{submitError}</Alert> : null}
       {requests.isLoading ? (
         <LoadingState label="Loading your requests..." />
@@ -340,7 +352,9 @@ function TenantProvisioningPanel({ identityId, canRequest }: { identityId: strin
               ))}
             </ul>
           ) : null}
-          {open ? <Alert variant="info">You already have an open request.</Alert> : null}
+          {open ? <Alert variant="info">{items.some(request => request.status === "APPROVED")
+            ? "Approved. Organization setup is pending."
+            : "You already have an open request."}</Alert> : null}
           {canRequest && !open ? (
             <form className="mt-3 max-w-xl space-y-3" onSubmit={(event) => {
               event.preventDefault();

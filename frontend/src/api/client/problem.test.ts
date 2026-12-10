@@ -48,6 +48,10 @@ describe("problem normalization and error messaging", () => {
   it("maps S01 and S04 codes cleanly without exposing raw enum keys", () => {
     const cases: Array<[number, string, string]> = [
       [409, "REVISION_CONFLICT", "This item changed while you were editing. Refresh and try again."],
+      [409, "PROVISIONING_REQUEST_ALREADY_DECIDED", "This request was already decided. Review its latest status."],
+      [409, "PROVISIONING_REQUEST_VERSION_CONFLICT", "This request changed. Review the latest details before confirming your decision again."],
+      [409, "PROVISIONING_REQUESTER_INELIGIBLE", "The requester is no longer eligible for approval. You can still reject the pending request."],
+      [403, "PLATFORM_PROVISIONING_PERMISSION_REQUIRED", "You no longer have permission to perform this action on organization requests."],
       [403, "REVIEW_FORBIDDEN", "You do not have reviewer permissions in this workspace."],
       [403, "APPROVAL_FORBIDDEN", "You do not have final approval permissions in this workspace."],
       [503, "AUTHORIZATION_UNAVAILABLE", "Access verification is temporarily unavailable. Please try again shortly."],

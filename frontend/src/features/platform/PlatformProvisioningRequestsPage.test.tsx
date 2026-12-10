@@ -1,20 +1,21 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as platformApi from "@/api/platformProvisioningApi";
 import { ApiProblemError } from "@/api/client/problem";
+import { queryKeys } from "@/api/queryKeys";
 import { PlatformProvisioningRequestsPage } from "./PlatformProvisioningRequestsPage";
 
-const { refresh, authority } = vi.hoisted(() => ({
+const { refresh, auth } = vi.hoisted(() => ({
   refresh: vi.fn().mockResolvedValue(null),
-  authority: { permissions: [] as string[] },
+  auth: { identityId: "platform-actor", revision: 1, permissions: [] as string[] },
 }));
 vi.mock("@/auth/AuthProvider", () => ({
   useAuth: () => ({
     accessContext: {
-      identityId: "platform-actor",
-      platformAuthority: authority,
+      identityId: auth.identityId,
+      platformAuthority: { permissions: auth.permissions, authzRevision: auth.revision },
     },
     refreshAccessContext: refresh,
   }),
@@ -33,8 +34,9 @@ const empty = { items: [], page: 0, size: 20, totalElements: 0 };
 
 function renderQueue() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><PlatformProvisioningRequestsPage /></QueryClientProvider>);
-  return userEvent.setup();
+  const view = () => <QueryClientProvider client={client}><PlatformProvisioningRequestsPage /></QueryClientProvider>;
+  const rendered = render(view());
+  return { user: userEvent.setup(), rerender: () => rendered.rerender(view()), client };
 }
 
 async function enterDecision(user: ReturnType<typeof userEvent.setup>, action: "Approve" | "Reject") {
@@ -47,62 +49,12 @@ async function enterDecision(user: ReturnType<typeof userEvent.setup>, action: "
 
 describe("Platform provisioning queue", () => {
   beforeEach(() => {
-    refresh.mockResolvedValue(null);
-    authority.permissions = [
-      "PLATFORM_PROVISIONING_REQUEST_DECIDE", "PLATFORM_TENANT_PROVISION", "PLATFORM_INITIAL_OWNER_ASSIGN",
-    ];
+    refresh.mockReset().mockResolvedValue(null);
+    auth.identityId = "platform-actor";
+    auth.revision = 1;
+    auth.permissions = ["PLATFORM_PROVISIONING_REQUEST_READ", "PLATFORM_PROVISIONING_REQUEST_DECIDE"];
   });
   afterEach(() => { vi.restoreAllMocks(); });
-
-  it("requires both provisioning permissions before showing the action", async () => {
-    authority.permissions = ["PLATFORM_TENANT_PROVISION"];
-    vi.spyOn(platformApi, "listPlatformProvisioningRequests").mockResolvedValue({
-      ...empty, items: [{ ...item, status: "APPROVED" }], totalElements: 1,
-    });
-    renderQueue();
-    expect(await screen.findByRole("heading", { name: "Engineering" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Provision Tenant" })).not.toBeInTheDocument();
-  });
-
-  it("keeps the same provisioning key after a network failure", async () => {
-    const approved = { ...item, status: "APPROVED" as const };
-    vi.spyOn(platformApi, "listPlatformProvisioningRequests").mockImplementation(async (status) => ({
-      ...empty, items: status === "APPROVED" ? [approved] : [], totalElements: status === "APPROVED" ? 1 : 0,
-    }));
-    const execute = vi.spyOn(platformApi, "provisionPlatformTenant")
-      .mockRejectedValueOnce(new Error("Network disconnected"))
-      .mockResolvedValueOnce({
-        approvedProvisionRequestId: item.requestId, tenantId: "tenant", tenantName: item.organizationName,
-        tenantStatus: "ACTIVE", initialOwnerIdentityId: item.requesterIdentityId,
-        initialOwnerMembershipId: "membership", provisionedAt: item.createdAt,
-      });
-    const user = renderQueue();
-    await user.selectOptions(screen.getByLabelText("Status"), "APPROVED");
-    await user.click(await screen.findByRole("button", { name: "Provision Tenant" }));
-    await user.click(screen.getByRole("button", { name: "Confirm provisioning" }));
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Confirm provisioning" }));
-    expect(await screen.findByText("Tenant Engineering was provisioned.")).toBeInTheDocument();
-    expect(execute.mock.calls[0]).toEqual(execute.mock.calls[1]);
-    expect(execute.mock.calls[1].slice(0, 2)).toEqual([item.requestId, item.version]);
-  });
-
-  it("shows invalidated requests after eligibility fails", async () => {
-    vi.spyOn(platformApi, "listPlatformProvisioningRequests").mockImplementation(async (status) => ({
-      ...empty, items: status === "PENDING" ? [] : [{ ...item, status }],
-      totalElements: status === "PENDING" ? 0 : 1,
-    }));
-    vi.spyOn(platformApi, "provisionPlatformTenant").mockRejectedValue(new ApiProblemError({
-      status: 409, code: "PROVISIONING_REQUEST_APPROVAL_INVALIDATED",
-    }));
-    const user = renderQueue();
-    await user.selectOptions(screen.getByLabelText("Status"), "APPROVED");
-    await user.click(await screen.findByRole("button", { name: "Provision Tenant" }));
-    await user.click(screen.getByRole("button", { name: "Confirm provisioning" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("approval has been invalidated");
-    expect(screen.getByLabelText("Status")).toHaveValue("INVALIDATED");
-    expect(screen.queryByRole("button", { name: "Provision Tenant" })).not.toBeInTheDocument();
-  });
 
   it("decides the selected version and reloads the queue", async () => {
     const list = vi.spyOn(platformApi, "listPlatformProvisioningRequests")
@@ -110,11 +62,17 @@ describe("Platform provisioning queue", () => {
     const decide = vi.spyOn(platformApi, "decidePlatformProvisioningRequest").mockResolvedValue({
       requestId: item.requestId, status: "APPROVED", version: 4, decidedAt: item.createdAt,
     });
-    const user = renderQueue();
+    const { user, client } = renderQueue();
+    const approvedKey = queryKeys.platformProvisioningPage("platform-actor", 1, "APPROVED", 0);
+    const otherActorKey = queryKeys.platformProvisioningPage("other-actor", 1, "APPROVED", 0);
+    client.setQueryData(approvedKey, empty);
+    client.setQueryData(otherActorKey, empty);
     await enterDecision(user, "Approve");
-    expect(await screen.findByText("Request approved.")).toBeInTheDocument();
+    expect(await screen.findByText("Request approved. Organization setup is pending.")).toBeInTheDocument();
     expect(decide).toHaveBeenCalledWith(item.requestId, "APPROVE", "Reviewed organization", 3, expect.any(String));
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(client.getQueryState(approvedKey)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(otherActorKey)?.isInvalidated).toBe(false);
   });
 
   it("refreshes the stale queue after a conflict", async () => {
@@ -123,9 +81,9 @@ describe("Platform provisioning queue", () => {
     vi.spyOn(platformApi, "decidePlatformProvisioningRequest").mockRejectedValue(
       new ApiProblemError({ status: 409, code: "PROVISIONING_REQUEST_VERSION_CONFLICT" }),
     );
-    const user = renderQueue();
+    const { user } = renderQueue();
     await enterDecision(user, "Reject");
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(await screen.findByText(/The selected request is no longer in this queue/)).toBeInTheDocument();
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole("button", { name: "Confirm rejection" })).not.toBeInTheDocument();
   });
@@ -136,8 +94,111 @@ describe("Platform provisioning queue", () => {
     vi.spyOn(platformApi, "decidePlatformProvisioningRequest").mockRejectedValue(
       new ApiProblemError({ status: 403, code: "PLATFORM_PROVISIONING_PERMISSION_REQUIRED" }),
     );
-    const user = renderQueue();
+    const { user } = renderQueue();
     await enterDecision(user, "Approve");
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps read-only access after refresh and filter changes", async () => {
+    auth.permissions = ["PLATFORM_PROVISIONING_REQUEST_READ"];
+    vi.spyOn(platformApi, "listPlatformProvisioningRequests").mockResolvedValue({ ...empty, items: [item], totalElements: 1 });
+    const decide = vi.spyOn(platformApi, "decidePlatformProvisioningRequest");
+    const { user } = renderQueue();
+    await screen.findByText(/View-only access/);
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    await user.selectOptions(screen.getByLabelText("Status"), "APPROVED");
+    await user.selectOptions(screen.getByLabelText("Status"), "PENDING");
+    await user.click(await screen.findByRole("button", { name: "View Engineering" }));
+    expect(await screen.findByText(/View-only access/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it("keeps the draft visible and disables decisions if a conflict reload fails", async () => {
+    vi.spyOn(platformApi, "listPlatformProvisioningRequests")
+      .mockResolvedValueOnce({ ...empty, items: [item], totalElements: 1 })
+      .mockRejectedValue(new ApiProblemError({ status: 0, code: "NETWORK_ERROR" }));
+    const decide = vi.spyOn(platformApi, "decidePlatformProvisioningRequest").mockRejectedValue(
+      new ApiProblemError({ status: 409, code: "PROVISIONING_REQUEST_VERSION_CONFLICT" }));
+    const { user } = renderQueue();
+    await enterDecision(user, "Approve");
+    await screen.findByText(/Previously loaded requests/);
+    expect(screen.getByLabelText("Decision reason")).toHaveValue("Reviewed organization");
+    expect(screen.getByRole("button", { name: "Confirm approval" })).toBeDisabled();
+    expect(decide).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels a superseded filter request and does not show its stale results", async () => {
+    let complete!: (value: Awaited<ReturnType<typeof platformApi.listPlatformProvisioningRequests>>) => void;
+    let firstSignal: AbortSignal | undefined;
+    vi.spyOn(platformApi, "listPlatformProvisioningRequests")
+      .mockImplementationOnce((_status, _page, signal) => {
+        firstSignal = signal;
+        return new Promise(resolve => { complete = resolve; });
+      }).mockResolvedValue(empty);
+    const { user } = renderQueue();
+    await user.selectOptions(screen.getByLabelText("Status"), "APPROVED");
+    await screen.findByText("No approved requests");
+    expect(firstSignal?.aborted).toBe(true);
+    await act(async () => { complete({ ...empty, items: [item], totalElements: 1 }); });
+    expect(screen.queryByRole("button", { name: "View Engineering" })).not.toBeInTheDocument();
+  });
+
+  it("returns to a valid page after the last request on the last page is decided", async () => {
+    let decided = false;
+    const list = vi.spyOn(platformApi, "listPlatformProvisioningRequests").mockImplementation(async (_status, page) => ({
+      ...empty, page, totalElements: decided ? 20 : 21,
+      items: page === 0 ? [{ ...item, requestId: "first-page" }] : decided ? [] : [item],
+    }));
+    vi.spyOn(platformApi, "decidePlatformProvisioningRequest").mockImplementation(async () => {
+      decided = true;
+      return { requestId: item.requestId, status: "REJECTED", version: 4, decidedAt: item.createdAt };
+    });
+    const { user } = renderQueue();
+    await user.click(await screen.findByRole("button", { name: "Next" }));
+    await screen.findByText("Page 2 of 2");
+    await user.click(screen.getByRole("button", { name: "View Engineering" }));
+    await enterDecision(user, "Reject");
+    await screen.findByText("Page 1 of 1");
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+    expect(list.mock.calls.filter(([, page]) => page === 0).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("locks filter, pagination and selection while sending or awaiting an uncertain retry", async () => {
+    let fail!: (error: Error) => void;
+    vi.spyOn(platformApi, "listPlatformProvisioningRequests").mockResolvedValue({ ...empty, items: [item], totalElements: 21 });
+    vi.spyOn(platformApi, "decidePlatformProvisioningRequest").mockImplementation(() => new Promise((_done, reject) => { fail = reject; }));
+    const { user } = renderQueue();
+    await enterDecision(user, "Approve");
+    await screen.findByRole("button", { name: "Submitting..." });
+    expect(screen.getByLabelText("Status")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "View Engineering" })).toBeDisabled();
+    await act(async () => { fail(new Error("Connection interrupted")); });
+    await screen.findByRole("button", { name: "Retry same decision" });
+    expect(screen.getByLabelText("Status")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
+  });
+
+  it("refreshes authority once on queue 403 without repeatedly fetching", async () => {
+    const list = vi.spyOn(platformApi, "listPlatformProvisioningRequests").mockRejectedValue(
+      new ApiProblemError({ status: 403, code: "PLATFORM_PROVISIONING_PERMISSION_REQUIRED" }));
+    renderQueue();
+    await screen.findByText("Requests could not be loaded");
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  });
+
+  it("removes resource data and actions when read permission is revoked", async () => {
+    vi.spyOn(platformApi, "listPlatformProvisioningRequests").mockResolvedValue({ ...empty, items: [item], totalElements: 1 });
+    const { rerender } = renderQueue();
+    await screen.findByRole("button", { name: "View Engineering" });
+    auth.permissions = [];
+    auth.revision++;
+    rerender();
+    await screen.findByText("Queue access is no longer available");
+    expect(screen.queryByRole("button", { name: "View Engineering" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Decision reason")).not.toBeInTheDocument();
   });
 });
