@@ -71,11 +71,17 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
             if (!before.equals(prepared.version())) throw new ReviewRevisionConflictException();
             if (!approved.equals(requireApproval(before))) throw invalidApproval();
             var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+            Outcome result;
             if (source == null) {
-                return recordStale(before, actor.identityId(), key, correlation, authorization, approved, now);
+                result = recordStale(before, actor.identityId(), key, correlation, authorization, approved, now);
+            } else {
+                requireCurrent(before, source, approvedGeneration, Instant.now());
+                result = record(before, actor.identityId(), key, correlation, authorization, source, approved, now);
+                // A slow audit or receipt write must not commit once the source evidence has expired.
+                requireCurrent(before, source, approvedGeneration, Instant.now());
             }
-            requireCurrent(before, source, approvedGeneration, Instant.now());
-            return record(before, actor.identityId(), key, correlation, authorization, source, approved, now);
+            requireFreshAuthorization(before, authorization);
+            return result;
         });
     }
 
@@ -173,7 +179,8 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
         var approval = writes.approval(version).orElseThrow(DocumentPublishServiceImpl::invalidApproval);
         var content = contents.findFirstByTenantIdAndVersionIdOrderByRevisionNoDesc(version.tenantId(), version.id())
                 .orElseThrow(DocumentPublishServiceImpl::invalidApproval);
-        if (!content.getId().toString().equals(approval.contentRevisionId())) throw invalidApproval();
+        if (content.getContent() == null || content.getContentFormat() == null
+                || !content.getId().toString().equals(approval.contentRevisionId())) throw invalidApproval();
         try {
             eligibility.requireEligible(version, approval.approverId());
         } catch (StaffEditException error) {

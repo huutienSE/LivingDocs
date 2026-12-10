@@ -18,7 +18,9 @@ import com.livingdocs.document.model.ManagerDecisionCommand;
 import com.livingdocs.document.model.ManagerDecisionPolicy;
 import com.livingdocs.document.model.ManagerDecisionResult;
 import com.livingdocs.document.model.SourceReviewValidation;
+import com.livingdocs.document.entity.DocumentContentRevisionEntity;
 import com.livingdocs.document.repository.ApprovalDecisionRepository;
+import com.livingdocs.document.repository.DocumentContentRevisionJpaRepository;
 import com.livingdocs.document.repository.DocumentAuditRepository;
 import com.livingdocs.document.repository.DocumentVersionRepository;
 import com.livingdocs.document.security.ActorContext;
@@ -44,7 +46,7 @@ public class DocumentApprovalDecisionServiceImpl implements DocumentApprovalDeci
     private final DocumentVersionRepository versions;
     private final ApprovalDecisionRepository decisions;
     private final DocumentAuditRepository audits;
-    private final com.livingdocs.document.repository.DocumentContentRevisionJpaRepository contents;
+    private final DocumentContentRevisionJpaRepository contents;
     private final ManagerDecisionPolicy policy;
     private final ManagerEligibilityGuard eligibilityGuard;
     private final SourceReviewGuard sourceGuard;
@@ -138,7 +140,8 @@ public class DocumentApprovalDecisionServiceImpl implements DocumentApprovalDeci
         }
         UUID contentRevisionId = command.decision() == ManagerDecisionAction.FINAL_APPROVE
                 ? contents.findFirstByTenantIdAndVersionIdOrderByRevisionNoDesc(before.tenantId(), before.id())
-                        .map(com.livingdocs.document.entity.DocumentContentRevisionEntity::getId).orElse(null)
+                        .filter(revision -> revision.getContent() != null && revision.getContentFormat() != null)
+                        .map(DocumentContentRevisionEntity::getId).orElse(null)
                 : null;
         versions.updateManagerDecision(before, after);
         var result = ManagerDecisionResult.recorded(decision, before);

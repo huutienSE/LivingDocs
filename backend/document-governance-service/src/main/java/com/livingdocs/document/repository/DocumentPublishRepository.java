@@ -49,7 +49,7 @@ public class DocumentPublishRepository {
                 .setParameter("workspace", version.workspaceId()).setParameter("repository", version.repositoryConnectionId())
                 .setParameter("revision", version.revision()).getResultList();
         if (rows.size() != 1) return Optional.empty();
-        Object[] row = rows.getFirst();
+        Object[] row = (Object[]) rows.getFirst();
         return Optional.of(new ApprovalProof((UUID) row[0], (UUID) row[1], (String) row[2], (String) row[3]));
     }
 
@@ -97,6 +97,7 @@ public class DocumentPublishRepository {
                 """, Object[].class).setParameter("tenant", version.tenantId())
                 .setParameter("workspace", version.workspaceId()).setParameter("version", version.id())
                 .setParameter("actor", actor).setParameter("key", key).getResultList().stream().findFirst()
+                .map(Object[].class::cast)
                 .map(row -> new Receipt(((Number) row[0]).longValue(), ((Number) row[1]).intValue(), (String) row[2]));
     }
 
