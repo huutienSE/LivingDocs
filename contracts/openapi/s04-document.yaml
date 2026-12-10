@@ -2269,65 +2269,77 @@ paths:
               $ref: '#/components/schemas/CandidateObject'
   /api/v1/document-versions/{versionId}/publish:
     post:
-      tags:
-        - S04 Public
+      tags: [S04 Public]
       operationId: api127_post
-      summary: Publish guarded
-      description: 'LD-API-001 API-127. Trạng thái: PLANNED. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Publish an approved document version
+      description: >-
+        Requires current DOCUMENT_PUBLISH authorization, exact Final Approval and a fresh
+        S02 source validation. A confirmed stale SHA moves the version to NEEDS_REVALIDATION.
+        An exact replay returns the stored outcome after fresh authorization.
       x-api-id: API-127
-      x-contract-state: PLANNED
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
-      responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DocumentVersionView'
-          headers:
-            ETag:
-              description: Strong ETag phiên bản mới.
-              schema:
-                type: string
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '412': *id001
-        '422': *id001
-        '428': *id001
       security:
         - bearerAuth: []
       parameters:
         - name: versionId
           in: path
           required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+          schema: {type: string, format: uuid}
         - name: If-Match
           in: header
           required: true
-          schema:
-            type: string
-          description: 'Strong ETag của chính document version. Missing: 428; stale: 412.'
+          description: Strong S04 ETag embedding the version UUID and expected revision.
+          schema: {type: string}
         - name: Idempotency-Key
           in: header
           required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-          description: Đổi payload với cùng key trả 409. Scope của key phải do owner xác nhận.
+          description: Unique for the tenant, workspace, version, actor and operation.
+          schema: {type: string, pattern: '^[A-Za-z0-9._:-]{1,128}$'}
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              $ref: '#/components/schemas/PublishRequest'
+      responses:
+        '200':
+          description: Committed Publish result or its stored replay.
+          headers:
+            ETag:
+              schema: {type: string}
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
+            X-Correlation-ID:
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishApiResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '406':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+        '500':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
   /api/v1/document-versions/{versionId}/exports:
     post:
       tags:
@@ -3110,6 +3122,30 @@ components:
       additionalProperties: true
       description: 'CHƯA CHỐT: shape DTO dự kiến theo LD-API-001; service owner phải thay bằng properties/required
         cụ thể trước khi tuyên bố contract stable. Không dùng làm client codegen chính thức.'
+    PublishRequest:
+      type: object
+      additionalProperties: false
+      example: {}
+    PublishApiResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [DOCUMENT_PUBLISHED]}
+        message: {type: string}
+        data:
+          $ref: '#/components/schemas/PublishedDocumentVersionView'
+    PublishedDocumentVersionView:
+      type: object
+      required: [documentId, versionId, state, reviewStage, revision, sourceBinding, publishedAt]
+      properties:
+        documentId: {type: string, format: uuid}
+        versionId: {type: string, format: uuid}
+        state: {type: string, enum: [PUBLISHED]}
+        reviewStage: {type: string, nullable: true, enum: [null]}
+        revision: {type: integer, format: int64, minimum: 0}
+        sourceBinding:
+          $ref: '#/components/schemas/SourceBinding'
+        publishedAt: {type: string, format: date-time}
     DocumentVersionView:
       type: object
       required:
