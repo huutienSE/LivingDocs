@@ -6,12 +6,15 @@ import * as platformApi from "@/api/platformProvisioningApi";
 import { ApiProblemError } from "@/api/client/problem";
 import { PlatformProvisioningRequestsPage } from "./PlatformProvisioningRequestsPage";
 
-const { refresh } = vi.hoisted(() => ({ refresh: vi.fn().mockResolvedValue(null) }));
+const { refresh, authority } = vi.hoisted(() => ({
+  refresh: vi.fn().mockResolvedValue(null),
+  authority: { permissions: [] as string[] },
+}));
 vi.mock("@/auth/AuthProvider", () => ({
   useAuth: () => ({
     accessContext: {
       identityId: "platform-actor",
-      platformAuthority: { permissions: ["PLATFORM_PROVISIONING_REQUEST_DECIDE"] },
+      platformAuthority: authority,
     },
     refreshAccessContext: refresh,
   }),
@@ -43,8 +46,63 @@ async function enterDecision(user: ReturnType<typeof userEvent.setup>, action: "
 }
 
 describe("Platform provisioning queue", () => {
-  beforeEach(() => { refresh.mockResolvedValue(null); });
+  beforeEach(() => {
+    refresh.mockResolvedValue(null);
+    authority.permissions = [
+      "PLATFORM_PROVISIONING_REQUEST_DECIDE", "PLATFORM_TENANT_PROVISION", "PLATFORM_INITIAL_OWNER_ASSIGN",
+    ];
+  });
   afterEach(() => { vi.restoreAllMocks(); });
+
+  it("requires both provisioning permissions before showing the action", async () => {
+    authority.permissions = ["PLATFORM_TENANT_PROVISION"];
+    vi.spyOn(platformApi, "listPlatformProvisioningRequests").mockResolvedValue({
+      ...empty, items: [{ ...item, status: "APPROVED" }], totalElements: 1,
+    });
+    renderQueue();
+    expect(await screen.findByRole("heading", { name: "Engineering" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Provision Tenant" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the same provisioning key after a network failure", async () => {
+    const approved = { ...item, status: "APPROVED" as const };
+    vi.spyOn(platformApi, "listPlatformProvisioningRequests").mockImplementation(async (status) => ({
+      ...empty, items: status === "APPROVED" ? [approved] : [], totalElements: status === "APPROVED" ? 1 : 0,
+    }));
+    const execute = vi.spyOn(platformApi, "provisionPlatformTenant")
+      .mockRejectedValueOnce(new Error("Network disconnected"))
+      .mockResolvedValueOnce({
+        approvedProvisionRequestId: item.requestId, tenantId: "tenant", tenantName: item.organizationName,
+        tenantStatus: "ACTIVE", initialOwnerIdentityId: item.requesterIdentityId,
+        initialOwnerMembershipId: "membership", provisionedAt: item.createdAt,
+      });
+    const user = renderQueue();
+    await user.selectOptions(screen.getByLabelText("Status"), "APPROVED");
+    await user.click(await screen.findByRole("button", { name: "Provision Tenant" }));
+    await user.click(screen.getByRole("button", { name: "Confirm provisioning" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Confirm provisioning" }));
+    expect(await screen.findByText("Tenant Engineering was provisioned.")).toBeInTheDocument();
+    expect(execute.mock.calls[0]).toEqual(execute.mock.calls[1]);
+    expect(execute.mock.calls[1].slice(0, 2)).toEqual([item.requestId, item.version]);
+  });
+
+  it("shows invalidated requests after eligibility fails", async () => {
+    vi.spyOn(platformApi, "listPlatformProvisioningRequests").mockImplementation(async (status) => ({
+      ...empty, items: status === "PENDING" ? [] : [{ ...item, status }],
+      totalElements: status === "PENDING" ? 0 : 1,
+    }));
+    vi.spyOn(platformApi, "provisionPlatformTenant").mockRejectedValue(new ApiProblemError({
+      status: 409, code: "PROVISIONING_REQUEST_APPROVAL_INVALIDATED",
+    }));
+    const user = renderQueue();
+    await user.selectOptions(screen.getByLabelText("Status"), "APPROVED");
+    await user.click(await screen.findByRole("button", { name: "Provision Tenant" }));
+    await user.click(screen.getByRole("button", { name: "Confirm provisioning" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("approval has been invalidated");
+    expect(screen.getByLabelText("Status")).toHaveValue("INVALIDATED");
+    expect(screen.queryByRole("button", { name: "Provision Tenant" })).not.toBeInTheDocument();
+  });
 
   it("decides the selected version and reloads the queue", async () => {
     const list = vi.spyOn(platformApi, "listPlatformProvisioningRequests")
