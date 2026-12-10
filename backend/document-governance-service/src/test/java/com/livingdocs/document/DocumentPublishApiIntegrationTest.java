@@ -145,12 +145,18 @@ class DocumentPublishApiIntegrationTest extends PostgresTestSupport {
         assertThat(response.statusCode()).isEqualTo(200);
         var openApi = json.readTree(response.body());
         var operation = openApi.path("paths").path("/api/v1/document-versions/{versionId}/publish").path("post");
-        assertThat(operation.path("requestBody").path("content").path("application/json").path("schema").path("$ref").asString())
-                .endsWith("/PublishRequest");
+        var requestSchema = operation.path("requestBody").path("content").path("application/json").path("schema");
+        if (requestSchema.has("$ref")) {
+            assertThat(requestSchema.path("$ref").asString()).endsWith("/PublishRequest");
+            requestSchema = openApi.path("components").path("schemas").path("PublishRequest");
+        }
+        assertThat(requestSchema.path("type").asString()).isEqualTo("object");
+        assertThat(requestSchema.path("additionalProperties").isBoolean()).isTrue();
+        assertThat(requestSchema.path("additionalProperties").asBoolean()).isFalse();
         assertThat(operation.path("responses").path("200").path("content").path("application/json").path("schema").path("$ref").asString())
                 .endsWith("/PublishApiResponse");
         assertThat(operation.path("responses").path("503").path("content").path("application/problem+json").path("schema").path("$ref").asString())
-                .endsWith("/Problem");
+                .endsWith("/PublishProblem");
         assertThat(openApi.path("components").path("schemas").path("PublishedDocumentVersionView").path("properties").has("publishedAt"))
                 .isTrue();
     }

@@ -963,6 +963,6 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
             }
         }
         assertThat(scalar("SELECT count(*) FROM document.flyway_schema_history WHERE success")).isEqualTo(12L);
-        assertThat(scalar("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='document' AND c.relkind='r' AND c.relrowsecurity")).isEqualTo(16L);
+        assertThat(scalar("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='document' AND c.relkind='r' AND c.relrowsecurity")).isEqualTo(17L);
     }
 }
