@@ -1521,6 +1521,475 @@ paths:
         '200': {description: Revoked Grant, content: {application/json: {schema: {$ref: '#/components/schemas/RepositoryGrantApiResponse'}, examples: {revoked: {$ref: '#/components/examples/GrantRevoked'}}}}}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/GrantScopeDenied'}
+  /api/v1/auth/{provider}/start:
+    get:
+      tags:
+      - S01 OAuth foundation
+      operationId: OAuthProviderStart
+      summary: '[FEATURE-GATED] OAuthProviderStart'
+      description: Disabled by default, Gateway not enabled. API-005/006 stays BLOCKED_SECURITY
+        until LIV-140.
+      x-api-id: OAuthProviderStart
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: not-enabled
+      security: []
+      responses:
+        '400':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '200':
+          description: Success, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthStartApiResponse'
+      parameters:
+      - in: path
+        name: provider
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9-]{1,64}$
+  /api/v1/auth/{provider}/callback:
+    get:
+      tags:
+      - S01 OAuth foundation
+      operationId: OAuthProviderCallback
+      summary: '[FEATURE-GATED] OAuthProviderCallback'
+      description: Disabled by default, Gateway not enabled. API-005/006 stays BLOCKED_SECURITY
+        until LIV-140.
+      x-api-id: OAuthProviderCallback
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: not-enabled
+      security: []
+      responses:
+        '400':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '303':
+          description: Fixed FE redirect, no tokens in URL
+      parameters:
+      - in: path
+        name: provider
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9-]{1,64}$
+  /api/v1/auth/{provider}/link/start:
+    post:
+      tags:
+      - S01 OAuth foundation
+      operationId: OAuthLinkStart
+      summary: '[FEATURE-GATED] OAuthLinkStart'
+      description: Disabled by default, Gateway not enabled. API-005/006 stays BLOCKED_SECURITY
+        until LIV-140.
+      x-api-id: OAuthLinkStart
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: not-enabled
+      security:
+      - bearerAuth: []
+        refreshCookie: []
+      responses:
+        '400':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '200':
+          description: Success, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthStartApiResponse'
+      parameters:
+      - in: path
+        name: provider
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9-]{1,64}$
+      - in: header
+        name: Origin
+        required: true
+        schema:
+          type: string
+      - in: header
+        name: X-CSRF-Token
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - proof
+              properties:
+                proof:
+                  type: string
+                  minLength: 1
+                  maxLength: 1024
+                  writeOnly: true
+  /api/v1/auth/{provider}/reauthentication/start:
+    post:
+      tags:
+      - S01 OAuth foundation
+      operationId: OAuthReauthenticationStart
+      summary: '[FEATURE-GATED] OAuthReauthenticationStart'
+      description: Disabled by default, Gateway not enabled. API-005/006 stays BLOCKED_SECURITY
+        until LIV-140.
+      x-api-id: OAuthReauthenticationStart
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: not-enabled
+      security:
+      - bearerAuth: []
+        refreshCookie: []
+      responses:
+        '400':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '200':
+          description: Success, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthStartApiResponse'
+      parameters:
+      - in: path
+        name: provider
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9-]{1,64}$
+      - in: header
+        name: Origin
+        required: true
+        schema:
+          type: string
+      - in: header
+        name: X-CSRF-Token
+        required: true
+        schema:
+          type: string
+  /api/v1/auth/oauth/reauthenticate:
+    post:
+      tags:
+      - S01 OAuth foundation
+      operationId: OAuthPasswordProof
+      summary: '[FEATURE-GATED] OAuthPasswordProof'
+      description: Disabled by default, Gateway not enabled. API-005/006 stays BLOCKED_SECURITY
+        until LIV-140.
+      x-api-id: OAuthPasswordProof
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: not-enabled
+      security:
+      - bearerAuth: []
+        refreshCookie: []
+      responses:
+        '400':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '200':
+          description: Success, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthProofApiResponse'
+      parameters:
+      - in: header
+        name: Origin
+        required: true
+        schema:
+          type: string
+      - in: header
+        name: X-CSRF-Token
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - password
+              properties:
+                password:
+                  type: string
+                  minLength: 1
+                  maxLength: 1024
+                  writeOnly: true
+  /api/v1/auth/oauth/complete:
+    post:
+      tags:
+      - S01 OAuth foundation
+      operationId: OAuthComplete
+      summary: '[FEATURE-GATED] OAuthComplete'
+      description: Disabled by default, Gateway not enabled. API-005/006 stays BLOCKED_SECURITY
+        until LIV-140.
+      x-api-id: OAuthComplete
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: not-enabled
+      security: []
+      responses:
+        '400':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Rejected without secrets
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '200':
+          description: Session cookies for login only
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/LoginApiResponse'
+                - $ref: '#/components/schemas/OAuthProofApiResponse'
+                - $ref: '#/components/schemas/OAuthLinkApiResponse'
+      parameters:
+      - in: header
+        name: Origin
+        required: true
+        schema:
+          type: string
+      - in: header
+        name: X-OAuth-CSRF
+        required: true
+        schema:
+          type: string
 components:
   securitySchemes:
     refreshCookie:
@@ -1818,6 +2287,73 @@ components:
       summary: GET after revoke has its own success code and cannot authorize
       value: {code: REPOSITORY_GRANT_LOADED, message: Repository grant loaded, data: *revokedGrantData}
   schemas:
+    OAuthStartView:
+      type: object
+      required:
+      - authorizationUrl
+      - expiresIn
+      properties:
+        authorizationUrl:
+          type: string
+          format: uri
+        expiresIn:
+          type: integer
+    OAuthStartApiResponse:
+      type: object
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/OAuthStartView'
+    OAuthProofView:
+      type: object
+      required:
+      - proof
+      - expiresIn
+      properties:
+        proof:
+          type: string
+        expiresIn:
+          type: integer
+    OAuthProofApiResponse:
+      type: object
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/OAuthProofView'
+    OAuthLinkView:
+      type: object
+      required:
+      - provider
+      properties:
+        provider:
+          type: string
+    OAuthLinkApiResponse:
+      type: object
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/OAuthLinkView'
     TenantProvisioningRequestCreate:
       type: object
       additionalProperties: false

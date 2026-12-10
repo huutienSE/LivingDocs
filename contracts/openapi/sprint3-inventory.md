@@ -166,3 +166,7 @@ Catalog keys reuse the five approved operationIds; no new numeric API IDs are as
 | githubAuthorizationInstallationsList | GET | `/api/v1/integrations/github/authorization-contexts/{contextId}/installations` | IN_PROGRESS | Allowlist (JWT; callback GET uses state + cookie) |
 | githubAuthorizationRepositoriesList | GET | `/api/v1/integrations/github/authorization-contexts/{contextId}/installations/{installationId}/repositories` | IN_PROGRESS | Allowlist (JWT; callback GET uses state + cookie) |
 | githubAuthorizationContextCancel | DELETE | `/api/v1/integrations/github/authorization-contexts/{contextId}` | IN_PROGRESS | Allowlist (JWT; callback GET uses state + cookie) |
+
+## LIV-139 OAuth foundation
+
+Six provider-neutral helper operations: IN_PROGRESS, disabled by default, Gateway disabled. API-005/006 remains BLOCKED_SECURITY until LIV-140. Concrete schemas: s01-identity.yaml.
