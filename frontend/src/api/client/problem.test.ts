@@ -95,4 +95,42 @@ describe("problem normalization and error messaging", () => {
     expect(problem.retryAfterSeconds).toBe(30);
     expect(describeError(problem)).toBe("Too many attempts. Please wait 30s and try again.");
   });
+
+  it("maps S02 GitHub integration and SELF_APPROVAL_FORBIDDEN codes without leaking internal terms", () => {
+    const codes = [
+      "SELF_APPROVAL_FORBIDDEN",
+      "UNAUTHENTICATED",
+      "USER_TOKEN_TRUST_UNAVAILABLE",
+      "WORKSPACE_NOT_FOUND",
+      "AUTHORIZATION_CONTEXT_NOT_FOUND",
+      "AUTHORIZATION_CONTEXT_EXPIRED",
+      "AUTHORIZATION_CONTEXT_CONSUMED",
+      "AUTHORIZATION_CONTEXT_NOT_READY",
+      "AUTHORIZATION_CONFIGURATION_CHANGED",
+      "AUTHORIZATION_CONTEXT_LIMIT_REACHED",
+      "OAUTH_STATE_INVALID",
+      "GITHUB_REAUTHORIZATION_REQUIRED",
+      "GITHUB_ACCESS_DENIED",
+      "GITHUB_INSUFFICIENT_PERMISSIONS",
+      "INSTALLATION_SELECTION_CHANGED",
+      "REPOSITORY_SELECTION_CHANGED",
+      "GITHUB_INSTALLATION_SUSPENDED",
+      "REPOSITORY_IDENTITY_MISMATCH",
+      "REPOSITORY_CONNECTION_CONFLICT",
+      "GITHUB_AUTHORIZATION_UNAVAILABLE",
+      "AUTHORIZATION_CONTEXT_UNAVAILABLE",
+      "GITHUB_AUTHORIZATION_CONFIG_UNAVAILABLE",
+      "AUTHORIZATION_SERVICE_UNAVAILABLE",
+      "GITHUB_VERIFICATION_UNAVAILABLE",
+      "REPOSITORY_PERSISTENCE_UNAVAILABLE",
+      "PAYLOAD_TOO_LARGE",
+    ];
+
+    for (const code of codes) {
+      const msg = describeError(new ApiProblemError({ status: 400, code }));
+      expect(msg.length).toBeGreaterThan(10);
+      expect(msg).not.toContain(code);
+      expect(msg).not.toMatch(/\b(S01|S02|S04|API-047|ETag|Idempotency-Key)\b/);
+    }
+  });
 });
