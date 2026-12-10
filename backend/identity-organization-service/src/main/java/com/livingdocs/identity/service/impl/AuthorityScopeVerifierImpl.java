@@ -33,11 +33,11 @@ public class AuthorityScopeVerifierImpl implements AuthorityScopeVerifier {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireTenantOwner(UUID tenant, UUID actor, boolean ownershipChange) {
-        // Bước 1: Kiểm actor thuộc đúng Tenant và Tenant ACTIVE.
+        if (ownershipChange) {
+            setLocal("app.tenant_id", tenant.toString());
+            checks.lockTenant(tenant);
+        }
         requireOwnTenant(tenant, actor);
-
-        // Khóa Tenant nếu ownershipChange = true.
-        if (ownershipChange) checks.lockTenant(tenant);
 
         // Kiểm actor có role TENANT_OWNER ACTIVE.
         Boolean owner = jdbc.queryForObject("""
@@ -66,6 +66,7 @@ public class AuthorityScopeVerifierImpl implements AuthorityScopeVerifier {
 
     //kiem tra actor thuoc tenant nào
     private void requireOwnTenant(UUID tenant, UUID actor) {
+        checks.activeIdentity(actor);
         setLocal("app.identity_id", actor.toString());// Đặt Identity để RLS cho phép đọc Membership của chính actor.
         // Tìm các Tenant mà actor đang có Membership ACTIVE.
         List<UUID> own = jdbc.queryForList("""
