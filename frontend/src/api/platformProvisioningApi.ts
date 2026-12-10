@@ -40,3 +40,25 @@ export async function decidePlatformProvisioningRequest(requestId: string, decis
   });
   return result.data;
 }
+
+interface ProvisionedTenant {
+  approvedProvisionRequestId: string;
+  tenantId: string;
+  tenantName: string;
+  tenantStatus: "ACTIVE";
+  initialOwnerIdentityId: string;
+  initialOwnerMembershipId: string;
+  provisionedAt: string;
+}
+
+export async function provisionPlatformTenant(
+  approvedProvisionRequestId: string, expectedVersion: number, idempotencyKey: string,
+): Promise<ProvisionedTenant> {
+  const result = await requestEnvelope<ProvisionedTenant>({
+    method: "POST",
+    url: "/api/v1/platform/tenants",
+    idempotencyKey,
+    data: { approvedProvisionRequestId, expectedVersion },
+  });
+  return result.data;
+}
