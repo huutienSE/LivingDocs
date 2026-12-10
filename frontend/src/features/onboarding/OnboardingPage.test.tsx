@@ -69,6 +69,31 @@ describe("OnboardingPage", () => {
     expect(screen.queryByLabelText("Organization name")).not.toBeInTheDocument();
   });
 
+  it("updates the organization status when Refresh finds an approved request", async () => {
+    vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
+    const pending: TenantProvisioningRequest = {
+      requestId: "engineering-request", organizationName: "Engineering", purpose: null,
+      createdAt: "2026-12-10T00:00:00Z", status: "PENDING",
+    };
+    const list = vi.mocked(provisioningApi.listOwnTenantProvisioningRequests);
+    list.mockResolvedValue({ ...emptyRequests, totalElements: 1, items: [pending] });
+
+    const { user } = await signInAsUnassigned();
+    expect(await screen.findByText("Pending", { exact: true })).toBeInTheDocument();
+    expect(screen.getByText("Waiting for invitation")).toBeInTheDocument();
+
+    list.mockResolvedValue({
+      ...emptyRequests, totalElements: 1, items: [{ ...pending, status: "APPROVED" }],
+    });
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+
+    expect(await screen.findByText("Organization setup is pending", { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText("Waiting for invitation")).not.toBeInTheDocument();
+    expect(screen.getByText("Approved. Organization setup is pending.")).toBeInTheDocument();
+    expect(screen.getByText("Approved", { exact: true })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Request an organization" })).not.toBeInTheDocument();
+  });
+
   it("reuses the key on network retry and sends a fresh key after rejection", async () => {
     vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
     const pending: TenantProvisioningRequest = {

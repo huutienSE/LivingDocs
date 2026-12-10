@@ -16,7 +16,7 @@ interface PlatformProvisioningPage {
   totalElements: number;
 }
 
-interface DecisionView {
+export interface DecisionView {
   requestId: string;
   status: "APPROVED" | "REJECTED";
   version: number;
