@@ -4,6 +4,7 @@ import com.livingdocs.config.SourceRequestProperties;
 import com.livingdocs.exception.SourceApiException;
 import com.livingdocs.exception.SourceApiException.UnavailableReason;
 import com.livingdocs.model.SourceRequestDeadline;
+import java.time.Duration;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -43,10 +44,19 @@ public class SourceRequestExecutor implements AutoCloseable {
     }
 
     public <T> T execute(Supplier<T> operation) {
+        return execute(new SourceRequestDeadline(properties.getRequestTimeout(), ticker), operation);
+    }
+
+    public SourceRequestDeadline newDeadline(Duration timeout) {
+        return new SourceRequestDeadline(timeout, ticker);
+    }
+
+    /** Later stages receive the original deadline, including time already spent reading/parsing. */
+    public <T> T execute(SourceRequestDeadline deadline, Supplier<T> operation) {
+        deadline.remainingNanos();
         if (!slots.tryAcquire()) {
             throw unavailable();
         }
-        var deadline = new SourceRequestDeadline(properties.getRequestTimeout(), ticker);
         var task = new FutureTask<T>(() -> {
             try (deadline) {
                 deadline.bind();

@@ -23,12 +23,17 @@ public class WebhookFoundationImpl implements WebhookFoundation {
     private final GitHubSourceClient github;
     private final JpaConnectionLookup lookup;
     private final WebhookClassifier classifier;
+    private final SourceRequestExecutor requests;
 
     public List<Proposal> prepare(VerifiedWebhookParser.VerifiedPayload payload) {
-        try (var deadline=new SourceRequestDeadline(Duration.ofSeconds(10),System::nanoTime)) {
-            deadline.bind();
-            return prepareBounded(payload);
-        }
+        java.util.function.Supplier<List<Proposal>> operation=()->{
+            payload.deadline().remainingNanos();
+            var proposals=prepareBounded(payload);
+            SourceRequestDeadline.check();
+            return proposals;
+        };
+        if(SourceRequestDeadline.current()==payload.deadline()) return operation.get();
+        return requests.execute(payload.deadline(),operation);
     }
     private List<Proposal> prepareBounded(VerifiedWebhookParser.VerifiedPayload payload) {
         JsonNode body=payload.body();
