@@ -43,6 +43,7 @@ class DocumentPublishApiIntegrationTest extends PostgresTestSupport {
         assertThat(envelope.path("code").asString()).isEqualTo("DOCUMENT_PUBLISHED");
         var data = envelope.path("data");
         assertThat(data.path("state").asString()).isEqualTo("PUBLISHED");
+        assertThat(data.path("reviewStage").isNull()).isTrue();
         assertThat(data.path("versionId").asString()).isEqualTo(f.version().toString());
         assertThat(data.path("revision").asLong()).isEqualTo(2);
         assertThat(data.path("sourceBinding").path("headSha").asString()).isEqualTo(SHA_A);
@@ -163,8 +164,33 @@ class DocumentPublishApiIntegrationTest extends PostgresTestSupport {
                 .endsWith("/PublishedDocumentVersionView");
         assertThat(operation.path("responses").path("503").path("content").path("application/problem+json").path("schema").path("$ref").asString())
                 .endsWith("/PublishProblem");
-        assertThat(openApi.path("components").path("schemas").path("PublishedDocumentVersionView").path("properties").has("publishedAt"))
-                .isTrue();
+        var published = schemas.path("PublishedDocumentVersionView").path("properties");
+        assertThat(published.has("publishedAt")).isTrue();
+        var stage = published.path("reviewStage");
+        assertThat(stage.path("nullable").asBoolean()).isTrue();
+        assertThat(stage.path("enum").size()).isEqualTo(1);
+        assertThat(stage.path("enum").get(0).isNull()).isTrue();
+        assertThat(envelope.path("properties").path("code").path("enum").get(0).asString()).isEqualTo("DOCUMENT_PUBLISHED");
+    }
+
+    @Test
+    void requestRetriesWithSameKeyAfterVersionLockTimesOut() throws Exception {
+        var f = approved();
+        var request = publish(f, "busy", etag(f, 1), "{}");
+        try (var db = admin()) {
+            db.setAutoCommit(false);
+            try (var lock = db.prepareStatement("SELECT 1 FROM document.document_versions WHERE document_version_id=? FOR UPDATE")) {
+                lock.setObject(1, f.version());
+                try (var held = lock.executeQuery()) {
+                    assertThat(held.next()).isTrue();
+                    problem(send(request), 503, "PUBLISH_BUSY");
+                }
+            } finally {
+                db.rollback();
+            }
+        }
+        assertThat(snapshot(f.version())).isEqualTo("APPROVED||1|1|1");
+        assertThat(send(request).statusCode()).isEqualTo(200);
     }
 
     @Test
