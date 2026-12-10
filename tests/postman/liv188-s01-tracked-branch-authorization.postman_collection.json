@@ -1,0 +1,85 @@
+{
+  "info": {
+    "name": "LIV-188 S01 tracked branch authorization",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run against a real S01 HTTP service after V12. Supply private variables s01Base, s02WorkloadBasic, technicalLeadJwt, developerJwt, tenantId, workspaceId and repositoryConnectionId. Technical Lead and Developer must have ACTIVE memberships and VERIFIED grants for the same ACTIVE S02 binding; tokens and credentials must stay in an uncommitted Newman environment. API-057/058 are tested in LIV-160/161."
+  },
+  "item": [
+    {
+      "name": "01 Issue Technical Lead read assertion",
+      "request": {
+        "method": "POST",
+        "url": "{{s01Base}}/internal/v1/auth/service-tokens",
+        "header": [{"key": "Authorization", "value": "Basic {{s02WorkloadBasic}}"}, {"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\"audience\":\"livingdocs-s01-internal\",\"operation\":\"authorization:evaluate\",\"method\":\"POST\",\"path\":\"/internal/v1/authorization/evaluate\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"action\":\"TRACKED_BRANCH_READ\",\"actorTokenSha256\":\"{{leadTokenHash}}\"}"}
+      },
+      "event": [
+        {"listen": "prerequest", "script": {"exec": ["pm.variables.set('leadTokenHash', CryptoJS.SHA256(pm.variables.get('technicalLeadJwt')).toString(CryptoJS.enc.Hex));"]}},
+        {"listen": "test", "script": {"exec": ["pm.test('read assertion issued', () => pm.response.to.have.status(200));", "if (pm.response.code === 200) pm.variables.set('readAssertion', pm.response.json().data.accessToken);"]}}
+      ]
+    },
+    {
+      "name": "02 Technical Lead read ALLOW",
+      "request": {
+        "method": "POST",
+        "url": "{{s01Base}}/internal/v1/authorization/evaluate",
+        "header": [{"key": "Authorization", "value": "Bearer {{technicalLeadJwt}}"}, {"key": "X-LD-Service-Assertion", "value": "Bearer {{readAssertion}}"}, {"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\"action\":\"TRACKED_BRANCH_READ\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"}"}
+      },
+      "event": [{"listen": "test", "script": {"exec": ["pm.test('read ALLOW', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.decision).to.eql('ALLOW'); });"]}}]
+    },
+    {
+      "name": "03 Issue Technical Lead configure assertion",
+      "request": {
+        "method": "POST",
+        "url": "{{s01Base}}/internal/v1/auth/service-tokens",
+        "header": [{"key": "Authorization", "value": "Basic {{s02WorkloadBasic}}"}, {"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\"audience\":\"livingdocs-s01-internal\",\"operation\":\"authorization:evaluate\",\"method\":\"POST\",\"path\":\"/internal/v1/authorization/evaluate\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"action\":\"TRACKED_BRANCH_CONFIGURE\",\"actorTokenSha256\":\"{{leadTokenHash}}\"}"}
+      },
+      "event": [{"listen": "test", "script": {"exec": ["pm.test('configure assertion issued', () => pm.response.to.have.status(200));", "if (pm.response.code === 200) pm.variables.set('configureAssertion', pm.response.json().data.accessToken);"]}}]
+    },
+    {
+      "name": "04 Technical Lead configure ALLOW",
+      "request": {
+        "method": "POST",
+        "url": "{{s01Base}}/internal/v1/authorization/evaluate",
+        "header": [{"key": "Authorization", "value": "Bearer {{technicalLeadJwt}}"}, {"key": "X-LD-Service-Assertion", "value": "Bearer {{configureAssertion}}"}, {"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\"action\":\"TRACKED_BRANCH_CONFIGURE\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"}"}
+      },
+      "event": [{"listen": "test", "script": {"exec": ["pm.test('configure ALLOW', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.decision).to.eql('ALLOW'); });"]}}]
+    },
+    {
+      "name": "05 Assertion action mismatch is 401",
+      "request": {
+        "method": "POST",
+        "url": "{{s01Base}}/internal/v1/authorization/evaluate",
+        "header": [{"key": "Authorization", "value": "Bearer {{technicalLeadJwt}}"}, {"key": "X-LD-Service-Assertion", "value": "Bearer {{configureAssertion}}"}, {"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\"action\":\"TRACKED_BRANCH_READ\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"}"}
+      },
+      "event": [{"listen": "test", "script": {"exec": ["pm.test('mismatch rejected', () => { pm.response.to.have.status(401); pm.expect(pm.response.json().code).to.eql('INVALID_SERVICE_ASSERTION'); });"]}}]
+    },
+    {
+      "name": "06 Issue Developer configure assertion",
+      "request": {
+        "method": "POST",
+        "url": "{{s01Base}}/internal/v1/auth/service-tokens",
+        "header": [{"key": "Authorization", "value": "Basic {{s02WorkloadBasic}}"}, {"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\"audience\":\"livingdocs-s01-internal\",\"operation\":\"authorization:evaluate\",\"method\":\"POST\",\"path\":\"/internal/v1/authorization/evaluate\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"action\":\"TRACKED_BRANCH_CONFIGURE\",\"actorTokenSha256\":\"{{developerTokenHash}}\"}"}
+      },
+      "event": [
+        {"listen": "prerequest", "script": {"exec": ["pm.variables.set('developerTokenHash', CryptoJS.SHA256(pm.variables.get('developerJwt')).toString(CryptoJS.enc.Hex));"]}},
+        {"listen": "test", "script": {"exec": ["pm.test('developer assertion issued for evaluation', () => pm.response.to.have.status(200));", "if (pm.response.code === 200) pm.variables.set('developerAssertion', pm.response.json().data.accessToken);"]}}
+      ]
+    },
+    {
+      "name": "07 Developer configure DENY",
+      "request": {
+        "method": "POST",
+        "url": "{{s01Base}}/internal/v1/authorization/evaluate",
+        "header": [{"key": "Authorization", "value": "Bearer {{developerJwt}}"}, {"key": "X-LD-Service-Assertion", "value": "Bearer {{developerAssertion}}"}, {"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\"action\":\"TRACKED_BRANCH_CONFIGURE\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"}"}
+      },
+      "event": [{"listen": "test", "script": {"exec": ["pm.test('developer DENY', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.decision).to.eql('DENY'); });"]}}]
+    }
+  ]
+}

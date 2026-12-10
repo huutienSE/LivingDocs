@@ -1,16 +1,25 @@
 package com.livingdocs.controller;
 
+import com.livingdocs.config.RepositoryConnectionListProperties;
 import com.livingdocs.dto.request.RepositoryConnectRequest;
+import com.livingdocs.dto.response.RepositoryConnectionListView;
 import com.livingdocs.dto.response.RepositoryConnectionView;
 import com.livingdocs.dto.response.SuccessResponse;
+import com.livingdocs.exception.GitHubAuthorizationException;
+import com.livingdocs.exception.RepositoryConnectionException;
 import com.livingdocs.mapper.RepositoryConnectionMapper;
+import com.livingdocs.model.GitHubAuthorizationError;
 import com.livingdocs.model.GitHubAuthorizationUser;
 import com.livingdocs.model.RepositoryConnectCommand;
 import com.livingdocs.model.RepositoryConnectOutcome;
 import com.livingdocs.model.RepositoryConnectResult;
+import com.livingdocs.model.RepositoryConnectionError;
+import com.livingdocs.model.RepositoryConnectionListQuery;
+import com.livingdocs.model.RepositoryConnectionListResult;
 import com.livingdocs.model.SuccessCode;
 import com.livingdocs.security.GitHubAuthorizationDeadlineFilter;
 import com.livingdocs.security.SourceCorrelationFilter;
+import com.livingdocs.service.RepositoryConnectionQueryService;
 import com.livingdocs.service.RepositoryConnectionService;
 import com.livingdocs.service.impl.GitHubAuthorizationRequestExecutor;
 import io.swagger.v3.oas.annotations.Operation;
@@ -18,6 +27,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -25,18 +35,24 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Public HTTP endpoint API-047 connecting a verified GitHub repository to a LivingDocs Workspace. */
+/** Public HTTP endpoints API-047 (connect) and API-048 (list) for Workspace repository connections. */
 @RestController
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
 public class RepositoryConnectionController {
 
+    private static final Pattern NON_NEGATIVE_INT = Pattern.compile("^[0-9]{1,10}$");
+
     private final RepositoryConnectionService service;
+    private final RepositoryConnectionQueryService queryService;
+    private final RepositoryConnectionListProperties listProperties;
     private final RepositoryConnectionMapper mapper;
     private final GitHubAuthorizationRequestExecutor requests;
 
@@ -72,5 +88,86 @@ public class RepositoryConnectionController {
         return ResponseEntity.status(status)
                 .cacheControl(CacheControl.noStore())
                 .body(SuccessResponse.of(code, mapper.toView(result)));
+    }
+
+    /**
+     * Lists authorized repository connections for a Workspace (API-048):
+     * 1) Validates page/size strictly against RepositoryConnectionListProperties (no silent clamp),
+     * 2) Runs RepositoryConnectionQueryService.list under GET request deadline [Reused: GitHubAuthorizationRequestExecutor.execute],
+     * 3) Projects Consumer (4 fields) vs Admin (8 fields) via RepositoryConnectionMapper.toListView.
+     */
+    @GetMapping(
+            value = "/api/v1/workspaces/{workspaceId}/repository-connections",
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(operationId = "api048_get", summary = "List connected repositories in a Workspace")
+    public ResponseEntity<SuccessResponse<RepositoryConnectionListView>> list(
+            @PathVariable String workspaceId,
+            @RequestParam(name = "page", required = false) String rawPage,
+            @RequestParam(name = "size", required = false) String rawSize,
+            @AuthenticationPrincipal Jwt jwt,
+            HttpServletRequest request) {
+        int page = parsePage(rawPage);
+        boolean defaultSizeUsed = (rawSize == null);
+        int size = defaultSizeUsed
+                ? listProperties.getDefaultPageSize()
+                : parseSize(rawSize, listProperties.getMaxPageSize());
+
+        var actor = new GitHubAuthorizationUser(UUID.fromString(jwt.getSubject()), jwt.getTokenValue());
+        String correlation = (String) request.getAttribute(SourceCorrelationFilter.ATTRIBUTE);
+        var query = new RepositoryConnectionListQuery(
+                actor,
+                UUID.fromString(workspaceId),
+                page,
+                size,
+                defaultSizeUsed,
+                correlation);
+
+        RepositoryConnectionListResult result;
+        try {
+            // [Reused: GitHubAuthorizationRequestExecutor.execute] Bounded virtual-thread execution under GET deadline
+            result = requests.execute(
+                    GitHubAuthorizationDeadlineFilter.deadline(request),
+                    () -> queryService.list(query));
+        } catch (GitHubAuthorizationException ex) {
+            if (ex.getError() == GitHubAuthorizationError.UNAUTHENTICATED) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.UNAUTHENTICATED);
+            }
+            if (ex.getError() == GitHubAuthorizationError.INVALID_REQUEST) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
+            }
+            if (ex.getError() == GitHubAuthorizationError.WORKSPACE_NOT_FOUND) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.WORKSPACE_NOT_FOUND);
+            }
+            throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_PERSISTENCE_UNAVAILABLE);
+        }
+
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(SuccessResponse.of(SuccessCode.REPOSITORY_CONNECTIONS_LISTED, mapper.toListView(result)));
+    }
+
+    private static int parsePage(String rawPage) {
+        if (rawPage == null) {
+            return 0;
+        }
+        if (!NON_NEGATIVE_INT.matcher(rawPage).matches()) {
+            throw new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
+        }
+        long parsed = Long.parseLong(rawPage);
+        if (parsed > Integer.MAX_VALUE) {
+            throw new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
+        }
+        return (int) parsed;
+    }
+
+    private static int parseSize(String rawSize, int maxPageSize) {
+        if (!NON_NEGATIVE_INT.matcher(rawSize).matches()) {
+            throw new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
+        }
+        long parsed = Long.parseLong(rawSize);
+        if (parsed < 1L || parsed > maxPageSize) {
+            throw new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
+        }
+        return (int) parsed;
     }
 }

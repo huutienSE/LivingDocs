@@ -62,6 +62,14 @@ public class AuthorizationEvaluationController {
                                             value = """
                                                     {"action":"REPOSITORY_CONNECT","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222"}
                                                     """),
+                                    @ExampleObject(name = "trackedBranchRead", summary = "S02 checks repository-scoped read authority for API-057",
+                                            value = """
+                                                    {"action":"TRACKED_BRANCH_READ","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
+                                                    """),
+                                    @ExampleObject(name = "trackedBranchConfigure", summary = "S02 checks repository-scoped mutation authority for API-058",
+                                            value = """
+                                                    {"action":"TRACKED_BRANCH_CONFIGURE","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
+                                                    """),
                                     @ExampleObject(name = "documentPublish", summary = "S04 checks a Document action with repository scope",
                                             value = """
                                                     {"action":"DOCUMENT_PUBLISH","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}

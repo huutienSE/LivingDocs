@@ -34,11 +34,22 @@ public class S01AccessContextClient implements AutoCloseable {
     }
 
     public S01AccessSnapshot read(GitHubAuthorizationUser user, String correlation) {
-        return io.call(Duration.ofMillis(1500), GitHubAuthorizationError.AUTHORIZATION_CONTEXT_UNAVAILABLE,
-                () -> load(user, correlation));
+        return read(user, correlation, Duration.ofMillis(1500), Duration.ofSeconds(30));
     }
 
-    private S01AccessSnapshot load(GitHubAuthorizationUser user, String correlation) {
+    public S01AccessSnapshot read(
+            GitHubAuthorizationUser user,
+            String correlation,
+            Duration callTimeout,
+            Duration maxSnapshotAge) {
+        Duration effectiveTimeout = clampCallTimeout(callTimeout);
+        Duration effectiveMaxAge = (maxSnapshotAge == null || maxSnapshotAge.isZero() || maxSnapshotAge.isNegative())
+                ? Duration.ofSeconds(30) : maxSnapshotAge;
+        return io.call(effectiveTimeout, GitHubAuthorizationError.AUTHORIZATION_CONTEXT_UNAVAILABLE,
+                () -> load(user, correlation, effectiveMaxAge));
+    }
+
+    private S01AccessSnapshot load(GitHubAuthorizationUser user, String correlation, Duration maxSnapshotAge) {
         try {
             var base = config.trustedUri(config.getS01BaseUri());
             if (!base.getPath().isEmpty() && !"/".equals(base.getPath())) throw unavailable();
@@ -68,12 +79,13 @@ public class S01AccessContextClient implements AutoCloseable {
             if (!user.getIdentityId().toString().equals(data.path("identityId").asString(""))
                     || !data.path("authzRevision").isIntegralNumber()
                     || Long.parseLong(data.path("authzRevision").toString()) < 0) throw unavailable();
+            long authzRevision = Long.parseLong(data.path("authzRevision").toString());
             Instant evaluated = Instant.parse(data.path("evaluatedAt").asString(""));
-            if (Duration.between(evaluated,Instant.now()).abs().compareTo(Duration.ofSeconds(30))>0) throw unavailable();
+            if (Duration.between(evaluated, Instant.now()).abs().compareTo(maxSnapshotAge) > 0) throw unavailable();
             JsonNode tenant = data.path("tenantId");
             UUID tenantId = tenant.isNull() ? null : uuid(tenant);
             strings(data.path("tenantRoles"));
-            strings(data.path("tenantPermissions"));
+            Set<String> tenantPermissions = strings(data.path("tenantPermissions"));
             JsonNode grants = data.path("workspaceGrants");
             if (!grants.isArray()) throw unavailable();
             Map<UUID, S01AccessSnapshot.WorkspaceGrant> workspaceGrants = new HashMap<>();
@@ -83,11 +95,12 @@ public class S01AccessContextClient implements AutoCloseable {
                 Set<String> permissions = strings(grant.path("permissions"));
                 JsonNode repositories = grant.path("repositoryIds");
                 if (!repositories.isArray()) throw unavailable();
-                for (JsonNode repository : repositories) uuid(repository);
-                if (workspaceGrants.putIfAbsent(id, new S01AccessSnapshot.WorkspaceGrant(roles, permissions)) != null)
+                Set<UUID> repositoryIds = new HashSet<>();
+                for (JsonNode repository : repositories) repositoryIds.add(uuid(repository));
+                if (workspaceGrants.putIfAbsent(id, new S01AccessSnapshot.WorkspaceGrant(roles, permissions, repositoryIds)) != null)
                     throw unavailable();
             }
-            return new S01AccessSnapshot(tenantId, workspaceGrants);
+            return new S01AccessSnapshot(tenantId, tenantPermissions, authzRevision, evaluated, workspaceGrants);
         } catch (GitHubAuthorizationException e) { throw e; }
         catch (RuntimeException e) { throw unavailable(); }
     }
@@ -104,6 +117,13 @@ public class S01AccessContextClient implements AutoCloseable {
         for (JsonNode item : node) { if (!item.isString()) throw unavailable(); result.add(item.asString()); }
         return result;
     }
+    private static Duration clampCallTimeout(Duration value) {
+        if (value == null || value.isZero() || value.isNegative()) return Duration.ofMillis(1500);
+        if (value.compareTo(Duration.ofMillis(100)) < 0) return Duration.ofMillis(100);
+        if (value.compareTo(Duration.ofSeconds(6)) > 0) return Duration.ofSeconds(6);
+        return value;
+    }
+
     private static GitHubAuthorizationException unavailable() { return new GitHubAuthorizationException(GitHubAuthorizationError.AUTHORIZATION_CONTEXT_UNAVAILABLE); }
 
     @Override

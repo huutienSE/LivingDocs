@@ -32,7 +32,7 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-038 | S01 | `GET` | `/api/v1/users/me/access-context` | IN_PROGRESS | Allowlist (JWT); LIV-138 PR 1 |
 | API-046 | S02 | `GET` | `/api/v1/integrations/github/authorization` | IN_PROGRESS | Allowlist (JWT) |
 | API-047 | S02 | `POST` | `/api/v1/workspaces/{workspaceId}/repository-connections` | IN_PROGRESS | Allowlist (JWT) |
-| API-048 | S02 | `GET` | `/api/v1/workspaces/{workspaceId}/repository-connections` | CANDIDATE | Allowlist (JWT) |
+| API-048 | S02 | `GET` | `/api/v1/workspaces/{workspaceId}/repository-connections` | IN_PROGRESS | Allowlist (JWT) |
 | API-049 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/connection` | CANDIDATE | Allowlist (JWT) |
 | API-050 | S02 | `POST` | `/api/v1/repositories/{repositoryId}/disconnections` | CANDIDATE | Allowlist (JWT) |
 | API-051 | S02 | `POST` | `/api/v1/repositories/{repositoryId}/reauthorizations` | CANDIDATE | Allowlist (JWT) |

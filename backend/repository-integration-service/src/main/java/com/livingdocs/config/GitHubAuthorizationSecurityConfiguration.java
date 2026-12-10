@@ -26,7 +26,11 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.web.client.RestTemplate;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({GitHubAuthorizationProperties.class, RepositoryConnectionProperties.class})
+@EnableConfigurationProperties({
+        GitHubAuthorizationProperties.class,
+        RepositoryConnectionProperties.class,
+        RepositoryConnectionListProperties.class
+})
 public class GitHubAuthorizationSecurityConfiguration {
     @Bean @Order(1)
     SecurityFilterChain githubAuthorizationSecurity(HttpSecurity http, GitHubAuthorizationProperties p,
@@ -59,6 +63,7 @@ public class GitHubAuthorizationSecurityConfiguration {
     @Bean @Order(2)
     SecurityFilterChain repositoryConnectionSecurity(HttpSecurity http, GitHubAuthorizationProperties authProps,
                                                      RepositoryConnectionProperties repoProps,
+                                                     RepositoryConnectionListProperties listProps,
                                                      RepositoryConnectionProblems problems,
                                                      GitHubAuthorizationIo io) throws Exception {
         var requestSecurityContext = new org.springframework.security.web.context.RequestAttributeSecurityContextRepository();
@@ -84,8 +89,12 @@ public class GitHubAuthorizationSecurityConfiguration {
                         .authenticationEntryPoint((r, s, x) -> problems.write(RepositoryConnectionError.UNAUTHENTICATED, r, s)));
         http.addFilterAfter(new RepositoryConnectionRequestFilter(problems, authProps, io), AuthorizationFilter.class);
         http.addFilterBefore(new com.livingdocs.security.GitHubAuthorizationDeadlineFilter(
-                repoProps.getRequestTimeout(),
-                (r, s) -> problems.write(RepositoryConnectionError.GITHUB_VERIFICATION_UNAVAILABLE, r, s)),
+                req -> "GET".equals(req.getMethod()) ? listProps.getRequestTimeout() : repoProps.getRequestTimeout(),
+                (r, s) -> problems.write(
+                        "GET".equals(r.getMethod())
+                                ? RepositoryConnectionError.REPOSITORY_PERSISTENCE_UNAVAILABLE
+                                : RepositoryConnectionError.GITHUB_VERIFICATION_UNAVAILABLE,
+                        r, s)),
                 BearerTokenAuthenticationFilter.class);
         return http.build();
     }
