@@ -553,7 +553,7 @@ paths:
       x-contract-state: IMPLEMENTED
       x-gateway-exposure: public
       summary: Submit a Tenant Provisioning Request
-      description: 'LIV-190. Creates a PENDING request for the active JWT subject without an active Tenant Membership. One PENDING or APPROVED request per Identity. Replay with the same key and normalized body returns the current representation.'
+      description: 'LIV-190. Creates a PENDING request for the active JWT subject without an active Tenant Membership or Platform Administrator assignment. One PENDING or APPROVED request per Identity. Replay with the same key and normalized body returns the current representation.'
       security: [{bearerAuth: []}]
       parameters:
         - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
@@ -578,7 +578,11 @@ paths:
               schema: {$ref: '#/components/schemas/TenantProvisioningSubmissionApiResponse'}
         '400': {$ref: '#/components/responses/InvalidRequest'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
-        '403': {$ref: '#/components/responses/IdentityInactive'}
+        '403':
+          description: IDENTITY_INACTIVE or PLATFORM_ADMIN_PROVISIONING_REQUEST_FORBIDDEN
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
         '409':
           description: 'IDEMPOTENCY_CONFLICT, TENANT_PROVISIONING_REQUEST_ALREADY_OPEN or ACTIVE_TENANT_MEMBERSHIP_EXISTS'
           content:
@@ -612,6 +616,69 @@ paths:
         '400': {$ref: '#/components/responses/InvalidRequest'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/IdentityInactive'}
+  /api/v1/platform/tenant-provisioning-requests:
+    get:
+      tags: [S01 Public]
+      operationId: api013_get
+      x-api-id: API-013
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      summary: List Tenant Provisioning Requests for Platform Administration
+      description: 'LIV-191. Requires fresh PLATFORM_PROVISIONING_REQUEST_READ. Order by createdAt descending, then requestId descending.'
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [PENDING, APPROVED, REJECTED, PROVISIONED], default: PENDING}}
+        - {name: page, in: query, schema: {type: integer, format: int32, minimum: 0, default: 0}}
+        - {name: size, in: query, schema: {type: integer, format: int32, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200':
+          description: Platform provisioning queue
+          headers: {Cache-Control: {schema: {type: string, enum: [no-store]}}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformProvisioningQueueApiResponse'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '500': {$ref: '#/components/responses/Problem'}
+  /api/v1/platform/tenant-provisioning-requests/{requestId}/decisions:
+    post:
+      tags: [S01 Public]
+      operationId: api014_post
+      x-api-id: API-014
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      summary: Approve or reject a Tenant Provisioning Request
+      description: 'LIV-191. Requires fresh PLATFORM_PROVISIONING_REQUEST_DECIDE for a decision or replay. APPROVE requires an active requester without an active Tenant Membership or Platform Administrator assignment. REJECT can close an ineligible request. A valid replay returns the original decision.'
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: requestId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlatformProvisioningDecisionRequest'}
+      responses:
+        '200':
+          description: Decision recorded or replayed
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+            X-Correlation-ID: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformProvisioningDecisionApiResponse'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409':
+          description: 'IDEMPOTENCY_CONFLICT, PROVISIONING_REQUEST_ALREADY_DECIDED, PROVISIONING_REQUEST_VERSION_CONFLICT or PROVISIONING_REQUESTER_INELIGIBLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '500': {$ref: '#/components/responses/Problem'}
   /api/v1/tenants/current:
     get:
       tags:
@@ -2246,6 +2313,63 @@ components:
           properties:
             data:
               $ref: '#/components/schemas/AccessContextView'
+    PlatformProvisioningDecisionRequest:
+      type: object
+      additionalProperties: false
+      required: [decision, reason, expectedVersion]
+      properties:
+        decision: {type: string, enum: [APPROVE, REJECT]}
+        reason: {type: string, minLength: 8, maxLength: 500}
+        expectedVersion: {type: integer, format: int64, minimum: 0}
+    PlatformProvisioningQueueItem:
+      type: object
+      required: [requestId, requesterIdentityId, organizationName, purpose, status, createdAt, version]
+      properties:
+        requestId: {type: string, format: uuid}
+        requesterIdentityId: {type: string, format: uuid}
+        organizationName: {type: string}
+        purpose: {type: string, nullable: true}
+        status: {type: string, enum: [PENDING, APPROVED, REJECTED, PROVISIONED]}
+        createdAt: {type: string, format: date-time}
+        version: {type: integer, format: int64, minimum: 0}
+    PlatformProvisioningRequestPage:
+      type: object
+      required: [items, page, size, totalElements]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/PlatformProvisioningQueueItem'}}
+        page: {type: integer, format: int32, minimum: 0}
+        size: {type: integer, format: int32, minimum: 1, maximum: 100}
+        totalElements: {type: integer, format: int64, minimum: 0}
+    PlatformProvisioningDecisionView:
+      type: object
+      required: [requestId, status, version, decidedAt]
+      properties:
+        requestId: {type: string, format: uuid}
+        status: {type: string, enum: [APPROVED, REJECTED]}
+        version: {type: integer, format: int64, minimum: 1}
+        decidedAt: {type: string, format: date-time}
+    PlatformProvisioningQueueApiResponse:
+      allOf:
+        - {$ref: '#/components/schemas/ApiResponseBase'}
+        - type: object
+          properties:
+            code: {type: string, enum: [PLATFORM_PROVISIONING_REQUESTS_LOADED]}
+            data: {$ref: '#/components/schemas/PlatformProvisioningRequestPage'}
+    PlatformProvisioningDecisionApiResponse:
+      allOf:
+        - {$ref: '#/components/schemas/ApiResponseBase'}
+        - type: object
+          properties:
+            code: {type: string, enum: [PLATFORM_PROVISIONING_REQUEST_DECIDED]}
+            data: {$ref: '#/components/schemas/PlatformProvisioningDecisionView'}
+    PlatformAuthority:
+      type: object
+      nullable: true
+      required: [roles, permissions, authzRevision]
+      properties:
+        roles: {type: array, items: {type: string}}
+        permissions: {type: array, items: {type: string}}
+        authzRevision: {type: integer, format: int64, minimum: 0}
     AccessContextView:
       type: object
       description: Current navigation snapshot; pending grants may appear in status detail but never in effective repositoryIds.
@@ -2266,6 +2390,7 @@ components:
         workspaceGrants:
           type: array
           items: {$ref: '#/components/schemas/WorkspaceAccessGrant'}
+        platformAuthority: {$ref: '#/components/schemas/PlatformAuthority'}
     WorkspaceAccessGrant:
       type: object
       required: [workspaceId, workspaceName, workspaceMembershipId, roles, permissions, repositoryIds]

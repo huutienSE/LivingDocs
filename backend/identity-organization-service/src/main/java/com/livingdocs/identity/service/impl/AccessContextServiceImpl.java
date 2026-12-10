@@ -9,6 +9,7 @@ import com.livingdocs.identity.entity.WorkspaceRoleAssignment;
 import com.livingdocs.identity.exception.AuthorityException;
 import com.livingdocs.identity.repository.RepositoryGrantRepository;
 import com.livingdocs.identity.repository.IdentityRepository;
+import com.livingdocs.identity.repository.PlatformAuthorityRepository;
 import com.livingdocs.identity.repository.RolePermissionRepository;
 import com.livingdocs.identity.repository.TenantMembershipRepository;
 import com.livingdocs.identity.repository.TenantRepository;
@@ -45,6 +46,7 @@ public class AccessContextServiceImpl implements AccessContextService {
     private final RepositoryGrantRepository repositoryGrants;
     private final RolePermissionRepository rolePermissions;
     private final RepositoryBindingClient bindings;
+    private final PlatformAuthorityRepository platformAuthority;
 
     //
     //Xác định Tenant hiện hành của Identity B thông qua TenantContext.
@@ -53,14 +55,23 @@ public class AccessContextServiceImpl implements AccessContextService {
     @Override
     public AccessContextResponse current(UUID verifiedIdentityId) {
         UUID tenantId = context.currentTenant(verifiedIdentityId);
-        String email = context.readForIdentity(verifiedIdentityId, () -> identities.findById(verifiedIdentityId)
-                .map(Identity::getEmail).orElseThrow(() -> new AuthorityException("IDENTITY_INACTIVE")));
-        if (tenantId == null) {
-            return new AccessContextResponse(verifiedIdentityId, email, null, null, 0, Instant.now(),
-                    List.of(), List.of(), List.of());
+        var subject = context.readForIdentity(verifiedIdentityId, () -> new Subject(
+                identities.findById(verifiedIdentityId).map(Identity::getEmail)
+                        .orElseThrow(() -> new AuthorityException("IDENTITY_INACTIVE")),
+                platformAuthority.readOwn()));
+        if (tenantId == null) return platformOrOnboarding(verifiedIdentityId, subject);
+
+        Loaded loaded;
+        try {
+            loaded = context.readInTenantForActor(verifiedIdentityId, tenantId,
+                    () -> load(verifiedIdentityId, subject.email(), tenantId));
+        } catch (AuthorityException ex) {
+            if (subject.platform() != null && ("TENANT_INACTIVE".equals(ex.getCode())
+                    || "TENANT_MEMBERSHIP_REQUIRED".equals(ex.getCode()))) {
+                return platformOrOnboarding(verifiedIdentityId, subject);
+            }
+            throw ex;
         }
-        Loaded loaded = context.readInTenantForActor(verifiedIdentityId, tenantId,
-                () -> load(verifiedIdentityId, email, tenantId));
         List<AccessContextResponse.WorkspaceGrant> workspaces = new ArrayList<>();
         for (var workspace : loaded.response().getWorkspaceGrants()) {
             List<UUID> effectiveIds = new ArrayList<>();
@@ -108,7 +119,12 @@ public class AccessContextServiceImpl implements AccessContextService {
         }
         return new AccessContextResponse(base.getIdentityId(), base.getEmail(), base.getTenantId(),
                 base.getTenantName(), base.getAuthzRevision(),
-                base.getEvaluatedAt(), base.getTenantRoles(), base.getTenantPermissions(), workspaces);
+                base.getEvaluatedAt(), base.getTenantRoles(), base.getTenantPermissions(), workspaces, subject.platform());
+    }
+
+    private static AccessContextResponse platformOrOnboarding(UUID identity, Subject subject) {
+        return new AccessContextResponse(identity, subject.email(), null, null, 0, Instant.now(),
+                List.of(), List.of(), List.of(), subject.platform());
     }
 
     private Loaded load(UUID identityId, String email, UUID tenantId) {
@@ -191,6 +207,8 @@ public class AccessContextServiceImpl implements AccessContextService {
                 tenant.getAuthzRevision(), Instant.now(),
                 tenantRoleCodes, List.copyOf(tenantPermissions), List.copyOf(grants)), candidateGrants);
     }
+
+    private record Subject(String email, AccessContextResponse.PlatformAuthority platform) {}
 
     private record Loaded(AccessContextResponse response, List<RepositoryGrant> grants) {}
 }

@@ -293,7 +293,7 @@ class TenantProvisioningRequestIntegrationTest {
     }
 
     @Test
-    void exposesConcreteRuntimeOpenApiForOnlyTheRequesterRoutes() throws Exception {
+    void exposesConcreteRuntimeOpenApiForRequesterRoutes() throws Exception {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['" + ROOT + "'].post.operationId").value("api011_post"))
                 .andExpect(jsonPath("$.paths['" + ROOT + "'].post.responses['201'].content['application/json'].schema").exists())
@@ -301,7 +301,7 @@ class TenantProvisioningRequestIntegrationTest {
                 .andExpect(jsonPath("$.components.schemas.TenantProvisioningRequestCreate.properties.organizationName.minLength").value(1))
                 .andExpect(jsonPath("$.components.schemas.TenantProvisioningRequestCreate.properties.organizationName.maxLength").value(255))
                 .andExpect(jsonPath("$.components.schemas.TenantProvisioningRequestCreate.additionalProperties").value(false))
-                .andExpect(jsonPath("$.paths['/api/v1/platform/tenant-provisioning-requests']").doesNotExist());
+                .andExpect(jsonPath("$.paths['/api/v1/platform/tenants']").doesNotExist());
     }
 
     private Actor register() {

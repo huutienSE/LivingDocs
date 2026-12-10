@@ -3,6 +3,8 @@ package com.livingdocs.identity.service.impl;
 import com.livingdocs.identity.dto.request.TenantProvisioningRequestCreate;
 import com.livingdocs.identity.dto.response.TenantProvisioningRequestPage;
 import com.livingdocs.identity.dto.response.TenantProvisioningRequestView;
+import com.livingdocs.identity.exception.AuthorityException;
+import com.livingdocs.identity.repository.PlatformAuthorityRepository;
 import com.livingdocs.identity.repository.TenantProvisioningRequestRepository;
 import com.livingdocs.identity.security.TenantContext;
 import com.livingdocs.identity.service.TenantProvisioningRequestService;
@@ -25,6 +27,7 @@ import static com.livingdocs.identity.service.TenantProvisioningRequestService.C
 public class TenantProvisioningRequestServiceImpl implements TenantProvisioningRequestService {
     private final TenantProvisioningRequestRepository requests;
     private final TenantContext context;
+    private final PlatformAuthorityRepository platformAuthority;
 
     @Override
     public Submission submit(UUID actor, UUID key, TenantProvisioningRequestCreate body) {
@@ -32,9 +35,11 @@ public class TenantProvisioningRequestServiceImpl implements TenantProvisioningR
         String purpose = body.getPurpose();
         String digest = digest(organizationName, purpose);
         return context.writeForIdentity(actor, () -> {
+            boolean platformAdmin = platformAuthority.lockProvisioningSubmitter();
             var previous = requests.findDigest(actor, key);
             if (previous.isPresent()) return replay(actor, key, digest, previous.get());
 
+            if (platformAdmin) throw new AuthorityException("PLATFORM_ADMIN_PROVISIONING_REQUEST_FORBIDDEN");
             if (requests.hasActiveMembership(actor)) throw new Conflict(ACTIVE_TENANT_MEMBERSHIP_EXISTS);
 
             if (requests.insertPending(actor, key, digest, organizationName, purpose) == 1) {

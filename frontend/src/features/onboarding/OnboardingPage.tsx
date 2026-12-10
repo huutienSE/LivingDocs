@@ -179,7 +179,8 @@ export function OnboardingPage() {
         </div>
       </Card>
 
-      <TenantProvisioningPanel key={accessContext.identityId} identityId={accessContext.identityId} hasTenant={hasTenant} />
+      <TenantProvisioningPanel key={accessContext.identityId} identityId={accessContext.identityId}
+        canRequest={!hasTenant && !accessContext.platformAuthority?.roles.includes("PLATFORM_ADMIN")} />
 
       {!hasTenant ? (
         <Card className="p-6">
@@ -263,7 +264,7 @@ export function OnboardingPage() {
 }
 
 
-function TenantProvisioningPanel({ identityId, hasTenant }: { identityId: string; hasTenant: boolean }) {
+function TenantProvisioningPanel({ identityId, canRequest }: { identityId: string; canRequest: boolean }) {
   const queryClient = useQueryClient();
   const queryKey = provisioningRequestsKey(identityId);
   const requests = useQuery({
@@ -273,18 +274,26 @@ function TenantProvisioningPanel({ identityId, hasTenant }: { identityId: string
   const [organizationName, setOrganizationName] = React.useState("");
   const [purpose, setPurpose] = React.useState("");
   const [submitError, setSubmitError] = React.useState<string | null>(null);
-  const attempt = React.useRef<{ input: TenantProvisioningRequestInput; key: string } | null>(null);
+  const attempt = React.useRef<{
+    input: TenantProvisioningRequestInput;
+    key: string;
+    previousLatestId?: string;
+  } | null>(null);
+  const latest = requests.data?.items[0];
 
   const submission = useMutation({
     mutationFn: (input: TenantProvisioningRequestInput) => {
+      const rejectedSinceAttempt = latest?.status === "REJECTED"
+        && latest.requestId !== attempt.current?.previousLatestId;
       if (attempt.current?.input.organizationName !== input.organizationName
-          || attempt.current?.input.purpose !== input.purpose) {
-        attempt.current = { input, key: createIdempotencyKey() };
+          || attempt.current?.input.purpose !== input.purpose || rejectedSinceAttempt) {
+        attempt.current = { input, key: createIdempotencyKey(), previousLatestId: latest?.requestId };
       }
       return submitTenantProvisioningRequest(input, attempt.current.key);
     },
     onMutate: () => setSubmitError(null),
     onSuccess: async () => {
+      attempt.current = null;
       await queryClient.invalidateQueries({ queryKey });
     },
     onError: async (error) => {
@@ -305,10 +314,10 @@ function TenantProvisioningPanel({ identityId, hasTenant }: { identityId: string
   const open = items.some(({ status }) => status === "PENDING" || status === "APPROVED");
   const name = organizationName.trim();
   const reason = purpose.trim();
-  const canSubmit = !hasTenant && !open && !submission.isPending
+  const canSubmit = canRequest && !open && !submission.isPending
     && name.length > 0 && name.length <= 255 && reason.length <= 500;
 
-  if (hasTenant && requests.isSuccess && items.length === 0) return null;
+  if (!canRequest && requests.isSuccess && items.length === 0) return null;
 
   return (
     <Card className="p-6">
@@ -332,7 +341,7 @@ function TenantProvisioningPanel({ identityId, hasTenant }: { identityId: string
             </ul>
           ) : null}
           {open ? <Alert variant="info">You already have an open request.</Alert> : null}
-          {!hasTenant && !open ? (
+          {canRequest && !open ? (
             <form className="mt-3 max-w-xl space-y-3" onSubmit={(event) => {
               event.preventDefault();
               if (canSubmit) submission.mutate({ organizationName: name, purpose: reason || null });

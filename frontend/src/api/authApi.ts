@@ -51,6 +51,7 @@ export interface AccessContext {
   tenantRoles: string[];
   tenantPermissions: string[];
   workspaceGrants: WorkspaceGrant[];
+  platformAuthority?: { roles: string[]; permissions: string[]; authzRevision: number } | null;
 }
 
 /**

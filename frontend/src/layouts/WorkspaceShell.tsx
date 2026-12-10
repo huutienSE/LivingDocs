@@ -7,8 +7,8 @@ import {
   RefreshCw,
   Shield,
 } from "lucide-react";
-import { NavLink, Outlet, useNavigate, useParams } from "react-router-dom";
-import { useAuth } from "@/auth/AuthProvider";
+import { Link, NavLink, Outlet, useNavigate, useParams } from "react-router-dom";
+import { canReadPlatformQueue, PLATFORM_QUEUE_ROUTE, useAuth } from "@/auth/AuthProvider";
 import { BrandMark } from "@/components/shared/BrandMark";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -94,6 +94,7 @@ export function WorkspaceShell() {
             />
             {isRefreshingContext ? "Refreshing..." : "Refresh"}
           </Button>
+          {canReadPlatformQueue(accessContext) && <Link to={PLATFORM_QUEUE_ROUTE}>Platform Admin</Link>}
           <SignOutButton />
         </div>
       </header>

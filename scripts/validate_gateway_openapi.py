@@ -145,6 +145,11 @@ def validate_access_context_contract(inventory):
             or not data['properties']['tenantId'].get('nullable')
             or not data['properties']['tenantName'].get('nullable')):
         fail('API-038 required/nullable sai.')
+    platform = schemas['PlatformAuthority']
+    if (data['properties'].get('platformAuthority') != {'$ref': '#/components/schemas/PlatformAuthority'}
+            or not platform.get('nullable')
+            or set(platform['required']) != {'roles', 'permissions', 'authzRevision'}):
+        fail('API-038 thiếu projection Platform độc lập và nullable.')
     grants = schemas['WorkspaceAccessGrant']
     if set(grants.get('required', [])) != {
             'workspaceId', 'workspaceName', 'workspaceMembershipId',
@@ -156,6 +161,25 @@ def validate_access_context_contract(inventory):
         error = operation['responses'][status]
         if error != {'$ref': '#/components/responses/Problem'}:
             fail(f'API-038 {status} phải dùng Problem response.')
+
+def validate_platform_provisioning_contract(inventory):
+    spec = read_yaml(SPECS / 's01-identity.yaml')
+    by_id = {row['apiId']: row for row in inventory}
+    root = '/api/v1/platform/tenant-provisioning-requests'
+    for api_id, method, path in (
+            ('API-013', 'get', root), ('API-014', 'post', root + '/{requestId}/decisions')):
+        operation = spec['paths'][path][method]
+        row = by_id[api_id]
+        if (operation['x-api-id'] != api_id or operation['security'] != [{'bearerAuth': []}]
+                or operation['x-contract-state'] != 'IMPLEMENTED' or row['state'] != 'IMPLEMENTED'
+                or row['path'] != path or row['method'] != method.upper() or not row['gatewayEnabled']):
+            fail(f'{api_id} contract, Gateway hoặc security không đồng bộ.')
+    decision = spec['paths'][root + '/{requestId}/decisions']['post']
+    if not any(p['name'] == 'Idempotency-Key' and p['required'] and p['schema']['format'] == 'uuid'
+               for p in decision['parameters']) or '409' not in decision['responses']:
+        fail('API-014 thiếu Idempotency-Key UUID hoặc conflict contract.')
+    if ('/api/v1/platform/tenants' in spec['paths'] or 'API-015' in by_id):
+        fail('API-015 chưa thuộc phạm vi public.')
 
 def main():
     inventory = json.loads(INVENTORY.read_text(encoding='utf-8'))
@@ -238,6 +262,7 @@ def main():
     validate_register_contract(inventory)
     validate_login_contract(inventory)
     validate_access_context_contract(inventory)
+    validate_platform_provisioning_contract(inventory)
     # Static contract checks; real domain E2E is tracked separately.
     cors_source = (ROOT / 'infrastructure/api-gateway/src/main/java/com/livingdocs/gateway/config/GatewayCorsConfig.java').read_text(encoding='utf-8')
     for required in ('"If-Match"', '"Idempotency-Key"', '"ETag"', 'cors.setAllowCredentials(false)'):

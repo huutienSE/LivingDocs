@@ -99,6 +99,22 @@ class GatewayRoutingIntegrationTest {
     }
 
     @Test
+    void routesPlatformQueueAndDecisionsWithJwtAndKeepsProvisionBlocked() {
+        String queue = "/api/v1/platform/tenant-provisioning-requests";
+        String decision = queue + "/22222222-2222-4222-8222-222222222222/decisions";
+        client.get().uri(queue).exchange().expectStatus().isUnauthorized();
+        client.post().uri(decision).exchange().expectStatus().isUnauthorized();
+        client.get().uri(queue).headers(headers -> headers.setBearerAuth("routing-token"))
+                .header("X-Correlation-ID", "liv191-queue").exchange().expectStatus().isOk()
+                .expectBody(String.class).isEqualTo("S01|GET|" + queue + "|liv191-queue");
+        client.post().uri(decision).headers(headers -> headers.setBearerAuth("routing-token"))
+                .header("X-Correlation-ID", "liv191-decision").exchange().expectStatus().isOk()
+                .expectBody(String.class).isEqualTo("S01|POST|" + decision + "|liv191-decision");
+        client.post().uri("/api/v1/platform/tenants").headers(headers -> headers.setBearerAuth("routing-token"))
+                .exchange().expectStatus().isNotFound();
+    }
+
+    @Test
     void cookieSessionRoutesDoNotDependOnAnAccessJwt() {
         for (String path : new String[]{"/api/v1/auth/refresh", "/api/v1/auth/logout"}) {
             client.post().uri(path).header("Origin", "http://localhost:3000")
