@@ -70,7 +70,8 @@ jobs:
           CREATE ROLE ld_s01_app LOGIN PASSWORD 'ci_local_password';
           GRANT CONNECT ON DATABASE livingdocs TO ld_s01_migrator, ld_s01_app;
           CREATE SCHEMA identity AUTHORIZATION ld_s01_migrator;
-          GRANT USAGE ON SCHEMA identity TO ld_s01_app;
+          CREATE ROLE ld_s01_bootstrap NOLOGIN NOBYPASSRLS;
+          GRANT USAGE ON SCHEMA identity TO ld_s01_app, ld_s01_bootstrap;
           SQL
           docker compose exec -T postgres psql -U postgres -d livingdocs \
             -v ON_ERROR_STOP=1 < http-writer-role.sql
@@ -132,7 +133,7 @@ jobs:
           connect_roles="$(docker compose exec -T postgres psql -U postgres -d livingdocs -At \
             -c "SELECT string_agg(role_code, ',' ORDER BY role_code) FROM identity.role_permissions WHERE permission_code='REPOSITORY_CONNECT'")"
           echo "S01 migrations=$migrations RLS tables=$rls_tables app BYPASSRLS=$app_bypassrls app owns tenants=$app_owns_tenants connect roles=$connect_roles"
-          test "$migrations" = 14
+          test "$migrations" = 15
           test "$rls_tables" = 18
           test "$app_bypassrls" = f
           test "$app_owns_tenants" = f
@@ -196,6 +197,29 @@ jobs:
           set -euo pipefail
           private_env="$(python3 tests/postman/setup-flow1-platform-requests-env.py)"
           npx --yes newman@6.2.3 run tests/postman/flow1-platform-requests.postman_collection.json \
+            --environment "$private_env" --bail --reporters cli
+
+      - name: Run LIV-191 Platform provision request decision collection
+        run: |
+          set -euo pipefail
+          private_env="$(python3 tests/postman/setup-flow1-platform-provisioning-decisions-env.py --ci)"
+          docker_dir="$GITHUB_WORKSPACE/infrastructure/docker"
+          bootstrap_login=ld_bootstrap_liv191
+          cleanup() {
+            docker compose --project-directory "$docker_dir" exec -T postgres psql \
+              -U postgres -d livingdocs -v bootstrap_login="$bootstrap_login" \
+              < "$docker_dir/bootstrap-disable.sql"
+            rm -f "$private_env"
+          }
+          admin_id="$(node -e 'const fs = require("node:fs"); const vars = JSON.parse(fs.readFileSync(process.argv[1])).values; process.stdout.write(vars.find(v => v.key === "adminIdentityId").value);' "$private_env")"
+          docker compose --project-directory "$docker_dir" exec -T postgres psql \
+            -U postgres -d livingdocs -v bootstrap_login="$bootstrap_login" \
+            < "$docker_dir/bootstrap-login.sql"
+          trap cleanup EXIT
+          docker compose --project-directory "$docker_dir" exec -T postgres psql \
+            -U "$bootstrap_login" -d livingdocs -v initial_identity="$admin_id" \
+            -v reason='LIV-191 isolated CI fixture bootstrap' < "$docker_dir/bootstrap-platform-admin.sql"
+          npx --yes newman@6.2.3 run tests/postman/flow1-platform-provisioning-decisions.postman_collection.json \
             --environment "$private_env" --bail --reporters cli
 
       # 8. In trạng thái container để hỗ trợ chẩn đoán, không in key/pepper.

@@ -23,7 +23,7 @@ function renderApp(initialEntry = "/login") {
   );
 }
 
-async function signInAsUnassigned() {
+async function signInAsUnassigned(platformAuthority?: AccessContext["platformAuthority"]) {
   const unassignedCtx: AccessContext = {
     identityId: "11111111-1111-4111-8111-111111111111",
     tenantId: null,
@@ -32,6 +32,7 @@ async function signInAsUnassigned() {
     tenantRoles: [],
     tenantPermissions: [],
     workspaceGrants: [],
+    platformAuthority,
   };
 
   vi.spyOn(authApi, "loginWithPassword").mockResolvedValue({
@@ -59,6 +60,40 @@ describe("OnboardingPage", () => {
   afterEach(() => {
     clearSession();
     vi.restoreAllMocks();
+  });
+
+  it("hides the provisioning form for an active Platform Administrator", async () => {
+    vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
+    await signInAsUnassigned({ roles: ["PLATFORM_ADMIN"], permissions: [], authzRevision: 2 });
+    expect(await screen.findByText("No Organization")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Organization name")).not.toBeInTheDocument();
+  });
+
+  it("reuses the key on network retry and sends a fresh key after rejection", async () => {
+    vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
+    const pending: TenantProvisioningRequest = {
+      requestId: "first-request", organizationName: "Test Org", purpose: null,
+      createdAt: "2026-12-10T00:00:00Z", status: "PENDING",
+    };
+    const list = vi.mocked(provisioningApi.listOwnTenantProvisioningRequests);
+    const submit = vi.spyOn(provisioningApi, "submitTenantProvisioningRequest")
+      .mockRejectedValueOnce(new Error("Connection lost"))
+      .mockImplementationOnce(async () => {
+        list.mockResolvedValue({ ...emptyRequests, items: [pending], totalElements: 1 });
+        return pending;
+      })
+      .mockImplementationOnce(async () => pending);
+    const { user } = await signInAsUnassigned();
+    await user.type(await screen.findByLabelText("Organization name"), "Test Org");
+    await user.click(screen.getByRole("button", { name: "Request an organization" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Request an organization" }));
+    expect(await screen.findByText("You already have an open request.")).toBeInTheDocument();
+    expect(submit.mock.calls[0][1]).toEqual(submit.mock.calls[1][1]);
+    list.mockResolvedValue({ ...emptyRequests, items: [{ ...pending, status: "REJECTED" }], totalElements: 1 });
+    await user.click(screen.getByRole("button", { name: /refresh/i }));
+    await user.click(await screen.findByRole("button", { name: "Request an organization" }));
+    expect(submit.mock.calls[2][1]).not.toEqual(submit.mock.calls[1][1]);
   });
 
   it("displays pending invitations and redirects after accepting an invitation", async () => {

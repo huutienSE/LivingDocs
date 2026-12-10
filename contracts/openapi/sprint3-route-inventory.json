@@ -90,6 +90,24 @@
     "gatewayEnabled": true
   },
   {
+    "apiId": "API-013",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/tenant-provisioning-requests",
+    "business": "Platform Admin đọc hàng đợi yêu cầu cấp Tenant",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-014",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/platform/tenant-provisioning-requests/{requestId}/decisions",
+    "business": "Platform Admin duyệt hoặc từ chối yêu cầu cấp Tenant",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
     "apiId": "API-016",
     "service": "S01",
     "method": "GET",

@@ -45,7 +45,7 @@ public class TenantProvisioningRequestController {
             content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
     @ApiResponse(responseCode = "401", description = "Unauthenticated",
             content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
-    @ApiResponse(responseCode = "403", description = "Inactive Identity",
+    @ApiResponse(responseCode = "403", description = "Inactive Identity or Platform Administrator submitting a new request",
             content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
     @ApiResponse(responseCode = "409", description = "Idempotency, open request or membership conflict",
             content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
