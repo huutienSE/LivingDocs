@@ -119,6 +119,27 @@ class GatewayDownstreamFailureIntegrationTest {
                 .expectBody(String.class).isEqualTo("late-response");
     }
 
+    @Test
+    void unauthenticatedPublishHasAProblemResponseFromGateway() {
+        when(jwtDecoder.decode("invalid-publish-token")).thenReturn(Mono.error(
+                new org.springframework.security.oauth2.jwt.BadJwtException("invalid fixture token")));
+        for (boolean sendInvalidToken : new boolean[] { false, true }) {
+            var request = client.post()
+                    .uri("/api/v1/document-versions/17cd6df4-f61c-4c75-a6a9-e7f8bd1d1c98/publish")
+                    .header("X-Correlation-ID", "liv123-publish-auth")
+                    .contentType(MediaType.APPLICATION_JSON);
+            if (sendInvalidToken) request.header(HttpHeaders.AUTHORIZATION, "Bearer invalid-publish-token");
+            request.bodyValue("{}").exchange()
+                    .expectStatus().isUnauthorized()
+                    .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                    .expectHeader().valueEquals("WWW-Authenticate", "Bearer")
+                    .expectHeader().valueEquals("X-Correlation-ID", "liv123-publish-auth")
+                    .expectBody()
+                    .jsonPath("$.code").isEqualTo("UNAUTHENTICATED")
+                    .jsonPath("$.correlationId").isEqualTo("liv123-publish-auth");
+        }
+    }
+
     @AfterAll
     static void disposeSlowDownstream() {
         SLOW_S04.disposeNow();
