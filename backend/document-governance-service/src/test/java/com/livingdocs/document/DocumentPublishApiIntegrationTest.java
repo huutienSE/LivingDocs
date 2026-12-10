@@ -153,8 +153,14 @@ class DocumentPublishApiIntegrationTest extends PostgresTestSupport {
         assertThat(requestSchema.path("type").asString()).isEqualTo("object");
         assertThat(requestSchema.path("additionalProperties").isBoolean()).isTrue();
         assertThat(requestSchema.path("additionalProperties").asBoolean()).isFalse();
-        assertThat(operation.path("responses").path("200").path("content").path("application/json").path("schema").path("$ref").asString())
-                .endsWith("/PublishApiResponse");
+        var schemas = openApi.path("components").path("schemas");
+        var successRef = operation.path("responses").path("200").path("content").path("application/json")
+                .path("schema").path("$ref").asString();
+        assertThat(successRef).startsWith("#/components/schemas/");
+        var envelope = schemas.path(successRef.substring(successRef.lastIndexOf('/') + 1));
+        assertThat(envelope.path("properties").propertyNames()).containsExactlyInAnyOrder("code", "message", "data");
+        assertThat(envelope.path("properties").path("data").path("$ref").asString())
+                .endsWith("/PublishedDocumentVersionView");
         assertThat(operation.path("responses").path("503").path("content").path("application/problem+json").path("schema").path("$ref").asString())
                 .endsWith("/PublishProblem");
         assertThat(openApi.path("components").path("schemas").path("PublishedDocumentVersionView").path("properties").has("publishedAt"))

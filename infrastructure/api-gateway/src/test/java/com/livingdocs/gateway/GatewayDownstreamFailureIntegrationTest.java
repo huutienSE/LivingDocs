@@ -106,6 +106,19 @@ class GatewayDownstreamFailureIntegrationTest {
                 .jsonPath("$.correlationId").isEqualTo("liv115-s04-timeout");
     }
 
+    @Test
+    void publishAllowsTheApprovedSourceCheckTimeBeyondTheDefaultGatewayTimeout() {
+        client.mutate().responseTimeout(Duration.ofSeconds(8)).build().post()
+                .uri("/api/v1/document-versions/17cd6df4-f61c-4c75-a6a9-e7f8bd1d1c98/publish")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer fault-test-token")
+                .header("X-Correlation-ID", "liv123-publish")
+                .contentType(MediaType.APPLICATION_JSON).bodyValue("{}")
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals("X-Correlation-ID", "liv123-publish")
+                .expectBody(String.class).isEqualTo("late-response");
+    }
+
     @AfterAll
     static void disposeSlowDownstream() {
         SLOW_S04.disposeNow();
