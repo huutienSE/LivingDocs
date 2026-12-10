@@ -94,7 +94,7 @@ class JwtIssuerTest {
         LoginService login = mock(LoginService.class);
         UUID id = UUID.randomUUID();
         when(login.verifyCredentials("person@example.com", "correct-password"))
-                .thenReturn(id);
+                .thenReturn(new LoginService.AuthenticatedIdentity(id, 7));
         when(login.verifyCredentials("person@example.com", "wrong-password"))
                 .thenThrow(new InvalidCredentialsException());
         when(login.verifyCredentials("person@example.com", "security-down"))
@@ -110,14 +110,16 @@ class JwtIssuerTest {
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setValidator(validator).build();
 
-        mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+        var response = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"person@example.com\",\"password\":\"correct-password\"}"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.code").value("LOGIN_SUCCEEDED"))
                 .andExpect(jsonPath("$.data.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.data.expiresIn").value(900))
-                .andExpect(jsonPath("$.data.refreshToken").doesNotExist());
+                .andExpect(jsonPath("$.data.refreshToken").doesNotExist()).andReturn().getResponse();
+        String issued = com.jayway.jsonpath.JsonPath.read(response.getContentAsString(), "$.data.accessToken");
+        assertThat(com.nimbusds.jwt.SignedJWT.parse(issued).getJWTClaimsSet().getLongClaim("authnVersion")).isEqualTo(7);
         mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"person@example.com\",\"password\":\"wrong-password\"}"))
                 .andExpect(status().isUnauthorized())

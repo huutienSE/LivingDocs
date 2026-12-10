@@ -329,6 +329,7 @@ class PlatformProvisioningRequestIntegrationTest {
                 SELECT count(*) FROM identity.platform_authorization_audit
                 WHERE action='PLATFORM_PERMISSION_CATALOG_CHANGED' AND actor_identity_id IS NULL
                   AND db_actor_name='ld_s01_migrator'
+                  AND reason LIKE 'INSERT platform role permission: PLATFORM_ADMIN / PLATFORM_PROVISIONING_REQUEST_%'
                 """, Long.class)).isEqualTo(2);
         long tenantBefore = admin().queryForObject("SELECT coalesce(sum(authz_revision),0) FROM identity.tenants", Long.class);
         long revision = platformRevision();
@@ -359,7 +360,7 @@ class PlatformProvisioningRequestIntegrationTest {
         var fresh = new JdbcTemplate(new DriverManagerDataSource(url, DB.getUsername(), DB.getPassword()));
         fresh.execute("CREATE SCHEMA identity AUTHORIZATION ld_s01_migrator");
         fresh.execute("GRANT USAGE ON SCHEMA identity TO ld_s01_app");
-        assertThat(migration(url).load().migrate().migrationsExecuted).isEqualTo(16);
+        assertThat(migration(url).load().migrate().migrationsExecuted).isEqualTo(17);
         assertThat(fresh.queryForObject("""
                 SELECT count(*) FROM pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid
                 WHERE n.nspname='identity' AND c.relname IN

@@ -149,12 +149,21 @@ jobs:
           SQL
           )"
           echo "S01 migrations=$migrations RLS tables=$rls_tables app BYPASSRLS=$app_bypassrls app owns tenants=$app_owns_tenants connect roles=$connect_roles"
-          test "$migrations" = 16
+          test "$migrations" = 17
           test "$rls_tables" = 19
           test "$app_bypassrls" = f
           test "$app_owns_tenants" = f
           test "$connect_roles" = DEVELOPER,TECHNICAL_LEAD
           test "$provision_writer_scoped" = t
+          admin_functions_only="$(docker compose exec -T postgres psql -U postgres -d livingdocs -At -v ON_ERROR_STOP=1 <<'SQL'
+          SELECT has_function_privilege('ld_s01_app','identity.platform_overview(bigint)','EXECUTE')
+            AND NOT has_any_column_privilege('ld_s01_app','identity.identities','UPDATE')
+            AND NOT has_any_column_privilege('ld_s01_app','identity.tenants','UPDATE')
+            AND NOT has_any_column_privilege('ld_s01_app','identity.platform_role_assignments','INSERT')
+            AND NOT has_table_privilege('ld_s01_app','identity.platform_authorization_audit','SELECT');
+          SQL
+          )"
+          test "$admin_functions_only" = t
 
       # 7. Một lượt Newman kiểm tra Login, JWT/JWKS, Gateway và Redis rate limit.
       # Chỉ in báo cáo CLI; không lưu access token hoặc response thành artifact.
@@ -216,7 +225,7 @@ jobs:
           npx --yes newman@6.2.3 run tests/postman/flow1-platform-requests.postman_collection.json \
             --environment "$private_env" --bail --reporters cli
 
-      - name: Run LIV-191 decisions and LIV-192 provisioning collections
+      - name: Run Platform provisioning and administration collections
         run: |
           set -euo pipefail
           private_env="$(python3 tests/postman/setup-flow1-platform-provisioning-decisions-env.py --ci)"
@@ -225,6 +234,7 @@ jobs:
           cleanup() {
             rm -f "$private_env"
             if [ -n "${liv192_env:-}" ]; then rm -f "$liv192_env"; fi
+            if [ -n "${liv194_env:-}" ]; then rm -f "$liv194_env"; fi
             docker compose --project-directory "$docker_dir" exec -T postgres psql \
               -U postgres -d livingdocs -v bootstrap_login="$bootstrap_login" \
               < "$docker_dir/bootstrap-disable.sql"
@@ -242,6 +252,9 @@ jobs:
           liv192_env="$(python3 tests/postman/setup-flow1-platform-provision-tenant-env.py --admin-environment "$private_env")"
           npx --yes newman@6.2.3 run tests/postman/flow1-platform-provision-tenant.postman_collection.json \
             --environment "$liv192_env" --bail --reporters cli
+          liv194_env="$(python3 tests/postman/setup-flow1-platform-administration-env.py --admin-environment "$private_env")"
+          npx --yes newman@6.2.3 run tests/postman/flow1-platform-administration.postman_collection.json \
+            --environment "$liv194_env" --bail --reporters cli
 
       # 8. In trạng thái container để hỗ trợ chẩn đoán, không in key/pepper.
       - name: Show container status

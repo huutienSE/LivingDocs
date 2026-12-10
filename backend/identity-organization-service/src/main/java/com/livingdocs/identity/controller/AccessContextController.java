@@ -4,6 +4,7 @@ import com.livingdocs.identity.dto.response.AccessContextResponse;
 import com.livingdocs.identity.dto.response.ProblemResponse;
 import com.livingdocs.identity.dto.response.SuccessResponse;
 import com.livingdocs.identity.model.SuccessCode;
+import com.livingdocs.identity.security.AccessTokenLifecycleGuard;
 import com.livingdocs.identity.service.AccessContextService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -70,7 +71,7 @@ public class AccessContextController {
     })
     //Spring Security cung cấp JWT đã xác thực. // @AuthenticationPrincipal yêu cầu Spring lấy principal từ SecurityContext
     public ResponseEntity<SuccessResponse<AccessContextResponse>> current(@AuthenticationPrincipal Jwt jwt) {
-        AccessContextResponse data = service.current(UUID.fromString(jwt.getSubject())); //Chuyển JWT Subject thành Identity ID và truyen goi den serice
+        AccessContextResponse data = service.current(UUID.fromString(jwt.getSubject()), AccessTokenLifecycleGuard.authnVersion(jwt)); //Chuyển JWT Subject thành Identity ID và truyen goi den serice
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()) // CacheControl.noStore() → thêm Cache-Control: no-store, tránh lưu response chứa quyền trong HTTP cache.
                 .body(SuccessResponse.of(SuccessCode.ACCESS_CONTEXT_LOADED, data));
     }
