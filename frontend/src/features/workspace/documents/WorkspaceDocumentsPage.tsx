@@ -19,6 +19,7 @@ import {
   rememberSessionDocument,
   subscribeSessionDocuments,
 } from "@/api/client/sessionDocuments";
+import { listAllWorkspaceRepositoryConnections } from "@/api/githubIntegrationApi";
 import { isAuthzErrorRequiringRefresh, queryKeys } from "@/api/queryKeys";
 import { useAuth } from "@/auth/AuthProvider";
 import { CopyableId } from "@/components/shared/CopyableId";
@@ -71,7 +72,25 @@ export function WorkspaceDocumentsPage() {
     [accessContext, workspaceId],
   );
   const canAuthor = Boolean(workspaceGrant?.permissions.includes("DOCUMENT_AUTHOR"));
+  const hasWorkspaceView = Boolean(workspaceGrant?.permissions.includes("WORKSPACE_VIEW"));
   const verifiedRepositoryIds = workspaceGrant?.repositoryIds ?? [];
+
+  const connectionsQuery = useQuery({
+    queryKey: queryKeys.workspaceRepositoryConnections(workspaceId),
+    queryFn: ({ signal }) => listAllWorkspaceRepositoryConnections(workspaceId, signal),
+    enabled: Boolean(workspaceId && hasWorkspaceView),
+    retry: false,
+  });
+
+  const repoLabels = React.useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const conn of connectionsQuery.data ?? []) {
+      if (conn.repositoryFullName) {
+        map[conn.repositoryConnectionId] = conn.repositoryFullName;
+      }
+    }
+    return map;
+  }, [connectionsQuery.data]);
 
   const sessionDocs = React.useSyncExternalStore(
     subscribeSessionDocuments,
@@ -540,8 +559,14 @@ export function WorkspaceDocumentsPage() {
                         Collection <CopyableId value={docQuery.data.collectionId} />
                       </span>
                       {docQuery.data.repositoryConnectionId ? (
-                        <span className="inline-flex items-center gap-1">
-                          Repository <CopyableId value={docQuery.data.repositoryConnectionId} />
+                        <span className="inline-flex items-center gap-1.5">
+                          Repository{" "}
+                          {repoLabels[docQuery.data.repositoryConnectionId] ? (
+                            <span className="font-medium text-[var(--text-primary)]">
+                              {repoLabels[docQuery.data.repositoryConnectionId]}
+                            </span>
+                          ) : null}
+                          <CopyableId value={docQuery.data.repositoryConnectionId} />
                         </span>
                       ) : null}
                     </div>
@@ -873,6 +898,7 @@ export function WorkspaceDocumentsPage() {
         open={createDocOpen}
         workspaceId={workspaceId}
         repositoryIds={verifiedRepositoryIds}
+        repositoryLabels={repoLabels}
         onClose={() => setCreateDocOpen(false)}
         onCreated={(created) => {
           setSelectedDocumentId(created.documentId);

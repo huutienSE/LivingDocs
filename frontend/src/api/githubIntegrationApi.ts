@@ -117,6 +117,24 @@ export interface ConnectRepositoryResult {
   reused: boolean;
 }
 
+export interface WorkspaceRepositoryConnectionItem {
+  repositoryConnectionId: string;
+  repositoryFullName: string | null;
+  defaultBranch: string | null;
+  status: string;
+  githubConnectionId?: string;
+  externalRepoId?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface WorkspaceRepositoryConnectionListView {
+  items: WorkspaceRepositoryConnectionItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+}
+
 /**
  * Reads GitHub App requirements and transient authorization status for a workspace (API-046).
  */
@@ -221,4 +239,42 @@ export async function connectWorkspaceRepository(
     connection: envelope.data,
     reused: envelope.code === "REPOSITORY_CONNECTION_REUSED" || envelope.status === 200,
   };
+}
+
+/**
+ * Lists one 0-based page of repository connections in a workspace (API-048).
+ */
+export async function listWorkspaceRepositoryConnections(
+  workspaceId: string,
+  page = 0,
+  size = 20,
+  signal?: AbortSignal,
+): Promise<WorkspaceRepositoryConnectionListView> {
+  const envelope = await requestEnvelope<WorkspaceRepositoryConnectionListView>({
+    method: "GET",
+    url: `/api/v1/workspaces/${workspaceId}/repository-connections`,
+    params: { page, size },
+    signal,
+  });
+  return envelope.data;
+}
+
+/**
+ * Loads all visible repository connections for a workspace across pages (API-048).
+ */
+export async function listAllWorkspaceRepositoryConnections(
+  workspaceId: string,
+  signal?: AbortSignal,
+): Promise<WorkspaceRepositoryConnectionItem[]> {
+  const collected: WorkspaceRepositoryConnectionItem[] = [];
+  const pageSize = 100;
+  // shortcut: capped at 2000 connections, add server search when API-048 supports filtering
+  for (let page = 0; page < 20; page += 1) {
+    const res = await listWorkspaceRepositoryConnections(workspaceId, page, pageSize, signal);
+    collected.push(...res.items);
+    if (res.items.length < pageSize || collected.length >= res.totalElements) {
+      break;
+    }
+  }
+  return collected;
 }

@@ -75,12 +75,15 @@ export const queryKeys = {
       "repositories",
       page,
     ] as const,
+  workspaceRepositoryConnections: (workspaceId: string) =>
+    ["workspaces", workspaceId, "repository-connections"] as const,
 };
 
 export async function invalidateGrantLists(client: QueryClient, tenantId: string, workspaceId: string) {
   await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.ownerGrants(tenantId) }),
     client.invalidateQueries({ queryKey: queryKeys.workspaceGrants(tenantId, workspaceId) }),
+    client.invalidateQueries({ queryKey: queryKeys.workspaceRepositoryConnections(workspaceId) }),
   ]);
 }
 

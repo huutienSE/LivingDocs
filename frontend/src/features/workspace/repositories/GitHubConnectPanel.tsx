@@ -1,14 +1,12 @@
 import * as React from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, GitBranch, RefreshCw } from "lucide-react";
 import { ApiProblemError, describeError } from "@/api/client/problem";
 import {
   getLatestPendingGitHubContext,
-  getSessionConnections,
   rememberPendingGitHubContext,
   rememberSessionConnection,
   removePendingGitHubContext,
-  subscribeSessionConnections,
 } from "@/api/client/sessionConnections";
 import {
   cancelGitHubAuthorizationContext,
@@ -20,7 +18,6 @@ import {
 } from "@/api/githubIntegrationApi";
 import { isAuthzErrorRequiringRefresh, queryKeys } from "@/api/queryKeys";
 import { useAuth } from "@/auth/AuthProvider";
-import { CopyableId } from "@/components/shared/CopyableId";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
@@ -34,7 +31,6 @@ export interface GitHubConnectPanelProps {
   workspaceId: string;
   initialContextId?: string | null;
   onClearContextParam?: () => void;
-  onRequestGrantForConnection: (repositoryConnectionId: string) => void;
   onRedirect?: (url: string) => void;
 }
 
@@ -53,10 +49,10 @@ export function GitHubConnectPanel({
   workspaceId,
   initialContextId,
   onClearContextParam,
-  onRequestGrantForConnection,
   onRedirect,
 }: GitHubConnectPanelProps) {
   const { refreshAccessContext } = useAuth();
+  const queryClient = useQueryClient();
 
   const [activeContextId, setActiveContextId] = React.useState<string | null>(
     () => initialContextId || getLatestPendingGitHubContext(workspaceId)?.contextId || null,
@@ -86,16 +82,6 @@ export function GitHubConnectPanel({
     setRepositoryPage(1);
     setSelectedRepo(null);
   }, [workspaceId, initialContextId]);
-
-  const subscribeConnections = React.useCallback(
-    (onStoreChange: () => void) => subscribeSessionConnections(onStoreChange),
-    [],
-  );
-  const sessionConnections = React.useSyncExternalStore(
-    subscribeConnections,
-    () => getSessionConnections(workspaceId),
-    () => [],
-  );
 
   const authQuery = useQuery({
     queryKey: queryKeys.githubAuthorization(
@@ -207,6 +193,9 @@ export function GitHubConnectPanel({
     },
     onSuccess: (result) => {
       rememberSessionConnection(result.connection);
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.workspaceRepositoryConnections(workspaceId),
+      });
       resetContextState(activeContextId);
       const name = result.connection.repositoryFullName;
       setBanner({
@@ -568,42 +557,6 @@ export function GitHubConnectPanel({
               </div>
             ) : null}
           </>
-        ) : null}
-
-        {sessionConnections.length > 0 ? (
-          <div className="space-y-2 border-t border-[var(--border-hairline)] pt-3">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.03em] text-[var(--text-secondary)]">
-              Connected in This Session ({sessionConnections.length})
-            </h3>
-            <div className="divide-y divide-[var(--border-hairline)] rounded-[4px] border border-[var(--border-default)]">
-              {sessionConnections.map((conn) => (
-                <div
-                  key={conn.repositoryConnectionId}
-                  className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-xs"
-                >
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="font-medium text-[var(--text-primary)]">
-                      {conn.repositoryFullName}
-                    </span>
-                    {conn.defaultBranch ? (
-                      <span className="font-mono-meta text-[var(--text-muted)]">
-                        {conn.defaultBranch}
-                      </span>
-                    ) : null}
-                    <Lozenge tone={statusTone(conn.status)}>{formatWorkflowLabel(conn.status)}</Lozenge>
-                    <CopyableId value={conn.repositoryConnectionId} />
-                  </div>
-
-                  <Button
-                    size="sm"
-                    onClick={() => onRequestGrantForConnection(conn.repositoryConnectionId)}
-                  >
-                    Request Access
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </div>
         ) : null}
       </CardContent>
     </Card>

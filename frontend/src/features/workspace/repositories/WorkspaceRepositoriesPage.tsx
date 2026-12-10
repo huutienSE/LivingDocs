@@ -4,6 +4,11 @@ import { Plus, RefreshCw } from "lucide-react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { formatGrantReason } from "@/api/authApi";
 import { describeError } from "@/api/client/problem";
+import { getSessionConnections, subscribeSessionConnections } from "@/api/client/sessionConnections";
+import {
+  listAllWorkspaceRepositoryConnections,
+  type WorkspaceRepositoryConnectionItem,
+} from "@/api/githubIntegrationApi";
 import { invalidateGrantLists, isAuthzErrorRequiringRefresh, queryKeys } from "@/api/queryKeys";
 import {
   listRepositoryGrants,
@@ -29,7 +34,13 @@ import {
 } from "@/components/ui/table";
 import { RequestGrantDialog } from "@/features/grants/RequestGrantDialog";
 import { GitHubConnectPanel } from "@/features/workspace/repositories/GitHubConnectPanel";
-import { formatStatusLabel, shortId, statusTone } from "@/lib/format";
+import {
+  formatDateTime,
+  formatStatusLabel,
+  formatWorkflowLabel,
+  shortId,
+  statusTone,
+} from "@/lib/format";
 
 /**
  * Workspace Repositories view for tracking repository grant verification and submitting new requests.
@@ -51,11 +62,44 @@ export function WorkspaceRepositoriesPage() {
     message: string;
   } | null>(null);
 
+  const workspaceGrant = accessContext?.workspaceGrants.find(
+    (item) => item.workspaceId === workspaceId,
+  );
+  const hasWorkspaceView = Boolean(workspaceGrant?.permissions.includes("WORKSPACE_VIEW"));
+
   const grantsQuery = useQuery({
     queryKey: queryKeys.workspaceGrants(tenantId, workspaceId),
     queryFn: () => listRepositoryGrants(tenantId, workspaceId),
     enabled: Boolean(tenantId && workspaceId),
   });
+
+  const connectionsQuery = useQuery({
+    queryKey: queryKeys.workspaceRepositoryConnections(workspaceId),
+    queryFn: ({ signal }) => listAllWorkspaceRepositoryConnections(workspaceId, signal),
+    enabled: Boolean(workspaceId && hasWorkspaceView),
+  });
+
+  const subscribeConnections = React.useCallback(
+    (onStoreChange: () => void) => subscribeSessionConnections(onStoreChange),
+    [],
+  );
+  const sessionConnections = React.useSyncExternalStore(
+    subscribeConnections,
+    () => getSessionConnections(workspaceId),
+    () => getSessionConnections(""),
+  );
+
+  const connectedRepositories = React.useMemo<WorkspaceRepositoryConnectionItem[]>(() => {
+    const serverItems = connectionsQuery.data ?? [];
+    const seen = new Set(serverItems.map((item) => item.repositoryConnectionId));
+    const extras = sessionConnections.filter((item) => !seen.has(item.repositoryConnectionId));
+    return [...serverItems, ...extras];
+  }, [connectionsQuery.data, sessionConnections]);
+
+  const repoById = React.useMemo(
+    () => new Map(connectedRepositories.map((item) => [item.repositoryConnectionId, item])),
+    [connectedRepositories],
+  );
 
   const revokeMutation = useMutation({
     mutationFn: (grant: RepositoryGrant) =>
@@ -91,14 +135,12 @@ export function WorkspaceRepositoriesPage() {
     return null;
   }
 
-  const workspaceGrant = accessContext.workspaceGrants.find(
-    (item) => item.workspaceId === workspaceId,
-  );
   const isTenantOwner = accessContext.tenantRoles.includes("TENANT_OWNER");
   const isTechnicalLead = Boolean(workspaceGrant?.roles.includes("TECHNICAL_LEAD"));
   const canConnectGitHub = Boolean(workspaceGrant?.permissions.includes("REPOSITORY_CONNECT"));
   const canRequestGrant = isTenantOwner || isTechnicalLead;
   const githubContextId = searchParams.get("githubContextId");
+  const showUpdatedColumn = connectedRepositories.some((item) => Boolean(item.updatedAt));
 
   const grants = grantsQuery.data ?? [];
   const inferredWorkspaceMembershipId = workspaceGrant?.workspaceMembershipId ?? null;
@@ -118,11 +160,20 @@ export function WorkspaceRepositoriesPage() {
         <div className="flex items-center gap-2">
           <Button
             size="sm"
-            onClick={() => void grantsQuery.refetch()}
-            disabled={grantsQuery.isFetching}
+            onClick={() => {
+              void grantsQuery.refetch();
+              if (hasWorkspaceView) {
+                void connectionsQuery.refetch();
+              }
+            }}
+            disabled={grantsQuery.isFetching || connectionsQuery.isFetching}
           >
             <RefreshCw
-              className={grantsQuery.isFetching ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
+              className={
+                grantsQuery.isFetching || connectionsQuery.isFetching
+                  ? "h-3.5 w-3.5 animate-spin"
+                  : "h-3.5 w-3.5"
+              }
               aria-hidden="true"
             />
             Refresh
@@ -149,113 +200,201 @@ export function WorkspaceRepositoriesPage() {
             workspaceId={workspaceId}
             initialContextId={githubContextId}
             onClearContextParam={() => setSearchParams({}, { replace: true })}
-            onRequestGrantForConnection={(repoConnId) => {
-              setPrefilledConnectionId(repoConnId);
-              setRequestOpen(true);
-            }}
           />
         </div>
       ) : null}
 
-      {!canRequestGrant ? (
-        <Alert variant="info" className="mb-4">
-          Repository access requests can be submitted by a Technical Lead or Organization Owner.
-        </Alert>
-      ) : null}
+      <section className="mb-6 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+            Connected Repositories
+            {connectedRepositories.length > 0 ? ` (${connectedRepositories.length})` : ""}
+          </h2>
+        </div>
 
-      {actionAlert ? (
-        <Alert variant={actionAlert.variant} className="mb-4">
-          {actionAlert.message}
-        </Alert>
-      ) : null}
-
-      {grantsQuery.isLoading ? (
-        <LoadingState label="Loading repository access..." />
-      ) : grantsQuery.isError ? (
-        <ErrorState
-          message={describeError(grantsQuery.error)}
-          onRetry={() => void grantsQuery.refetch()}
-        />
-      ) : grants.length === 0 ? (
-        <EmptyState
-          title="No repository access grants yet"
-          description={
-            canRequestGrant
-              ? "Submit a repository access request so an organization owner can verify it."
-              : "Ask a Technical Lead or Organization Owner to request access for this workspace."
-          }
-        />
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Repository</TableHead>
-              <TableHead>Connection</TableHead>
-              <TableHead>Verification</TableHead>
-              <TableHead>Access</TableHead>
-              <TableHead>Note</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {grants.map((grant) => {
-              const accessTone = grant.effective
-                ? "success"
-                : grant.status === "REVOKED"
-                  ? "danger"
-                  : "pending";
-              const accessLabel = grant.effective
-                ? "Enabled"
-                : grant.status === "REVOKED"
-                  ? "Disabled"
-                  : "Pending";
-
-              return (
-                <TableRow key={grant.grantId}>
+        {connectionsQuery.isLoading && connectedRepositories.length === 0 ? (
+          <LoadingState label="Loading connected repositories..." />
+        ) : connectionsQuery.isError && connectedRepositories.length === 0 ? (
+          <ErrorState
+            message={describeError(connectionsQuery.error)}
+            onRetry={() => void connectionsQuery.refetch()}
+          />
+        ) : connectedRepositories.length === 0 ? (
+          <EmptyState
+            title="No connected repositories yet"
+            description={
+              canConnectGitHub
+                ? "Connect a GitHub repository above to make it available in this workspace."
+                : "Repositories verified for your workspace access grants appear here."
+            }
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Repository</TableHead>
+                <TableHead>Default Branch</TableHead>
+                <TableHead>Status</TableHead>
+                {showUpdatedColumn ? <TableHead>Updated</TableHead> : null}
+                {canRequestGrant ? <TableHead className="text-right">Actions</TableHead> : null}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {connectedRepositories.map((conn) => (
+                <TableRow key={conn.repositoryConnectionId}>
                   <TableCell>
-                    <CopyableId value={grant.repositoryConnectionId} />
+                    <div className="space-y-0.5">
+                      <div className="font-medium text-[var(--text-primary)]">
+                        {conn.repositoryFullName ?? "Unnamed repository"}
+                      </div>
+                      <CopyableId value={conn.repositoryConnectionId} />
+                    </div>
+                  </TableCell>
+                  <TableCell className="font-mono-meta text-xs text-[var(--text-secondary)]">
+                    {conn.defaultBranch ?? "—"}
                   </TableCell>
                   <TableCell>
-                    <Lozenge tone={statusTone(grant.status)}>
-                      {formatStatusLabel(grant.status)}
+                    <Lozenge tone={statusTone(conn.status)}>
+                      {formatWorkflowLabel(conn.status)}
                     </Lozenge>
                   </TableCell>
-                  <TableCell>
-                    <Lozenge tone={statusTone(grant.verificationStatus)}>
-                      {formatStatusLabel(grant.verificationStatus)}
-                    </Lozenge>
-                  </TableCell>
-                  <TableCell>
-                    <Lozenge tone={accessTone}>{accessLabel}</Lozenge>
-                  </TableCell>
-                  <TableCell className="text-[var(--text-secondary)]">
-                    {formatGrantReason(
-                      grant.status,
-                      grant.verificationStatus,
-                      grant.effective,
-                      grant.effectiveReason,
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {grant.status === "ACTIVE" ? (
+                  {showUpdatedColumn ? (
+                    <TableCell className="text-xs text-[var(--text-secondary)]">
+                      {formatDateTime(conn.updatedAt)}
+                    </TableCell>
+                  ) : null}
+                  {canRequestGrant ? (
+                    <TableCell className="text-right">
                       <Button
-                        variant="dangerOutline"
                         size="sm"
-                        disabled={revokeMutation.isPending}
-                        onClick={() => setGrantToRevoke(grant)}
+                        disabled={conn.status !== "ACTIVE"}
+                        onClick={() => {
+                          setPrefilledConnectionId(conn.repositoryConnectionId);
+                          setRequestOpen(true);
+                        }}
                       >
-                        Revoke
+                        Request Access
                       </Button>
-                    ) : (
-                      <span className="text-xs text-[var(--text-muted)]">Revoked</span>
-                    )}
-                  </TableCell>
+                    </TableCell>
+                  ) : null}
                 </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      )}
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </section>
+
+      <div className="space-y-2.5">
+        <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+          Repository Access Grants
+        </h2>
+
+        {!canRequestGrant ? (
+          <Alert variant="info">
+            Repository access requests can be submitted by a Technical Lead or Organization Owner.
+          </Alert>
+        ) : null}
+
+        {actionAlert ? (
+          <Alert variant={actionAlert.variant}>{actionAlert.message}</Alert>
+        ) : null}
+
+        {grantsQuery.isLoading ? (
+          <LoadingState label="Loading repository access..." />
+        ) : grantsQuery.isError ? (
+          <ErrorState
+            message={describeError(grantsQuery.error)}
+            onRetry={() => void grantsQuery.refetch()}
+          />
+        ) : grants.length === 0 ? (
+          <EmptyState
+            title="No repository access grants yet"
+            description={
+              canRequestGrant
+                ? "Submit a repository access request so an organization owner can verify it."
+                : "Ask a Technical Lead or Organization Owner to request access for this workspace."
+            }
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Repository</TableHead>
+                <TableHead>Connection</TableHead>
+                <TableHead>Verification</TableHead>
+                <TableHead>Access</TableHead>
+                <TableHead>Note</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {grants.map((grant) => {
+                const accessTone = grant.effective
+                  ? "success"
+                  : grant.status === "REVOKED"
+                    ? "danger"
+                    : "pending";
+                const accessLabel = grant.effective
+                  ? "Enabled"
+                  : grant.status === "REVOKED"
+                    ? "Disabled"
+                    : "Pending";
+                const repoName = repoById.get(grant.repositoryConnectionId)?.repositoryFullName;
+
+                return (
+                  <TableRow key={grant.grantId}>
+                    <TableCell>
+                      {repoName ? (
+                        <div className="space-y-0.5">
+                          <div className="font-medium text-[var(--text-primary)]">{repoName}</div>
+                          <CopyableId value={grant.repositoryConnectionId} />
+                        </div>
+                      ) : (
+                        <CopyableId value={grant.repositoryConnectionId} />
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Lozenge tone={statusTone(grant.status)}>
+                        {formatStatusLabel(grant.status)}
+                      </Lozenge>
+                    </TableCell>
+                    <TableCell>
+                      <Lozenge tone={statusTone(grant.verificationStatus)}>
+                        {formatStatusLabel(grant.verificationStatus)}
+                      </Lozenge>
+                    </TableCell>
+                    <TableCell>
+                      <Lozenge tone={accessTone}>{accessLabel}</Lozenge>
+                    </TableCell>
+                    <TableCell className="text-[var(--text-secondary)]">
+                      {formatGrantReason(
+                        grant.status,
+                        grant.verificationStatus,
+                        grant.effective,
+                        grant.effectiveReason,
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {grant.status === "ACTIVE" ? (
+                        <Button
+                          variant="dangerOutline"
+                          size="sm"
+                          disabled={revokeMutation.isPending}
+                          onClick={() => setGrantToRevoke(grant)}
+                        >
+                          Revoke
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-[var(--text-muted)]">Revoked</span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </div>
 
       <RequestGrantDialog
         open={requestOpen}
@@ -302,7 +441,8 @@ export function WorkspaceRepositoriesPage() {
           <p className="text-[13px] text-[var(--text-secondary)]">
             Revoke access for repository{" "}
             <span className="font-mono-meta text-[var(--text-primary)]">
-              {shortId(grantToRevoke.repositoryConnectionId)}
+              {repoById.get(grantToRevoke.repositoryConnectionId)?.repositoryFullName ??
+                shortId(grantToRevoke.repositoryConnectionId)}
             </span>
             ?
           </p>

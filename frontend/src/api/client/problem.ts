@@ -213,7 +213,7 @@ const USER_ERROR_MESSAGES: Record<string, string> = {
   GITHUB_AUTHORIZATION_CONFIG_UNAVAILABLE: "GitHub repository connection is not configured in this environment.",
   AUTHORIZATION_SERVICE_UNAVAILABLE: "Access verification is temporarily unavailable. Please try again shortly.",
   GITHUB_VERIFICATION_UNAVAILABLE: "Unable to verify repository access with GitHub right now. Please try again shortly.",
-  REPOSITORY_PERSISTENCE_UNAVAILABLE: "Unable to save the repository connection right now. Please try again shortly.",
+  REPOSITORY_PERSISTENCE_UNAVAILABLE: "Repository connection service is temporarily unavailable. Please try again shortly.",
   PAYLOAD_TOO_LARGE: "The request is too large to process.",
   RATE_LIMITED: "Too many attempts. Please wait a moment and try again.",
   INVALID_REQUEST: "Please check your input and try again.",
