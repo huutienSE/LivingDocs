@@ -12,13 +12,14 @@ Nhánh local: `feature/LIV-160-161-124-tracked-branches-webhook-foundation`. Ph�
 | Webhook foundation | HMAC SHA-256 trên raw body, kiểm tra binding theo tenant, phân loại push/PR, tạo proposal bất biến. D15 giới hạn mặc định 256 KiB body, 64 headers, 16 KiB headers; thời gian tổng tối đa 8 giây qua đọc body, parse và chuẩn bị proposal. Các giới hạn có thể cấu hình. |
 | Source observation | Core tham gia transaction do caller sở hữu; API-069/070 tiếp tục dùng wrapper `REQUIRES_NEW`. Không tạo receipt/outbox hoặc ACK thành công trong PR này. |
 
-Sáu business slice gốc: `26ebdad` (read), `f7f0504` (configure), `0fcfe03` (policy), `6e664bc` (HMAC), `0446780` (routing), `3570faf` (observation core). Sửa cuối: `3bb3e55` (CI counts), `082454c` (D15). Logic `SourceResolveService` và `SourceValidationService` không bị đổi để chạy live test.
+Sáu business slice gốc: `26ebdad` (read), `f7f0504` (configure), `0fcfe03` (policy), `6e664bc` (HMAC), `0446780` (routing), `3570faf` (observation core). Sửa tiếp theo: `3bb3e55` (CI counts), `082454c` (D15), `7272909` (test tái hiện race slot), `2ca6f1d` (trả slot trước khi báo request hoàn thành). Logic `SourceResolveService` và `SourceValidationService` không bị đổi để chạy live test.
 
 ## Kiểm thử trước merge
 
 - D15 focused: **18/18 PASS**, gồm size boundary, headers lỗi, body chậm và một deadline chung.
 - Hai `GitHubLiveIntegrationTests`: **2/2 PASS, 0 skip**, dùng GitHub App và PostgreSQL thật. Kiểm tra HEAD/SHA và cách ly workspace; đây không phải webhook HTTP E2E.
-- Full `mvn verify` với live test bật trên database mới: **462/462 PASS, 0 lỗi, 0 skip**; JAR đóng gói thành công. Báo cáo: `backend/repository-integration-service/target/live-demo-5102d602a297/surefire-reports/`.
+- GitHub CI trên PR #71 ở SHA `919159e` phát hiện một lỗi: `WebhookIngressLimitsTests` bị từ chối slot sau request đã hoàn thành. Test hồi quy đỏ trước sửa; sau sửa, nhóm focused **10/10 PASS**. CI trên hai commit mới chưa chạy.
+- Full `mvn verify` sau sửa với live test bật trên database mới: **463/463 PASS, 0 lỗi, 0 skip**; JAR đóng gói thành công. Báo cáo: `backend/repository-integration-service/target/live-demo-3e36668b4433/surefire-reports/`.
 - Database thử được tạo riêng rồi xóa sau lượt chạy. Container proxy tạm đã dừng; Docker volume nguồn và `.env` được giữ nguyên.
 
 ### Chạy lại trên Windows hoặc macOS
@@ -31,6 +32,11 @@ Cần Docker Desktop, Java 21, Python 3 và `backend/repository-integration-serv
 | macOS Terminal | `python3 scripts/run_s02_live_tests.py --verify` |
 
 Nếu container PostgreSQL không tên `livingdocs-postgres-1`, thêm `--source-container TEN_CONTAINER`. Kết quả đạt khi thấy `LIVE PASS: 2 tests` và `FULL VERIFY PASS` với 0 lỗi/skip. Runner dùng database thử riêng và không sửa database nguồn.
+
+## Nghiệm thu Jira
+
+- LIV-160/161 còn cần bằng chứng Technical Lead gọi API-057/058 trên stack thật, cập nhật GitHub test repo rồi đọc lại cấu hình qua API-057, cùng Postman/Newman theo DoD. Hai live test ở trên kiểm Source Resolve/Validation, không thay thế các bước này.
+- LIV-124 còn cần webhook thật được chấp nhận, dedupe, transactional outbox/publisher và bản ghi có thể retry khi broker lỗi. Foundation trong PR này chưa đáp ứng toàn bộ acceptance criteria của ticket.
 
 ## Giới hạn và việc tiếp theo
 
