@@ -1,12 +1,15 @@
 package com.livingdocs.document.service.impl;
 
 import com.livingdocs.document.client.S01PublishAuthorizationClient;
-import com.livingdocs.document.dto.response.*;
+import com.livingdocs.document.dto.response.PublishedDocumentVersionView;
+import com.livingdocs.document.dto.response.SuccessResponse;
+import com.livingdocs.document.mapper.DocumentPublishMapper;
 import com.livingdocs.document.exception.*;
 import com.livingdocs.document.model.*;
 import com.livingdocs.document.repository.DocumentContentRevisionJpaRepository;
 import com.livingdocs.document.repository.DocumentPublishRepository;
 import com.livingdocs.document.repository.DocumentPublishRepository.ApprovalProof;
+import com.livingdocs.document.security.DocumentReadPolicy;
 import com.livingdocs.document.security.ManagerEligibilityGuard;
 import com.livingdocs.document.repository.DocumentVersionRepository;
 import com.livingdocs.document.service.DocumentPublishService;
@@ -23,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.*;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
@@ -36,6 +40,7 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
     private final ManagerEligibilityGuard eligibility;
     private final PlatformTransactionManager transactions;
     private final JsonMapper json;
+    private final DocumentPublishMapper mapper;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -53,7 +58,10 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
             var current = visible(versionId, actor, false);
             requireFreshAuthorization(current, authorization);
             var replay = replay(current, actor.identityId(), key, expectedRevision);
-            if (replay != null) return new Prepared(current, null, replay);
+            if (replay != null) {
+                requireFreshAuthorization(current, authorization);
+                return new Prepared(current, null, replay);
+            }
             requireApproved(current, expectedRevision);
             return new Prepared(current, requireApproval(current), null);
         });
@@ -67,7 +75,10 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
             var before = visible(versionId, actor, true);
             requireFreshAuthorization(before, authorization);
             var replay = replay(before, actor.identityId(), key, expectedRevision);
-            if (replay != null) return replay;
+            if (replay != null) {
+                requireFreshAuthorization(before, authorization);
+                return replay;
+            }
             if (!before.equals(prepared.version())) throw new ReviewRevisionConflictException();
             if (!approved.equals(requireApproval(before))) throw invalidApproval();
             var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
@@ -105,7 +116,10 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
         if (stored == null) return null;
         // Version/scope/actor are in the unique key. The only accepted body is {}.
         if (stored.expectedRevision() != expectedRevision) throw new ReviewIdempotencyConflictException();
-        return new Outcome(stored.status(), stored.status() == 200 ? expectedRevision + 1 : null, stored.response());
+        if (stored.status() == 409) {
+            return json.readValue(stored.response(), RevalidationRequired.class);
+        }
+        return new Published(json.readValue(stored.response(), new TypeReference<SuccessResponse<PublishedDocumentVersionView>>() {}));
     }
 
     private String approvedGeneration(DocumentVersion version, ApprovalProof approval) {
@@ -158,9 +172,8 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
 
     private DocumentVersion visible(UUID id, S01AccessContext actor, boolean lock) {
         var version = versions.find(id, actor.tenantId(), lock).orElseThrow(DocumentVersionNotFoundException::new);
-        if (actor.grants().stream().noneMatch(g -> g.workspaceId().equals(version.workspaceId())
-                && g.permissions().contains("DOCUMENT_READ")
-                && (version.repositoryConnectionId() == null || g.repositoryIds().contains(version.repositoryConnectionId())))) {
+        if (!DocumentReadPolicy.permits(DocumentReadPolicy.grants(actor), version.workspaceId(),
+                version.repositoryConnectionId())) {
             throw new DocumentVersionNotFoundException();
         }
         return version;
@@ -209,15 +222,10 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
         metadata.put("reason", "STALE_SHA");
         writes.audit(before, DocumentState.NEEDS_REVALIDATION, actor, "PUBLISH_SOURCE_STALE", now,
                 json.writeValueAsString(metadata));
-        var code = ReviewErrorCode.SOURCE_CHANGED_REVALIDATION_REQUIRED;
-        var problem = json.createObjectNode()
-                .put("type", "urn:livingdocs:problem:source-changed-revalidation-required")
-                .put("title", code.getStatus().getReasonPhrase()).put("status", code.getStatus().value())
-                .put("detail", "The bound source changed and requires revalidation.")
-                .put("instance", "urn:uuid:" + UUID.randomUUID()).put("code", code.getWireCode())
-                .put("correlationId", correlation);
-        var receipt = writes.save(before, actor, key, before.revision(), 409, json.writeValueAsString(problem));
-        return new Outcome(receipt.status(), null, receipt.response());
+        var result = new RevalidationRequired(UUID.randomUUID(), correlation,
+                "The bound source changed and requires revalidation.");
+        writes.save(before, actor, key, before.revision(), 409, json.writeValueAsString(result));
+        return result;
     }
 
     private static LinkedHashMap<String, Object> auditMetadata(DocumentVersion before, long revision,
@@ -242,13 +250,8 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
         var metadata = auditMetadata(before, revision, correlation, authorization, approval);
         metadata.put("sourceValidation", source);
         writes.audit(before, DocumentState.PUBLISHED, actor, "DOCUMENT_PUBLISHED", now, json.writeValueAsString(metadata));
-        var binding = new ReviewResponse.SourceBinding(before.repositoryConnectionId(), before.sourceTargetKind(),
-                before.sourceTargetRef(), before.sourceSha(), before.sourceComparisonSha(),
-                before.sourceConfigRevision(), before.sourceCapturedAt());
-        var view = new PublishedDocumentVersionView(before.documentId(), before.id(), DocumentState.PUBLISHED,
-                null, revision, binding, now);
-        var receipt = writes.save(before, actor, key, before.revision(), 200,
-                json.writeValueAsString(SuccessResponse.of(SuccessCode.DOCUMENT_PUBLISHED, view)));
-        return new Outcome(receipt.status(), revision, receipt.response());
+        var response = SuccessResponse.of(SuccessCode.DOCUMENT_PUBLISHED, mapper.toView(before, revision, now));
+        writes.save(before, actor, key, before.revision(), 200, json.writeValueAsString(response));
+        return new Published(response);
     }
 }

@@ -40,6 +40,9 @@ public class DocumentPublishRepository {
                 WHERE d.tenant_id=:tenant AND d.document_version_id=:version
                   AND d.decision='FINAL_APPROVE' AND d.resulting_state='APPROVED'
                   AND d.resulting_revision=:revision
+                  AND d.round_no=(SELECT max(current.round_no) FROM document.approval_decisions current
+                      WHERE current.tenant_id=d.tenant_id AND current.document_version_id=d.document_version_id)
+                  AND a.metadata->>'roundNo'=cast(d.round_no as text)
                   AND a.metadata->>'newRevision'=cast(d.resulting_revision as text)
                   AND a.metadata->'authorization'->>'action'='DOCUMENT_FINAL_APPROVE'
                   AND a.metadata->'authorization'->>'decisionId' IS NOT NULL

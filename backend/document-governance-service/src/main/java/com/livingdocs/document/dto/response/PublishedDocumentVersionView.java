@@ -5,21 +5,23 @@ import com.livingdocs.document.model.ReviewStage;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;
-import lombok.AllArgsConstructor;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import lombok.Getter;
 
 @Getter
-@AllArgsConstructor
+@Setter
+@NoArgsConstructor
 @Schema(requiredProperties = {"documentId", "versionId", "state", "reviewStage", "revision", "sourceBinding", "publishedAt"})
 public final class PublishedDocumentVersionView {
-    private final UUID documentId;
-    private final UUID versionId;
+    private UUID documentId;
+    private UUID versionId;
     @Schema(allowableValues = "PUBLISHED")
-    private final DocumentState state;
+    private DocumentState state;
     @Schema(nullable = true)
-    private final ReviewStage reviewStage;
+    private ReviewStage reviewStage;
     @Schema(minimum = "0")
-    private final long revision;
-    private final ReviewResponse.SourceBinding sourceBinding;
-    private final Instant publishedAt;
+    private long revision;
+    private ReviewResponse.SourceBinding sourceBinding;
+    private Instant publishedAt;
 }

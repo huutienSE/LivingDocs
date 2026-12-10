@@ -4,6 +4,10 @@ import com.livingdocs.document.config.RequestCorrelationFilter;
 import com.livingdocs.document.dto.request.PublishRequest;
 import com.livingdocs.document.dto.response.PublishedDocumentVersionView;
 import com.livingdocs.document.dto.response.PublishProblem;
+import com.livingdocs.document.dto.response.SuccessResponse;
+import com.livingdocs.document.exception.ApiProblems;
+import com.livingdocs.document.exception.ReviewErrorCode;
+import java.net.URI;
 import com.livingdocs.document.service.DocumentPublishService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -28,10 +32,7 @@ import org.springframework.web.bind.annotation.*;
 public class DocumentPublishController {
     private final DocumentPublishService publish;
 
-    /** Receipt replay returns the originally stored JSON representation of this success envelope. */
-    @Schema(name = "PublishApiResponse", requiredProperties = {"code", "message", "data"})
-    public record PublishApiResponse(@Schema(allowableValues = "DOCUMENT_PUBLISHED") String code,
-                                     String message, PublishedDocumentVersionView data) {}
+    private final ApiProblems problems;
 
     @Operation(operationId = "api127_post", tags = "S04 Public",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -44,8 +45,7 @@ public class DocumentPublishController {
                             @Header(name = "Cache-Control", schema = @Schema(type = "string", allowableValues = "no-store")),
                             @Header(name = "X-Correlation-ID", schema = @Schema(type = "string"))
                     },
-                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = PublishApiResponse.class))),
+                    useReturnTypeSchema = true),
             @ApiResponse(responseCode = "400", description = "Invalid request or ETag",
                     content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                             schema = @Schema(implementation = PublishProblem.class))),
@@ -85,7 +85,7 @@ public class DocumentPublishController {
     })
     @PostMapping(path = "/api/v1/document-versions/{versionId}/publish", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<String> publish(@PathVariable UUID versionId, @Valid @RequestBody PublishRequest body,
+    public ResponseEntity<SuccessResponse<PublishedDocumentVersionView>> publish(@PathVariable UUID versionId, @Valid @RequestBody PublishRequest body,
             @Parameter(required = true) @RequestHeader(value = "If-Match", required = false) String etag,
             @NotNull @Pattern(regexp = "^[A-Za-z0-9._:-]{1,128}$")
             @Parameter(required = true, schema = @Schema(pattern = "^[A-Za-z0-9._:-]{1,128}$"))
@@ -93,11 +93,28 @@ public class DocumentPublishController {
             @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt, HttpServletRequest servlet) {
         var outcome = publish.publish(versionId, VersionEtags.require(versionId, etag), key, jwt,
                 (String) servlet.getAttribute(RequestCorrelationFilter.ATTRIBUTE));
-        var response = ResponseEntity.status(outcome.status()).cacheControl(CacheControl.noStore());
-        if (outcome.revision() != null) {
-            response.eTag(VersionEtags.format(versionId, outcome.revision()));
+        return switch (outcome) {
+            case DocumentPublishService.Published published -> ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .eTag(VersionEtags.format(versionId, published.response().getData().getRevision()))
+                    .body(published.response());
+            case DocumentPublishService.RevalidationRequired conflict -> throw new RecordedSourceConflict(conflict);
+        };
+    }
+
+    @ExceptionHandler(RecordedSourceConflict.class)
+    public ResponseEntity<ProblemDetail> sourceChanged(RecordedSourceConflict error, HttpServletRequest request) {
+        var result = error.outcome;
+        var problem = problems.create(request, ReviewErrorCode.SOURCE_CHANGED_REVALIDATION_REQUIRED, result.detail());
+        problem.setInstance(URI.create("urn:uuid:" + result.occurrenceId()));
+        problem.setProperty("correlationId", result.correlationId());
+        return ResponseEntity.status(HttpStatus.CONFLICT).cacheControl(CacheControl.noStore())
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
+    }
+
+    private static final class RecordedSourceConflict extends RuntimeException {
+        private final DocumentPublishService.RevalidationRequired outcome;
+        private RecordedSourceConflict(DocumentPublishService.RevalidationRequired outcome) {
+            this.outcome = outcome;
         }
-        return response.contentType(outcome.status() == 200 ? MediaType.APPLICATION_JSON : MediaType.APPLICATION_PROBLEM_JSON)
-                .body(outcome.body());
     }
 }
