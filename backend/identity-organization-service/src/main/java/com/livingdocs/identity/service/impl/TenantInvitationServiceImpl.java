@@ -22,6 +22,7 @@ import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
@@ -139,6 +140,11 @@ public class TenantInvitationServiceImpl implements TenantInvitationService {
         } catch (DataIntegrityViolationException ex) {
             // The global unique ACTIVE-membership index decides a cross-Tenant race.
             throw new AdminConflictException("Active membership conflict");
+        } catch (DataAccessException ex) {
+            if (ex.getMostSpecificCause() instanceof java.sql.SQLException sql && "P1947".equals(sql.getSQLState())) {
+                throw new AdminConflictException("Identity or Tenant is not eligible for membership admission");
+            }
+            throw ex;
         }
     }
 
