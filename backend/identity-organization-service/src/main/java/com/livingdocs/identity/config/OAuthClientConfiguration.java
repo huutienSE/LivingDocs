@@ -5,6 +5,7 @@ import com.livingdocs.identity.dto.response.LoginResponse;
 import com.livingdocs.identity.dto.response.OAuthLinkResponse;
 import com.livingdocs.identity.dto.response.OAuthReauthenticationResponse;
 import com.livingdocs.identity.dto.response.OAuthStartResponse;
+import com.livingdocs.identity.dto.response.ProblemResponse;
 import com.livingdocs.identity.dto.response.SuccessResponse;
 import com.livingdocs.identity.exception.OAuthException;
 import com.livingdocs.identity.security.*;
@@ -13,6 +14,7 @@ import io.swagger.v3.core.converter.AnnotatedType;
 import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem;
+import io.swagger.v3.oas.models.headers.Header;
 import io.swagger.v3.oas.models.media.ComposedSchema;
 import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
@@ -43,7 +45,8 @@ import java.util.List;
 public class OAuthClientConfiguration {
     @Bean
     OpenApiCustomizer oauthProtocolDocumentation(
-            @Value("${livingdocs.security.oauth.github.enabled:false}") boolean githubEnabled) {
+            @Value("${livingdocs.security.oauth.github.enabled:false}") boolean githubEnabled,
+            @Value("${livingdocs.security.oauth.google.enabled:false}") boolean googleEnabled) {
         return api -> {
             var callback =
                     new Operation()
@@ -96,7 +99,7 @@ public class OAuthClientConfiguration {
                                                             "application/json",
                                                             new MediaType().schema(union))));
             api.path("/api/v1/auth/{provider}/callback", new PathItem().get(callback));
-            if (githubEnabled) {
+            if (githubEnabled || googleEnabled) {
                 var resolved =
                         ModelConverters.getInstance()
                                 .resolveAsResolvedSchema(
@@ -108,26 +111,81 @@ public class OAuthClientConfiguration {
                 resolved.referencedSchemas.forEach(
                         (name, schema) -> api.getComponents().addSchemas(name, schema));
                 var startContent =
-                        new Content().addMediaType(
-                                "application/json", new MediaType().schema(resolved.schema));
+                        new Content()
+                                .addMediaType(
+                                        "application/json",
+                                        new MediaType().schema(resolved.schema));
                 var startResponse =
                         new ApiResponse()
                                 .description("Authorization URL and expiry; no-store")
                                 .content(startContent);
-                var start =
-                        new Operation()
-                                .operationId("api005_get")
-                                .summary("GitHub OAuth start (opt-in)")
-                                .responses(new ApiResponses().addApiResponse("200", startResponse));
-                api.path("/api/v1/auth/github/start", new PathItem().get(start));
-                api.path(
-                        "/api/v1/auth/github/callback",
-                        new PathItem()
-                                .get(
-                                        new Operation()
-                                                .operationId("api006_get")
-                                                .summary("GitHub OAuth callback (opt-in)")
-                                                .responses(callback.getResponses())));
+                if (githubEnabled) {
+                    var start =
+                            new Operation()
+                                    .operationId("api005_get")
+                                    .summary("GitHub OAuth start (opt-in)")
+                                    .responses(
+                                            new ApiResponses()
+                                                    .addApiResponse("200", startResponse));
+                    api.path("/api/v1/auth/github/start", new PathItem().get(start));
+                    api.path(
+                            "/api/v1/auth/github/callback",
+                            new PathItem()
+                                    .get(
+                                            new Operation()
+                                                    .operationId("api006_get")
+                                                    .summary("GitHub OAuth callback (opt-in)")
+                                                    .responses(callback.getResponses())));
+                }
+                if (googleEnabled) {
+                    var problem =
+                            ModelConverters.getInstance()
+                                    .resolveAsResolvedSchema(
+                                            new AnnotatedType(ProblemResponse.class)
+                                                    .resolveAsRef(true));
+                    problem.referencedSchemas.forEach(
+                            (name, schema) -> api.getComponents().addSchemas(name, schema));
+                    var problemResponse =
+                            new ApiResponse()
+                                    .description("RFC 9457 problem response")
+                                    .content(
+                                            new Content().addMediaType(
+                                                    "application/problem+json",
+                                                    new MediaType().schema(problem.schema)));
+                    var startResponses = new ApiResponses().addApiResponse("200", startResponse);
+                    var callbackResponses =
+                            new ApiResponses()
+                                    .addApiResponse(
+                                            "303",
+                                            new ApiResponse()
+                                                    .description("Fixed same-origin completion redirect")
+                                                    .addHeaderObject(
+                                                            "Location",
+                                                            new Header().schema(
+                                                                    new StringSchema().format("uri"))));
+                    for (String status : List.of("400", "401", "403", "404", "409", "422")) {
+                        startResponses.addApiResponse(status, problemResponse);
+                        callbackResponses.addApiResponse(status, problemResponse);
+                    }
+                    api.path(
+                            "/api/v1/auth/google/start",
+                            new PathItem()
+                                    .get(
+                                            new Operation()
+                                                    .operationId("OAuthGoogleStart")
+                                                    .summary("Google OIDC start (opt-in)")
+                                                    .security(List.of())
+                                                    .responses(startResponses)));
+                    api.path(
+                            "/api/v1/auth/google/callback",
+                            new PathItem()
+                                    .get(
+                                            new Operation()
+                                                    .operationId("OAuthGoogleCallback")
+                                                    .summary("Google OIDC callback (opt-in)")
+                                                    .security(List.of())
+                                                    .responses(callbackResponses)));
+                }
             }
         };
     }
@@ -151,7 +209,8 @@ public class OAuthClientConfiguration {
                     || issuer.getUserInfo() != null
                     || issuer.getRawQuery() != null
                     || issuer.getRawFragment() != null)
-                throw new IllegalStateException("OAuth authorization response issuer requires fixed HTTPS");
+                throw new IllegalStateException(
+                        "OAuth authorization response issuer requires fixed HTTPS");
         }
         return new OAuthContextCodec(p);
     }

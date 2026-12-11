@@ -109,7 +109,11 @@ public class AccessContextServiceImpl implements AccessContextService {
                         effective, reason));
             }
             List<String> visiblePermissions = effectiveIds.isEmpty()
-                    ? workspace.getPermissions().stream().filter(p -> !p.startsWith("DOCUMENT_")).toList()
+                    ? workspace.getPermissions().stream()
+                            .filter(p -> !p.startsWith("DOCUMENT_")
+                                    && !p.startsWith("ANALYSIS_")
+                                    && !p.startsWith("DRIFT_"))
+                            .toList()
                     : workspace.getPermissions();
             workspaces.add(new AccessContextResponse.WorkspaceGrant(workspace.getWorkspaceId(),
                     workspace.getWorkspaceName(), workspace.getWorkspaceMembershipId(),
