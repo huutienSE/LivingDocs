@@ -1,5 +1,9 @@
 package com.livingdocs.identity.security;
 
+import com.livingdocs.identity.exception.AuthorityException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+
 import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +36,18 @@ public class AuthorityWriteContext {
             setLocal("app.identity_id", actorId.toString()); //Gắn Identity đang thực hiện vào transaction PostgreSQL
             setLocal("app.tenant_id", tenantId.toString()); // Gắn Tenant đang thao tác vào transaction PostgreSQL.
             // Chạy Lambda 1: kiểm quyền; sai thì dừng, không ghi DB.
+            jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?::text, 163))", tenantId.toString());
+            var authentication = SecurityContextHolder.getContext().getAuthentication();
+            Long epoch = jdbc.query("SELECT authn_version FROM identity.identities WHERE identity_id=? AND status='ACTIVE'",
+                    (rs, row) -> rs.getLong(1), actorId).stream().findFirst().orElse(null);
+            if (epoch == null) throw new AuthorityException("IDENTITY_INACTIVE");
+            if (authentication != null && authentication.getPrincipal() instanceof Jwt jwt
+                    && epoch != AccessTokenLifecycleGuard.authnVersion(jwt)) {
+                throw new AuthorityException("ACCESS_TOKEN_REVOKED");
+            }
+            if (!Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM identity.tenants WHERE tenant_id=? AND status='ACTIVE')
+                    """, Boolean.class, tenantId))) throw new AuthorityException("TENANT_INACTIVE");
             policyCheck.run();
 
             // Gắn thông tin người thực hiện để DB audit.

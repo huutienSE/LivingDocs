@@ -27,15 +27,18 @@ public class JdbcRefreshSessionRepository implements RefreshSessionRepository {
     }
 
     @Override
-    public Optional<RefreshSessionRecord> lockByTokenHash(String tokenHash) {
-        var ids = jdbc.queryForList("""
-                SELECT session_id FROM identity.refresh_sessions WHERE current_token_hash = ?
+    public Optional<LockedSession> lockByTokenHash(String tokenHash) {
+        record SessionIdentity(UUID sessionId, UUID identityId) {}
+        var matches = jdbc.query("""
+                SELECT session_id, identity_id FROM identity.refresh_sessions WHERE current_token_hash = ?
                 UNION
-                SELECT session_id FROM identity.refresh_token_history WHERE token_hash = ?
-                """, UUID.class, tokenHash, tokenHash);
-        if (ids.isEmpty()) {
-            return Optional.empty();
-        }
+                SELECT s.session_id, s.identity_id FROM identity.refresh_token_history h
+                JOIN identity.refresh_sessions s USING (session_id) WHERE h.token_hash = ?
+                """, (rs, row) -> new SessionIdentity(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)),
+                tokenHash, tokenHash);
+        if (matches.isEmpty()) return Optional.empty();
+        var match = matches.getFirst();
+        Long epoch = lockActiveIdentity(match.identityId());
         var sessions = jdbc.query("""
                 SELECT session_id, identity_id, current_token_hash, csrf_hash,
                        absolute_expires_at, idle_expires_at, revoked_at
@@ -45,16 +48,13 @@ public class JdbcRefreshSessionRepository implements RefreshSessionRepository {
                 rs.getString("current_token_hash").trim(), rs.getString("csrf_hash").trim(),
                 rs.getTimestamp("absolute_expires_at").toInstant(),
                 rs.getTimestamp("idle_expires_at").toInstant(),
-                rs.getTimestamp("revoked_at") == null ? null : rs.getTimestamp("revoked_at").toInstant()), ids.getFirst());
-        return sessions.stream().findFirst();
+                rs.getTimestamp("revoked_at") == null ? null : rs.getTimestamp("revoked_at").toInstant()), match.sessionId());
+        return sessions.stream().findFirst().map(session -> new LockedSession(session, epoch));
     }
 
     @Override
-    public boolean isIdentityActive(UUID identityId) {
-        Boolean active = jdbc.queryForObject(
-                "SELECT status = 'ACTIVE' FROM identity.identities WHERE identity_id = ?",
-                Boolean.class, identityId);
-        return Boolean.TRUE.equals(active);
+    public Long lockActiveIdentity(UUID identityId) {
+        return jdbc.queryForObject("SELECT identity.lock_session_identity(?)", Long.class, identityId);
     }
 
     @Override

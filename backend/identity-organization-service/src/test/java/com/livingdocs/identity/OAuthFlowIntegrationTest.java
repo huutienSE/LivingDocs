@@ -224,6 +224,14 @@ class OAuthFlowIntegrationTest {
     @Autowired RedisSessionRateLimiter sessionRateLimiter;
     @Autowired TransactionTemplate transactionTemplate;
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.livingdocs.identity.security.JwtTokenIssuer jwtTokens;
+    @Autowired ClientRegistrationRepository clientRegistrations;
+
+    private JdbcTemplate adminJdbc() {
+        return new JdbcTemplate(
+                new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));
+    }
 
     @Test
     void newOAuthIdentityHasNoPasswordOrRolesAndReloginUsesSubject() {
@@ -465,7 +473,7 @@ class OAuthFlowIntegrationTest {
     @Test
     void revokedSessionCannotBeUsedForLinking() {
         UUID id = registration.registerLocal(UUID.randomUUID() + "@example.org", PASSWORD);
-        var session = sessions.create(id);
+        var session = sessions.create(id, 0);
         assertThat(sessions.requireActive(id, session.refreshToken(), session.csrfToken()))
                 .isNotNull();
         sessions.logout(session.refreshToken(), session.csrfToken());
@@ -486,7 +494,8 @@ class OAuthFlowIntegrationTest {
                         UUID.randomUUID() + "@example.org",
                         true);
         UUID id = external.login(p);
-        jdbc.update("update identity.identities set status='DISABLED' where identity_id=?", id);
+        adminJdbc()
+                .update("update identity.identities set status='DISABLED' where identity_id=?", id);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> external.login(p))
                 .isInstanceOf(OAuthException.class);
     }
@@ -602,7 +611,7 @@ class OAuthFlowIntegrationTest {
     @Test
     void linkNeedsFreshProofAndRejectsReplay() {
         UUID actor = registration.registerLocal(UUID.randomUUID() + "@example.org", PASSWORD);
-        var session = sessions.create(actor);
+        var session = sessions.create(actor, 0);
         org.assertj.core.api.Assertions.assertThatThrownBy(
                         () -> attempt("LINK", actor, "not-a-proof", session))
                 .isInstanceOf(OAuthException.class);
@@ -630,7 +639,7 @@ class OAuthFlowIntegrationTest {
     @Test
     void logoutDuringConsentPreventsLinkCompletion() {
         UUID actor = registration.registerLocal(UUID.randomUUID() + "@example.org", PASSWORD);
-        var session = sessions.create(actor);
+        var session = sessions.create(actor, 0);
         String proof = flow.reauthenticate(actor, PASSWORD, sessionRequest(session));
         var a = attempt("LINK", actor, proof, session);
         String subject = UUID.randomUUID().toString();
@@ -813,8 +822,8 @@ class OAuthFlowIntegrationTest {
     @Test
     void proofExpiresAndCannotCrossBrowserSession() {
         UUID actor = registration.registerLocal(UUID.randomUUID() + "@example.org", PASSWORD);
-        var one = sessions.create(actor);
-        var two = sessions.create(actor);
+        var one = sessions.create(actor, 0);
+        var two = sessions.create(actor, 0);
         String proof = flow.reauthenticate(actor, PASSWORD, sessionRequest(one));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> attempt("LINK", actor, proof, two))
                 .isInstanceOf(OAuthException.class);
@@ -829,7 +838,7 @@ class OAuthFlowIntegrationTest {
     @Test
     void oauthReauthenticationRequiresAnAlreadyLinkedSubject() {
         UUID actor = registration.registerLocal(UUID.randomUUID() + "@example.org", PASSWORD);
-        var session = sessions.create(actor);
+        var session = sessions.create(actor, 0);
         String subject = UUID.randomUUID().toString();
         external.link(
                 actor,
@@ -874,14 +883,15 @@ class OAuthFlowIntegrationTest {
     @Test
     void refreshedAndWrongActorSessionsCannotUseSpentRefreshTokenForProof() {
         UUID actor = registration.registerLocal(UUID.randomUUID() + "@example.org", PASSWORD);
-        var session = sessions.create(actor);
+        var session = sessions.create(actor, 0);
         sessions.refresh(session.refreshToken(), session.csrfToken());
         org.assertj.core.api.Assertions.assertThatThrownBy(
                         () -> flow.reauthenticate(actor, PASSWORD, sessionRequest(session)))
                 .isInstanceOf(SessionException.class);
         var other =
                 sessions.create(
-                        registration.registerLocal(UUID.randomUUID() + "@example.org", PASSWORD));
+                        registration.registerLocal(UUID.randomUUID() + "@example.org", PASSWORD),
+                        0);
         org.assertj.core.api.Assertions.assertThatThrownBy(
                         () -> flow.reauthenticate(actor, PASSWORD, sessionRequest(other)))
                 .isInstanceOf(SessionException.class);
@@ -890,7 +900,7 @@ class OAuthFlowIntegrationTest {
     @Test
     void badPasswordAndUnauthenticatedLinkAreDenied() throws Exception {
         UUID actor = registration.registerLocal(UUID.randomUUID() + "@example.org", PASSWORD);
-        var session = sessions.create(actor);
+        var session = sessions.create(actor, 0);
         org.assertj.core.api.Assertions.assertThatThrownBy(
                         () -> flow.reauthenticate(actor, "incorrect", sessionRequest(session)))
                 .isInstanceOf(InvalidCredentialsException.class);
@@ -1010,7 +1020,7 @@ class OAuthFlowIntegrationTest {
     @Test
     void twoLinkCompletionsOfSameContextAdmitOnlyOneWinner() throws Exception {
         UUID actor = registration.registerLocal(UUID.randomUUID() + "@example.org", PASSWORD);
-        var session = sessions.create(actor);
+        var session = sessions.create(actor, 0);
         String proof = flow.reauthenticate(actor, PASSWORD, sessionRequest(session));
         var a = attempt("LINK", actor, proof, session);
         verify(a, UUID.randomUUID().toString());
@@ -1078,4 +1088,95 @@ class OAuthFlowIntegrationTest {
     }
 
     private record TestSecrets(Path privateKey, Path publicKey, Path pepper) {}
+
+    private UUID fixtureIdentity(String subject) {
+        String issuer =
+                clientRegistrations
+                        .findByRegistrationId("fixture")
+                        .getProviderDetails()
+                        .getAuthorizationUri();
+        return external.login(
+                new ExternalPrincipal("fixture", issuer, subject, subject + "@example.org", true));
+    }
+
+    @Test
+    void existingOAuthIdentityIssuesJwtAndRefreshForAuthenticatedEpoch() throws Exception {
+        String subject = UUID.randomUUID().toString();
+        UUID identity = fixtureIdentity(subject);
+        adminJdbc()
+                .update(
+                        "update identity.identities set authn_version=7 where identity_id=?",
+                        identity);
+        var a = attempt();
+        verify(a, subject);
+        a.request().addHeader("Origin", ORIGIN);
+        a.request().addHeader("X-OAuth-CSRF", a.csrf());
+        var done = (LoginCompletion) flow.complete(a.request(), a.response());
+        assertThat(
+                        com.nimbusds.jwt.SignedJWT.parse(done.response().getAccessToken())
+                                .getJWTClaimsSet()
+                                .getLongClaim("authnVersion"))
+                .isEqualTo(7L);
+        assertThat(
+                        sessions.refresh(done.session().refreshToken(), done.session().csrfToken())
+                                .authnVersion())
+                .isEqualTo(7L);
+    }
+
+    @Test
+    void epochChangeAfterCallbackCannotUpgradeOldProviderProof() {
+        String subject = UUID.randomUUID().toString();
+        UUID identity = fixtureIdentity(subject);
+        var a = attempt();
+        verify(a, subject);
+        // Simulates the epoch boundary of disable/reactivate after provider authentication.
+        adminJdbc()
+                .update(
+                        "update identity.identities set authn_version=authn_version+1 where"
+                            + " identity_id=?",
+                        identity);
+        a.request().addHeader("Origin", ORIGIN);
+        a.request().addHeader("X-OAuth-CSRF", a.csrf());
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> flow.complete(a.request(), a.response()))
+                .isInstanceOf(SessionException.class);
+        assertThat(
+                        jdbc.queryForObject(
+                                "select count(*) from identity.refresh_sessions where"
+                                    + " identity_id=?",
+                                Long.class,
+                                identity))
+                .isZero();
+    }
+
+    @Test
+    void staleJwtIsRejectedByOAuthChainBeforeCreatingPasswordProof() throws Exception {
+        UUID actor = registration.registerLocal(UUID.randomUUID() + "@example.org", PASSWORD);
+        var session = sessions.create(actor, 0);
+        String stale = jwtTokens.issue(actor, 0);
+        adminJdbc()
+                .update(
+                        "update identity.identities set authn_version=1 where identity_id=?",
+                        actor);
+        mvc.perform(
+                        MockMvcRequestBuilders.post("/api/v1/auth/oauth/reauthenticate")
+                                .secure(true)
+                                .header("Origin", ORIGIN)
+                                .header("Authorization", "Bearer " + stale)
+                                .header("X-CSRF-Token", session.csrfToken())
+                                .cookie(
+                                        new Cookie("ld_refresh", session.refreshToken()),
+                                        new Cookie("ld_csrf", session.csrfToken()))
+                                .contentType("application/json")
+                                .content("{\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("ACCESS_TOKEN_REVOKED"));
+        assertThat(
+                        jdbc.queryForObject(
+                                "select count(*) from identity.oauth_contexts where actor_id=? and"
+                                    + " purpose='PROOF'",
+                                Long.class,
+                                actor))
+                .isZero();
+    }
 }

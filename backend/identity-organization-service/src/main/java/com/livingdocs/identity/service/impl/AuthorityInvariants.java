@@ -58,14 +58,15 @@ public class AuthorityInvariants {
         require(ids.size() == 1, "Tenant not found");
     }
 
-    public int activeOwnerCount(UUID tenantId) {
+    public int activeOwnerCount(UUID tenantId, UUID excludingMembership) {
         return jdbc.queryForObject("""
                 SELECT count(*) FROM identity.tenant_role_assignments a
                 JOIN identity.tenant_memberships m ON m.tenant_id = a.tenant_id
                     AND m.membership_id = a.tenant_membership_id
-                WHERE a.tenant_id = ? AND m.status = 'ACTIVE' AND a.status = 'ACTIVE'
-                    AND a.role_code = 'TENANT_OWNER'
-                """, Integer.class, tenantId);
+                JOIN identity.identities i ON i.identity_id=m.identity_id
+                WHERE a.tenant_id = ? AND m.status = 'ACTIVE' AND a.status = 'ACTIVE' AND i.status='ACTIVE'
+                    AND a.role_code = 'TENANT_OWNER' AND m.membership_id IS DISTINCT FROM ?
+                """, Integer.class, tenantId, excludingMembership);
     }
 
     public Workspace activeWorkspace(UUID tenantId, UUID workspaceId) {

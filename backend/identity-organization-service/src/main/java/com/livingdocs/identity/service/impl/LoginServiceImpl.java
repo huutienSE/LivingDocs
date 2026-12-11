@@ -29,7 +29,7 @@ public class LoginServiceImpl implements LoginService {
     }
 
     @Override
-    public UUID verifyCredentials(String email, String rawPassword) {
+    public AuthenticatedIdentity verifyCredentials(String email, String rawPassword) {
         String normalized = EmailNormalization.trimOuterSpaces(email);
         if (normalized == null || rawPassword == null) {
             throw new InvalidCredentialsException();
@@ -53,6 +53,6 @@ public class LoginServiceImpl implements LoginService {
             throw new InvalidCredentialsException();
         }
 
-        return identity.getIdentityId();
+        return new AuthenticatedIdentity(identity.getIdentityId(), identity.getAuthnVersion());
     }
 }

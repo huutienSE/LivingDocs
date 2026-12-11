@@ -5,6 +5,7 @@ import com.livingdocs.identity.security.WorkloadCredentialRegistry.InvalidWorklo
 import com.livingdocs.identity.security.WorkloadCredentialRegistry.RegistryUnavailableException;
 import com.livingdocs.identity.service.impl.ServiceTokenServiceImpl.WorkloadScopeException;
 import com.livingdocs.identity.service.RepositoryBindingClient;
+import com.livingdocs.identity.service.PlatformAdministrationService.AdministrationFailure;
 import com.livingdocs.identity.service.PlatformProvisioningRequestService.DecisionFailure;
 import com.livingdocs.identity.service.PlatformTenantProvisioningService.ProvisioningFailure;
 import com.livingdocs.identity.service.PlatformTenantProvisioningService.Reason;
@@ -75,6 +76,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AuthorityException.class)
     public ResponseEntity<ProblemDetail> authority(AuthorityException ex, HttpServletRequest request) {
+        if ("ACCESS_TOKEN_REVOKED".equals(ex.getCode())) {
+            return problem(HttpStatus.UNAUTHORIZED, ex.getCode(), "Unauthenticated", "Sign in again", request);
+        }
         return problem(HttpStatus.FORBIDDEN, ex.getCode(), "Forbidden",
                 "Current authority is unavailable for this identity", request);
     }
@@ -106,6 +110,17 @@ public class GlobalExceptionHandler {
         boolean missing = ex.getReason() == Reason.NOT_FOUND;
         return problem(missing ? HttpStatus.NOT_FOUND : HttpStatus.CONFLICT, ex.getReason().getCode(),
                 missing ? "Not found" : "Conflict", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(AdministrationFailure.class)
+    public ResponseEntity<ProblemDetail> platformAdministration(AdministrationFailure ex, HttpServletRequest request) {
+        HttpStatus status = switch (ex.getReason()) {
+            case NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case TOKEN_REVOKED -> HttpStatus.UNAUTHORIZED;
+            case UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            default -> HttpStatus.CONFLICT;
+        };
+        return problem(status, ex.getReason().getCode(), status.getReasonPhrase(), ex.getMessage(), request);
     }
 
     @ExceptionHandler(AdminConflictException.class)
@@ -217,7 +232,7 @@ public class GlobalExceptionHandler {
                 || request.getRequestURI().startsWith("/internal/v1/")
                 || request.getRequestURI().startsWith("/api/v1/tenant-provisioning-requests")
                 || request.getRequestURI().startsWith("/api/v1/platform/tenant-provisioning-requests")
-                || request.getRequestURI().equals("/api/v1/platform/tenants")) {
+                || request.getRequestURI().startsWith("/api/v1/platform/")) {
             builder.header("Cache-Control", "no-store");
         }
         return builder.body(body);

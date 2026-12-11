@@ -114,11 +114,11 @@ public class AuthController {
     public ResponseEntity<SuccessResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request,
             @RequestHeader(value = "Origin", required = false) String origin) {
         boolean browser = requestGuard.browserLogin(origin);
-        UUID identityId = loginService.verifyCredentials(request.getEmail(), request.getPassword());
-        String token = tokens.issue(identityId);
+        var authenticated = loginService.verifyCredentials(request.getEmail(), request.getPassword());
+        String token = tokens.issue(authenticated.identityId(), authenticated.authnVersion());
         ResponseEntity.BodyBuilder response = ResponseEntity.ok().cacheControl(CacheControl.noStore());
         if (browser) {
-            for (String cookie : cookies.issued(sessions.create(identityId))) {
+            for (String cookie : cookies.issued(sessions.create(authenticated.identityId(), authenticated.authnVersion()))) {
                 response.header("Set-Cookie", cookie);
             }
         }
@@ -181,7 +181,7 @@ public class AuthController {
         requestGuard.requireOrigin(origin);
         requestGuard.requireCsrf(csrfCookie, csrfHeader);
         var refreshed = sessions.refresh(refreshToken, csrfHeader);
-        String access = tokens.issue(refreshed.identityId());
+        String access = tokens.issue(refreshed.identityId(), refreshed.authnVersion());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .header("Set-Cookie", cookies.rotated(refreshed))
                 .body(SuccessResponse.of(SuccessCode.SESSION_REFRESHED,

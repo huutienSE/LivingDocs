@@ -680,6 +680,77 @@ paths:
         '415': {$ref: '#/components/responses/Problem'}
         '500': {$ref: '#/components/responses/Problem'}
   /api/v1/platform/tenants:
+    get:
+      tags:
+      - S01 Public
+      operationId: api174_get
+      x-api-id: API-174
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      x-platform-permission: PLATFORM_TENANT_READ
+      summary: List Platform Tenants
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - SUSPENDED
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+        description: Literal case-insensitive name prefix
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+        description: Opaque cursor from the preceding page
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: Successful result
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponseBase'
+                - type: object
+                  required:
+                  - data
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/PlatformTenantPage'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
     post:
       tags: [S01 Public]
       operationId: api015_post
@@ -720,6 +791,506 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '415': {$ref: '#/components/responses/Problem'}
         '500': {$ref: '#/components/responses/Problem'}
+  /api/v1/platform/overview:
+    get:
+      tags:
+      - S01 Public
+      operationId: api173_get
+      x-api-id: API-173
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      x-platform-permission: PLATFORM_OVERVIEW_READ
+      summary: Read S01 Platform overview
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Successful result
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponseBase'
+                - type: object
+                  required:
+                  - data
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/PlatformOverviewView'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/platform/tenants/{tenantId}:
+    get:
+      tags:
+      - S01 Public
+      operationId: api175_get
+      x-api-id: API-175
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      x-platform-permission: PLATFORM_TENANT_READ
+      summary: Read a Platform Tenant
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful result
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponseBase'
+                - type: object
+                  required:
+                  - data
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/PlatformTenantView'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/platform/tenants/{tenantId}/status:
+    put:
+      tags:
+      - S01 Public
+      operationId: api176_put
+      x-api-id: API-176
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      x-platform-permission: PLATFORM_TENANT_LIFECYCLE_MANAGE
+      summary: Suspend or reactivate a Tenant
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformTenantStatusRequest'
+      responses:
+        '200':
+          description: Successful result
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponseBase'
+                - type: object
+                  required:
+                  - data
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/PlatformTenantStatusResult'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          description: Stale version, self-action, target eligibility or continuity conflict. Reload detail before retrying
+            a stale version.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/platform/identities:
+    get:
+      tags:
+      - S01 Public
+      operationId: api177_get
+      x-api-id: API-177
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      x-platform-permission: PLATFORM_IDENTITY_READ
+      summary: List Platform Identities
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - DISABLED
+          - OTHER_INACTIVE
+      - name: email
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 320
+        description: Exact case-insensitive email match
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+        description: Opaque cursor from the preceding page
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: Successful result
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponseBase'
+                - type: object
+                  required:
+                  - data
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/PlatformIdentityPage'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/platform/identities/{identityId}:
+    get:
+      tags:
+      - S01 Public
+      operationId: api178_get
+      x-api-id: API-178
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      x-platform-permission: PLATFORM_IDENTITY_READ
+      summary: Read a Platform Identity
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: identityId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Successful result
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponseBase'
+                - type: object
+                  required:
+                  - data
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/PlatformIdentityView'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/platform/identities/{identityId}/status:
+    put:
+      tags:
+      - S01 Public
+      operationId: api179_put
+      x-api-id: API-179
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      x-platform-permission: PLATFORM_IDENTITY_LIFECYCLE_MANAGE
+      summary: Disable or enable an Identity
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: identityId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformIdentityStatusRequest'
+      responses:
+        '200':
+          description: Successful result
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponseBase'
+                - type: object
+                  required:
+                  - data
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/PlatformIdentityStatusResult'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          description: Stale version, self-action, target eligibility or continuity conflict. Reload detail before retrying
+            a stale version.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/platform/identities/{identityId}/platform-admin:
+    put:
+      tags:
+      - S01 Public
+      operationId: api180_put
+      x-api-id: API-180
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      x-platform-permission: PLATFORM_ADMIN_MANAGE
+      summary: Grant or revoke Platform Admin
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: identityId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformAdminAssignmentRequest'
+      responses:
+        '200':
+          description: Successful result
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponseBase'
+                - type: object
+                  required:
+                  - data
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/PlatformAdminAssignmentResult'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          description: Stale version, self-action, target eligibility or continuity conflict. Reload detail before retrying
+            a stale version.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/platform/s01/audit-events:
+    get:
+      tags:
+      - S01 Public
+      operationId: api181_get
+      x-api-id: API-181
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      x-platform-permission: PLATFORM_AUDIT_READ
+      summary: List S01 administrative audit events
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: action
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 64
+      - name: actorIdentityId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: targetKind
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - TENANT
+          - IDENTITY
+          - CATALOG
+          - PROVISIONING_REQUEST
+      - name: targetId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+        description: Opaque cursor from the preceding page
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: Successful result
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponseBase'
+                - type: object
+                  required:
+                  - data
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/PlatformAuditPage'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
   /api/v1/tenants/current:
     get:
       tags:
@@ -2917,6 +3488,381 @@ components:
         page: {type: integer, format: int32, minimum: 0}
         size: {type: integer, format: int32, minimum: 1, maximum: 100}
         totalElements: {type: integer, format: int64, minimum: 0}
+    PlatformOverviewView:
+      type: object
+      required:
+      - activeTenants
+      - suspendedTenants
+      - activeIdentities
+      - inactiveIdentities
+      - effectivePlatformAdmins
+      - pendingProvisioningRequests
+      - approvedProvisioningRequests
+      - asOf
+      properties:
+        activeTenants:
+          type: integer
+          format: int64
+          minimum: 0
+        suspendedTenants:
+          type: integer
+          format: int64
+          minimum: 0
+        activeIdentities:
+          type: integer
+          format: int64
+          minimum: 0
+        inactiveIdentities:
+          type: integer
+          format: int64
+          minimum: 0
+        effectivePlatformAdmins:
+          type: integer
+          format: int64
+          minimum: 0
+        pendingProvisioningRequests:
+          type: integer
+          format: int64
+          minimum: 0
+        approvedProvisioningRequests:
+          type: integer
+          format: int64
+          minimum: 0
+        asOf:
+          type: string
+          format: date-time
+    PlatformTenantSummary:
+      type: object
+      required:
+      - tenantId
+      - name
+      - status
+      - createdAt
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - SUSPENDED
+        createdAt:
+          type: string
+          format: date-time
+    PlatformTenantView:
+      type: object
+      required:
+      - tenantId
+      - name
+      - status
+      - createdAt
+      - authzRevision
+      - activeMemberCount
+      - eligibleOwnerCount
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - SUSPENDED
+        createdAt:
+          type: string
+          format: date-time
+        authzRevision:
+          type: integer
+          format: int64
+          minimum: 0
+        activeMemberCount:
+          type: integer
+          format: int64
+          minimum: 0
+        eligibleOwnerCount:
+          type: integer
+          format: int64
+          minimum: 0
+    PlatformTenantPage:
+      type: object
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlatformTenantSummary'
+        nextCursor:
+          type: string
+          nullable: true
+    PlatformTenantStatusRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - status
+      - expectedAuthzRevision
+      - reason
+      properties:
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - SUSPENDED
+        expectedAuthzRevision:
+          type: integer
+          format: int64
+          minimum: 0
+        reason:
+          type: string
+          minLength: 8
+          maxLength: 500
+    PlatformTenantStatusResult:
+      type: object
+      required:
+      - tenantId
+      - status
+      - authzRevision
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - SUSPENDED
+        authzRevision:
+          type: integer
+          format: int64
+          minimum: 0
+    PlatformIdentitySummary:
+      type: object
+      required:
+      - identityId
+      - emailMasked
+      - status
+      - createdAt
+      properties:
+        identityId:
+          type: string
+          format: uuid
+        emailMasked:
+          type: string
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - DISABLED
+          - OTHER_INACTIVE
+        createdAt:
+          type: string
+          format: date-time
+    PlatformIdentityView:
+      type: object
+      required:
+      - identityId
+      - email
+      - status
+      - createdAt
+      - updatedAt
+      - activeTenantId
+      - platformAdminAssigned
+      - version
+      properties:
+        identityId:
+          type: string
+          format: uuid
+        email:
+          type: string
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - DISABLED
+          - OTHER_INACTIVE
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        activeTenantId:
+          type: string
+          format: uuid
+          nullable: true
+        platformAdminAssigned:
+          type: boolean
+        version:
+          type: integer
+          format: int64
+          minimum: 0
+    PlatformIdentityPage:
+      type: object
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlatformIdentitySummary'
+        nextCursor:
+          type: string
+          nullable: true
+    PlatformIdentityStatusRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - status
+      - expectedVersion
+      - reason
+      properties:
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - DISABLED
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 0
+        reason:
+          type: string
+          minLength: 8
+          maxLength: 500
+    PlatformIdentityStatusResult:
+      type: object
+      required:
+      - identityId
+      - status
+      - version
+      properties:
+        identityId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - DISABLED
+          - OTHER_INACTIVE
+        version:
+          type: integer
+          format: int64
+          minimum: 0
+    PlatformAdminAssignmentRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - assigned
+      - expectedVersion
+      - reason
+      properties:
+        assigned:
+          type: boolean
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 0
+        reason:
+          type: string
+          minLength: 8
+          maxLength: 500
+    PlatformAdminAssignmentResult:
+      type: object
+      required:
+      - identityId
+      - platformAdminAssigned
+      - version
+      - platformAuthzRevision
+      properties:
+        identityId:
+          type: string
+          format: uuid
+        platformAdminAssigned:
+          type: boolean
+        version:
+          type: integer
+          format: int64
+          minimum: 0
+        platformAuthzRevision:
+          type: integer
+          format: int64
+          minimum: 0
+    PlatformAdminAuditEventView:
+      type: object
+      required:
+      - auditId
+      - source
+      - actorIdentityId
+      - action
+      - targetKind
+      - targetId
+      - occurredAt
+      - correlationId
+      - reason
+      - oldState
+      - newState
+      properties:
+        auditId:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum:
+          - PLATFORM_AUTHORITY
+          - PROVISIONING_REQUEST
+        actorIdentityId:
+          type: string
+          format: uuid
+          nullable: true
+        action:
+          type: string
+        targetKind:
+          type: string
+          enum:
+          - TENANT
+          - IDENTITY
+          - CATALOG
+          - PROVISIONING_REQUEST
+        targetId:
+          type: string
+          format: uuid
+          nullable: true
+        occurredAt:
+          type: string
+          format: date-time
+        correlationId:
+          type: string
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+        oldState:
+          type: string
+          nullable: true
+        newState:
+          type: string
+          nullable: true
+    PlatformAuditPage:
+      type: object
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlatformAdminAuditEventView'
+        nextCursor:
+          type: string
+          nullable: true
     PlatformTenantProvisionRequest:
       type: object
       additionalProperties: false

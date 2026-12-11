@@ -44,12 +44,21 @@ public class JwtTokenIssuer {
     }
 
     public String issue(UUID identityId) {
+        return issue(identityId, null);
+    }
+
+    public String issue(UUID identityId, long authnVersion) {
+        return issue(identityId, Long.valueOf(authnVersion));
+    }
+
+    private String issue(UUID identityId, Long authnVersion) {
         Instant now = clock.instant();
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        var claims = JwtClaimsSet.builder()
                 .issuer(issuer).audience(List.of(audience)).subject(identityId.toString())
-                .issuedAt(now).notBefore(now).expiresAt(now.plusSeconds(EXPIRES_IN_SECONDS)).build();
+                .issuedAt(now).notBefore(now).expiresAt(now.plusSeconds(EXPIRES_IN_SECONDS));
+        if (authnVersion != null) claims.claim("authnVersion", authnVersion);
         JwtEncoder encoder = new NimbusJwtEncoder(new ImmutableJWKSet<>(new JWKSet(keys.signingKey())));
         JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256).keyId(keys.signingKey().getKeyID()).build();
-        return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+        return encoder.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();
     }
 }

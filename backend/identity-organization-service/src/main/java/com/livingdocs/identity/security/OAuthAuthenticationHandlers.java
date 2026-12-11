@@ -11,6 +11,12 @@ public final class OAuthAuthenticationHandlers {
 
     public static void problem(HttpServletRequest request, HttpServletResponse response, int status)
             throws IOException {
+        problem(request, response, status, "OAUTH_REQUEST_INVALID");
+    }
+
+    public static void problem(
+            HttpServletRequest request, HttpServletResponse response, int status, String code)
+            throws IOException {
         String correlation = UUID.randomUUID().toString();
         response.setStatus(status);
         response.setContentType("application/problem+json");
@@ -21,7 +27,9 @@ public final class OAuthAuthenticationHandlers {
                 .write(
                         "{\"type\":\"about:blank\",\"title\":\"OAuth rejected\",\"status\":"
                                 + status
-                                + ",\"code\":\"OAUTH_REQUEST_INVALID\",\"correlationId\":\""
+                                + ",\"code\":\""
+                                + code
+                                + "\",\"correlationId\":\""
                                 + correlation
                                 + "\"}");
     }

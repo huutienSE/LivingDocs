@@ -214,7 +214,10 @@ class AuthorizationEvaluationIntegrationTest {
         admin.update("UPDATE identity.tenants SET status='ACTIVE' WHERE tenant_id=?", tenant);
         admin.update("UPDATE identity.identities SET status='DISABLED' WHERE identity_id=?", actor);
         evaluate(user, assertion, body, "DENY");
-        admin.update("UPDATE identity.identities SET status='ACTIVE' WHERE identity_id=?", actor);
+        admin.update("UPDATE identity.identities SET status='ACTIVE',authn_version=1 WHERE identity_id=?", actor);
+        evaluate(user, assertion, body, "DENY");
+        String currentUser = users.issue(actor, 1);
+        evaluate(currentUser, issue(currentUser, tenant, workspace, null, "REPOSITORY_CONNECT"), body, "ALLOW");
 
         var wrongAudience = serviceRequest(tenant, workspace, null, "REPOSITORY_CONNECT");
         wrongAudience.setAudience("livingdocs-s02-internal");

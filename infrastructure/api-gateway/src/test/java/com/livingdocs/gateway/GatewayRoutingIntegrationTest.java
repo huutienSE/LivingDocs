@@ -115,7 +115,31 @@ class GatewayRoutingIntegrationTest {
         client.post().uri(provision).headers(headers -> headers.setBearerAuth("routing-token"))
                 .header("X-Correlation-ID", "liv192-provision").exchange().expectStatus().isOk()
                 .expectBody(String.class).isEqualTo("S01|POST|" + provision + "|liv192-provision");
-        client.get().uri(provision).headers(headers -> headers.setBearerAuth("routing-token"))
+        client.patch().uri(provision).headers(headers -> headers.setBearerAuth("routing-token"))
+                .exchange().expectStatus().isNotFound();
+    }
+
+    @Test
+    void routesExactPlatformAdministrationMethodsAndRequiresJwt() {
+        String id = "55555555-5555-4555-8555-555555555555";
+        String root = "/api/v1/platform";
+        for (String path : new String[]{"/overview", "/tenants", "/tenants/" + id,
+                "/identities", "/identities/" + id, "/s01/audit-events"}) {
+            client.get().uri(root + path).exchange().expectStatus().isUnauthorized();
+            client.get().uri(root + path).headers(headers -> headers.setBearerAuth("routing-token"))
+                    .header("X-Correlation-ID", "liv194-read").exchange().expectStatus().isOk()
+                    .expectBody(String.class).isEqualTo("S01|GET|" + root + path + "|liv194-read");
+        }
+        for (String path : new String[]{"/tenants/" + id + "/status", "/identities/" + id + "/status",
+                "/identities/" + id + "/platform-admin"}) {
+            client.put().uri(root + path).exchange().expectStatus().isUnauthorized();
+            client.put().uri(root + path).headers(headers -> headers.setBearerAuth("routing-token"))
+                    .header("X-Correlation-ID", "liv194-write").exchange().expectStatus().isOk()
+                    .expectBody(String.class).isEqualTo("S01|PUT|" + root + path + "|liv194-write");
+            client.post().uri(root + path).headers(headers -> headers.setBearerAuth("routing-token"))
+                    .exchange().expectStatus().isNotFound();
+        }
+        client.get().uri(root + "/audit-events").headers(headers -> headers.setBearerAuth("routing-token"))
                 .exchange().expectStatus().isNotFound();
     }
 

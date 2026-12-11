@@ -8,12 +8,14 @@ import jakarta.servlet.http.*;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
 import org.springframework.core.annotation.Order;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.*;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.NullSecurityContextRepository;
 
@@ -22,7 +24,8 @@ import org.springframework.security.web.context.NullSecurityContextRepository;
 public class OAuthSecurityConfiguration {
     @Bean
     @Order(-1)
-    SecurityFilterChain oauthChain(HttpSecurity http, OAuthFlowService flow, OAuthProperties props)
+    SecurityFilterChain oauthChain(
+            HttpSecurity http, OAuthFlowService flow, OAuthProperties props, JdbcTemplate jdbc)
             throws Exception {
         var transientClients =
                 new OAuth2AuthorizedClientRepository() {
@@ -74,6 +77,9 @@ public class OAuthSecurityConfiguration {
                                                 (req, res, error) ->
                                                         OAuthAuthenticationHandlers.problem(
                                                                 req, res, 403)))
+                .addFilterAfter(
+                        new AccessTokenLifecycleGuard(jdbc, OAuthAuthenticationHandlers::problem),
+                        BearerTokenAuthenticationFilter.class)
                 .oauth2ResourceServer(
                         c ->
                                 c.jwt(j -> {})

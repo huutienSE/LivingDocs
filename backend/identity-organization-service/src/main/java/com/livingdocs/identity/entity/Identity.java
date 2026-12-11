@@ -37,6 +37,10 @@ public class Identity {
     @Getter
     private String status = "ACTIVE";
 
+    @Getter
+    @Column(name = "authn_version", nullable = false, insertable = false, updatable = false)
+    private long authnVersion;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     @Getter

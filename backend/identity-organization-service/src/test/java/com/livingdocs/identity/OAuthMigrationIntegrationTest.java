@@ -10,7 +10,7 @@ import java.sql.DriverManager;
 
 class OAuthMigrationIntegrationTest {
     @Test
-    void upgradesExistingV16WithoutChangingIdentityAndRerunsSafely() throws Exception {
+    void upgradesExistingV17WithoutChangingIdentityAndRerunsSafely() throws Exception {
         try (var postgres =
                 new PostgreSQLContainer<>("postgres:17")
                         .withUsername("postgres")
@@ -27,7 +27,7 @@ class OAuthMigrationIntegrationTest {
                             .schemas("identity")
                             .defaultSchema("identity")
                             .locations("classpath:db/migration");
-            config.target("16").load().migrate();
+            config.target("17").load().migrate();
             try (var conn =
                             DriverManager.getConnection(
                                     postgres.getJdbcUrl(),

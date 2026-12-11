@@ -160,7 +160,8 @@ class SessionLifecycleIntegrationTest {
     void inactiveIdentityCannotRefresh() throws Exception {
         String email = freshIdentity();
         MvcResult first = login(email);
-        jdbc.update("UPDATE identity.identities SET status='INACTIVE' WHERE email=?", email);
+        new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())).update("UPDATE identity.identities SET status='INACTIVE' WHERE email=?", email);
         mvc.perform(post("/api/v1/auth/refresh").header("Origin", ORIGIN)
                         .header("X-CSRF-Token", cookie(first, "ld_csrf"))
                         .cookie(javaxCookie("ld_refresh", cookie(first, "ld_refresh")),

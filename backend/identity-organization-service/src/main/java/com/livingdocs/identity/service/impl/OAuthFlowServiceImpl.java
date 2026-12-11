@@ -258,7 +258,10 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
                                     Boolean.TRUE.equals(user.getAttribute("email_verified")));
                     if ("REAUTH".equals(c.getPurpose()) && !external.owns(c.getActorId(), p))
                         throw OAuthException.invalid();
-                    c.verified(codec.seal(c.getId(), p));
+                    // Capture the authenticated epoch at callback, before browser completion.
+                    // A disable/reactivate between these steps must not upgrade old provider proof.
+                    var authenticated = external.authenticatedIdentity(p).orElse(null);
+                    c.verified(codec.seal(c.getId(), new VerifiedPrincipal(p, authenticated)));
                 });
     }
 
@@ -311,7 +314,8 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
                             || !c.getCsrfHash()
                                     .equals(OAuthContextCodec.hash(r.getHeader("X-OAuth-CSRF"))))
                         throw OAuthException.invalid();
-                    var p = codec.open(c.getId(), c.getPayload(), ExternalPrincipal.class);
+                    var verified = codec.open(c.getId(), c.getPayload(), VerifiedPrincipal.class);
+                    var p = verified.principal();
                     if (!"LOGIN".equals(c.getPurpose())) {
                         UUID session = active(c.getActorId(), r);
                         if (!session.equals(c.getSessionId())) throw OAuthException.invalid();
@@ -325,8 +329,12 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
                         return new OAuthLinkResponse(c.getProvider());
                     }
                     UUID identity = external.login(p);
-                    var session = sessions.create(identity);
-                    String jwt = tokens.issue(identity);
+                    var authenticated = verified.authenticated();
+                    if (authenticated != null && !identity.equals(authenticated.identityId()))
+                        throw OAuthException.invalid();
+                    long epoch = authenticated == null ? 0 : authenticated.authnVersion();
+                    var session = sessions.create(identity, epoch);
+                    String jwt = tokens.issue(identity, epoch);
                     c.consume();
                     return new LoginCompletion(
                             new LoginResponse(jwt, JwtTokenIssuer.EXPIRES_IN_SECONDS), session);
@@ -338,7 +346,8 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
                 t -> {
                     UUID session = active(actor, r);
                     var identity = identities.findById(actor).orElseThrow(OAuthException::invalid);
-                    if (!actor.equals(login.verifyCredentials(identity.getEmail(), password)))
+                    if (!actor.equals(
+                            login.verifyCredentials(identity.getEmail(), password).identityId()))
                         throw OAuthException.invalid();
                     String proof = OAuthContextCodec.secret();
                     UUID id = UUID.randomUUID();
@@ -363,6 +372,9 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
     public void cleanup() {
         tx.executeWithoutResult(t -> contexts.deleteByExpiresAtBefore(Instant.now()));
     }
+
+    public record VerifiedPrincipal(
+            ExternalPrincipal principal, LoginService.AuthenticatedIdentity authenticated) {}
 
     public record LoginCompletion(
             LoginResponse response, SessionLifecycleService.BrowserSession session) {}

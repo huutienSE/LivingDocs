@@ -5,6 +5,7 @@ import com.livingdocs.identity.exception.OAuthException;
 import com.livingdocs.identity.model.ExternalPrincipal;
 import com.livingdocs.identity.repository.*;
 import com.livingdocs.identity.service.ExternalIdentityService;
+import com.livingdocs.identity.service.LoginService.AuthenticatedIdentity;
 
 import lombok.RequiredArgsConstructor;
 
@@ -35,6 +36,23 @@ public class ExternalIdentityServiceImpl implements ExternalIdentityService {
     private void active(UUID id) {
         if (!identities.findById(id).map(i -> "ACTIVE".equals(i.getStatus())).orElse(false))
             throw OAuthException.invalid();
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<AuthenticatedIdentity> authenticatedIdentity(ExternalPrincipal p) {
+        validate(p);
+        return external.findByProviderAndIssuerAndSubject(p.provider(), p.issuer(), p.subject())
+                .map(
+                        link -> {
+                            var identity =
+                                    identities
+                                            .findById(link.getIdentityId())
+                                            .orElseThrow(OAuthException::invalid);
+                            if (!"ACTIVE".equals(identity.getStatus()))
+                                throw OAuthException.invalid();
+                            return new AuthenticatedIdentity(
+                                    identity.getIdentityId(), identity.getAuthnVersion());
+                        });
     }
 
     public UUID login(ExternalPrincipal p) {
