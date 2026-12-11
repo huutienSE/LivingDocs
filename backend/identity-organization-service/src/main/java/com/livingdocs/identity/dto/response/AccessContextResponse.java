@@ -30,6 +30,16 @@ public class AccessContextResponse {
     private final List<WorkspaceGrant> workspaceGrants;
     @Schema(nullable = true, requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     private final PlatformAuthority platformAuthority;
+    @Schema(description = "Active Workspace memberships of the caller, including memberships without a role")
+    private final List<UUID> activeWorkspaceIds;
+
+    public AccessContextResponse(UUID identityId, String email, UUID tenantId, String tenantName,
+                                 long authzRevision, Instant evaluatedAt, List<String> tenantRoles,
+                                 List<String> tenantPermissions, List<WorkspaceGrant> workspaceGrants,
+                                 PlatformAuthority platformAuthority) {
+        this(identityId, email, tenantId, tenantName, authzRevision, evaluatedAt, tenantRoles, tenantPermissions,
+                workspaceGrants, platformAuthority, workspaceGrants.stream().map(WorkspaceGrant::getWorkspaceId).toList());
+    }
 
     public AccessContextResponse(UUID identityId, String email, UUID tenantId, String tenantName,
                                  long authzRevision, Instant evaluatedAt, List<String> tenantRoles,
