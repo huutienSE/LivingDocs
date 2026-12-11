@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthLayout } from "@/features/auth/AuthLayout";
 import { beginGitHubLogin, githubLoginEnabled, githubLoginError } from "./githubLogin";
+import { beginGoogleLogin, googleLoginEnabled } from "./googleLogin";
+import { oauthLoginError } from "./oauthLogin";
 import { loginSchema, type LoginFormValues } from "@/features/auth/schemas";
 
 /**
@@ -21,7 +23,7 @@ export function LoginPage() {
   const { signIn, clearExpiredNotice } = useAuth();
   const [submitError, setSubmitError] = React.useState<string | null>(null);
 
-  const [githubBusy, setGithubBusy] = React.useState(false);
+  const [busyProvider, setBusyProvider] = React.useState<"github" | "google" | null>(null);
 
   const isExpiredReason = searchParams.get("reason") === "expired";
   const isRegistered = searchParams.get("registered") === "1";
@@ -39,6 +41,7 @@ export function LoginPage() {
   });
 
   const onSubmit = async (values: LoginFormValues) => {
+    if (busyProvider) return;
     setSubmitError(null);
     clearExpiredNotice();
     try {
@@ -46,6 +49,17 @@ export function LoginPage() {
       navigate(resolveHomeRoute(context), { replace: true });
     } catch (error) {
       setSubmitError(describeError(error));
+    }
+  };
+
+  const startProviderLogin = async (provider: "github" | "google") => {
+    setBusyProvider(provider);
+    setSubmitError(null);
+    try {
+      await (provider === "github" ? beginGitHubLogin() : beginGoogleLogin());
+    } catch (error) {
+      setSubmitError(provider === "github" ? githubLoginError(error) : oauthLoginError(error));
+      setBusyProvider(null);
     }
   };
 
@@ -81,12 +95,29 @@ export function LoginPage() {
         </Alert>
       ) : null}
 
-      {githubLoginEnabled() && <Button type="button" variant="default" className="mb-4 w-full"
-        disabled={githubBusy || isSubmitting} onClick={async () => {
-          setGithubBusy(true); setSubmitError(null);
-          try { await beginGitHubLogin(); }
-          catch (error) { setSubmitError(githubLoginError(error)); setGithubBusy(false); }
-        }}>{githubBusy ? "Đang chuyển tới GitHub…" : "Đăng nhập bằng GitHub"}</Button>}
+      {githubLoginEnabled() && (
+        <Button
+          type="button"
+          variant="default"
+          className="mb-4 w-full"
+          disabled={Boolean(busyProvider) || isSubmitting}
+          onClick={() => startProviderLogin("github")}
+        >
+          {busyProvider === "github" ? "Đang chuyển tới GitHub…" : "Đăng nhập bằng GitHub"}
+        </Button>
+      )}
+
+      {googleLoginEnabled() && (
+        <Button
+          type="button"
+          variant="default"
+          className="mb-4 w-full"
+          disabled={Boolean(busyProvider) || isSubmitting}
+          onClick={() => startProviderLogin("google")}
+        >
+          {busyProvider === "google" ? "Đang chuyển tới Google…" : "Đăng nhập bằng Google"}
+        </Button>
+      )}
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-3.5">
         <div className="flex flex-col gap-1.5">
@@ -123,7 +154,7 @@ export function LoginPage() {
           type="submit"
           variant="primary"
           className="mt-1 h-9 w-full"
-          disabled={isSubmitting || githubBusy}
+          disabled={isSubmitting || Boolean(busyProvider)}
         >
           {isSubmitting ? "Signing in..." : "Sign in"}
         </Button>

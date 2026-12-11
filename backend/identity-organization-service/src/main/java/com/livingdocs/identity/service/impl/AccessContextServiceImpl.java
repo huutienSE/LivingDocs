@@ -109,7 +109,11 @@ public class AccessContextServiceImpl implements AccessContextService {
                         effective, reason));
             }
             List<String> visiblePermissions = effectiveIds.isEmpty()
-                    ? workspace.getPermissions().stream().filter(p -> !p.startsWith("DOCUMENT_")).toList()
+                    ? workspace.getPermissions().stream()
+                            .filter(p -> !p.startsWith("DOCUMENT_")
+                                    && !p.startsWith("ANALYSIS_")
+                                    && !p.startsWith("DRIFT_"))
+                            .toList()
                     : workspace.getPermissions();
             workspaces.add(new AccessContextResponse.WorkspaceGrant(workspace.getWorkspaceId(),
                     workspace.getWorkspaceName(), workspace.getWorkspaceMembershipId(),
@@ -131,7 +135,7 @@ public class AccessContextServiceImpl implements AccessContextService {
                 }
                 return new AccessContextResponse(base.getIdentityId(), latest.email(), base.getTenantId(),
                         base.getTenantName(), base.getAuthzRevision(), base.getEvaluatedAt(), base.getTenantRoles(),
-                        base.getTenantPermissions(), workspaces, latest.platform());
+                        base.getTenantPermissions(), workspaces, latest.platform(), base.getActiveWorkspaceIds());
             });
         });
     }
@@ -231,7 +235,8 @@ public class AccessContextServiceImpl implements AccessContextService {
         grants.sort(Comparator.comparing(g -> g.getWorkspaceId().toString()));
         return new Loaded(new AccessContextResponse(identityId, email, tenantId, tenant.getName(),
                 tenant.getAuthzRevision(), Instant.now(),
-                tenantRoleCodes, List.copyOf(tenantPermissions), List.copyOf(grants)), candidateGrants);
+                tenantRoleCodes, List.copyOf(tenantPermissions), List.copyOf(grants), null,
+                workspaceNames.keySet().stream().sorted().toList()), candidateGrants);
     }
 
     private record Subject(String email, AccessContextResponse.PlatformAuthority platform, UUID tenantId) {}

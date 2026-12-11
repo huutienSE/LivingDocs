@@ -99,8 +99,8 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-127 | S04 | `POST` | `/api/v1/document-versions/{versionId}/publish` | PLANNED | Allowlist (JWT) |
 | API-128 | S04 | `POST` | `/api/v1/document-versions/{versionId}/exports` | PLANNED | Allowlist (JWT) |
 | API-129 | S04 | `GET` | `/api/v1/document-versions/{versionId}/exports` | CANDIDATE | Allowlist (JWT) |
-| API-131 | S04 | `GET` | `/api/v1/workspaces/{workspaceId}/collections` | CANDIDATE | Allowlist (JWT) |
-| API-132 | S04 | `POST` | `/api/v1/workspaces/{workspaceId}/collections` | CANDIDATE | Allowlist (JWT) |
+| API-131 | S04 | `GET` | `/api/v1/workspaces/{workspaceId}/collections` | IMPLEMENTED | Allowlist (JWT) |
+| API-132 | S04 | `POST` | `/api/v1/workspaces/{workspaceId}/collections` | IMPLEMENTED | Allowlist (JWT) |
 | API-133 | S04 | `GET` | `/api/v1/collections/{collectionId}` | CANDIDATE | Allowlist (JWT) |
 | API-134 | S04 | `PATCH` | `/api/v1/collections/{collectionId}` | CANDIDATE | Allowlist (JWT) |
 | API-136 | S04 | `POST` | `/api/v1/knowledge/search` | CANDIDATE | Allowlist (JWT) |
@@ -188,3 +188,7 @@ Six provider-neutral helper operations remain IN_PROGRESS and disabled by defaul
 ## LIV-140 GitHub Login
 
 API-005/006 and OAuthComplete are IN_PROGRESS with exact Gateway routes. Anonymous exposure is opt-in through GATEWAY_GITHUB_LOGIN_ENABLED; S01 requires the oauth-github profile and S01_OAUTH_ENABLED. GitHub start returns OAuthStartApiResponse; callback returns 303 to the fixed completion page; completion uses context cookies and X-OAuth-CSRF. Other provider/link helpers retain their existing exposure.
+
+## LIV-141 Google OIDC Login
+
+OAuthGoogleStart (`GET /api/v1/auth/google/start`) và OAuthGoogleCallback (`GET /api/v1/auth/google/callback`) là IN_PROGRESS, feature-gated bởi `GATEWAY_GOOGLE_LOGIN_ENABLED`. S01 bật profile `oauth-google` và OAuth nền. Dùng chung OAuthComplete; chỉ yêu cầu `openid email`, callback 303, không trả token trên URL. Provider/link helper khác tiếp tục đóng ở Gateway.

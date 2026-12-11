@@ -323,6 +323,198 @@ class AuthorizationEvaluationIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test void s03IntelligenceActionsEnforceWorkloadIsolationRoleMatrixAndFreshGrant() throws Exception {
+        UUID actor = registration.registerLocal("liv202-" + UUID.randomUUID() + "@example.com", "A-secure-password-123");
+        UUID tenant = UUID.randomUUID(), workspace = UUID.randomUUID(), otherWorkspace = UUID.randomUUID();
+        UUID repository = UUID.randomUUID(), tm = UUID.randomUUID(), wm = UUID.randomUUID();
+        String hash = new BCryptPasswordEncoder().encode("test-workload-secret");
+        Files.writeString(REGISTRY, json.writeValueAsString(List.of(
+                Map.of("id", "s02", "secretHash", hash, "audiences", List.of("livingdocs-s01-internal"),
+                        "operations", List.of("authorization:evaluate"), "tenantIds", List.of(tenant.toString())),
+                Map.of("id", "s03", "secretHash", hash, "audiences", List.of("livingdocs-s01-internal"),
+                        "operations", List.of("authorization:evaluate"), "tenantIds", List.of(tenant.toString())),
+                Map.of("id", "s04", "secretHash", hash, "audiences", List.of("livingdocs-s01-internal"),
+                        "operations", List.of("authorization:evaluate"), "tenantIds", List.of(tenant.toString())))));
+        JdbcTemplate admin = new JdbcTemplate(new DriverManagerDataSource(DB.getJdbcUrl(), "postgres", "postgres"));
+        admin.update("INSERT INTO identity.tenants(tenant_id,name) VALUES (?,'S03 intelligence authority')", tenant);
+        admin.update("INSERT INTO identity.tenant_memberships(membership_id,tenant_id,identity_id) VALUES (?,?,?)", tm, tenant, actor);
+        admin.update("INSERT INTO identity.workspaces(workspace_id,tenant_id,name) VALUES (?,?,'S03 workspace')", workspace, tenant);
+        admin.update("INSERT INTO identity.workspaces(workspace_id,tenant_id,name) VALUES (?,?,'Other workspace')", otherWorkspace, tenant);
+        admin.update("INSERT INTO identity.workspace_memberships(workspace_membership_id,tenant_id,workspace_id,tenant_membership_id,identity_id) VALUES (?,?,?,?,?)", wm, tenant, workspace, tm, actor);
+        admin.update("INSERT INTO identity.workspace_role_assignments(tenant_id,workspace_id,workspace_membership_id,role_code) VALUES (?,?,?,'DEVELOPER')", tenant, workspace, wm);
+
+        String user = users.issue(actor);
+        String analysisRead = documentBody(tenant, workspace, repository, "ANALYSIS_READ");
+        String analysisTrigger = documentBody(tenant, workspace, repository, "ANALYSIS_TRIGGER");
+        String driftRead = documentBody(tenant, workspace, repository, "DRIFT_READ");
+        String driftDismiss = documentBody(tenant, workspace, repository, "DRIFT_DISMISS");
+        String suggestionDecide = documentBody(tenant, workspace, repository, "DRIFT_SUGGESTION_DECIDE");
+        String policyConfigure = documentBody(tenant, workspace, repository, "DRIFT_POLICY_CONFIGURE");
+
+        String readAssertion = issue(user, tenant, workspace, repository, "ANALYSIS_READ");
+        String triggerAssertion = issue(user, tenant, workspace, repository, "ANALYSIS_TRIGGER");
+        String driftReadAssertion = issue(user, tenant, workspace, repository, "DRIFT_READ");
+        String dismissAssertion = issue(user, tenant, workspace, repository, "DRIFT_DISMISS");
+        String suggestionAssertion = issue(user, tenant, workspace, repository, "DRIFT_SUGGESTION_DECIDE");
+        String policyAssertion = issue(user, tenant, workspace, repository, "DRIFT_POLICY_CONFIGURE");
+
+        var claims = SignedJWT.parse(driftReadAssertion).getJWTClaimsSet();
+        assertThat(claims.getSubject()).isEqualTo("workload:s03");
+        assertThat(claims.getAudience()).containsExactly("livingdocs-s01-internal");
+        assertThat(claims.getStringClaim("operation")).isEqualTo("authorization:evaluate");
+        assertThat(claims.getStringClaim("action")).isEqualTo("DRIFT_READ");
+        assertThat(claims.getExpirationTime().toInstant()).isEqualTo(claims.getIssueTime().toInstant().plusSeconds(60));
+
+        // API-038 hides S03 repository-scoped permissions before a grant is ACTIVE + VERIFIED.
+        var beforeGrant = mvc.perform(get("/api/v1/users/me/access-context")
+                .header("Authorization", "Bearer " + user)).andExpect(status().isOk()).andReturn();
+        assertThat(json.readTree(beforeGrant.getResponse().getContentAsString())
+                .at("/data/workspaceGrants/0/permissions").toString())
+                .doesNotContain("ANALYSIS_READ", "ANALYSIS_TRIGGER", "DRIFT_READ",
+                        "DRIFT_DISMISS", "DRIFT_SUGGESTION_DECIDE", "DRIFT_POLICY_CONFIGURE");
+
+        // No grant yet -> DENY across all S03 actions.
+        evaluate(user, driftReadAssertion, driftRead, "DENY");
+
+        // Pending grant -> still DENY.
+        admin.update("INSERT INTO identity.repository_grants(tenant_id,workspace_id,workspace_membership_id,repository_connection_id,provenance,operator_identity_id) VALUES (?,?,?,?,?,?)",
+                tenant, workspace, wm, repository, "Test grant for S03 intelligence actions", actor);
+        evaluate(user, driftReadAssertion, driftRead, "DENY");
+
+        // Verified grant + active S02 binding -> evaluate workspace role matrix.
+        admin.update("UPDATE identity.repository_grants SET verification_status='VERIFIED', verification_source='S02', verified_at=now(), verified_binding_revision=1 WHERE repository_connection_id=?", repository);
+        when(binding.lookup(tenant, workspace, repository)).thenAnswer(ignored ->
+                new RepositoryBindingClient.BindingEvidence(tenant, workspace, repository, "ACTIVE", 1, Instant.now()));
+
+        // DEVELOPER: ANALYSIS_READ, ANALYSIS_TRIGGER, DRIFT_READ allowed; dismiss/suggestion/policy denied.
+        evaluate(user, readAssertion, analysisRead, "ALLOW");
+        evaluate(user, triggerAssertion, analysisTrigger, "ALLOW");
+        evaluate(user, driftReadAssertion, driftRead, "ALLOW");
+        evaluate(user, dismissAssertion, driftDismiss, "DENY");
+        evaluate(user, suggestionAssertion, suggestionDecide, "DENY");
+        evaluate(user, policyAssertion, policyConfigure, "DENY");
+
+        // STAFF: ANALYSIS_READ, DRIFT_READ allowed; trigger/dismiss/suggestion/policy denied.
+        admin.update("UPDATE identity.workspace_role_assignments SET role_code='STAFF' WHERE workspace_membership_id=?", wm);
+        evaluate(user, readAssertion, analysisRead, "ALLOW");
+        evaluate(user, triggerAssertion, analysisTrigger, "DENY");
+        evaluate(user, driftReadAssertion, driftRead, "ALLOW");
+        evaluate(user, dismissAssertion, driftDismiss, "DENY");
+        evaluate(user, suggestionAssertion, suggestionDecide, "DENY");
+        evaluate(user, policyAssertion, policyConfigure, "DENY");
+
+        // MANAGER: ANALYSIS_READ, DRIFT_READ, DRIFT_DISMISS, DRIFT_SUGGESTION_DECIDE allowed; trigger/policy denied.
+        admin.update("UPDATE identity.workspace_role_assignments SET role_code='MANAGER' WHERE workspace_membership_id=?", wm);
+        evaluate(user, readAssertion, analysisRead, "ALLOW");
+        evaluate(user, triggerAssertion, analysisTrigger, "DENY");
+        evaluate(user, driftReadAssertion, driftRead, "ALLOW");
+        evaluate(user, dismissAssertion, driftDismiss, "ALLOW");
+        evaluate(user, suggestionAssertion, suggestionDecide, "ALLOW");
+        evaluate(user, policyAssertion, policyConfigure, "DENY");
+
+        // TECHNICAL_LEAD: all 6 S03 actions allowed + visible in API-038.
+        admin.update("UPDATE identity.workspace_role_assignments SET role_code='TECHNICAL_LEAD' WHERE workspace_membership_id=?", wm);
+        evaluate(user, readAssertion, analysisRead, "ALLOW");
+        evaluate(user, triggerAssertion, analysisTrigger, "ALLOW");
+        evaluate(user, driftReadAssertion, driftRead, "ALLOW");
+        evaluate(user, dismissAssertion, driftDismiss, "ALLOW");
+        evaluate(user, suggestionAssertion, suggestionDecide, "ALLOW");
+        evaluate(user, policyAssertion, policyConfigure, "ALLOW");
+        var leadContext = mvc.perform(get("/api/v1/users/me/access-context")
+                .header("Authorization", "Bearer " + user)).andExpect(status().isOk()).andReturn();
+        assertThat(json.readTree(leadContext.getResponse().getContentAsString())
+                .at("/data/workspaceGrants/0/permissions").toString())
+                .contains("ANALYSIS_READ", "ANALYSIS_TRIGGER", "DRIFT_READ",
+                        "DRIFT_DISMISS", "DRIFT_SUGGESTION_DECIDE", "DRIFT_POLICY_CONFIGURE");
+
+        // Revoked grant or inactive S02 binding -> DENY; unavailable S02 -> 503.
+        admin.update("UPDATE identity.repository_grants SET status='REVOKED', ended_at=now() WHERE repository_connection_id=?", repository);
+        evaluate(user, driftReadAssertion, driftRead, "DENY");
+        admin.update("UPDATE identity.repository_grants SET status='ACTIVE', ended_at=NULL WHERE repository_connection_id=?", repository);
+        when(binding.lookup(tenant, workspace, repository)).thenReturn(
+                new RepositoryBindingClient.BindingEvidence(tenant, workspace, repository, "INACTIVE", 1, Instant.now()));
+        evaluate(user, driftReadAssertion, driftRead, "DENY");
+        when(binding.lookup(tenant, workspace, repository)).thenThrow(new RepositoryBindingClient.Unavailable());
+        mvc.perform(post("/internal/v1/authorization/evaluate").contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Bearer " + user)
+                .header("X-LD-Service-Assertion", "Bearer " + driftReadAssertion).content(driftRead))
+                .andExpect(status().isServiceUnavailable());
+
+        // Other workspace without membership -> DENY.
+        String otherAssertion = issue(user, tenant, otherWorkspace, repository, "DRIFT_READ");
+        evaluate(user, otherAssertion, documentBody(tenant, otherWorkspace, repository, "DRIFT_READ"), "DENY");
+
+        // Cross-workload isolation: s02/s04 cannot claim S03 actions; s03 cannot claim S02/S04 actions or omit repository/actor hash.
+        assertBadAssertion(user, serviceTokens.issue("s02", serviceRequest(tenant, workspace, repository, "DRIFT_READ")), driftRead);
+        assertBadAssertion(user, serviceTokens.issue("s04", serviceRequest(tenant, workspace, repository, "DRIFT_DISMISS")), driftDismiss);
+        assertBadAssertion(user, serviceTokens.issue("s03", serviceRequest(tenant, workspace, repository, "TRACKED_BRANCH_READ")),
+                documentBody(tenant, workspace, repository, "TRACKED_BRANCH_READ"));
+        assertBadAssertion(user, serviceTokens.issue("s03", serviceRequest(tenant, workspace, repository, "DOCUMENT_AUTHOR")),
+                documentBody(tenant, workspace, repository, "DOCUMENT_AUTHOR"));
+        String userHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(user.getBytes(StandardCharsets.US_ASCII)));
+        String s03TokenBody = "{\"audience\":\"livingdocs-s01-internal\",\"operation\":\"authorization:evaluate\",\"method\":\"POST\",\"path\":\"/internal/v1/authorization/evaluate\",\"tenantId\":\""
+                + tenant + "\",\"workspaceId\":\"" + workspace + "\",\"repositoryConnectionId\":\""
+                + repository + "\",\"action\":\"DRIFT_READ\",\"actorTokenSha256\":\"" + userHash + "\"}";
+        mvc.perform(post("/internal/v1/auth/service-tokens").contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Basic " + Base64.getEncoder().encodeToString("s02:test-workload-secret".getBytes(StandardCharsets.UTF_8)))
+                .content(s03TokenBody)).andExpect(status().isForbidden());
+        mvc.perform(post("/internal/v1/auth/service-tokens").contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Basic " + Base64.getEncoder().encodeToString("s04:test-workload-secret".getBytes(StandardCharsets.UTF_8)))
+                .content(s03TokenBody)).andExpect(status().isForbidden());
+        mvc.perform(post("/internal/v1/auth/service-tokens").contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Basic " + Base64.getEncoder().encodeToString("s03:test-workload-secret".getBytes(StandardCharsets.UTF_8)))
+                .content(s03TokenBody.replace(",\"repositoryConnectionId\":\"" + repository + "\"", "")))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/internal/v1/auth/service-tokens").contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Basic " + Base64.getEncoder().encodeToString("s03:test-workload-secret".getBytes(StandardCharsets.UTF_8)))
+                .content(s03TokenBody.replace(",\"actorTokenSha256\":\"" + userHash + "\"", "")))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/internal/v1/auth/service-tokens").contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Basic " + Base64.getEncoder().encodeToString("s03:test-workload-secret".getBytes(StandardCharsets.UTF_8)))
+                .content(s03TokenBody.replace("DRIFT_READ", "DOCUMENT_AUTHOR")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test void collectionCreateRequiresFreshS04WorkspacePermissionAndNoRepository() throws Exception {
+        UUID actor = registration.registerLocal("collection-" + UUID.randomUUID() + "@example.com", "A-secure-password-123");
+        UUID tenant = UUID.randomUUID(), workspace = UUID.randomUUID();
+        UUID tenantMembership = UUID.randomUUID(), workspaceMembership = UUID.randomUUID();
+        writeSourceWorkloads(tenant, List.of("authorization:evaluate"));
+        JdbcTemplate admin = new JdbcTemplate(new DriverManagerDataSource(DB.getJdbcUrl(), "postgres", "postgres"));
+        admin.update("INSERT INTO identity.tenants(tenant_id,name) VALUES (?,'Collection authority')", tenant);
+        admin.update("INSERT INTO identity.tenant_memberships(membership_id,tenant_id,identity_id) VALUES (?,?,?)",
+                tenantMembership, tenant, actor);
+        admin.update("INSERT INTO identity.workspaces(workspace_id,tenant_id,name) VALUES (?,?,'Collection workspace')",
+                workspace, tenant);
+        admin.update("INSERT INTO identity.workspace_memberships(workspace_membership_id,tenant_id,workspace_id,tenant_membership_id,identity_id) VALUES (?,?,?,?,?)",
+                workspaceMembership, tenant, workspace, tenantMembership, actor);
+
+        String user = users.issue(actor);
+        mvc.perform(get("/api/v1/users/me/access-context").header("Authorization", "Bearer " + user))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.activeWorkspaceIds[0]").value(workspace.toString()))
+                .andExpect(jsonPath("$.data.workspaceGrants").isEmpty());
+
+        String evaluation = body(tenant, workspace).replace("REPOSITORY_CONNECT", "COLLECTION_CREATE");
+        String assertion = issue(user, tenant, workspace, null, "COLLECTION_CREATE");
+        evaluate(user, assertion, evaluation, "DENY");
+
+        admin.update("INSERT INTO identity.workspace_role_assignments(tenant_id,workspace_id,workspace_membership_id,role_code) VALUES (?,?,?,'TECHNICAL_LEAD')",
+                tenant, workspace, workspaceMembership);
+        evaluate(user, assertion, evaluation, "ALLOW");
+        assertBadAssertion(user, serviceTokens.issue("s02", serviceRequest(tenant, workspace, null, "COLLECTION_CREATE")), evaluation);
+        var wrongScope = serviceRequest(tenant, workspace, UUID.randomUUID(), "COLLECTION_CREATE");
+        String encoded = Base64.getEncoder().encodeToString("s04:test-workload-secret".getBytes(StandardCharsets.UTF_8));
+        mvc.perform(post("/internal/v1/auth/service-tokens").contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Basic " + encoded).content(json.writeValueAsString(wrongScope)))
+                .andExpect(status().isForbidden());
+
+        admin.update("UPDATE identity.workspace_role_assignments SET role_code='DEVELOPER' WHERE workspace_membership_id=?",
+                workspaceMembership);
+        evaluate(user, assertion, evaluation, "DENY");
+    }
+
     private String customAssertion(String user, UUID tenant, UUID workspace, String tokenIssuer,
                                    String tokenUse, Instant issued, Instant expires) throws Exception {
         String actorHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
@@ -603,14 +795,21 @@ class AuthorizationEvaluationIntegrationTest {
         assertThat(connectExample.toString()).contains("REPOSITORY_CONNECT").doesNotContain("repositoryConnectionId");
         var trackedRead = api.at("/paths/~1internal~1v1~1authorization~1evaluate/post/requestBody/content/application~1json/examples/trackedBranchRead/value");
         var trackedConfigure = api.at("/paths/~1internal~1v1~1authorization~1evaluate/post/requestBody/content/application~1json/examples/trackedBranchConfigure/value");
+        var driftRead = api.at("/paths/~1internal~1v1~1authorization~1evaluate/post/requestBody/content/application~1json/examples/driftRead/value");
+        var driftDismiss = api.at("/paths/~1internal~1v1~1authorization~1evaluate/post/requestBody/content/application~1json/examples/driftDismiss/value");
         assertThat(trackedRead.toString()).contains("TRACKED_BRANCH_READ", "repositoryConnectionId");
         assertThat(trackedConfigure.toString()).contains("TRACKED_BRANCH_CONFIGURE", "repositoryConnectionId");
+        assertThat(driftRead.toString()).contains("DRIFT_READ", "repositoryConnectionId");
+        assertThat(driftDismiss.toString()).contains("DRIFT_DISMISS", "repositoryConnectionId");
         assertThat(api.at("/components/schemas/AuthorizationEvaluationRequest/properties/action/enum").toString())
-                .contains("TRACKED_BRANCH_READ", "TRACKED_BRANCH_CONFIGURE");
+                .contains("TRACKED_BRANCH_READ", "TRACKED_BRANCH_CONFIGURE", "ANALYSIS_READ", "ANALYSIS_TRIGGER",
+                        "DRIFT_READ", "DRIFT_DISMISS", "DRIFT_SUGGESTION_DECIDE", "DRIFT_POLICY_CONFIGURE");
         var documentExample = api.at("/paths/~1internal~1v1~1authorization~1evaluate/post/requestBody/content/application~1json/examples/documentPublish/value");
         assertThat(documentExample.toString()).contains("DOCUMENT_PUBLISH", "repositoryConnectionId");
         var sourceExample = api.at("/paths/~1internal~1v1~1auth~1service-tokens/post/requestBody/content/application~1json/examples/s03SourceResolve/value");
+        var s03AuthExample = api.at("/paths/~1internal~1v1~1auth~1service-tokens/post/requestBody/content/application~1json/examples/s03Authorization/value");
         assertThat(sourceExample.toString()).contains("source:resolve", "repositoryConnectionId");
+        assertThat(s03AuthExample.toString()).contains("authorization:evaluate", "DRIFT_READ", "repositoryConnectionId");
         String s04ResolveExample = "/paths/~1internal~1v1~1auth~1service-tokens/post/requestBody/content/application~1json/examples/s04SourceResolve";
         var runtimeResolve = api.at(s04ResolveExample);
         assertThat(runtimeResolve.path("value")).isEqualTo(sourceExample);
@@ -619,8 +818,11 @@ class AuthorizationEvaluationIntegrationTest {
         try (var reader = Files.newBufferedReader(Path.of("../../contracts/openapi/s01-identity.yaml"))) {
             var spec = json.valueToTree(new Yaml(options).load(reader));
             assertThat(runtimeResolve).isEqualTo(spec.at(s04ResolveExample));
+            assertThat(s03AuthExample).isEqualTo(spec.at("/paths/~1internal~1v1~1auth~1service-tokens/post/requestBody/content/application~1json/examples/s03Authorization/value"));
             assertThat(trackedRead).isEqualTo(spec.at("/paths/~1internal~1v1~1authorization~1evaluate/post/requestBody/content/application~1json/examples/trackedBranchRead/value"));
             assertThat(trackedConfigure).isEqualTo(spec.at("/paths/~1internal~1v1~1authorization~1evaluate/post/requestBody/content/application~1json/examples/trackedBranchConfigure/value"));
+            assertThat(driftRead).isEqualTo(spec.at("/paths/~1internal~1v1~1authorization~1evaluate/post/requestBody/content/application~1json/examples/driftRead/value"));
+            assertThat(driftDismiss).isEqualTo(spec.at("/paths/~1internal~1v1~1authorization~1evaluate/post/requestBody/content/application~1json/examples/driftDismiss/value"));
             assertThat(api.at("/components/schemas/AuthorizationEvaluationRequest/properties/action/enum"))
                     .isEqualTo(spec.at("/components/schemas/AuthorizationEvaluationRequest/properties/action/enum"));
         }
@@ -721,8 +923,11 @@ class AuthorizationEvaluationIntegrationTest {
         String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(user.getBytes(StandardCharsets.US_ASCII)));
         String body = "{\"audience\":\"livingdocs-s01-internal\",\"operation\":\"authorization:evaluate\",\"method\":\"POST\",\"path\":\"/internal/v1/authorization/evaluate\",\"tenantId\":\"" + tenant + "\",\"workspaceId\":\"" + workspace + "\",\"action\":\"" + action + "\",\"actorTokenSha256\":\"" + hash + "\""
                 + (repository == null ? "" : ",\"repositoryConnectionId\":\"" + repository + "\"") + "}";
+        String workload = "REPOSITORY_CONNECT".equals(action) || action.startsWith("TRACKED_BRANCH_")
+                ? "s02"
+                : (action.startsWith("ANALYSIS_") || action.startsWith("DRIFT_") ? "s03" : "s04");
         var response = mvc.perform(post("/internal/v1/auth/service-tokens").contentType(MediaType.APPLICATION_JSON)
-                .header("Authorization", "Basic " + Base64.getEncoder().encodeToString(((repository == null || action.startsWith("TRACKED_BRANCH_") ? "s02" : "s04") + ":test-workload-secret").getBytes(StandardCharsets.UTF_8)))
+                .header("Authorization", "Basic " + Base64.getEncoder().encodeToString((workload + ":test-workload-secret").getBytes(StandardCharsets.UTF_8)))
                 .content(body)).andExpect(status().isOk()).andReturn();
         return json.readTree(response.getResponse().getContentAsString()).at("/data/accessToken").asText();
     }

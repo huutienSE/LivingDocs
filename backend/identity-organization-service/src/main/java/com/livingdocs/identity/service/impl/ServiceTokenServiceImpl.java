@@ -17,10 +17,13 @@ import org.springframework.stereotype.Service;
 
 @Service @RequiredArgsConstructor
 public class ServiceTokenServiceImpl implements ServiceTokenService {
-    private static final Set<String> DOCUMENT_ACTIONS = Set.of("DOCUMENT_AUTHOR", "DOCUMENT_STAFF_REVIEW",
+    private static final Set<String> DOCUMENT_ACTIONS = Set.of("COLLECTION_CREATE", "DOCUMENT_AUTHOR", "DOCUMENT_STAFF_REVIEW",
             "DOCUMENT_FINAL_APPROVE", "DOCUMENT_PUBLISH");
     private static final Set<String> REPOSITORY_CONFIG_ACTIONS = Set.of(
             "TRACKED_BRANCH_READ", "TRACKED_BRANCH_CONFIGURE");
+    private static final Set<String> INTELLIGENCE_ACTIONS = Set.of(
+            "ANALYSIS_READ", "ANALYSIS_TRIGGER", "DRIFT_READ",
+            "DRIFT_DISMISS", "DRIFT_SUGGESTION_DECIDE", "DRIFT_POLICY_CONFIGURE");
     private final WorkloadCredentialRegistry registry;
     private final ServiceJwtIssuer issuer;
     private final RepositoryBindingClient bindings;
@@ -97,15 +100,15 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
             allowed &= request.getAction() != null
                     && ("s02".equals(workload.id()) && ("REPOSITORY_CONNECT".equals(request.getAction())
                     || REPOSITORY_CONFIG_ACTIONS.contains(request.getAction()))
+                    || "s03".equals(workload.id()) && INTELLIGENCE_ACTIONS.contains(request.getAction())
                     || "s04".equals(workload.id()) && DOCUMENT_ACTIONS.contains(request.getAction()))
                     && "livingdocs-s01-internal".equals(request.getAudience())
                     && "/internal/v1/authorization/evaluate".equals(request.getPath())
                     && request.getWorkspaceId() != null
                     && request.getActorTokenSha256() != null
                     && request.getActorTokenSha256().matches("[0-9a-f]{64}")
-                    && ("REPOSITORY_CONNECT".equals(request.getAction())
-                            ? request.getRepositoryConnectionId() == null
-                            : request.getRepositoryConnectionId() != null);
+                    && (("REPOSITORY_CONNECT".equals(request.getAction()) || "COLLECTION_CREATE".equals(request.getAction()))
+                            == (request.getRepositoryConnectionId() == null));
         } else if ("source:validate".equals(request.getOperation())
                 || "source:resolve".equals(request.getOperation())
                 || "source:content".equals(request.getOperation())) {

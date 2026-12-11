@@ -10,6 +10,7 @@ import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
@@ -29,6 +30,13 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class ServiceAssertionVerifier {
+    private static final Set<String> S02_ACTIONS = Set.of(
+            "REPOSITORY_CONNECT", "TRACKED_BRANCH_READ", "TRACKED_BRANCH_CONFIGURE");
+    private static final Set<String> S03_ACTIONS = Set.of(
+            "ANALYSIS_READ", "ANALYSIS_TRIGGER", "DRIFT_READ",
+            "DRIFT_DISMISS", "DRIFT_SUGGESTION_DECIDE", "DRIFT_POLICY_CONFIGURE");
+    private static final Set<String> S04_ACTIONS = Set.of(
+            "COLLECTION_CREATE", "DOCUMENT_AUTHOR", "DOCUMENT_STAFF_REVIEW", "DOCUMENT_FINAL_APPROVE", "DOCUMENT_PUBLISH");
     private final JwtKeyManager keys; // cung cấp public key s01 để xác minh chữ ký của service jwt
     private final String issuer;
 
@@ -70,15 +78,10 @@ public class ServiceAssertionVerifier {
 
             boolean valid = "service".equals(jwt.getClaimAsString("token_use"))
                     && List.of("livingdocs-s01-internal").equals(jwt.getAudience())
-                    && jwt.getSubject() != null && (jwt.getSubject().equals("workload:s02")
-                    && ("REPOSITORY_CONNECT".equals(request.getAction())
-                    || "TRACKED_BRANCH_READ".equals(request.getAction())
-                    || "TRACKED_BRANCH_CONFIGURE".equals(request.getAction()))
-                    || jwt.getSubject().equals("workload:s04")
-                    && ("DOCUMENT_AUTHOR".equals(request.getAction())
-                    || "DOCUMENT_STAFF_REVIEW".equals(request.getAction())
-                    || "DOCUMENT_FINAL_APPROVE".equals(request.getAction())
-                    || "DOCUMENT_PUBLISH".equals(request.getAction())))
+                    && jwt.getSubject() != null
+                    && ("workload:s02".equals(jwt.getSubject()) && S02_ACTIONS.contains(request.getAction())
+                    || "workload:s03".equals(jwt.getSubject()) && S03_ACTIONS.contains(request.getAction())
+                    || "workload:s04".equals(jwt.getSubject()) && S04_ACTIONS.contains(request.getAction()))
                     && "authorization:evaluate".equals(jwt.getClaimAsString("operation"))
                     && "POST".equals(jwt.getClaimAsString("http_method"))
                     && "/internal/v1/authorization/evaluate".equals(jwt.getClaimAsString("http_path"))

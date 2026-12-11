@@ -296,7 +296,7 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 			if (!jobCtx.leaseExpiresAt().isAfter(now)) {
 				throw new StaleAttemptException("Initial attempt lease is already expired for job " + ctx.jobId());
 			}
-			// Atomic insert-or-ignore prevents 23505 race when two concurrent threads deliver the same brand-new job.
+			// Concurrent deliveries can conflict on either unique key. Re-read by scoped external key below.
 			jdbcTemplate.update("""
 					INSERT INTO intelligence.analysis_jobs (
 						job_id, tenant_id, workspace_id, repository_connection_id, external_job_key,
@@ -306,7 +306,7 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 						status, current_attempt_id, lease_expires_at, result_disposition,
 						coverage_summary, safe_diagnostics, created_at, updated_at, row_version
 					) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CLAIMED', ?, ?, 'PENDING', '{}'::jsonb, '[]'::jsonb, ?, ?, 0)
-					ON CONFLICT (tenant_id, external_job_key) DO NOTHING
+					ON CONFLICT DO NOTHING
 					""",
 					jobCtx.jobId(),
 					tenantId,
