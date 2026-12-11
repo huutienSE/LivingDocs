@@ -52,6 +52,8 @@ public abstract class PostgresTestSupport {
                 Map.entry("livingdocs.authorization.workload-secret-path", ReviewAuthorityTestServer.SECRET_PATH),
                 Map.entry("livingdocs.authorization.allow-insecure-http", true),
                 Map.entry("spring.datasource.url", databaseUrl()),
+                // Cached Spring test contexts share the same PostgreSQL instance.
+                Map.entry("spring.datasource.hikari.minimum-idle", 0),
                 Map.entry("spring.datasource.username", "ld_s04_app"),
                 Map.entry("spring.datasource.password", runtimePassword()),
                 Map.entry("spring.flyway.url", databaseUrl()),
