@@ -3,11 +3,25 @@ package com.livingdocs.identity.config;
 import static org.assertj.core.api.Assertions.*;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.oauth2.client.registration.*;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 
 class OAuthClientConfigurationTest {
+    @ParameterizedTest
+    @ValueSource(strings = {"http://provider.invalid", "https://provider.invalid?x=1",
+            "https://provider.invalid#fragment", "https://user@provider.invalid"})
+    void invalidAuthorizationResponseIssuerFailsBeforeKeyLoading(String issuer) {
+        var p = props();
+        p.setCompletionUri("https://localhost:3000/auth/oauth/complete");
+        p.getAuthorizationResponseIssuers().put("fixture", issuer);
+        assertThatThrownBy(() -> new OAuthClientConfiguration().oauthCodec(p))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("OAuth authorization response issuer requires fixed HTTPS");
+    }
+
     private ClientRegistration registration(String redirect, String token) {
         return ClientRegistration.withRegistrationId("fixture")
                 .clientId("fixture")

@@ -12,6 +12,7 @@ import {
 import * as githubIntegrationApi from "@/api/githubIntegrationApi";
 import * as repositoryGrantApi from "@/api/repositoryGrantApi";
 import { AppProviders } from "@/app/App";
+import { createAppQueryClient } from "@/app/queryClient";
 import { AppRoutes } from "@/app/router";
 import { clearSession } from "@/auth/session";
 import { GitHubConnectPanel } from "@/features/workspace/repositories/GitHubConnectPanel";
@@ -70,6 +71,16 @@ function buildAuthView(status: "NONE" | "AUTHORIZED" = "AUTHORIZED", contextId?:
   };
 }
 
+function createTestQueryClient() {
+  const client = createAppQueryClient();
+  const defaults = client.getDefaultOptions();
+  client.setDefaultOptions({
+    ...defaults,
+    queries: { ...defaults.queries, retryDelay: 0 },
+  });
+  return client;
+}
+
 async function signInAtRoute(initialEntry: string, ctx = buildLeadContext()) {
   vi.spyOn(authApi, "loginWithPassword").mockResolvedValue({
     accessToken: "jwt-lead",
@@ -79,7 +90,7 @@ async function signInAtRoute(initialEntry: string, ctx = buildLeadContext()) {
   vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(ctx);
 
   render(
-    <AppProviders>
+    <AppProviders client={createTestQueryClient()}>
       <MemoryRouter initialEntries={[initialEntry]}>
         <AppRoutes />
       </MemoryRouter>
@@ -118,7 +129,7 @@ describe("GitHub Authorization & Repository Connection flow", () => {
     const redirectSpy = vi.fn();
 
     render(
-      <AppProviders>
+      <AppProviders client={createTestQueryClient()}>
         <MemoryRouter>
           <GitHubConnectPanel
             workspaceId={WS_ID}
@@ -213,7 +224,7 @@ describe("GitHub Authorization & Repository Connection flow", () => {
     vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(buildLeadContext());
 
     render(
-      <AppProviders>
+      <AppProviders client={createTestQueryClient()}>
         <MemoryRouter initialEntries={[`/integrations/github/complete?contextId=${CTX_ID}`]}>
           <AppRoutes />
         </MemoryRouter>
@@ -295,7 +306,7 @@ describe("GitHub Authorization & Repository Connection flow", () => {
     vi.spyOn(repositoryGrantApi, "listRepositoryGrants").mockResolvedValue([]);
 
     render(
-      <AppProviders>
+      <AppProviders client={createTestQueryClient()}>
         <MemoryRouter>
           <GitHubConnectPanel
             workspaceId={WS_ID}
@@ -380,7 +391,7 @@ describe("GitHub Authorization & Repository Connection flow", () => {
     vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(ctx);
 
     render(
-      <AppProviders>
+      <AppProviders client={createTestQueryClient()}>
         <MemoryRouter initialEntries={[`/integrations/github/complete?contextId=${CTX_ID}`]}>
           <AppRoutes />
         </MemoryRouter>
@@ -414,7 +425,7 @@ describe("GitHub Authorization & Repository Connection flow", () => {
       .mockResolvedValue(undefined);
 
     render(
-      <AppProviders>
+      <AppProviders client={createTestQueryClient()}>
         <MemoryRouter>
           <GitHubConnectPanel
             workspaceId={WS_ID}
@@ -448,7 +459,7 @@ describe("GitHub Authorization & Repository Connection flow", () => {
       });
 
     render(
-      <AppProviders>
+      <AppProviders client={createTestQueryClient()}>
         <MemoryRouter>
           <GitHubConnectPanel
             workspaceId={WS_ID}
