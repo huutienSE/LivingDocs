@@ -11,6 +11,25 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SourceRequestExecutorTests {
     @Test
+    void sequentialCompletedRequestsDoNotExhaustSingleConcurrencySlot() {
+        try (var requests = new SourceRequestExecutor(new SourceRequestProperties(Duration.ofSeconds(15)), 1)) {
+            for (int i = 0; i < 1000; i++) {
+                int expected = i;
+                assertEquals(expected, requests.execute(() -> expected));
+            }
+        }
+    }
+
+    @Test void suppliedDeadlineIsNotRestartedWhenAStageRunsLater() {
+        var nanos=new java.util.concurrent.atomic.AtomicLong();
+        var deadline=new com.livingdocs.model.SourceRequestDeadline(Duration.ofSeconds(1),nanos::get);
+        nanos.set(Duration.ofMillis(900).toNanos());
+        try(var requests=new SourceRequestExecutor(new SourceRequestProperties(Duration.ofSeconds(15)),1,nanos::get)) {
+            assertEquals(Duration.ofMillis(100),requests.execute(deadline,()->
+                    com.livingdocs.model.SourceRequestDeadline.limit(Duration.ofSeconds(2))));
+        }
+    }
+    @Test
     void successiveRequestsReceiveFreshBudgetsAndDoNotBindTheCallersThread() {
         var nanos = new java.util.concurrent.atomic.AtomicLong();
         try (var requests = new SourceRequestExecutor(new SourceRequestProperties(Duration.ofSeconds(1)), 2, nanos::get)) {
