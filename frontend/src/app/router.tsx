@@ -22,6 +22,7 @@ import { OnboardingPage } from "@/features/onboarding/OnboardingPage";
 import { WorkspaceApprovalsPage } from "@/features/workspace/approvals/WorkspaceApprovalsPage";
 import { WorkspaceDocumentsPage } from "@/features/workspace/documents/WorkspaceDocumentsPage";
 import { AnalysisJobsPage } from "@/features/workspace/intelligence/AnalysisJobsPage";
+import { DriftIssuesPage } from "@/features/workspace/intelligence/DriftIssuesPage";
 import { GitHubAuthCompletePage } from "@/features/workspace/repositories/GitHubAuthCompletePage";
 import { WorkspaceRepositoriesPage } from "@/features/workspace/repositories/WorkspaceRepositoriesPage";
 import { WorkspaceReviewPage } from "@/features/workspace/review/WorkspaceReviewPage";
@@ -98,6 +99,7 @@ export function AppRoutes() {
             <Route path="approvals" element={<WorkspaceApprovalsPage />} />
             <Route path="repositories" element={<WorkspaceRepositoriesPage />} />
             <Route path="repositories/:repositoryId/analysis-jobs" element={<AnalysisJobsPage />} />
+            <Route path="repositories/:repositoryId/drift-issues" element={<DriftIssuesPage />} />
           </Route>
         </Route>
       </Route>
