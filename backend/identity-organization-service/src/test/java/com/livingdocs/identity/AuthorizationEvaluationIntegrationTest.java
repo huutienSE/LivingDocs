@@ -476,6 +476,45 @@ class AuthorizationEvaluationIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test void collectionCreateRequiresFreshS04WorkspacePermissionAndNoRepository() throws Exception {
+        UUID actor = registration.registerLocal("collection-" + UUID.randomUUID() + "@example.com", "A-secure-password-123");
+        UUID tenant = UUID.randomUUID(), workspace = UUID.randomUUID();
+        UUID tenantMembership = UUID.randomUUID(), workspaceMembership = UUID.randomUUID();
+        writeSourceWorkloads(tenant, List.of("authorization:evaluate"));
+        JdbcTemplate admin = new JdbcTemplate(new DriverManagerDataSource(DB.getJdbcUrl(), "postgres", "postgres"));
+        admin.update("INSERT INTO identity.tenants(tenant_id,name) VALUES (?,'Collection authority')", tenant);
+        admin.update("INSERT INTO identity.tenant_memberships(membership_id,tenant_id,identity_id) VALUES (?,?,?)",
+                tenantMembership, tenant, actor);
+        admin.update("INSERT INTO identity.workspaces(workspace_id,tenant_id,name) VALUES (?,?,'Collection workspace')",
+                workspace, tenant);
+        admin.update("INSERT INTO identity.workspace_memberships(workspace_membership_id,tenant_id,workspace_id,tenant_membership_id,identity_id) VALUES (?,?,?,?,?)",
+                workspaceMembership, tenant, workspace, tenantMembership, actor);
+
+        String user = users.issue(actor);
+        mvc.perform(get("/api/v1/users/me/access-context").header("Authorization", "Bearer " + user))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.activeWorkspaceIds[0]").value(workspace.toString()))
+                .andExpect(jsonPath("$.data.workspaceGrants").isEmpty());
+
+        String evaluation = body(tenant, workspace).replace("REPOSITORY_CONNECT", "COLLECTION_CREATE");
+        String assertion = issue(user, tenant, workspace, null, "COLLECTION_CREATE");
+        evaluate(user, assertion, evaluation, "DENY");
+
+        admin.update("INSERT INTO identity.workspace_role_assignments(tenant_id,workspace_id,workspace_membership_id,role_code) VALUES (?,?,?,'TECHNICAL_LEAD')",
+                tenant, workspace, workspaceMembership);
+        evaluate(user, assertion, evaluation, "ALLOW");
+        assertBadAssertion(user, serviceTokens.issue("s02", serviceRequest(tenant, workspace, null, "COLLECTION_CREATE")), evaluation);
+        var wrongScope = serviceRequest(tenant, workspace, UUID.randomUUID(), "COLLECTION_CREATE");
+        String encoded = Base64.getEncoder().encodeToString("s04:test-workload-secret".getBytes(StandardCharsets.UTF_8));
+        mvc.perform(post("/internal/v1/auth/service-tokens").contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Basic " + encoded).content(json.writeValueAsString(wrongScope)))
+                .andExpect(status().isForbidden());
+
+        admin.update("UPDATE identity.workspace_role_assignments SET role_code='DEVELOPER' WHERE workspace_membership_id=?",
+                workspaceMembership);
+        evaluate(user, assertion, evaluation, "DENY");
+    }
+
     private String customAssertion(String user, UUID tenant, UUID workspace, String tokenIssuer,
                                    String tokenUse, Instant issued, Instant expires) throws Exception {
         String actorHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
@@ -798,7 +837,7 @@ class AuthorizationEvaluationIntegrationTest {
         String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(user.getBytes(StandardCharsets.US_ASCII)));
         String body = "{\"audience\":\"livingdocs-s01-internal\",\"operation\":\"authorization:evaluate\",\"method\":\"POST\",\"path\":\"/internal/v1/authorization/evaluate\",\"tenantId\":\"" + tenant + "\",\"workspaceId\":\"" + workspace + "\",\"action\":\"" + action + "\",\"actorTokenSha256\":\"" + hash + "\""
                 + (repository == null ? "" : ",\"repositoryConnectionId\":\"" + repository + "\"") + "}";
-        String workload = repository == null || action.startsWith("TRACKED_BRANCH_")
+        String workload = "REPOSITORY_CONNECT".equals(action) || action.startsWith("TRACKED_BRANCH_")
                 ? "s02"
                 : (action.startsWith("ANALYSIS_") || action.startsWith("DRIFT_") ? "s03" : "s04");
         var response = mvc.perform(post("/internal/v1/auth/service-tokens").contentType(MediaType.APPLICATION_JSON)

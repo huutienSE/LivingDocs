@@ -36,7 +36,7 @@ public class ServiceAssertionVerifier {
             "ANALYSIS_READ", "ANALYSIS_TRIGGER", "DRIFT_READ",
             "DRIFT_DISMISS", "DRIFT_SUGGESTION_DECIDE", "DRIFT_POLICY_CONFIGURE");
     private static final Set<String> S04_ACTIONS = Set.of(
-            "DOCUMENT_AUTHOR", "DOCUMENT_STAFF_REVIEW", "DOCUMENT_FINAL_APPROVE", "DOCUMENT_PUBLISH");
+            "COLLECTION_CREATE", "DOCUMENT_AUTHOR", "DOCUMENT_STAFF_REVIEW", "DOCUMENT_FINAL_APPROVE", "DOCUMENT_PUBLISH");
     private final JwtKeyManager keys; // cung cấp public key s01 để xác minh chữ ký của service jwt
     private final String issuer;
 

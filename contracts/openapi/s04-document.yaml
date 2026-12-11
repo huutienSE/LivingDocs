@@ -2437,91 +2437,68 @@ paths:
           description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
   /api/v1/workspaces/{workspaceId}/collections:
     get:
-      tags:
-        - S04 Public
+      tags: [S04 Public]
       operationId: api131_get
-      summary: Danh sách Collections
-      description: 'LD-API-001 API-131. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: List active Collections in a Workspace
+      description: Uses a new S01 API-038 lookup for the caller's active membership in the requested Workspace.
       x-api-id: API-131
-      x-contract-state: CANDIDATE
+      x-contract-state: IMPLEMENTED
       x-gateway-exposure: public
+      security:
+        - bearerAuth: []
+      parameters:
+        - {name: workspaceId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Active Collections sorted by normalized name and ID.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
+              schema: {$ref: '#/components/schemas/CollectionPageResponse'}
         '400': *id001
         '401': *id001
         '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: workspaceId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
-        - name: page
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 0
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
-        - name: size
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+        '500': *id001
+        '503': *id001
     post:
-      tags:
-        - S04 Public
+      tags: [S04 Public]
       operationId: api132_post
-      summary: Tạo Collection
-      description: 'LD-API-001 API-132. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Create a Collection in a Workspace
+      description: Requires fresh S01 API-039 COLLECTION_CREATE authorization. Creation and audit commit together.
       x-api-id: API-132
-      x-contract-state: CANDIDATE
+      x-contract-state: IMPLEMENTED
       x-gateway-exposure: public
-      responses:
-        '201':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
         - bearerAuth: []
       parameters:
-        - name: workspaceId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+        - {name: workspaceId, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/CandidateObject'
+            schema: {$ref: '#/components/schemas/CollectionCreateRequest'}
+      responses:
+        '201':
+          description: Collection and audit committed.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionCreatedResponse'}
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '409':
+          description: An active Collection already has the same normalized name.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '415': *id001
+        '500': *id001
+        '503': *id001
   /api/v1/collections/{collectionId}:
     get:
       tags:
@@ -2998,6 +2975,41 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    CollectionCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 255, description: Name after trimming surrounding whitespace.}
+    CollectionView:
+      type: object
+      required: [collectionId, workspaceId, name, status]
+      properties:
+        collectionId: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        name: {type: string}
+        status: {type: string, enum: [ACTIVE]}
+    CollectionPageResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [COLLECTIONS_LOADED]}
+        message: {type: string}
+        data:
+          type: object
+          required: [items, page, size, totalElements]
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/CollectionView'}}
+            page: {type: integer, minimum: 0}
+            size: {type: integer, minimum: 1, maximum: 100}
+            totalElements: {type: integer, format: int64, minimum: 0}
+    CollectionCreatedResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [COLLECTION_CREATED]}
+        message: {type: string}
+        data: {$ref: '#/components/schemas/CollectionView'}
     DocumentSourceLinksRequest:
       type: object
       additionalProperties: false

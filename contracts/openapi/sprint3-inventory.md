@@ -99,8 +99,8 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-127 | S04 | `POST` | `/api/v1/document-versions/{versionId}/publish` | PLANNED | Allowlist (JWT) |
 | API-128 | S04 | `POST` | `/api/v1/document-versions/{versionId}/exports` | PLANNED | Allowlist (JWT) |
 | API-129 | S04 | `GET` | `/api/v1/document-versions/{versionId}/exports` | CANDIDATE | Allowlist (JWT) |
-| API-131 | S04 | `GET` | `/api/v1/workspaces/{workspaceId}/collections` | CANDIDATE | Allowlist (JWT) |
-| API-132 | S04 | `POST` | `/api/v1/workspaces/{workspaceId}/collections` | CANDIDATE | Allowlist (JWT) |
+| API-131 | S04 | `GET` | `/api/v1/workspaces/{workspaceId}/collections` | IMPLEMENTED | Allowlist (JWT) |
+| API-132 | S04 | `POST` | `/api/v1/workspaces/{workspaceId}/collections` | IMPLEMENTED | Allowlist (JWT) |
 | API-133 | S04 | `GET` | `/api/v1/collections/{collectionId}` | CANDIDATE | Allowlist (JWT) |
 | API-134 | S04 | `PATCH` | `/api/v1/collections/{collectionId}` | CANDIDATE | Allowlist (JWT) |
 | API-136 | S04 | `POST` | `/api/v1/knowledge/search` | CANDIDATE | Allowlist (JWT) |

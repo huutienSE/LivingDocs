@@ -149,7 +149,7 @@ jobs:
           SQL
           )"
           echo "S01 migrations=$migrations RLS tables=$rls_tables app BYPASSRLS=$app_bypassrls app owns tenants=$app_owns_tenants connect roles=$connect_roles"
-          test "$migrations" = 19
+          test "$migrations" = 20
           test "$rls_tables" = 21
           test "$app_bypassrls" = f
           test "$app_owns_tenants" = f

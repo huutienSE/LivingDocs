@@ -135,7 +135,7 @@ public class AccessContextServiceImpl implements AccessContextService {
                 }
                 return new AccessContextResponse(base.getIdentityId(), latest.email(), base.getTenantId(),
                         base.getTenantName(), base.getAuthzRevision(), base.getEvaluatedAt(), base.getTenantRoles(),
-                        base.getTenantPermissions(), workspaces, latest.platform());
+                        base.getTenantPermissions(), workspaces, latest.platform(), base.getActiveWorkspaceIds());
             });
         });
     }
@@ -235,7 +235,8 @@ public class AccessContextServiceImpl implements AccessContextService {
         grants.sort(Comparator.comparing(g -> g.getWorkspaceId().toString()));
         return new Loaded(new AccessContextResponse(identityId, email, tenantId, tenant.getName(),
                 tenant.getAuthzRevision(), Instant.now(),
-                tenantRoleCodes, List.copyOf(tenantPermissions), List.copyOf(grants)), candidateGrants);
+                tenantRoleCodes, List.copyOf(tenantPermissions), List.copyOf(grants), null,
+                workspaceNames.keySet().stream().sorted().toList()), candidateGrants);
     }
 
     private record Subject(String email, AccessContextResponse.PlatformAuthority platform, UUID tenantId) {}
