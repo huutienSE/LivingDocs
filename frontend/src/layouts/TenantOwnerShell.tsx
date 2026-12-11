@@ -32,7 +32,7 @@ export function TenantOwnerShell() {
   const tenantLabel = accessContext?.tenantName?.trim() || "Organization";
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)]">
+    <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)] lg:h-screen lg:overflow-hidden">
       <header className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-default)] bg-[var(--bg-surface)] px-6 py-2.5">
         <div className="flex items-center gap-3">
           <BrandMark />
@@ -53,8 +53,8 @@ export function TenantOwnerShell() {
       </header>
 
       <div className="flex flex-1 flex-col min-h-0 lg:flex-row">
-        <aside className="flex shrink-0 flex-col justify-between border-b border-[var(--border-default)] bg-[var(--bg-subtle)] px-3.5 py-4 lg:w-60 lg:border-r lg:border-b-0">
-          <div>
+        <aside className="relative z-20 flex shrink-0 flex-col justify-between border-b border-[var(--border-default)] bg-[var(--bg-subtle)] px-3.5 py-4 lg:h-full lg:min-h-0 lg:w-60 lg:border-r lg:border-b-0">
+          <div className="min-h-0 lg:flex-1 lg:overflow-y-auto">
             <Button
               size="sm"
               className="mb-2 min-h-10 lg:hidden"
@@ -104,12 +104,12 @@ export function TenantOwnerShell() {
             </div>
           </div>
 
-          <div className={cn("mt-3 border-t border-[var(--border-hairline)] pt-3 lg:mt-auto", navOpen ? "block" : "hidden lg:block")}>
+          <div className={cn("mt-3 shrink-0 border-t border-[var(--border-hairline)] pt-3 lg:mt-auto", navOpen ? "block" : "hidden lg:block")}>
             <SidebarAccountMenu onNavigate={() => setNavOpen(false)} />
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1 bg-[var(--bg-canvas)] px-5 py-6 sm:px-8 sm:py-7">
+        <main className="min-w-0 flex-1 bg-[var(--bg-canvas)] px-5 py-6 sm:px-8 sm:py-7 lg:overflow-y-auto">
           <Outlet />
         </main>
       </div>

@@ -55,8 +55,8 @@ export function PlatformAdminShell() {
   const canViewAudit = canOpenPlatformPage(accessContext, "audit");
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)]">
-      <header className="flex min-h-[52px] flex-wrap items-center justify-between gap-3 border-b border-[var(--border-default)] bg-[var(--bg-surface)] px-5 py-2.5 sm:px-7">
+    <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)] lg:h-screen lg:overflow-hidden">
+      <header className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-default)] bg-[var(--bg-surface)] px-5 py-2.5 sm:px-7">
         <div className="flex flex-wrap items-center gap-3">
           <BrandMark />
           <Separator orientation="vertical" />
@@ -75,8 +75,8 @@ export function PlatformAdminShell() {
         </div>
       </header>
 
-      <div className="flex flex-1 flex-col lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
-        <aside className="flex flex-col justify-between border-b border-[var(--border-default)] bg-[var(--bg-subtle)] lg:border-r lg:border-b-0">
+      <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
+        <aside className="relative z-20 flex flex-col justify-between border-b border-[var(--border-default)] bg-[var(--bg-subtle)] lg:h-full lg:min-h-0 lg:border-r lg:border-b-0">
           <Button
             size="sm"
             className="m-3 min-h-10 lg:hidden"
@@ -89,7 +89,7 @@ export function PlatformAdminShell() {
           <nav
             id="platform-navigation"
             aria-label="Platform navigation"
-            className={navigationOpen ? "block" : "hidden lg:block"}
+            className={cn("min-h-0 lg:flex-1 lg:overflow-y-auto", navigationOpen ? "block" : "hidden lg:block")}
           >
             {visibleAdminItems.length > 0 ? (
               <section className="border-b border-[var(--border-hairline)] px-3.5 py-3.5">
@@ -188,12 +188,14 @@ export function PlatformAdminShell() {
               </ul>
             </section>
           </nav>
-          <div className={cn("border-t border-[var(--border-hairline)] px-3 py-3 lg:mt-auto", navigationOpen ? "block" : "hidden lg:block")}>
+          <div className={cn("shrink-0 border-t border-[var(--border-hairline)] px-3 py-3 lg:mt-auto", navigationOpen ? "block" : "hidden lg:block")}>
             <SidebarAccountMenu onNavigate={() => setNavigationOpen(false)} />
           </div>
         </aside>
-        <main className="mx-auto w-full max-w-[1320px] min-w-0 px-5 py-6 sm:px-8 sm:py-7">
-          <Outlet />
+        <main className="min-w-0 bg-[var(--bg-canvas)] lg:h-full lg:overflow-y-auto">
+          <div className="mx-auto w-full max-w-[1320px] px-5 py-6 sm:px-8 sm:py-7">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>
