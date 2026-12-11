@@ -97,6 +97,8 @@ public class ReviewSecurityConfiguration {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/v3/api-docs", "/v3/api-docs.yaml").authenticated()
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/workspaces/{workspaceId}/collections").authenticated()
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/workspaces/{workspaceId}/collections").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/workspaces/{workspaceId}/documents").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/documents/{documentId}/versions").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/documents/{documentId}", "/api/v1/documents/{documentId}/versions").authenticated()
