@@ -44,7 +44,7 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-057 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/tracked-branches` | IN_PROGRESS | Allowlist (JWT) |
 | API-058 | S02 | `PUT` | `/api/v1/repositories/{repositoryId}/tracked-branches` | IN_PROGRESS | Allowlist (JWT) |
 | API-059 | S02 | `POST` | `/api/v1/repositories/{repositoryId}/rechecks` | CANDIDATE | Allowlist (JWT) |
-| API-068 | S02 | `POST` | `/integrations/github/webhooks` | BLOCKED_SECURITY | Không public |
+| API-068 | S02 | `POST` | `/integrations/github/webhooks` | IMPLEMENTED | Allowlist (opt-in HMAC) |
 | API-069 | S02 | `POST` | `/internal/v1/source/resolve` | IN_PROGRESS | Không public |
 | API-070 | S02 | `POST` | `/internal/v1/source/validate` | IN_PROGRESS | Không public |
 | API-071 | S02 | `POST` | `/internal/v1/source/content` | IN_PROGRESS | Không public |

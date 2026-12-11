@@ -9,7 +9,7 @@ INVENTORY = ROOT / 'contracts/openapi/sprint3-route-inventory.json'
 GATEWAY = ROOT / 'infrastructure/api-gateway/src/main/resources/application.yaml'
 SPECS = ROOT / 'contracts/openapi'
 SERVICE_PREFIX = {'S01': 's01', 'S02': 's02', 'S03': 's03', 'S04': 's04'}
-BLOCKED = {'API-068'}
+BLOCKED = set()
 
 
 def fail(message):
@@ -225,6 +225,29 @@ def validate_github_login_contract(inventory):
             fail('Provider/link helpers must not become public with GitHub login.')
 
 
+def validate_github_webhook_contract(inventory):
+    spec = read_yaml(SPECS / 's02-repository.yaml')
+    operation = spec['paths']['/integrations/github/webhooks']['post']
+    row = next(row for row in inventory if row['apiId'] == 'API-068')
+    if row['method'] != 'POST' or row['path'] != '/integrations/github/webhooks' or not row['gatewayEnabled']:
+        fail('API-068 inventory method/path/gatewayEnabled sai.')
+    if row['state'] != operation.get('x-contract-state') or row['state'] != 'IMPLEMENTED':
+        fail('API-068 state phải là IMPLEMENTED và khớp inventory.')
+    resp202 = operation['responses'].get('202', {}).get('content', {}).get('application/json', {}).get('schema')
+    if resp202 != {'$ref': '#/components/schemas/WebhookDeliveryResponse'}:
+        fail('API-068 202 phải dùng WebhookDeliveryResponse.')
+    schema = spec['components']['schemas']['WebhookDeliveryResponse']
+    if set(schema.get('required', [])) != {'deliveryId', 'outcome', 'acceptedCount'}:
+        fail('API-068 WebhookDeliveryResponse thiếu required fields.')
+    for status in ('400', '401', '405', '413', '415', '503'):
+        err = operation['responses'].get(status)
+        if err == {'$ref': '#/components/responses/Problem'}:
+            continue
+        content = err.get('content') if isinstance(err, dict) else None
+        if not isinstance(content, dict) or set(content) != {'application/problem+json'}:
+            fail(f'API-068 {status} phải dùng application/problem+json.')
+
+
 def main():
     inventory = json.loads(INVENTORY.read_text(encoding='utf-8'))
     if len(inventory) < 60:
@@ -309,6 +332,7 @@ def main():
     validate_platform_provisioning_contract(inventory)
     validate_platform_administration_contract(inventory)
     validate_github_login_contract(inventory)
+    validate_github_webhook_contract(inventory)
     # Static contract checks; real domain E2E is tracked separately.
     cors_source = (ROOT / 'infrastructure/api-gateway/src/main/java/com/livingdocs/gateway/config/GatewayCorsConfig.java').read_text(encoding='utf-8')
     for required in ('"If-Match"', '"Idempotency-Key"', '"ETag"', 'cors.setAllowCredentials(false)'):
