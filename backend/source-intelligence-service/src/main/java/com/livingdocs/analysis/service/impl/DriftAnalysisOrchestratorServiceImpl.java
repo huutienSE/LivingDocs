@@ -71,14 +71,10 @@ import com.livingdocs.analysis.repository.AnalysisJobRepository;
 import com.livingdocs.analysis.security.S03TenantContext;
 import com.livingdocs.analysis.service.AnalysisResultWriterService;
 import com.livingdocs.analysis.service.DriftAnalysisOrchestratorService;
-import java.io.ByteArrayOutputStream;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import com.livingdocs.analysis.util.AnalysisHashing;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -88,7 +84,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
@@ -193,7 +188,17 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 				return Optional.empty();
 			}
 			AnalysisJobEntity existing = opt.get();
-			if (!coreBindingMatches(existing, command)) {
+			if (!AnalysisJobSupport.coreBindingMatches(
+					existing,
+					command.workspaceId(),
+					command.repositoryConnectionId(),
+					command.targetKind(),
+					command.targetRef(),
+					command.intent(),
+					command.comparisonBeforeSha(),
+					command.authoritativeTargetSha(),
+					command.configRevision(),
+					command.whitespaceOnlyNoImpactPolicyEnabled())) {
 				throw new BindingConflictException(
 						"Immutable job binding mismatch for job " + command.externalJobKey());
 			}
@@ -325,13 +330,19 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 				List.of(), manifests, command.callerExclusions(), resolved.controlledExports()));
 
 		Optional<String> pendingSemanticExecutionId = Optional.empty();
+		boolean pendingSemanticReconcile = false;
 		List<SemanticCandidate> candidates = extractSemanticCandidates(finalEvidence);
 		if (!candidates.isEmpty() && command.semanticEvaluationEnabled()) {
 			SemanticExecutionResult semResult = invokeOrReconcileSemantic(command, ctx, candidates);
 			if (semResult.status() == ExecutionStatus.DENIED) {
 				return deniedResult(semResult.reasonCode().or(() -> Optional.of("SEMANTIC_SCOPE_DENIED")));
 			}
-			pendingSemanticExecutionId = semResult.executionId();
+			pendingSemanticReconcile = semResult.status() == ExecutionStatus.TIMED_OUT_PENDING_RECONCILE
+					|| (command.priorTimedOutSemanticExecutionId().isPresent()
+							&& semResult.status() == ExecutionStatus.UNAVAILABLE);
+			pendingSemanticExecutionId = pendingSemanticReconcile
+					? semResult.executionId().or(command::priorTimedOutSemanticExecutionId)
+					: semResult.executionId();
 
 			List<SemanticAssessmentInput> pass2Semantics = buildPass2Semantics(ctx, candidates, semResult);
 			if (!pass2Semantics.isEmpty()) {
@@ -374,7 +385,8 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 				new AuthorizedJobWriteContext(command.jobId(), command.leaseExpiresAt(), ctx, true),
 				proof,
 				finalEvidence,
-				clock.instant()));
+				clock.instant(),
+				pendingSemanticReconcile));
 
 		// 9. Map Writer Outcome & Checkpoint Decision.
 		OrchestrationStatus status = switch (persistOutcome.status()) {
@@ -383,7 +395,8 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 			case SUPPRESSED_STALE -> OrchestrationStatus.SUPPRESSED_STALE;
 			case DEFERRED_UNKNOWN_CURRENTNESS -> OrchestrationStatus.DEFERRED_UNKNOWN_CURRENTNESS;
 		};
-		boolean retryable = persistOutcome.status() == ApplyResultStatus.DEFERRED_UNKNOWN_CURRENTNESS;
+		boolean retryable = persistOutcome.status() == ApplyResultStatus.DEFERRED_UNKNOWN_CURRENTNESS
+				|| (persistOutcome.status() == ApplyResultStatus.APPLIED_CURRENT && pendingSemanticReconcile);
 		return new OrchestrationResult(
 				status,
 				computeCheckpointDecision(command, persistOutcome),
@@ -401,7 +414,17 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 					command.tenantId(), command.externalJobKey())
 					.orElseThrow(() -> new IllegalStateException(
 							"Expected locked analysis job row for " + command.externalJobKey()));
-			if (!coreBindingMatches(job, command)) {
+			if (!AnalysisJobSupport.coreBindingMatches(
+					job,
+					command.workspaceId(),
+					command.repositoryConnectionId(),
+					command.targetKind(),
+					command.targetRef(),
+					command.intent(),
+					command.comparisonBeforeSha(),
+					command.authoritativeTargetSha(),
+					command.configRevision(),
+					command.whitespaceOnlyNoImpactPolicyEnabled())) {
 				throw new BindingConflictException(
 						"Immutable job binding mismatch for job " + command.externalJobKey());
 			}
@@ -418,19 +441,7 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 			}
 
 			Instant lockNow = clock.instant();
-			if (Objects.equals(job.getCurrentAttemptId(), command.attemptId())) {
-				if (!job.hasActiveLeaseFor(command.attemptId(), lockNow)) {
-					throw new StaleAttemptException("Lease expired for attempt " + command.attemptId());
-				}
-			} else {
-				boolean canReclaim = "RETRY_PENDING".equals(job.getStatus())
-						|| !job.getLeaseExpiresAt().isAfter(lockNow);
-				if (!canReclaim || !command.leaseExpiresAt().isAfter(lockNow)) {
-					throw new StaleAttemptException("Cannot supersede active attempt "
-							+ job.getCurrentAttemptId() + " with " + command.attemptId());
-				}
-				job.claimRetryAttempt(command.attemptId(), command.leaseExpiresAt(), lockNow);
-			}
+			AnalysisJobSupport.ensureActiveOrReclaimLease(job, command.attemptId(), command.leaseExpiresAt(), lockNow);
 
 			long observedRev = preCheck.receipt().map(ValidationReceipt::sourceRevision).orElse(-1L);
 			String evStatus = job.getEvidenceStatus() != null ? job.getEvidenceStatus() : "REJECTED";
@@ -469,7 +480,7 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 	}
 
 	private PersistAnalysisOutcome buildFinalizedReplayOutcome(AnalysisJobEntity existing, int findingCount) {
-		boolean completeCoverage = parseCompleteCoverage(existing.getCoverageSummary());
+		boolean completeCoverage = AnalysisJobSupport.parseCompleteCoverage(jsonMapper, existing.getCoverageSummary());
 		boolean checkpointEligible = "APPLIED_CURRENT".equals(existing.getResultDisposition()) && completeCoverage;
 		return new PersistAnalysisOutcome(
 				ApplyResultStatus.IDEMPOTENT_REPLAY,
@@ -484,30 +495,6 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 				0,
 				0,
 				checkpointEligible);
-	}
-
-	private boolean parseCompleteCoverage(String coverageJson) {
-		if (coverageJson == null || coverageJson.isBlank() || "{}".equals(coverageJson.trim())) {
-			return false;
-		}
-		try {
-			JsonNode root = jsonMapper.readTree(coverageJson);
-			return root.path("completeCoverage").asBoolean(false);
-		} catch (RuntimeException ex) {
-			return false;
-		}
-	}
-
-	private static boolean coreBindingMatches(AnalysisJobEntity job, AnalyzeTargetCommand command) {
-		return Objects.equals(job.getWorkspaceId(), command.workspaceId())
-				&& Objects.equals(job.getRepositoryConnectionId(), command.repositoryConnectionId())
-				&& Objects.equals(job.getTargetKind(), command.targetKind().name())
-				&& Objects.equals(job.getTargetRef(), command.targetRef())
-				&& Objects.equals(job.getComparisonIntent(), command.intent().name())
-				&& Objects.equals(job.getComparisonBeforeSha(), command.comparisonBeforeSha().orElse(null))
-				&& Objects.equals(job.getAuthoritativeTargetSha(), command.authoritativeTargetSha())
-				&& Objects.equals(job.getConfigRevision(), command.configRevision())
-				&& job.isWhitespaceNoImpactEnabled() == command.whitespaceOnlyNoImpactPolicyEnabled();
 	}
 
 	private static boolean isValidCurrentReceipt(AnalyzeTargetCommand command, CurrentnessCheckResult check) {
@@ -695,20 +682,13 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 			AssessmentContext ctx,
 			List<SemanticCandidate> candidates) {
 		if (command.priorTimedOutSemanticExecutionId().isPresent()) {
-			SemanticExecutionResult reconciled = semanticAssessmentPort.reconcileTimedOutExecution(
+			return semanticAssessmentPort.reconcileTimedOutExecution(
 					new SemanticReconcileRequest(command.priorTimedOutSemanticExecutionId().get(), ctx));
-			if (reconciled.status() == ExecutionStatus.DENIED) {
-				return reconciled;
-			}
-			if (reconciled.status() == ExecutionStatus.COMPLETED && !reconciled.assessments().isEmpty()) {
-				return reconciled;
-			}
 		}
-		String idempotencyKey = sha256LengthPrefixed(List.of(
+		String idempotencyKey = AnalysisHashing.sha256LengthPrefixed(List.of(
 				"s05-exec-v1",
 				ctx.tenantId(),
 				ctx.jobId(),
-				ctx.attemptId(),
 				ctx.authoritativeTargetSha()));
 		return semanticAssessmentPort.evaluate(new SemanticExecutionRequest(
 				idempotencyKey,
@@ -804,29 +784,6 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 				Optional.empty(),
 				Optional.empty(),
 				Optional.of(reason));
-	}
-
-	private static String sha256LengthPrefixed(List<String> parts) {
-		try {
-			MessageDigest digest = MessageDigest.getInstance("SHA-256");
-			ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-			writeInt32(buffer, parts.size());
-			for (String part : parts) {
-				byte[] bytes = Objects.requireNonNull(part, "part").getBytes(StandardCharsets.UTF_8);
-				writeInt32(buffer, bytes.length);
-				buffer.writeBytes(bytes);
-			}
-			return HexFormat.of().formatHex(digest.digest(buffer.toByteArray()));
-		} catch (NoSuchAlgorithmException ex) {
-			throw new IllegalStateException("SHA-256 unavailable", ex);
-		}
-	}
-
-	private static void writeInt32(ByteArrayOutputStream buffer, int value) {
-		buffer.write((value >>> 24) & 0xFF);
-		buffer.write((value >>> 16) & 0xFF);
-		buffer.write((value >>> 8) & 0xFF);
-		buffer.write(value & 0xFF);
 	}
 
 	private static ScopeAuthorizationPort unconfiguredScopeAuthPort() {

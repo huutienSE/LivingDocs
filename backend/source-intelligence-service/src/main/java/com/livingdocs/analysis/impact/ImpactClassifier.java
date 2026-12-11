@@ -1,15 +1,10 @@
 package com.livingdocs.analysis.impact;
 
-import java.io.ByteArrayOutputStream;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -39,6 +34,7 @@ import com.livingdocs.analysis.diff.StructuralDiff.SnapshotProvenance;
 import com.livingdocs.analysis.diff.StructuralDiff.StructuralDiffResult;
 import com.livingdocs.analysis.diff.StructuralDiff.StructuralEquality;
 import com.livingdocs.analysis.diff.StructuralDiffInput.Intent;
+import com.livingdocs.analysis.util.AnalysisHashing;
 
 /**
  * Deterministic impact classifier for M3: consumes M2 structural diff facts,
@@ -3438,37 +3434,14 @@ public final class ImpactClassifier {
 				claimId.orElse(""),
 				primaryReason.name(),
 				tag);
-		return "finding:" + sha256LengthPrefixed(parts);
+		return "finding:" + AnalysisHashing.sha256LengthPrefixed(parts);
 	}
 
 	private static String computeWitnessId(String kindTag, List<String> parts) {
 		var all = new ArrayList<String>(parts.size() + 1);
 		all.add(kindTag);
 		all.addAll(parts);
-		return "witness:" + sha256LengthPrefixed(all);
-	}
-
-	private static String sha256LengthPrefixed(List<String> parts) {
-		var buffer = new ByteArrayOutputStream();
-		writeInt32(buffer, parts.size());
-		for (var part : parts) {
-			byte[] bytes = Objects.requireNonNull(part, "part").getBytes(StandardCharsets.UTF_8);
-			writeInt32(buffer, bytes.length);
-			buffer.writeBytes(bytes);
-		}
-		try {
-			byte[] digest = MessageDigest.getInstance("SHA-256").digest(buffer.toByteArray());
-			return HexFormat.of().formatHex(digest);
-		} catch (NoSuchAlgorithmException ex) {
-			throw new IllegalStateException("SHA-256 unavailable", ex);
-		}
-	}
-
-	private static void writeInt32(ByteArrayOutputStream buffer, int value) {
-		buffer.write((value >>> 24) & 0xFF);
-		buffer.write((value >>> 16) & 0xFF);
-		buffer.write((value >>> 8) & 0xFF);
-		buffer.write(value & 0xFF);
+		return "witness:" + AnalysisHashing.sha256LengthPrefixed(all);
 	}
 
 	private static List<ImpactFinding> sortAndDedupeFindings(List<ImpactFinding> findings) {

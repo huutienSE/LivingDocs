@@ -1127,6 +1127,298 @@ class DriftAnalysisOrchestratorIntegrationTest {
 		assertDeniedEmptyTenant(s6, c6, p6, "postcheck-denied", false);
 	}
 
+	@Test
+	@DisplayName("M6-RV-11: Same-job retry after TIMED_OUT_PENDING_RECONCILE stays RETRY_PENDING, never falls back to evaluate, and finalizes on reconcile COMPLETE")
+	void rv11SameJobSemanticTimeoutRetryAndReconcileGuardsNeverRespawnEvaluate() {
+		ScopeIds scope = ScopeIds.fresh();
+		Instant t0 = Instant.now();
+		MutableClock clock = new MutableClock(t0);
+		StubPorts ports = setupSemanticCandidateStub(scope, clock);
+
+		List<SemanticAssessmentPort.SemanticCandidate> captured = new ArrayList<>();
+		ports.semanticEvaluator = req -> {
+			captured.clear();
+			captured.addAll(req.candidates());
+			return new SemanticAssessmentPort.SemanticExecutionResult(
+					SemanticAssessmentPort.ExecutionStatus.TIMED_OUT_PENDING_RECONCILE,
+					Optional.of("s05-exec-99"),
+					List.of(),
+					Optional.of("S05_DEADLINE_EXCEEDED"));
+		};
+
+		DriftAnalysisOrchestratorService orchestrator = newOrchestrator(ports, clock);
+		String jobKey = "job-sem-same-retry";
+		UUID jobUuid = UUID.randomUUID();
+
+		// Attempt 1: TIMED_OUT_PENDING_RECONCILE -> RETRY_PENDING/PENDING (not finalized), retryable = true, opens DETECTED.
+		OrchestrationResult attempt1 = orchestrator.executeAnalysis(new AnalyzeTargetCommand(
+				jobUuid, "s03-worker", scope.tenantId, scope.workspaceId, scope.repoId,
+				jobKey, "attempt-1", t0.plusSeconds(300),
+				TargetKind.TRACKED_BRANCH, BRANCH_MAIN, Intent.REVISION_COMPARISON,
+				Optional.of(SHA_B), SHA_C, CFG_V1, false, List.of(), true,
+				Duration.ofSeconds(5), Optional.empty(), Optional.empty()));
+		assertEquals(OrchestrationStatus.APPLIED_CURRENT, attempt1.status());
+		assertEquals(CheckpointDecision.HOLD_CHECKPOINT_INCOMPLETE_COVERAGE, attempt1.checkpointDecision());
+		assertTrue(attempt1.retryable());
+		assertEquals(Optional.of("s05-exec-99"), attempt1.semanticExecutionId());
+		assertFalse(attempt1.persistOutcome().orElseThrow().coverageCheckpointEligible());
+
+		tenantContext.readInTenant(scope.tenantId, () -> {
+			AnalysisJobEntity job = jobRepository.findScopedByExternalKey(scope.tenantId, jobKey).orElseThrow();
+			assertEquals("RETRY_PENDING", job.getStatus());
+			assertEquals("PENDING", job.getResultDisposition());
+			assertFalse(job.isFinalized());
+			List<DriftIssueEntity> issues = issueRepository.findByTargetScope(
+					scope.tenantId, scope.repoId, "TRACKED_BRANCH", BRANCH_MAIN);
+			assertEquals(1, issues.size());
+			assertEquals("DETECTED", issues.getFirst().getState());
+			return null;
+		});
+
+		// Attempt 2: Reconcile still TIMED_OUT_PENDING_RECONCILE -> must NOT call evaluate(), stays RETRY_PENDING & retryable.
+		ports.semanticEvalCalls.set(0);
+		ports.semanticReconcileCalls.set(0);
+		ports.semanticReconciler = req -> new SemanticAssessmentPort.SemanticExecutionResult(
+				SemanticAssessmentPort.ExecutionStatus.TIMED_OUT_PENDING_RECONCILE,
+				Optional.of(req.executionId()),
+				List.of(),
+				Optional.of("STILL_RUNNING"));
+		OrchestrationResult attempt2 = orchestrator.executeAnalysis(new AnalyzeTargetCommand(
+				jobUuid, "s03-worker", scope.tenantId, scope.workspaceId, scope.repoId,
+				jobKey, "attempt-2", t0.plusSeconds(600),
+				TargetKind.TRACKED_BRANCH, BRANCH_MAIN, Intent.REVISION_COMPARISON,
+				Optional.of(SHA_B), SHA_C, CFG_V1, false, List.of(), true,
+				Duration.ofSeconds(5), Optional.of("s05-exec-99"), Optional.empty()));
+		assertEquals(1, ports.semanticReconcileCalls.get());
+		assertEquals(0, ports.semanticEvalCalls.get());
+		assertEquals(OrchestrationStatus.APPLIED_CURRENT, attempt2.status());
+		assertEquals(CheckpointDecision.HOLD_CHECKPOINT_INCOMPLETE_COVERAGE, attempt2.checkpointDecision());
+		assertTrue(attempt2.retryable());
+		assertEquals(Optional.of("s05-exec-99"), attempt2.semanticExecutionId());
+
+		// Attempt 3: Reconcile returns UNAVAILABLE -> must NOT call evaluate(), preserves prior executionId, stays retryable.
+		ports.semanticReconciler = req -> new SemanticAssessmentPort.SemanticExecutionResult(
+				SemanticAssessmentPort.ExecutionStatus.UNAVAILABLE,
+				Optional.empty(),
+				List.of(),
+				Optional.of("S05_TEMP_UNAVAILABLE"));
+		OrchestrationResult attempt3 = orchestrator.executeAnalysis(new AnalyzeTargetCommand(
+				jobUuid, "s03-worker", scope.tenantId, scope.workspaceId, scope.repoId,
+				jobKey, "attempt-3", t0.plusSeconds(900),
+				TargetKind.TRACKED_BRANCH, BRANCH_MAIN, Intent.REVISION_COMPARISON,
+				Optional.of(SHA_B), SHA_C, CFG_V1, false, List.of(), true,
+				Duration.ofSeconds(5), Optional.of("s05-exec-99"), Optional.empty()));
+		assertEquals(2, ports.semanticReconcileCalls.get());
+		assertEquals(0, ports.semanticEvalCalls.get());
+		assertEquals(OrchestrationStatus.APPLIED_CURRENT, attempt3.status());
+		assertEquals(CheckpointDecision.HOLD_CHECKPOINT_INCOMPLETE_COVERAGE, attempt3.checkpointDecision());
+		assertTrue(attempt3.retryable());
+		assertEquals(Optional.of("s05-exec-99"), attempt3.semanticExecutionId());
+
+		// Attempt 4: Reconcile returns COMPLETED mismatch on same currentRevision=1L -> promotes ANALYZED & finalizes COMPLETED.
+		String repoStr = scope.repoId.toString();
+		ports.semanticReconciler = req -> new SemanticAssessmentPort.SemanticExecutionResult(
+				SemanticAssessmentPort.ExecutionStatus.COMPLETED,
+				Optional.of(req.executionId()),
+				captured.stream()
+						.map(cand -> new SemanticAssessmentInput(
+								req.context().tenantId(), req.context().workspaceId(), repoStr,
+								TargetKind.TRACKED_BRANCH, BRANCH_MAIN,
+								req.context().jobId(), req.context().attemptId(),
+								req.context().authoritativeTargetSha(),
+								cand.path(), cand.symbolKey(), cand.documentId(), cand.documentVersion(),
+								cand.documentBoundSha(), SemanticStatus.BEHAVIOR_MISMATCH, true,
+								cand.groundedSourceRefs(), cand.groundedDocumentRefs(),
+								Optional.of(0.95), Optional.of("Reconciled S05 mismatch"),
+								Optional.of(new VerifiedImpactContext(Severity.HIGH, "Formula drift confirmed", "billing"))))
+						.toList(),
+				Optional.empty());
+		OrchestrationResult attempt4 = orchestrator.executeAnalysis(new AnalyzeTargetCommand(
+				jobUuid, "s03-worker", scope.tenantId, scope.workspaceId, scope.repoId,
+				jobKey, "attempt-4", t0.plusSeconds(1200),
+				TargetKind.TRACKED_BRANCH, BRANCH_MAIN, Intent.REVISION_COMPARISON,
+				Optional.of(SHA_B), SHA_C, CFG_V1, false, List.of(), true,
+				Duration.ofSeconds(5), Optional.of("s05-exec-99"), Optional.empty()));
+		assertEquals(3, ports.semanticReconcileCalls.get());
+		assertEquals(0, ports.semanticEvalCalls.get());
+		assertEquals(OrchestrationStatus.APPLIED_CURRENT, attempt4.status());
+		assertEquals(CheckpointDecision.ADVANCE_CHECKPOINT, attempt4.checkpointDecision());
+		assertFalse(attempt4.retryable());
+		assertTrue(attempt4.persistOutcome().orElseThrow().coverageCheckpointEligible());
+
+		tenantContext.readInTenant(scope.tenantId, () -> {
+			AnalysisJobEntity job = jobRepository.findScopedByExternalKey(scope.tenantId, jobKey).orElseThrow();
+			assertEquals("COMPLETED", job.getStatus());
+			assertEquals("APPLIED_CURRENT", job.getResultDisposition());
+			assertTrue(job.isFinalized());
+			List<AnalysisFindingEntity> findings = findingRepository.findScopedByJobId(scope.tenantId, job.getJobId());
+			assertEquals(2, findings.size());
+			assertTrue(findings.stream().anyMatch(f -> "INCONCLUSIVE".equals(f.getImpactOutcome())));
+			assertTrue(findings.stream().anyMatch(f -> "ACTIONABLE".equals(f.getImpactOutcome())));
+			List<DriftIssueEntity> issues = issueRepository.findByTargetScope(
+					scope.tenantId, scope.repoId, "TRACKED_BRANCH", BRANCH_MAIN);
+			assertEquals(1, issues.size());
+			assertEquals("ANALYZED", issues.getFirst().getState());
+			assertEquals("SEMANTIC", issues.getFirst().getDriftClassification());
+			List<DriftEvidenceEntity> obs = evidenceRepository.findScopedByIssueId(
+					scope.tenantId, issues.getFirst().getDriftIssueId());
+			assertEquals(2, obs.size());
+			assertTrue(obs.stream().anyMatch(e -> "MISMATCH_DETECTED".equals(e.getObservationKind())));
+			assertTrue(obs.stream().anyMatch(e -> "MISMATCH_ANALYZED".equals(e.getObservationKind())));
+			return null;
+		});
+
+		// Attempt 5: Already finalized -> fast-path IDEMPOTENT_REPLAY with 0 downstream calls.
+		ports.currentnessCalls.set(0);
+		ports.snapshotCalls.set(0);
+		ports.mappingCalls.set(0);
+		ports.semanticEvalCalls.set(0);
+		ports.semanticReconcileCalls.set(0);
+		OrchestrationResult attempt5 = orchestrator.executeAnalysis(new AnalyzeTargetCommand(
+				jobUuid, "s03-worker", scope.tenantId, scope.workspaceId, scope.repoId,
+				jobKey, "attempt-5", t0.plusSeconds(1500),
+				TargetKind.TRACKED_BRANCH, BRANCH_MAIN, Intent.REVISION_COMPARISON,
+				Optional.of(SHA_B), SHA_C, CFG_V1, false, List.of(), true,
+				Duration.ofSeconds(5), Optional.of("s05-exec-99"), Optional.empty()));
+		assertEquals(OrchestrationStatus.IDEMPOTENT_REPLAY, attempt5.status());
+		assertEquals(CheckpointDecision.ADVANCE_CHECKPOINT, attempt5.checkpointDecision());
+		assertEquals(2, attempt5.persistOutcome().orElseThrow().findingsPersisted());
+		assertEquals(0, ports.currentnessCalls.get());
+		assertEquals(0, ports.snapshotCalls.get());
+		assertEquals(0, ports.mappingCalls.get());
+		assertEquals(0, ports.semanticEvalCalls.get());
+		assertEquals(0, ports.semanticReconcileCalls.get());
+	}
+
+	@Test
+	@DisplayName("M6-RV-12: Pre-created LIV-125 CLAIMED job accepts manifest/completeness update, and S05 idempotencyKey stays stable across attempts")
+	void rv12PreCreatedLiv125ClaimedJobHandoffAndCrossAttemptSemanticIdempotencyKey() {
+		// Subcase A: Pre-created CLAIMED row (scope_manifest_id = null, completeness = PARTIAL) succeeds and upgrades metadata.
+		ScopeIds scopeA = ScopeIds.fresh();
+		Instant t0 = Instant.now();
+		MutableClock clockA = new MutableClock(t0);
+		StubPorts portsA = setupSingleFileStub(scopeA, clockA, false);
+		UUID docId = UUID.randomUUID();
+		String repoStrA = scopeA.repoId.toString();
+		String pathA = "src/Denial.java";
+		String beforeA = "class Denial { int x() { return 1; } }\n";
+		String afterA = "class Denial { long x() { return 2L; } }\n";
+		SymbolKey xKey = methodKey("Denial", "x");
+		portsA.setResolved(new SourceAuthorityPort.ResolvedSnapshotsResult(
+				SourceAuthorityPort.ResolutionStatus.RESOLVED,
+				Optional.of(new ScopeManifestRef(
+						"manifest-live-1", repoStrA, TargetKind.TRACKED_BRANCH, BRANCH_MAIN,
+						Intent.REVISION_COMPARISON, Optional.of(SHA_B), SHA_C, 1)),
+				List.of(new SourceAuthorityPort.SnapshotPair(
+						Optional.of(new Present(new SnapshotRef(repoStrA, SHA_B), new SourceInput(pathA, beforeA))),
+						new Present(new SnapshotRef(repoStrA, SHA_C), new SourceInput(pathA, afterA)),
+						Optional.empty())),
+				List.of(
+						presentProof(repoStrA, SideRole.BEFORE, SHA_B, pathA, beforeA),
+						presentProof(repoStrA, SideRole.AFTER, SHA_C, pathA, afterA)),
+				List.of(),
+				Optional.empty()));
+		DocumentClaim claimA = new DocumentClaim(
+				"claim-liv125", docId.toString(), "v1", SHA_A, SHA_C,
+				"x() returns int", pathA, Optional.of(xKey), Optional.of(FacetKind.DECLARATION),
+				ClaimVerdict.DECLARATION_INCOMPATIBLE, "Return type widened",
+				Optional.of(new VerifiedImpactContext(Severity.HIGH, "Breaking return type", "api")));
+		DocumentBinding bindA = new DocumentBinding(
+				scopeA.tenantId.toString(), scopeA.workspaceId.toString(), repoStrA,
+				docId.toString(), "v1", SHA_A, "bind-liv125",
+				BindingGranularity.EXACT_SYMBOL, pathA, Optional.of(xKey), Optional.empty(), List.of(claimA));
+		portsA.mappingResponder = req -> new DocumentMappingPort.MappingLookupResult(
+				DocumentMappingPort.MappingLookupStatus.COMPLETE,
+				req.lookupKeys().stream()
+						.map(k -> new DocumentLookupResponse(
+								k, LookupCompleteness.COMPLETE,
+								k.sideRole() == SideRole.AFTER && k.granularity() == LookupGranularity.SYMBOL
+										? List.of(bindA) : List.of(),
+								Optional.empty()))
+						.toList(),
+				Optional.empty());
+
+		UUID preCreatedJobId = UUID.randomUUID();
+		String preCreatedKey = "job-liv125-claimed";
+		tenantContext.writeInTenant(scopeA.tenantId, () -> {
+			jobRepository.saveAndFlush(new AnalysisJobEntity(
+					preCreatedJobId, scopeA.tenantId, scopeA.workspaceId, scopeA.repoId,
+					preCreatedKey, "TRACKED_BRANCH", BRANCH_MAIN,
+					"REVISION_COMPARISON", SHA_B, SHA_C, null, CFG_V1, "PARTIAL",
+					false, "attempt-1", t0.plusSeconds(300), t0));
+			return null;
+		});
+
+		OrchestrationResult preCreatedRes = newOrchestrator(portsA, clockA).executeAnalysis(new AnalyzeTargetCommand(
+				preCreatedJobId, "s03-worker", scopeA.tenantId, scopeA.workspaceId, scopeA.repoId,
+				preCreatedKey, "attempt-1", t0.plusSeconds(300),
+				TargetKind.TRACKED_BRANCH, BRANCH_MAIN, Intent.REVISION_COMPARISON,
+				Optional.of(SHA_B), SHA_C, CFG_V1, false, List.of(), false,
+				Duration.ofSeconds(5), Optional.empty(), Optional.empty()));
+		assertEquals(OrchestrationStatus.APPLIED_CURRENT, preCreatedRes.status());
+		assertEquals(CheckpointDecision.ADVANCE_CHECKPOINT, preCreatedRes.checkpointDecision());
+		assertEquals(1, preCreatedRes.persistOutcome().orElseThrow().issuesOpened());
+
+		tenantContext.readInTenant(scopeA.tenantId, () -> {
+			AnalysisJobEntity job = jobRepository.findScopedByExternalKey(scopeA.tenantId, preCreatedKey).orElseThrow();
+			assertEquals(preCreatedJobId, job.getJobId());
+			assertEquals("manifest-live-1", job.getScopeManifestId());
+			assertEquals("COMPLETE", job.getDeclaredScopeCompleteness());
+			assertEquals("COMPLETED", job.getStatus());
+			return null;
+		});
+
+		// Subcase B: Two attempts on the same job without prior executionId share identical S05 idempotencyKey.
+		ScopeIds scopeB = ScopeIds.fresh();
+		MutableClock clockB = new MutableClock(t0);
+		StubPorts portsB = setupSemanticCandidateStub(scopeB, clockB);
+		List<String> capturedKeys = new ArrayList<>();
+		portsB.semanticEvaluator = req -> {
+			capturedKeys.add(req.idempotencyKey());
+			return new SemanticAssessmentPort.SemanticExecutionResult(
+					SemanticAssessmentPort.ExecutionStatus.COMPLETED,
+					Optional.of("s05-exec-stable"),
+					req.candidates().stream()
+							.map(cand -> new SemanticAssessmentInput(
+									req.context().tenantId(), req.context().workspaceId(), scopeB.repoId.toString(),
+									TargetKind.TRACKED_BRANCH, BRANCH_MAIN,
+									req.context().jobId(), req.context().attemptId(),
+									req.context().authoritativeTargetSha(),
+									cand.path(), cand.symbolKey(), cand.documentId(), cand.documentVersion(),
+									cand.documentBoundSha(), SemanticStatus.BEHAVIOR_MISMATCH, true,
+									cand.groundedSourceRefs(), cand.groundedDocumentRefs(),
+									Optional.of(0.90), Optional.of("Semantic mismatch"),
+									Optional.of(new VerifiedImpactContext(Severity.MEDIUM, "Formula drift", "billing"))))
+							.toList(),
+					Optional.empty());
+		};
+		portsB.currentnessResponder = callIdx -> callIdx == 1
+				? currentResult(scopeB, SHA_C, 1L, t0)
+				: new SourceAuthorityPort.CurrentnessCheckResult(
+						SourceAuthorityPort.CurrentnessVerdict.UNKNOWN, Optional.empty(), Optional.of("S02_TIMEOUT"));
+
+		DriftAnalysisOrchestratorService orchB = newOrchestrator(portsB, clockB);
+		UUID sharedJobUuid = UUID.randomUUID();
+		OrchestrationResult deferredAttempt = orchB.executeAnalysis(new AnalyzeTargetCommand(
+				sharedJobUuid, "s03-worker", scopeB.tenantId, scopeB.workspaceId, scopeB.repoId,
+				"job-s05-idemp", "attempt-1", t0.plusSeconds(300),
+				TargetKind.TRACKED_BRANCH, BRANCH_MAIN, Intent.REVISION_COMPARISON,
+				Optional.of(SHA_B), SHA_C, CFG_V1, false, List.of(), true,
+				Duration.ofSeconds(5), Optional.empty(), Optional.empty()));
+		assertEquals(OrchestrationStatus.DEFERRED_UNKNOWN_CURRENTNESS, deferredAttempt.status());
+
+		portsB.currentnessResponder = callIdx -> currentResult(scopeB, SHA_C, 1L, t0);
+		OrchestrationResult completedAttempt = orchB.executeAnalysis(new AnalyzeTargetCommand(
+				sharedJobUuid, "s03-worker", scopeB.tenantId, scopeB.workspaceId, scopeB.repoId,
+				"job-s05-idemp", "attempt-2", t0.plusSeconds(600),
+				TargetKind.TRACKED_BRANCH, BRANCH_MAIN, Intent.REVISION_COMPARISON,
+				Optional.of(SHA_B), SHA_C, CFG_V1, false, List.of(), true,
+				Duration.ofSeconds(5), Optional.empty(), Optional.empty()));
+		assertEquals(OrchestrationStatus.APPLIED_CURRENT, completedAttempt.status());
+		assertEquals(2, capturedKeys.size());
+		assertEquals(capturedKeys.get(0), capturedKeys.get(1));
+	}
+
 	private void verifyDeniedWritesZeroRows(Instant t0, String jobKey, java.util.function.Consumer<StubPorts> setup) {
 		ScopeIds scope = ScopeIds.fresh();
 		MutableClock clock = new MutableClock(t0);

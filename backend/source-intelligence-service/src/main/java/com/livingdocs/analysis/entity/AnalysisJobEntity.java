@@ -168,6 +168,37 @@ public class AnalysisJobEntity {
 		this.updatedAt = Objects.requireNonNull(now, "now");
 	}
 
+	public void refreshScopeMetadata(String scopeManifestId, String declaredScopeCompleteness, Instant now) {
+		if (isFinalized()) {
+			throw new IllegalStateException("Cannot update scope metadata on finalized job " + jobId);
+		}
+		this.scopeManifestId = scopeManifestId;
+		this.declaredScopeCompleteness = Objects.requireNonNull(
+				declaredScopeCompleteness, "declaredScopeCompleteness");
+		this.updatedAt = Objects.requireNonNull(now, "now");
+	}
+
+	public void markPendingSemanticReconcile(
+			String attemptId,
+			long sourceRevision,
+			String processingStatus,
+			String overallOutcome,
+			String evidenceStatus,
+			String coverageSummaryJson,
+			String safeDiagnosticsJson,
+			Instant now) {
+		this.status = "RETRY_PENDING";
+		this.resultDisposition = "PENDING";
+		this.appliedAttemptId = Objects.requireNonNull(attemptId, "attemptId");
+		this.appliedSourceRevision = sourceRevision;
+		this.processingStatus = processingStatus;
+		this.overallOutcome = overallOutcome;
+		this.evidenceStatus = Objects.requireNonNull(evidenceStatus, "evidenceStatus");
+		this.coverageSummary = Objects.requireNonNull(coverageSummaryJson, "coverageSummaryJson");
+		this.safeDiagnostics = Objects.requireNonNull(safeDiagnosticsJson, "safeDiagnosticsJson");
+		this.updatedAt = Objects.requireNonNull(now, "now");
+	}
+
 	public void markAppliedCurrent(
 			String attemptId,
 			long sourceRevision,

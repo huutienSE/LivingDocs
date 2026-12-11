@@ -100,7 +100,16 @@ public final class AnalysisPersistenceModels {
 			AuthorizedJobWriteContext jobContext,
 			CurrentnessProof currentnessProof,
 			EvidenceResult evidenceResult,
-			Instant observedAt) {
+			Instant observedAt,
+			boolean pendingSemanticReconcile) {
+
+		public PersistAnalysisCommand(
+				AuthorizedJobWriteContext jobContext,
+				CurrentnessProof currentnessProof,
+				EvidenceResult evidenceResult,
+				Instant observedAt) {
+			this(jobContext, currentnessProof, evidenceResult, observedAt, false);
+		}
 
 		public PersistAnalysisCommand {
 			Objects.requireNonNull(jobContext, "jobContext");

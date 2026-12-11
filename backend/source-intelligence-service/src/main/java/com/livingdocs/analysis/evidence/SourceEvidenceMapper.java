@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -1069,13 +1070,13 @@ public final class SourceEvidenceMapper {
 
 		return switch (selector.granularity()) {
 			case FILE -> verifyFileSourceSelector(
-					ctx, finding, selector, isRequired, diff, diffProv, snapCheck.proof().get(), sideContext);
+					ctx, finding, selector, isRequired, diff, diffProv, snapCheck.proof().get(), sideContext, indices.snapshotIndex);
 			case SYMBOL -> verifySymbolSourceSelector(
 					ctx, finding, selector, isRequired, diff, diffProv, snapCheck.proof().get(), sideContext, indices);
 			case FACET -> verifyFacetSourceSelector(
 					ctx, finding, selector, isRequired, diff, diffProv, snapCheck.proof().get(), sideContext, indices);
 			case CONTEXT -> verifyContextSourceSelector(
-					ctx, finding, selector, isRequired, diff, diffProv, snapCheck.proof().get(), sideContext);
+					ctx, finding, selector, isRequired, diff, diffProv, snapCheck.proof().get(), sideContext, indices.snapshotIndex);
 		};
 	}
 
@@ -1087,7 +1088,8 @@ public final class SourceEvidenceMapper {
 			StructuralDiffResult diff,
 			SnapshotProvenance diffProv,
 			SnapshotProof proof,
-			Optional<SideContextFacts> sideContext) {
+			Optional<SideContextFacts> sideContext,
+			SnapshotIndex snapshotIndex) {
 		if (selector.symbolKey().isPresent() || selector.facetKind().isPresent() || selector.contextChangeKind().isPresent()) {
 			return unverifiedWitness(selector.witnessId(), EvidenceReason.INVALID_SELECTOR);
 		}
@@ -1111,7 +1113,7 @@ public final class SourceEvidenceMapper {
 		boolean initialEmptyReferential = finding.initialAssessment()
 				&& finding.primaryReason() == ReasonCode.REFERENTIAL_MISSING_TARGET_SYMBOL
 				&& isRequired;
-		ContentCheck contentCheck = verifyPresentContent(proof, sideContext);
+		ContentCheck contentCheck = verifyPresentContent(proof, sideContext, snapshotIndex);
 		if (contentCheck.status() == ContentCheckStatus.VERIFIED) {
 			var contentLocator = fileLocator(ctx, selector, SidePresence.PRESENT, SourceBasis.FILE_CONTENT);
 			if (initialEmptyReferential) {
@@ -1222,7 +1224,7 @@ public final class SourceEvidenceMapper {
 			}
 		}
 
-		ContentCheck contentCheck = verifyPresentContent(proof, sideContext);
+		ContentCheck contentCheck = verifyPresentContent(proof, sideContext, indices.snapshotIndex);
 		if (contentCheck.status() != ContentCheckStatus.VERIFIED) {
 			var identityLoc = fileLocator(ctx, selector, SidePresence.PRESENT, SourceBasis.FILE_IDENTITY);
 			var trace = new ArrayList<>(extraLocators);
@@ -1235,7 +1237,7 @@ public final class SourceEvidenceMapper {
 					List.copyOf(reasons), trace, Optional.empty(), Optional.empty(), Optional.empty()));
 		}
 		String rawSource = proof.exactDecodedSource().get();
-		LineIndex lineIndex = LineIndex.build(rawSource);
+		LineIndex lineIndex = indices.snapshotIndex.lineIndexOf(rawSource);
 
 		Optional<EntitySide> entityOpt = findEntitySide(diff, selector.sideRole(), symKey);
 		if (entityOpt.isEmpty()) {
@@ -1341,7 +1343,7 @@ public final class SourceEvidenceMapper {
 		SymbolKey symKey = selector.symbolKey().get();
 		FacetKind facet = selector.facetKind().get();
 
-		ContentCheck contentCheck = verifyPresentContent(proof, sideContext);
+		ContentCheck contentCheck = verifyPresentContent(proof, sideContext, indices.snapshotIndex);
 		if (contentCheck.status() != ContentCheckStatus.VERIFIED) {
 			var identityLoc = fileLocator(ctx, selector, SidePresence.PRESENT, SourceBasis.FILE_IDENTITY);
 			return new WitnessVerification(new WitnessEvidence(
@@ -1350,7 +1352,7 @@ public final class SourceEvidenceMapper {
 					List.of(identityLoc), Optional.empty(), Optional.empty(), Optional.empty()));
 		}
 		String rawSource = proof.exactDecodedSource().get();
-		LineIndex lineIndex = LineIndex.build(rawSource);
+		LineIndex lineIndex = indices.snapshotIndex.lineIndexOf(rawSource);
 
 		Optional<EntitySide> entityOpt = findEntitySide(diff, selector.sideRole(), symKey);
 		if (entityOpt.isEmpty()) {
@@ -1411,10 +1413,11 @@ public final class SourceEvidenceMapper {
 						&& oppSide.facetReferences().containsKey(facet)) {
 					var oppSnapCheck = verifySnapshotAuthority(ctx, oppRole, oppProvOpt.get(), indices.snapshotIndex);
 					if (oppSnapCheck.failureReason().isEmpty() && oppSnapCheck.proof().isPresent()) {
-						ContentCheck oppContent = verifyPresentContent(oppSnapCheck.proof().get(), oppContext);
+						ContentCheck oppContent = verifyPresentContent(
+								oppSnapCheck.proof().get(), oppContext, indices.snapshotIndex);
 						if (oppContent.status() == ContentCheckStatus.VERIFIED) {
 							String oppRaw = oppSnapCheck.proof().get().exactDecodedSource().get();
-							var oppRefCheck = verifyFacetRefs(oppRaw, LineIndex.build(oppRaw),
+							var oppRefCheck = verifyFacetRefs(oppRaw, indices.snapshotIndex.lineIndexOf(oppRaw),
 									oppSide.facetReferences().get(facet));
 							if (oppRefCheck.failureReasons().isEmpty()) {
 								var absentLocator = new SourceLocator(
@@ -1446,7 +1449,8 @@ public final class SourceEvidenceMapper {
 			StructuralDiffResult diff,
 			SnapshotProvenance diffProv,
 			SnapshotProof proof,
-			Optional<SideContextFacts> sideContext) {
+			Optional<SideContextFacts> sideContext,
+			SnapshotIndex snapshotIndex) {
 		if (selector.contextChangeKind().isEmpty()
 				|| selector.symbolKey().isPresent()
 				|| selector.facetKind().isPresent()) {
@@ -1476,7 +1480,7 @@ public final class SourceEvidenceMapper {
 			return verifiedSourceWitness(selector.witnessId(), List.of(loc));
 		}
 
-		ContentCheck contentCheck = verifyPresentContent(proof, sideContext);
+		ContentCheck contentCheck = verifyPresentContent(proof, sideContext, snapshotIndex);
 		if (contentCheck.status() != ContentCheckStatus.VERIFIED) {
 			var identityLoc = fileLocator(ctx, selector, SidePresence.PRESENT, SourceBasis.FILE_IDENTITY);
 			return new WitnessVerification(new WitnessEvidence(
@@ -1528,7 +1532,7 @@ public final class SourceEvidenceMapper {
 		}
 
 		String rawSource = proof.exactDecodedSource().get();
-		var refCheck = verifyFacetRefs(rawSource, LineIndex.build(rawSource), refs);
+		var refCheck = verifyFacetRefs(rawSource, snapshotIndex.lineIndexOf(rawSource), refs);
 		var locators = refCheck.validRanges().isEmpty()
 				? List.<SourceLocator>of()
 				: List.of(new SourceLocator(
@@ -1712,7 +1716,7 @@ public final class SourceEvidenceMapper {
 				continue;
 			}
 			Optional<SideContextFacts> sideCtx = role == SideRole.BEFORE ? diff.beforeContext() : diff.afterContext();
-			ContentCheck cc = verifyPresentContent(snapCheck.proof().get(), sideCtx);
+			ContentCheck cc = verifyPresentContent(snapCheck.proof().get(), sideCtx, indices.snapshotIndex);
 			if (cc.status() == ContentCheckStatus.VERIFIED
 					|| (!requireContentHash && cc.status() == ContentCheckStatus.NO_SOURCE)) {
 				eligibleSides.add(new SourceIdentity(role, ctx.repository(), prov.snapshot().sha(), prov.path()));
@@ -2081,7 +2085,7 @@ public final class SourceEvidenceMapper {
 			if (snapCheck.failureReason().isPresent() || snapCheck.proof().isEmpty()) {
 				return unverifiedWitness(selector.witnessId(), EvidenceReason.SEMANTIC_UNVERIFIED);
 			}
-			ContentCheck cc = verifyPresentContent(snapCheck.proof().get(), sideCtx);
+			ContentCheck cc = verifyPresentContent(snapCheck.proof().get(), sideCtx, indices.snapshotIndex);
 			if (cc.status() != ContentCheckStatus.VERIFIED) {
 				return unverifiedWitness(selector.witnessId(), EvidenceReason.SEMANTIC_UNVERIFIED);
 			}
@@ -2096,7 +2100,7 @@ public final class SourceEvidenceMapper {
 				return unverifiedWitness(selector.witnessId(), EvidenceReason.SEMANTIC_UNVERIFIED);
 			}
 			String rawSource = snapCheck.proof().get().exactDecodedSource().get();
-			var refCheck = verifyFacetRefs(rawSource, LineIndex.build(rawSource),
+			var refCheck = verifyFacetRefs(rawSource, indices.snapshotIndex.lineIndexOf(rawSource),
 					entity.facetReferences().get(sref.facetKind()));
 			if (!refCheck.failureReasons().isEmpty() || refCheck.validRanges().isEmpty()) {
 				return unverifiedWitness(selector.witnessId(), EvidenceReason.SEMANTIC_UNVERIFIED);
@@ -2202,7 +2206,7 @@ public final class SourceEvidenceMapper {
 			if (snapCheck.failureReason().isPresent() || snapCheck.proof().isEmpty()) {
 				continue;
 			}
-			if (verifyPresentContent(snapCheck.proof().get(), sideCtx).status() != ContentCheckStatus.VERIFIED) {
+			if (verifyPresentContent(snapCheck.proof().get(), sideCtx, indices.snapshotIndex).status() != ContentCheckStatus.VERIFIED) {
 				continue;
 			}
 
@@ -2684,11 +2688,11 @@ public final class SourceEvidenceMapper {
 				return unverifiedWithTrace(selector.witnessId(), EvidenceReason.PROVENANCE_UNVERIFIED, sideCheck.locators());
 			}
 			String targetRaw = sideCheck.rawSources().get(SideRole.TARGET);
-			String actualTargetHash = sha256LowerHex(targetRaw);
+			String actualTargetHash = snapshotIndex.sha256Of(targetRaw);
 			if (!matchesOptionalExpectedHash(selector.expectedTargetRawSha256(), exp.expectedTargetRawSha256(), actualTargetHash)) {
 				return unverifiedWithTrace(selector.witnessId(), EvidenceReason.PROVENANCE_UNVERIFIED, sideCheck.locators());
 			}
-			var refCheck = verifyFacetRefs(targetRaw, LineIndex.build(targetRaw),
+			var refCheck = verifyFacetRefs(targetRaw, snapshotIndex.lineIndexOf(targetRaw),
 					targetEntity.get().facetReferences().get(FacetKind.DECLARATION));
 			if (!refCheck.failureReasons().isEmpty() || refCheck.validRanges().isEmpty()) {
 				return unverifiedWithTrace(selector.witnessId(),
@@ -2728,7 +2732,7 @@ public final class SourceEvidenceMapper {
 			if (beforeProv.presence() != SidePresence.PRESENT) {
 				return unverifiedWithTrace(selector.witnessId(), EvidenceReason.PROVENANCE_UNVERIFIED, sideCheck.locators());
 			}
-			String actualBeforeHash = sha256LowerHex(sideCheck.rawSources().get(SideRole.BEFORE));
+			String actualBeforeHash = snapshotIndex.sha256Of(sideCheck.rawSources().get(SideRole.BEFORE));
 			if (!matchesOptionalExpectedHash(selector.expectedBeforeRawSha256(), exp.expectedBeforeRawSha256(), actualBeforeHash)) {
 				return unverifiedWithTrace(selector.witnessId(), EvidenceReason.PROVENANCE_UNVERIFIED, sideCheck.locators());
 			}
@@ -2737,7 +2741,7 @@ public final class SourceEvidenceMapper {
 			if (afterProv.presence() != SidePresence.PRESENT) {
 				return unverifiedWithTrace(selector.witnessId(), EvidenceReason.PROVENANCE_UNVERIFIED, sideCheck.locators());
 			}
-			String actualAfterHash = sha256LowerHex(sideCheck.rawSources().get(SideRole.AFTER));
+			String actualAfterHash = snapshotIndex.sha256Of(sideCheck.rawSources().get(SideRole.AFTER));
 			if (!matchesOptionalExpectedHash(selector.expectedTargetRawSha256(), exp.expectedTargetRawSha256(), actualAfterHash)) {
 				return unverifiedWithTrace(selector.witnessId(), EvidenceReason.PROVENANCE_UNVERIFIED, sideCheck.locators());
 			}
@@ -2752,7 +2756,7 @@ public final class SourceEvidenceMapper {
 					Optional.of(symKey), Optional.empty(), Optional.empty(), List.of()));
 		} else if (fact.before().isPresent()) {
 			String rawBefore = sideCheck.rawSources().get(SideRole.BEFORE);
-			var refCheck = verifyFacetRefs(rawBefore, LineIndex.build(rawBefore),
+			var refCheck = verifyFacetRefs(rawBefore, snapshotIndex.lineIndexOf(rawBefore),
 					fact.before().get().facetReferences().get(FacetKind.DECLARATION));
 			if (!refCheck.failureReasons().isEmpty() || refCheck.validRanges().isEmpty()) {
 				return unverifiedWithTrace(selector.witnessId(),
@@ -2782,7 +2786,7 @@ public final class SourceEvidenceMapper {
 					Optional.of(symKey), Optional.empty(), Optional.empty(), List.of()));
 		} else if (fact.after().isPresent()) {
 			String rawAfter = sideCheck.rawSources().get(SideRole.AFTER);
-			var refCheck = verifyFacetRefs(rawAfter, LineIndex.build(rawAfter),
+			var refCheck = verifyFacetRefs(rawAfter, snapshotIndex.lineIndexOf(rawAfter),
 					fact.after().get().facetReferences().get(FacetKind.DECLARATION));
 			if (!refCheck.failureReasons().isEmpty() || refCheck.validRanges().isEmpty()) {
 				return unverifiedWithTrace(selector.witnessId(),
@@ -2841,7 +2845,7 @@ public final class SourceEvidenceMapper {
 			if (targetProv.presence() != SidePresence.PRESENT) {
 				return unverifiedWithTrace(selector.witnessId(), EvidenceReason.PROVENANCE_UNVERIFIED, sideCheck.locators());
 			}
-			String actualHash = sha256LowerHex(sideCheck.rawSources().get(SideRole.TARGET));
+			String actualHash = snapshotIndex.sha256Of(sideCheck.rawSources().get(SideRole.TARGET));
 			if (!actualHash.equals(exp.expectedTargetRawSha256().get())) {
 				return unverifiedWithTrace(selector.witnessId(), EvidenceReason.PROVENANCE_UNVERIFIED, sideCheck.locators());
 			}
@@ -2866,7 +2870,7 @@ public final class SourceEvidenceMapper {
 			if (exp.expectedBeforeRawSha256().isEmpty()) {
 				return unverifiedWithTrace(selector.witnessId(), EvidenceReason.PROVENANCE_UNVERIFIED, sideCheck.locators());
 			}
-			String beforeHash = sha256LowerHex(sideCheck.rawSources().get(SideRole.BEFORE));
+			String beforeHash = snapshotIndex.sha256Of(sideCheck.rawSources().get(SideRole.BEFORE));
 			if (!beforeHash.equals(exp.expectedBeforeRawSha256().get())) {
 				return unverifiedWithTrace(selector.witnessId(), EvidenceReason.PROVENANCE_UNVERIFIED, sideCheck.locators());
 			}
@@ -2882,7 +2886,7 @@ public final class SourceEvidenceMapper {
 			if (exp.expectedTargetRawSha256().isEmpty()) {
 				return unverifiedWithTrace(selector.witnessId(), EvidenceReason.PROVENANCE_UNVERIFIED, sideCheck.locators());
 			}
-			String afterHash = sha256LowerHex(sideCheck.rawSources().get(SideRole.AFTER));
+			String afterHash = snapshotIndex.sha256Of(sideCheck.rawSources().get(SideRole.AFTER));
 			if (!afterHash.equals(exp.expectedTargetRawSha256().get())) {
 				return unverifiedWithTrace(selector.witnessId(), EvidenceReason.PROVENANCE_UNVERIFIED, sideCheck.locators());
 			}
@@ -3034,7 +3038,7 @@ public final class SourceEvidenceMapper {
 				SnapshotProof proof = snapCheck.proof().get();
 				Optional<SideContextFacts> sideCtx = diag.side() == SideRole.BEFORE
 						? diff.beforeContext() : diff.afterContext();
-				ContentCheck cc = verifyPresentContent(proof, sideCtx);
+				ContentCheck cc = verifyPresentContent(proof, sideCtx, snapshotIndex);
 
 				if (diag.range().isEmpty()) {
 					SourceBasis basis = cc.status() == ContentCheckStatus.VERIFIED
@@ -3056,7 +3060,7 @@ public final class SourceEvidenceMapper {
 				SourceRange diagRange = diag.range().get();
 				if (cc.status() == ContentCheckStatus.VERIFIED) {
 					String rawSource = proof.exactDecodedSource().get();
-					Optional<EvidenceReason> rangeErr = checkRange(rawSource, LineIndex.build(rawSource),
+					Optional<EvidenceReason> rangeErr = checkRange(rawSource, snapshotIndex.lineIndexOf(rawSource),
 							diagRange, Optional.empty());
 					if (rangeErr.isEmpty()) {
 						var loc = new SourceLocator(
@@ -3181,7 +3185,7 @@ public final class SourceEvidenceMapper {
 			}
 
 			Optional<SideContextFacts> sideCtx = role == SideRole.BEFORE ? diff.beforeContext() : diff.afterContext();
-			ContentCheck cc = verifyPresentContent(proof, sideCtx);
+			ContentCheck cc = verifyPresentContent(proof, sideCtx, snapshotIndex);
 			if (cc.status() == ContentCheckStatus.VERIFIED) {
 				rawSources.put(role, proof.exactDecodedSource().get());
 				locators.add(new SourceLocator(
@@ -3205,7 +3209,10 @@ public final class SourceEvidenceMapper {
 		return new SideCheckResult(locators, failures, rawSources);
 	}
 
-	private static ContentCheck verifyPresentContent(SnapshotProof proof, Optional<SideContextFacts> sideContext) {
+	private static ContentCheck verifyPresentContent(
+			SnapshotProof proof,
+			Optional<SideContextFacts> sideContext,
+			SnapshotIndex snapshotIndex) {
 		if (proof.exactDecodedSource().isEmpty()) {
 			return new ContentCheck(ContentCheckStatus.NO_SOURCE, Optional.of(EvidenceReason.CONTENT_UNAVAILABLE));
 		}
@@ -3213,7 +3220,7 @@ public final class SourceEvidenceMapper {
 			return new ContentCheck(ContentCheckStatus.NO_M2_HASH, Optional.of(EvidenceReason.CONTENT_UNAVAILABLE));
 		}
 		String expectedSha = sideContext.get().rawFacts().rawSha256();
-		String actualSha = sha256LowerHex(proof.exactDecodedSource().get());
+		String actualSha = snapshotIndex.sha256Of(proof.exactDecodedSource().get());
 		if (!expectedSha.equals(actualSha)) {
 			return new ContentCheck(ContentCheckStatus.MISMATCH, Optional.of(EvidenceReason.CONTENT_MISMATCH));
 		}
@@ -3669,7 +3676,23 @@ public final class SourceEvidenceMapper {
 			boolean manifestOnly) {
 	}
 
-	private record SnapshotIndex(Map<SourceIdentity, SnapshotProof> byId, Set<SourceIdentity> conflicts) {
+	private record SnapshotIndex(
+			Map<SourceIdentity, SnapshotProof> byId,
+			Set<SourceIdentity> conflicts,
+			Map<String, String> sha256BySource,
+			Map<String, LineIndex> lineIndexBySource) {
+
+		SnapshotIndex(Map<SourceIdentity, SnapshotProof> byId, Set<SourceIdentity> conflicts) {
+			this(byId, conflicts, new IdentityHashMap<>(), new IdentityHashMap<>());
+		}
+
+		String sha256Of(String rawSource) {
+			return sha256BySource.computeIfAbsent(rawSource, SourceEvidenceMapper::sha256LowerHex);
+		}
+
+		LineIndex lineIndexOf(String rawSource) {
+			return lineIndexBySource.computeIfAbsent(rawSource, LineIndex::build);
+		}
 	}
 
 	private record BindingIdentityKey(String documentId, String documentVersion, String bindingId) {

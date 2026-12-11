@@ -2,6 +2,7 @@ package com.livingdocs.analysis.repository;
 
 import com.livingdocs.analysis.entity.DriftIssueEntity;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,6 +29,24 @@ public interface DriftIssueRepository extends JpaRepository<DriftIssueEntity, UU
 			@Param("targetKind") String targetKind,
 			@Param("targetRef") String targetRef,
 			@Param("issueIdentityKey") String issueIdentityKey);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("""
+			SELECT i FROM DriftIssueEntity i
+			WHERE i.tenantId = :tenantId
+				AND i.repositoryConnectionId = :repositoryConnectionId
+				AND i.targetKind = :targetKind
+				AND i.targetRef = :targetRef
+				AND i.issueIdentityKey IN :issueIdentityKeys
+				AND i.state IN ('DETECTED', 'ANALYZED', 'SUGGESTED')
+			ORDER BY i.issueIdentityKey ASC
+			""")
+	List<DriftIssueEntity> findOpenForUpdateByIdentityKeys(
+			@Param("tenantId") UUID tenantId,
+			@Param("repositoryConnectionId") UUID repositoryConnectionId,
+			@Param("targetKind") String targetKind,
+			@Param("targetRef") String targetRef,
+			@Param("issueIdentityKeys") Collection<String> issueIdentityKeys);
 
 	@Query("""
 			SELECT i FROM DriftIssueEntity i

@@ -105,9 +105,9 @@ flowchart TD
     - Chặn cứng nếu bị gọi bên trong một giao dịch DB đang mở (`TransactionSynchronizationManager.isActualTransactionActive()`).
     - **Fast-path Crash Recovery:** Nếu worker bị sập ngay sau khi M5 đã commit nhưng chưa kịp cập nhật checkpoint, lần chạy lại đọc nhanh trạng thái đã chốt trong DB và trả `IDEMPOTENT_REPLAY` ngay lập tức mà không cần gọi lại S02/S04/S05.
     - **Kiểm tra Currentness 2 đầu & Kiểm tra Ghim SHA:** Kiểm tra S02 trước khi tải dữ liệu và kiểm tra lại lần 2 ngay trước khi ghi DB; từ chối ngay (`FAILED_CONTRACT_VIOLATION`) nếu snapshot trả về lệch SHA yêu cầu.
-    - **Đánh giá S05 hai pha (Two-Pass Grounding):** Chỉ gửi sang S05 những ứng viên đã vượt qua bước đối chứng nguồn & tài liệu ở Pass 1; nếu có `priorTimedOutSemanticExecutionId`, ưu tiên gọi `reconcileTimedOutExecution` trước khi tạo lượt chạy mới.
+    - **Đánh giá S05 hai pha (Two-Pass Grounding):** Chỉ gửi sang S05 những ứng viên đã vượt qua bước đối chứng nguồn & tài liệu ở Pass 1. Nếu S05 trả `TIMED_OUT_PENDING_RECONCILE`, job giữ trạng thái `RETRY_PENDING` (`PENDING`) để lượt chạy lại cùng `externalJobKey` đi thẳng qua `reconcileTimedOutExecution(...)` (không bao giờ rơi xuống `evaluate` gây chạy trùng), còn `idempotencyKey` gắn ổn định theo `(tenant, jobId, targetSha)` qua các attempt.
     - **Quyết định Checkpoint (`CheckpointDecision`):** Chỉ trả `ADVANCE_CHECKPOINT` khi kết quả được áp dụng hiện hành, độ phủ đầy đủ (`completeCoverage == true`) và không bị nhảy cóc qua commit trung gian (`REQUIRES_CATCH_UP_RECONCILIATION` nếu `previousCheckpointSha != comparisonBeforeSha`).
-  - **Ranh giới cổng chờ (`M6.3` — `BLOCKED_FOR_INTEGRATION`):** Các HTTP/Kafka adapters thật nối sang S02, S04, S05, worker consumer `LIV-125` và các Read Controllers (`API-078..085`) được giữ sau cổng chờ cho đến khi các hợp đồng `CANDIDATE` liên quan được phê duyệt chính thức.
+  - **Ranh giới cổng chờ (`M6.3` — `BLOCKED_FOR_INTEGRATION`):** Hợp đồng sự kiện `C1` (`LIV-185`) và nền `C2` phía S01/S02/S04 (`LIV-186` PR #61) đã merge trên `develop`; các HTTP/Kafka adapters thật nối sang S02, S04, S05, worker consumer `LIV-125` và các Read Controllers (`API-078..085`) được giữ sau cổng chờ cho đến khi `LIV-186` C2 client (`LIV-186-c2-completion`) và `LIV-125` sẵn sàng tích hợp cùng các `CANDIDATE` DTO.
 
 ---
 
@@ -128,7 +128,8 @@ backend/source-intelligence-service/
     │   │   ├── security/     # M5: Transaction-local RLS Tenant Context
     │   │   ├── model/        # M5: Persistence Commands & Versioned JSONB Payloads
     │   │   ├── port/         # M6.1: Internal Domain Ports (S01, S02, S04, S05)
-    │   │   └── service/      # M5 Writer Service & M6.2 Pipeline Orchestrator
+    │   │   ├── service/      # M5 Writer Service & M6.2 Pipeline Orchestrator
+    │   │   └── util/         # Shared Deterministic Length-Prefixed SHA-256 Hashing (AnalysisHashing)
     │   └── resources/
     │       ├── application.yaml
     │       ├── application-db.yaml
@@ -141,8 +142,8 @@ backend/source-intelligence-service/
         │   ├── diff/         # StructuralDiffTest (15)
         │   ├── impact/       # ImpactClassifierTest (13)
         │   ├── evidence/     # SourceEvidenceMapperTest (15)
-        │   ├── persistence/  # AnalysisResultWriterIntegrationTest (12 - PG17 + RLS)
-        │   ├── service/      # DriftAnalysisOrchestratorIntegrationTest (10 - PG17 + Ports)
+        │   ├── persistence/  # AnalysisResultWriterIntegrationTest (13 - PG17 + RLS)
+        │   ├── service/      # DriftAnalysisOrchestratorIntegrationTest (12 - PG17 + Ports)
         │   └── SourceIntelligenceServiceApplicationTests.java (1 - Flyway V1->V2 + Hibernate validate)
         └── resources/
             └── s03-test-schema.sql
@@ -166,7 +167,7 @@ cd backend/source-intelligence-service
 .\mvnw.cmd -B -ntp clean verify
 ```
 
-**Tổng hợp bộ kiểm thử hiện tại (`105/105` PASS):**
+**Tổng hợp bộ kiểm thử hiện tại (`108/108` PASS):**
 
 | Nhóm kiểm thử | Lớp test | Số lượng | Môi trường |
 |---|---|---:|---|
@@ -176,9 +177,9 @@ cd backend/source-intelligence-service
 | **M3 · Impact Classifier** | `ImpactClassifierTest` | 13 | Pure Java 21 |
 | **M4 · Grounded Evidence** | `SourceEvidenceMapperTest` | 15 | Pure Java 21 |
 | **M5.1 · Context & Flyway** | `SourceIntelligenceServiceApplicationTests` | 1 | PostgreSQL 17 Testcontainers |
-| **M5.4 · Persistence & RLS** | `AnalysisResultWriterIntegrationTest` (`M5-RV-01..12`) | 12 | PostgreSQL 17 Testcontainers (`ld_s03_app`) |
-| **M6.2 · Orchestrator** | `DriftAnalysisOrchestratorIntegrationTest` (`M6-RV-01..10`) | 10 | PostgreSQL 17 Testcontainers + Port Doubles |
-| **Tổng cộng** | | **105** | **`BUILD SUCCESS`** |
+| **M5.4 · Persistence & RLS** | `AnalysisResultWriterIntegrationTest` (`M5-RV-01..13`) | 13 | PostgreSQL 17 Testcontainers (`ld_s03_app`) |
+| **M6.2 · Orchestrator** | `DriftAnalysisOrchestratorIntegrationTest` (`M6-RV-01..12`) | 12 | PostgreSQL 17 Testcontainers + Port Doubles |
+| **Tổng cộng** | | **108** | **`BUILD SUCCESS`** |
 
 ---
 

@@ -29,6 +29,7 @@ import com.livingdocs.analysis.entity.DriftEvidenceEntity;
 import com.livingdocs.analysis.entity.DriftIssueEntity;
 import com.livingdocs.analysis.entity.TargetAnalysisFenceEntity;
 import com.livingdocs.analysis.evidence.SourceEvidenceMapper;
+import com.livingdocs.analysis.evidence.SourceEvidenceMapper.Coverage;
 import com.livingdocs.analysis.evidence.SourceEvidenceMapper.EvidenceInput;
 import com.livingdocs.analysis.evidence.SourceEvidenceMapper.EvidenceResult;
 import com.livingdocs.analysis.evidence.SourceEvidenceMapper.EvidenceStatus;
@@ -51,6 +52,7 @@ import com.livingdocs.analysis.impact.ImpactClassifier.ImpactReport;
 import com.livingdocs.analysis.impact.ImpactClassifier.LookupCompleteness;
 import com.livingdocs.analysis.impact.ImpactClassifier.LookupGranularity;
 import com.livingdocs.analysis.impact.ImpactClassifier.ScopeCompleteness;
+import com.livingdocs.analysis.impact.ImpactClassifier.ScopeManifestRef;
 import com.livingdocs.analysis.impact.ImpactClassifier.SemanticAssessmentInput;
 import com.livingdocs.analysis.impact.ImpactClassifier.SemanticStatus;
 import com.livingdocs.analysis.impact.ImpactClassifier.Severity;
@@ -1222,6 +1224,89 @@ class AnalysisResultWriterIntegrationTest {
 					) VALUES (?, ?, ?, ?, 'MISMATCH_ANALYZED', ?, 'v1', ?, 'fp-bad', ?)
 					""", UUID.randomUUID(), tenantA.tenantId, issue2Id, findingLinkedToIssue1,
 					SHA_C, SHA_A, Timestamp.from(now)));
+			return null;
+		});
+	}
+
+	@Test
+	@DisplayName("M5-RV-13: Finalized IDEMPOTENT_REPLAY reads persisted coverage_summary, and RETRY_PENDING upgrade refreshes manifest/completeness")
+	void rv13IdempotentReplayUsesPersistedCoverageAndRetryUpgradesScopeMetadata() {
+		ScopeIds scope = ScopeIds.fresh();
+		UUID docId = UUID.randomUUID();
+		Instant now = Instant.now();
+
+		// 1. Finalize a job with completeCoverage = false, then replay passing completeCoverage = true -> must stay false.
+		var completeRun = buildSignatureMismatchPipeline(
+				scope, TargetKind.TRACKED_BRANCH, "refs/heads/main",
+				"job-rv13-cov", "attempt-1", SHA_B, SHA_C, docId, "claim-rv13-cov", false);
+		EvidenceResult completeEv = completeRun.evidenceResult();
+		EvidenceResult incompleteEv = new EvidenceResult(
+				completeEv.status(),
+				completeEv.processingStatus(),
+				completeEv.overallOutcome(),
+				Optional.of(new Coverage(1, 0, 1, false)),
+				completeEv.findings(),
+				completeEv.diagnostics());
+
+		UUID covJobId = UUID.randomUUID();
+		PersistAnalysisOutcome firstOut = writerService.applyResult(new PersistAnalysisCommand(
+				new AuthorizedJobWriteContext(covJobId, now.plusSeconds(300), completeRun.context(), true),
+				currentProof(scope, TargetKind.TRACKED_BRANCH, "refs/heads/main", SHA_C, 50L, now),
+				incompleteEv,
+				now));
+		assertEquals(ApplyResultStatus.APPLIED_CURRENT, firstOut.status());
+		assertFalse(firstOut.coverageCheckpointEligible());
+
+		PersistAnalysisOutcome replayOut = writerService.applyResult(new PersistAnalysisCommand(
+				new AuthorizedJobWriteContext(covJobId, now.plusSeconds(600), completeRun.context(), true),
+				currentProof(scope, TargetKind.TRACKED_BRANCH, "refs/heads/main", SHA_C, 50L, now),
+				completeEv,
+				now.plusSeconds(5)));
+		assertEquals(ApplyResultStatus.IDEMPOTENT_REPLAY, replayOut.status());
+		assertFalse(replayOut.coverageCheckpointEligible());
+
+		// 2. Defer with PARTIAL + no manifest, then retry with attempt-2 + manifest + COMPLETE -> succeeds & upgrades row.
+		String retryKey = "job-rv13-retry-upgrade";
+		var partialRun = buildSignatureMismatchPipeline(
+				scope, TargetKind.TRACKED_BRANCH, "refs/heads/main",
+				retryKey, "attempt-1", SHA_B, SHA_C, docId, "claim-rv13-retry", false);
+		AssessmentContext partialCtx = new AssessmentContext(
+				partialRun.context().tenantId(), partialRun.context().workspaceId(), partialRun.context().repository(),
+				partialRun.context().targetKind(), partialRun.context().targetRef(),
+				retryKey, "attempt-1", partialRun.context().configVersion(),
+				partialRun.context().authoritativeTargetSha(), partialRun.context().comparisonBeforeSha(),
+				partialRun.context().intent(), ScopeCompleteness.PARTIAL, false, Optional.empty());
+
+		UUID retryJobId = UUID.randomUUID();
+		PersistAnalysisOutcome deferred = writerService.applyResult(new PersistAnalysisCommand(
+				new AuthorizedJobWriteContext(retryJobId, now.plusSeconds(300), partialCtx, true),
+				new CurrentnessProof(CurrentnessReceiptState.UNKNOWN, Optional.empty(), Optional.of("S02_TIMEOUT")),
+				partialRun.evidenceResult(),
+				now));
+		assertEquals(ApplyResultStatus.DEFERRED_UNKNOWN_CURRENTNESS, deferred.status());
+
+		ScopeManifestRef upgradedManifest = new ScopeManifestRef(
+				"manifest-upgraded-2", scope.repoId.toString(), TargetKind.TRACKED_BRANCH, "refs/heads/main",
+				Intent.REVISION_COMPARISON, Optional.of(SHA_B), SHA_C, 1);
+		AssessmentContext completeCtx = new AssessmentContext(
+				partialRun.context().tenantId(), partialRun.context().workspaceId(), partialRun.context().repository(),
+				partialRun.context().targetKind(), partialRun.context().targetRef(),
+				retryKey, "attempt-2", partialRun.context().configVersion(),
+				partialRun.context().authoritativeTargetSha(), partialRun.context().comparisonBeforeSha(),
+				partialRun.context().intent(), ScopeCompleteness.COMPLETE, false, Optional.of(upgradedManifest));
+
+		PersistAnalysisOutcome upgraded = writerService.applyResult(new PersistAnalysisCommand(
+				new AuthorizedJobWriteContext(retryJobId, now.plusSeconds(600), completeCtx, true),
+				currentProof(scope, TargetKind.TRACKED_BRANCH, "refs/heads/main", SHA_C, 51L, now),
+				partialRun.evidenceResult(),
+				now.plusSeconds(10)));
+		assertEquals(ApplyResultStatus.APPLIED_CURRENT, upgraded.status());
+
+		tenantContext.readInTenant(scope.tenantId, () -> {
+			AnalysisJobEntity job = jobRepository.findScopedByExternalKey(scope.tenantId, retryKey).orElseThrow();
+			assertEquals("manifest-upgraded-2", job.getScopeManifestId());
+			assertEquals("COMPLETE", job.getDeclaredScopeCompleteness());
+			assertEquals("COMPLETED", job.getStatus());
 			return null;
 		});
 	}

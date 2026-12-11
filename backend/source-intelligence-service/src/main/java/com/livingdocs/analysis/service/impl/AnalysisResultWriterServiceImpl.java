@@ -42,21 +42,18 @@ import com.livingdocs.analysis.repository.DriftIssueRepository;
 import com.livingdocs.analysis.repository.TargetAnalysisFenceRepository;
 import com.livingdocs.analysis.security.S03TenantContext;
 import com.livingdocs.analysis.service.AnalysisResultWriterService;
-import java.io.ByteArrayOutputStream;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import com.livingdocs.analysis.util.AnalysisHashing;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -185,7 +182,7 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 					0,
 					0,
 					"APPLIED_CURRENT".equals(job.getResultDisposition())
-							&& result.coverage().map(Coverage::completeCoverage).orElse(false));
+							&& AnalysisJobSupport.parseCompleteCoverage(jsonMapper, job.getCoverageSummary()));
 		}
 
 		// Upsert findings once with versioned JSONB before evaluating fence/issue effects.
@@ -261,11 +258,17 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 				tenantId, workspaceId, repoId, ctx, result.findings(), persistedFindings,
 				findingPayloadJsonByKey, command.observedAt(), underLockNow);
 
-		job.markAppliedCurrent(ctx.attemptId(), receipt.sourceRevision(), procStatus, overallOutcome, evidenceStatus,
-				coverageJson, diagnosticsJson, underLockNow);
+		if (command.pendingSemanticReconcile()) {
+			job.markPendingSemanticReconcile(ctx.attemptId(), receipt.sourceRevision(), procStatus, overallOutcome,
+					evidenceStatus, coverageJson, diagnosticsJson, underLockNow);
+		} else {
+			job.markAppliedCurrent(ctx.attemptId(), receipt.sourceRevision(), procStatus, overallOutcome,
+					evidenceStatus, coverageJson, diagnosticsJson, underLockNow);
+		}
 		jobRepository.saveAndFlush(job);
 
-		boolean checkpointEligible = result.coverage().map(Coverage::completeCoverage).orElse(false);
+		boolean checkpointEligible = !command.pendingSemanticReconcile()
+				&& result.coverage().map(Coverage::completeCoverage).orElse(false);
 		return new PersistAnalysisOutcome(
 				ApplyResultStatus.APPLIED_CURRENT,
 				tenantId,
@@ -329,7 +332,17 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 
 		AnalysisJobEntity existing = existingOpt
 				.orElseThrow(() -> new IllegalStateException("Expected locked analysis job row for " + ctx.jobId()));
-		if (!bindingMatches(existing, workspaceId, repoId, ctx)) {
+		if (!AnalysisJobSupport.coreBindingMatches(
+				existing,
+				workspaceId,
+				repoId,
+				ctx.targetKind(),
+				ctx.targetRef(),
+				ctx.intent(),
+				ctx.comparisonBeforeSha(),
+				ctx.authoritativeTargetSha(),
+				ctx.configVersion().orElse(null),
+				ctx.whitespaceOnlyNoImpactPolicyEnabled())) {
 			throw new BindingConflictException("Immutable job binding mismatch for job " + ctx.jobId());
 		}
 
@@ -338,40 +351,19 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 		}
 
 		Instant lockNow = clock.instant();
-		if (Objects.equals(existing.getCurrentAttemptId(), ctx.attemptId())) {
-			if (!existing.hasActiveLeaseFor(ctx.attemptId(), lockNow)) {
-				throw new StaleAttemptException("Lease expired for attempt " + ctx.attemptId());
-			}
-			return existing;
+		boolean reclaimed = AnalysisJobSupport.ensureActiveOrReclaimLease(
+				existing, ctx.attemptId(), jobCtx.leaseExpiresAt(), lockNow);
+		String incomingManifestId = ctx.scopeManifest().map(ScopeManifestRef::manifestId).orElse(null);
+		String incomingCompleteness = ctx.declaredScopeCompleteness().name();
+		boolean scopeMetadataChanged = !Objects.equals(existing.getScopeManifestId(), incomingManifestId)
+				|| !Objects.equals(existing.getDeclaredScopeCompleteness(), incomingCompleteness);
+		if (scopeMetadataChanged) {
+			existing.refreshScopeMetadata(incomingManifestId, incomingCompleteness, lockNow);
 		}
-
-		// Allow superseding only if current job is awaiting retry or its previous attempt lease has expired.
-		boolean canReclaim = "RETRY_PENDING".equals(existing.getStatus())
-				|| !existing.getLeaseExpiresAt().isAfter(lockNow);
-		if (!canReclaim || !jobCtx.leaseExpiresAt().isAfter(lockNow)) {
-			throw new StaleAttemptException("Cannot supersede active attempt " + existing.getCurrentAttemptId()
-					+ " with " + ctx.attemptId());
+		if (reclaimed || scopeMetadataChanged) {
+			return jobRepository.saveAndFlush(existing);
 		}
-		existing.claimRetryAttempt(ctx.attemptId(), jobCtx.leaseExpiresAt(), lockNow);
-		return jobRepository.saveAndFlush(existing);
-	}
-
-	private boolean bindingMatches(
-			AnalysisJobEntity job,
-			UUID workspaceId,
-			UUID repoId,
-			AssessmentContext ctx) {
-		return Objects.equals(job.getWorkspaceId(), workspaceId)
-				&& Objects.equals(job.getRepositoryConnectionId(), repoId)
-				&& Objects.equals(job.getTargetKind(), ctx.targetKind().name())
-				&& Objects.equals(job.getTargetRef(), ctx.targetRef())
-				&& Objects.equals(job.getComparisonIntent(), ctx.intent().name())
-				&& Objects.equals(job.getComparisonBeforeSha(), ctx.comparisonBeforeSha().orElse(null))
-				&& Objects.equals(job.getAuthoritativeTargetSha(), ctx.authoritativeTargetSha())
-				&& Objects.equals(job.getScopeManifestId(), ctx.scopeManifest().map(ScopeManifestRef::manifestId).orElse(null))
-				&& Objects.equals(job.getConfigRevision(), ctx.configVersion().orElse(null))
-				&& Objects.equals(job.getDeclaredScopeCompleteness(), ctx.declaredScopeCompleteness().name())
-				&& job.isWhitespaceNoImpactEnabled() == ctx.whitespaceOnlyNoImpactPolicyEnabled();
+		return existing;
 	}
 
 	private Map<String, AnalysisFindingEntity> upsertFindings(
@@ -380,14 +372,18 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 			List<FindingEvidence> findings,
 			Map<String, String> findingPayloadJsonByKey,
 			Instant now) {
-		Map<String, AnalysisFindingEntity> map = new LinkedHashMap<>();
+		if (findings.isEmpty()) {
+			return Map.of();
+		}
+		Map<String, AnalysisFindingEntity> existingByKey = new LinkedHashMap<>();
+		for (AnalysisFindingEntity existing : findingRepository.findScopedByJobId(tenantId, jobId)) {
+			existingByKey.put(existing.getDeterministicFindingKey(), existing);
+		}
+		List<AnalysisFindingEntity> toSave = new ArrayList<>(findings.size());
 		for (FindingEvidence fe : findings) {
 			String payloadJson = findingPayloadJsonByKey.get(fe.findingId());
-			Optional<AnalysisFindingEntity> existingOpt = findingRepository
-					.findScopedByJobAndKey(tenantId, jobId, fe.findingId());
-			AnalysisFindingEntity entity;
-			if (existingOpt.isPresent()) {
-				entity = existingOpt.get();
+			AnalysisFindingEntity entity = existingByKey.get(fe.findingId());
+			if (entity != null) {
 				entity.refreshFromRetry(
 						fe.disposition().name(),
 						fe.outcome().name(),
@@ -422,9 +418,13 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 						payloadJson,
 						now);
 			}
-			map.put(fe.findingId(), findingRepository.save(entity));
+			toSave.add(entity);
 		}
-		findingRepository.flush();
+		List<AnalysisFindingEntity> saved = findingRepository.saveAllAndFlush(toSave);
+		Map<String, AnalysisFindingEntity> map = new LinkedHashMap<>(saved.size());
+		for (AnalysisFindingEntity entity : saved) {
+			map.put(entity.getDeterministicFindingKey(), entity);
+		}
 		return map;
 	}
 
@@ -463,6 +463,10 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 			Instant observedAt,
 			Instant lockNow) {
 		EffectCounters counters = new EffectCounters();
+		List<MatchedEffect> matchedEffects = new ArrayList<>();
+		Set<String> identityKeys = new LinkedHashSet<>();
+		Set<UUID> findingIds = new LinkedHashSet<>();
+
 		for (FindingEvidence fe : findings) {
 			Optional<VerifiedClaimIdentity> identityOpt = extractVerifiedClaimIdentity(
 					tenantId, workspaceId, repoId, ctx, fe);
@@ -470,23 +474,54 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 				continue;
 			}
 			VerifiedClaimIdentity identity = identityOpt.get();
+			boolean isMismatch = fe.admission() == IssueAdmission.SUPPORTED_BY_INITIAL_EVIDENCE;
+			boolean isRevert = !isMismatch
+					&& fe.outcome() == ImpactOutcome.NO_IMPACT
+					&& (isConsistentClaimVerdict(identity.docRef) || identity.verifiedSemanticConsistent);
+			if (!isMismatch && !isRevert) {
+				continue;
+			}
 			AnalysisFindingEntity findingEntity = persistedFindings.get(fe.findingId());
-			String contentFingerprint = sha256LengthPrefixed(List.of(
+			matchedEffects.add(new MatchedEffect(fe, identity, findingEntity, isMismatch));
+			identityKeys.add(identity.issueIdentityKey);
+			findingIds.add(findingEntity.getFindingId());
+		}
+		if (matchedEffects.isEmpty()) {
+			return counters;
+		}
+
+		Map<String, DriftIssueEntity> openIssuesByKey = new LinkedHashMap<>();
+		for (DriftIssueEntity openIssue : issueRepository.findOpenForUpdateByIdentityKeys(
+				tenantId, repoId, ctx.targetKind().name(), ctx.targetRef(), identityKeys)) {
+			openIssuesByKey.put(openIssue.getIssueIdentityKey(), openIssue);
+		}
+		Set<String> existingObsKeys = new LinkedHashSet<>();
+		for (DriftEvidenceEntity existingObs : evidenceRepository.findScopedByFindingIds(tenantId, findingIds)) {
+			existingObsKeys.add(observationCompositeKey(
+					existingObs.getDriftIssueId(), existingObs.getFindingId(), existingObs.getObservationKind()));
+		}
+
+		Set<DriftIssueEntity> dirtyIssues = new LinkedHashSet<>();
+		Set<AnalysisFindingEntity> linkedFindings = new LinkedHashSet<>();
+		List<DriftEvidenceEntity> newEvidence = new ArrayList<>();
+
+		for (MatchedEffect effect : matchedEffects) {
+			FindingEvidence fe = effect.finding();
+			VerifiedClaimIdentity identity = effect.identity();
+			AnalysisFindingEntity findingEntity = effect.findingEntity();
+			String contentFingerprint = AnalysisHashing.sha256LengthPrefixed(List.of(
 					ctx.authoritativeTargetSha(),
 					identity.docRef.documentVersion(),
 					identity.docRef.documentBoundSha(),
 					identity.canonicalSubjectKey,
 					findingPayloadJsonByKey.get(fe.findingId())));
 
-			if (fe.admission() == IssueAdmission.SUPPORTED_BY_INITIAL_EVIDENCE) {
+			if (effect.isMismatch()) {
 				boolean promotedToAnalyzed = fe.outcome() == ImpactOutcome.ACTIONABLE;
 				String obsKind = promotedToAnalyzed ? OBS_MISMATCH_ANALYZED : OBS_MISMATCH_DETECTED;
 
-				Optional<DriftIssueEntity> openOpt = issueRepository.findOpenForUpdate(
-						tenantId, repoId, ctx.targetKind().name(), ctx.targetRef(), identity.issueIdentityKey);
-				DriftIssueEntity issue;
-				if (openOpt.isPresent()) {
-					issue = openOpt.get();
+				DriftIssueEntity issue = openIssuesByKey.get(identity.issueIdentityKey);
+				if (issue != null) {
 					issue.applyMismatchObservation(
 							ctx.authoritativeTargetSha(),
 							promotedToAnalyzed,
@@ -515,68 +550,72 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 							promotedToAnalyzed ? "ANALYZED" : "DETECTED",
 							ctx.authoritativeTargetSha(),
 							observedAt);
+					openIssuesByKey.put(identity.issueIdentityKey, issue);
 					counters.issuesOpened++;
 				}
-				issue = issueRepository.saveAndFlush(issue);
+				dirtyIssues.add(issue);
 				findingEntity.linkToIssue(issue.getDriftIssueId(), lockNow);
-				findingRepository.saveAndFlush(findingEntity);
+				linkedFindings.add(findingEntity);
 
-				if (insertObservationIfAbsent(
-						tenantId, issue.getDriftIssueId(), findingEntity.getFindingId(),
-						obsKind, ctx.authoritativeTargetSha(), identity.docRef,
-						contentFingerprint, observedAt, lockNow)) {
+				if (existingObsKeys.add(observationCompositeKey(issue.getDriftIssueId(), findingEntity.getFindingId(), obsKind))) {
+					newEvidence.add(new DriftEvidenceEntity(
+							UUID.randomUUID(),
+							tenantId,
+							issue.getDriftIssueId(),
+							findingEntity.getFindingId(),
+							obsKind,
+							ctx.authoritativeTargetSha(),
+							identity.docRef.documentVersion(),
+							identity.docRef.documentBoundSha(),
+							contentFingerprint,
+							observedAt,
+							lockNow));
 					counters.observationsRecorded++;
 				}
-			} else if (fe.outcome() == ImpactOutcome.NO_IMPACT
-					&& (isConsistentClaimVerdict(identity.docRef) || identity.verifiedSemanticConsistent)) {
-				Optional<DriftIssueEntity> openOpt = issueRepository.findOpenForUpdate(
-						tenantId, repoId, ctx.targetKind().name(), ctx.targetRef(), identity.issueIdentityKey);
-				if (openOpt.isPresent()) {
-					DriftIssueEntity openIssue = openOpt.get();
+			} else {
+				DriftIssueEntity openIssue = openIssuesByKey.get(identity.issueIdentityKey);
+				if (openIssue != null) {
 					openIssue.recordConsistentRevert(ctx.authoritativeTargetSha(), observedAt);
-					issueRepository.saveAndFlush(openIssue);
+					dirtyIssues.add(openIssue);
 					findingEntity.linkToIssue(openIssue.getDriftIssueId(), lockNow);
-					findingRepository.saveAndFlush(findingEntity);
+					linkedFindings.add(findingEntity);
 					counters.revertsRecorded++;
 
-					if (insertObservationIfAbsent(
-							tenantId, openIssue.getDriftIssueId(), findingEntity.getFindingId(),
-							OBS_CONSISTENCY_REVERTED, ctx.authoritativeTargetSha(), identity.docRef,
-							contentFingerprint, observedAt, lockNow)) {
+					if (existingObsKeys.add(observationCompositeKey(
+							openIssue.getDriftIssueId(), findingEntity.getFindingId(), OBS_CONSISTENCY_REVERTED))) {
+						newEvidence.add(new DriftEvidenceEntity(
+								UUID.randomUUID(),
+								tenantId,
+								openIssue.getDriftIssueId(),
+								findingEntity.getFindingId(),
+								OBS_CONSISTENCY_REVERTED,
+								ctx.authoritativeTargetSha(),
+								identity.docRef.documentVersion(),
+								identity.docRef.documentBoundSha(),
+								contentFingerprint,
+								observedAt,
+								lockNow));
 						counters.observationsRecorded++;
 					}
 				}
 			}
 		}
+
+		// Flush in parent-to-child order to satisfy composite FKs on analysis_findings and drift_evidence.
+		if (!dirtyIssues.isEmpty()) {
+			issueRepository.saveAllAndFlush(dirtyIssues);
+		}
+		if (!linkedFindings.isEmpty()) {
+			findingRepository.saveAllAndFlush(linkedFindings);
+		}
+		if (!newEvidence.isEmpty()) {
+			evidenceRepository.saveAllAndFlush(newEvidence);
+		}
 		return counters;
 	}
 
-	private boolean insertObservationIfAbsent(
-			UUID tenantId,
-			UUID issueId,
-			UUID findingId,
-			String observationKind,
-			String targetSha,
-			DocumentEvidenceRef docRef,
-			String contentFingerprint,
-			Instant observedAt,
-			Instant now) {
-		if (evidenceRepository.findExistingObservation(tenantId, issueId, findingId, observationKind).isPresent()) {
-			return false;
-		}
-		evidenceRepository.saveAndFlush(new DriftEvidenceEntity(
-				UUID.randomUUID(),
-				tenantId,
-				issueId,
-				findingId,
-				observationKind,
-				targetSha,
-				docRef.documentVersion(),
-				docRef.documentBoundSha(),
-				contentFingerprint,
-				observedAt,
-				now));
-		return true;
+	private static String observationCompositeKey(UUID issueId, UUID findingId, String observationKind) {
+		return issueId + "|" + findingId + "|" + observationKind;
 	}
 
 	private Optional<VerifiedClaimIdentity> extractVerifiedClaimIdentity(
@@ -641,7 +680,7 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 		}
 
 		String claimId = uniqueDocRef.claimId().orElseThrow();
-		String identityKey = sha256LengthPrefixed(List.of(
+		String identityKey = AnalysisHashing.sha256LengthPrefixed(List.of(
 				tenantId.toString(),
 				workspaceId.toString(),
 				repoId.toString(),
@@ -706,27 +745,11 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 		return jsonMapper.writeValueAsString(value);
 	}
 
-	private static String sha256LengthPrefixed(List<String> parts) {
-		try {
-			MessageDigest digest = MessageDigest.getInstance("SHA-256");
-			ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-			writeInt32(buffer, parts.size());
-			for (String part : parts) {
-				byte[] bytes = Objects.requireNonNull(part, "part").getBytes(StandardCharsets.UTF_8);
-				writeInt32(buffer, bytes.length);
-				buffer.writeBytes(bytes);
-			}
-			return HexFormat.of().formatHex(digest.digest(buffer.toByteArray()));
-		} catch (NoSuchAlgorithmException ex) {
-			throw new IllegalStateException("SHA-256 unavailable", ex);
-		}
-	}
-
-	private static void writeInt32(ByteArrayOutputStream buffer, int value) {
-		buffer.write((value >>> 24) & 0xFF);
-		buffer.write((value >>> 16) & 0xFF);
-		buffer.write((value >>> 8) & 0xFF);
-		buffer.write(value & 0xFF);
+	private record MatchedEffect(
+			FindingEvidence finding,
+			VerifiedClaimIdentity identity,
+			AnalysisFindingEntity findingEntity,
+			boolean isMismatch) {
 	}
 
 	private record VerifiedClaimIdentity(

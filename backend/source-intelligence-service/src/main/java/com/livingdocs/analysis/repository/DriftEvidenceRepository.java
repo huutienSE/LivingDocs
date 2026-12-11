@@ -1,6 +1,7 @@
 package com.livingdocs.analysis.repository;
 
 import com.livingdocs.analysis.entity.DriftEvidenceEntity;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,6 +23,15 @@ public interface DriftEvidenceRepository extends JpaRepository<DriftEvidenceEnti
 			@Param("driftIssueId") UUID driftIssueId,
 			@Param("findingId") UUID findingId,
 			@Param("observationKind") String observationKind);
+
+	@Query("""
+			SELECT e FROM DriftEvidenceEntity e
+			WHERE e.tenantId = :tenantId
+				AND e.findingId IN :findingIds
+			""")
+	List<DriftEvidenceEntity> findScopedByFindingIds(
+			@Param("tenantId") UUID tenantId,
+			@Param("findingIds") Collection<UUID> findingIds);
 
 	@Query("""
 			SELECT e FROM DriftEvidenceEntity e
