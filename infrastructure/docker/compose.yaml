@@ -131,8 +131,33 @@ services:
       context: ../../backend/source-intelligence-service
     environment:
       SERVER_PORT: "8083"
+      SPRING_PROFILES_ACTIVE: db
+      DB_URL: jdbc:postgresql://postgres:5432/livingdocs
+      DB_SCHEMA: intelligence
+      DB_USERNAME: ld_s03_app
+      DB_PASSWORD: ${FLOW2_S03_DB_PASSWORD:-}
+      FLYWAY_USERNAME: ld_s03_migrator
+      FLYWAY_PASSWORD: ${FLOW2_S03_FLYWAY_PASSWORD:-}
+      JWT_ISSUER_URI: ${JWT_ISSUER_URI:-urn:livingdocs:s01}
+      JWT_JWK_SET_URI: http://identity-organization-service:8081/.well-known/jwks.json
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-livingdocs-api}
+      LIVINGDOCS_C2_ENABLED: "${S03_C2_ENABLED:-true}"
+      LIVINGDOCS_C2_IDENTITY_BASE_URL: ${S03_IDENTITY_BASE_URL:-http://identity-organization-service:8081}
+      LIVINGDOCS_C2_REPOSITORY_BASE_URL: ${S03_REPOSITORY_BASE_URL:-http://repository-integration-service:8082}
+      LIVINGDOCS_C2_DOCUMENT_BASE_URL: ${S03_DOCUMENT_BASE_URL:-http://document-governance-service:8084}
+      LIVINGDOCS_C2_SECRET_PATH: /run/secrets/s03/s03.secret
+      # Local Compose network only; deployed environments must use HTTPS.
+      LIVINGDOCS_C2_ALLOW_INSECURE_HTTP: "${S03_C2_ALLOW_INSECURE_HTTP:-true}"
+      LIVINGDOCS_C2_TIMEOUT: ${S03_C2_TIMEOUT:-10s}
+      LIVINGDOCS_C2_MAX_PAGES: ${S03_C2_MAX_PAGES:-10000}
+    volumes:
+      # Dedicated caller secret only, outside the repository; never S01's signing-key directory.
+      - ${S03_WORKLOAD_SECRETS_DIR:-../../../livingdocs-s03-secrets}:/run/secrets/s03:ro
     ports:
       - "127.0.0.1:8083:8083"
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   # S04 — Document Governance
   document-governance-service:
