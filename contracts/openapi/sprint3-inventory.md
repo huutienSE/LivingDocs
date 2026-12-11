@@ -41,8 +41,8 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-054 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/pull-requests/{prNumber}` | CANDIDATE | Allowlist (JWT) |
 | API-055 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/commits` | CANDIDATE | Allowlist (JWT) |
 | API-056 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/source-events` | CANDIDATE | Allowlist (JWT) |
-| API-057 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/tracked-branches` | CANDIDATE | Allowlist (JWT) |
-| API-058 | S02 | `PUT` | `/api/v1/repositories/{repositoryId}/tracked-branches` | CANDIDATE | Allowlist (JWT) |
+| API-057 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/tracked-branches` | IN_PROGRESS | Allowlist (JWT) |
+| API-058 | S02 | `PUT` | `/api/v1/repositories/{repositoryId}/tracked-branches` | IN_PROGRESS | Allowlist (JWT) |
 | API-059 | S02 | `POST` | `/api/v1/repositories/{repositoryId}/rechecks` | CANDIDATE | Allowlist (JWT) |
 | API-068 | S02 | `POST` | `/integrations/github/webhooks` | BLOCKED_SECURITY | Không public |
 | API-069 | S02 | `POST` | `/internal/v1/source/resolve` | IN_PROGRESS | Không public |
@@ -169,7 +169,7 @@ Catalog keys reuse the five approved operationIds; no new numeric API IDs are as
 
 ## LIV-139 OAuth foundation
 
-Six provider-neutral helper operations: IN_PROGRESS, disabled by default, Gateway disabled. API-005/006 remains BLOCKED_SECURITY until LIV-140. Concrete schemas: s01-identity.yaml.
+Six provider-neutral helper operations remain IN_PROGRESS and disabled by default. LIV-140 adds opt-in Gateway exposure for OAuthComplete and concrete API-005/006; the other provider/link helpers remain closed. Concrete schemas: s01-identity.yaml.
 
 ## LIV-194 Platform Administration
 
@@ -184,3 +184,7 @@ Six provider-neutral helper operations: IN_PROGRESS, disabled by default, Gatewa
 | API-179 | S01 | `PUT` | `/api/v1/platform/identities/{identityId}/status` | IMPLEMENTED | Allowlist (JWT) |
 | API-180 | S01 | `PUT` | `/api/v1/platform/identities/{identityId}/platform-admin` | IMPLEMENTED | Allowlist (JWT) |
 | API-181 | S01 | `GET` | `/api/v1/platform/s01/audit-events` | IMPLEMENTED | Allowlist (JWT) |
+
+## LIV-140 GitHub Login
+
+API-005/006 and OAuthComplete are IN_PROGRESS with exact Gateway routes. Anonymous exposure is opt-in through GATEWAY_GITHUB_LOGIN_ENABLED; S01 requires the oauth-github profile and S01_OAUTH_ENABLED. GitHub start returns OAuthStartApiResponse; callback returns 303 to the fixed completion page; completion uses context cookies and X-OAuth-CSRF. Other provider/link helpers retain their existing exposure.

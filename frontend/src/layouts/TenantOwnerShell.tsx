@@ -1,6 +1,7 @@
 import { CheckSquare, ChevronRight, Folder, LayoutGrid, Users } from "lucide-react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { canReadPlatformQueue, PLATFORM_QUEUE_ROUTE, useAuth } from "@/auth/AuthProvider";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useAuth } from "@/auth/AuthProvider";
+import { PlatformEntryLink } from "@/layouts/PlatformEntryLink";
 import { BrandMark } from "@/components/shared/BrandMark";
 import { Lozenge } from "@/components/shared/Lozenge";
 import { Button } from "@/components/ui/button";
@@ -44,7 +45,7 @@ export function TenantOwnerShell() {
               <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           ) : null}
-          {canReadPlatformQueue(accessContext) && <Link to={PLATFORM_QUEUE_ROUTE}>Platform Admin</Link>}
+          <PlatformEntryLink />
           <SignOutButton />
         </div>
       </header>

@@ -41,8 +41,8 @@
     "method": "GET",
     "path": "/api/v1/auth/github/start",
     "business": "GitHub OAuth start",
-    "state": "BLOCKED_SECURITY",
-    "gatewayEnabled": false
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
   },
   {
     "apiId": "API-006",
@@ -50,8 +50,8 @@
     "method": "GET",
     "path": "/api/v1/auth/github/callback",
     "business": "GitHub OAuth callback",
-    "state": "BLOCKED_SECURITY",
-    "gatewayEnabled": false
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
   },
   {
     "apiId": "API-007",
@@ -428,7 +428,7 @@
     "method": "GET",
     "path": "/api/v1/repositories/{repositoryId}/tracked-branches",
     "business": "Tracked branches",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -437,7 +437,7 @@
     "method": "PUT",
     "path": "/api/v1/repositories/{repositoryId}/tracked-branches",
     "business": "Chọn tracked branches",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -1189,7 +1189,7 @@
   {"apiId": "OAuthLinkStart", "service": "S01", "method": "POST", "path": "/api/v1/auth/{provider}/link/start", "business": "OAuthLinkStart", "state": "IN_PROGRESS", "gatewayEnabled": false},
   {"apiId": "OAuthReauthenticationStart", "service": "S01", "method": "POST", "path": "/api/v1/auth/{provider}/reauthentication/start", "business": "OAuthReauthenticationStart", "state": "IN_PROGRESS", "gatewayEnabled": false},
   {"apiId": "OAuthPasswordProof", "service": "S01", "method": "POST", "path": "/api/v1/auth/oauth/reauthenticate", "business": "OAuthPasswordProof", "state": "IN_PROGRESS", "gatewayEnabled": false},
-  {"apiId": "OAuthComplete", "service": "S01", "method": "POST", "path": "/api/v1/auth/oauth/complete", "business": "OAuthComplete", "state": "IN_PROGRESS", "gatewayEnabled": false},
+  {"apiId": "OAuthComplete", "service": "S01", "method": "POST", "path": "/api/v1/auth/oauth/complete", "business": "OAuthComplete", "state": "IN_PROGRESS", "gatewayEnabled": true},
   {
     "apiId": "API-173",
     "service": "S01",

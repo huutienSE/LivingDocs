@@ -2,6 +2,7 @@ import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   fetchAccessContext,
+  completeOAuthLogin,
   loginWithPassword,
   logoutBrowserSession,
   refreshBrowserSession,
@@ -22,6 +23,7 @@ import {
   withBrowserSessionLock,
 } from "@/auth/session";
 import { ApiProblemError, toApiProblem } from "@/api/client/problem";
+import { resolvePlatformHome } from "@/auth/platformAccess";
 
 export type AuthStatus = "anonymous" | "authenticating" | "authenticated" | "bootstrapping" | "restoreFailed";
 
@@ -36,6 +38,7 @@ export interface AuthContextValue {
   retrySessionRestore: () => void;
   abandonSessionRestore: () => void;
   signIn: (email: string, password: string) => Promise<AccessContext>;
+  completeOAuthSignIn: () => Promise<AccessContext>;
   signOut: () => Promise<void>;
   refreshAccessContext: () => Promise<AccessContext | null>;
   clearExpiredNotice: () => void;
@@ -49,14 +52,8 @@ export const ACCESS_CONTEXT_QUERY_KEY = ["auth", "access-context"] as const;
  * Resolves the post-login landing path based strictly on the current AccessContext snapshot.
  */
 export function resolveHomeRoute(ctx: AccessContext): string {
-  if (ctx.tenantId === null && canReadPlatformQueue(ctx)) return PLATFORM_QUEUE_ROUTE;
+  if (ctx.tenantId === null) return resolvePlatformHome(ctx) ?? resolveTenantHomeRoute(ctx);
   return resolveTenantHomeRoute(ctx);
-}
-
-export const PLATFORM_QUEUE_ROUTE = "/platform/provisioning-requests";
-
-export function canReadPlatformQueue(context: AccessContext | null): boolean {
-  return context?.platformAuthority?.permissions.includes("PLATFORM_PROVISIONING_REQUEST_READ") ?? false;
 }
 
 export function resolveTenantHomeRoute(ctx: AccessContext): string {
@@ -78,7 +75,7 @@ export function resolveTenantHomeRoute(ctx: AccessContext): string {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const [status, setStatus] = React.useState<AuthStatus>(
-    () => canRestoreBrowserSession() ? "bootstrapping" : "anonymous",
+    () => window.location.pathname !== "/auth/oauth/complete" && canRestoreBrowserSession() ? "bootstrapping" : "anonymous",
   );
   const [accessContext, setAccessContext] = React.useState<AccessContext | null>(null);
   const [sessionExpired, setSessionExpired] = React.useState(false);
@@ -166,7 +163,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     const disconnect = configureSessionRefresh(refreshBrowserSession);
-    if (canRestoreBrowserSession()) void restoreSession();
+    if (window.location.pathname !== "/auth/oauth/complete" && canRestoreBrowserSession()) void restoreSession();
     return disconnect;
   }, [restoreSession]);
 
@@ -199,6 +196,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     },
     [queryClient],
   );
+
+  const completeOAuthSignIn = React.useCallback(async (): Promise<AccessContext> => {
+    setStatus("authenticating");
+    setSessionExpired(false);
+    clearSession();
+    queryClient.clear();
+    const generation = getSessionGeneration();
+    try {
+      const result = await withBrowserSessionLock(completeOAuthLogin);
+      if (generation !== getSessionGeneration()) throw new ApiProblemError({ status: 0, code: "SESSION_CHANGED" });
+      setAccessToken(result.accessToken);
+      const context = await fetchAccessContext();
+      if (generation !== getSessionGeneration()) throw new ApiProblemError({ status: 0, code: "SESSION_CHANGED" });
+      queryClient.setQueryData(ACCESS_CONTEXT_QUERY_KEY, context);
+      setAccessContext(context);
+      setStatus("authenticated");
+      return context;
+    } catch (error) {
+      if (generation === getSessionGeneration()) {
+        clearSession();
+        queryClient.clear();
+        setAccessContext(null);
+        setStatus("anonymous");
+      }
+      throw error;
+    }
+  }, [queryClient]);
 
   const signOut = React.useCallback(async () => {
     if (!beginSessionSignOut()) return;
@@ -257,6 +281,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
       abandonSessionRestore,
       signIn,
+      completeOAuthSignIn,
       signOut,
       refreshAccessContext,
       clearExpiredNotice,
@@ -272,6 +297,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       restoreSession,
       abandonSessionRestore,
       signIn,
+      completeOAuthSignIn,
       signOut,
       refreshAccessContext,
       clearExpiredNotice,

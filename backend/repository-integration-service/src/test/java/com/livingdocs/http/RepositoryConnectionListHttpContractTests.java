@@ -143,6 +143,59 @@ class RepositoryConnectionListHttpContractTests {
         Mockito.reset(queryService);
     }
 
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean private com.livingdocs.service.TrackedBranchService tracked;
+    @MockitoBean private com.livingdocs.client.S01RepositoryConnectAuthorityClient trackedAuthority;
+    @MockitoBean private com.livingdocs.client.GitHubInstallationTokenProvider trackedTokens;
+    @MockitoBean private com.livingdocs.client.GitHubSourceClient trackedGithub;
+    @Autowired private javax.sql.DataSource trackedDataSource;
+    @Test void trackedBranchPutReadsBackRealDatabaseAndAtomicAudit() throws Exception {
+        UUID tenant=UUID.randomUUID(),workspace=UUID.randomUUID(),repo=UUID.randomUUID(),githubId=UUID.randomUUID();
+        try(var conn=trackedDataSource.getConnection()) {
+            conn.setAutoCommit(false);
+            try(var scope=conn.prepareStatement("select set_config('app.tenant_id',?,true)")) {scope.setString(1,tenant.toString());scope.execute();}
+            try(var insert=conn.prepareStatement("insert into repository.github_connections(github_connection_id,tenant_id,external_installation_ref,credential_ref,status) values (?,?,'42','fixture.pem','CONNECTED')")) {
+                insert.setObject(1,githubId);insert.setObject(2,tenant);insert.executeUpdate();
+            }
+            try(var insert=conn.prepareStatement("insert into repository.repository_connections(repository_connection_id,tenant_id,workspace_id,github_connection_id,external_repo_id,repository_full_name,default_branch,status) values (?,?,?,?,'51','org/real-http','main','ACTIVE')")) {
+                insert.setObject(1,repo);insert.setObject(2,tenant);insert.setObject(3,workspace);insert.setObject(4,githubId);insert.executeUpdate();
+            }
+            conn.commit();
+        }
+        when(trackedAuthority.tenant(any(),any())).thenReturn(tenant);
+        var access=Mockito.mock(com.livingdocs.client.GitHubInstallationTokenProvider.RepositoryAccess.class);
+        when(trackedTokens.openRepository(any(),any(),any(),any(),any())).thenReturn(access);
+        var commit=Mockito.mock(com.livingdocs.client.GitHubSourceClient.CommitObservation.class);
+        when(trackedGithub.readBranch(any(),any())).thenReturn(java.util.Optional.of(commit));
+        String path="/api/v1/repositories/"+repo+"/tracked-branches", bearer="Bearer "+validUserJwt();
+        var initial=mvc.perform(get(path).header("Authorization",bearer)).andExpect(status().isOk()).andReturn();
+        String revision=JSON.readTree(initial.getResponse().getContentAsString()).path("data").path("configRevision").asString();
+        mvc.perform(put(path).header("Authorization",bearer).contentType("application/json")
+                .content("{\"expectedConfigRevision\":\""+revision+"\",\"trackedBranches\":[\"refs/heads/main\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.trackedBranches[0]").value("refs/heads/main"));
+        mvc.perform(get(path).header("Authorization",bearer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.trackedBranches[0]").value("refs/heads/main"));
+        Mockito.verify(trackedAuthority).authorizeRepository(any(),Mockito.eq(tenant),Mockito.eq(workspace),Mockito.eq(repo),Mockito.eq("TRACKED_BRANCH_CONFIGURE"),any());
+        mvc.perform(patch(path).header("Authorization",bearer)).andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string("Allow","GET, PUT"));
+    }
+
+    @Test void trackedBranchHttpContractAndDisabledWebhook() throws Exception {
+        var view=new com.livingdocs.model.TrackedBranchConfiguration(REPO_CONN_ID,"main",List.of(),"v1:1:2");
+        Mockito.doReturn(view).when(tracked).read(any(),any(),any());
+        Mockito.doReturn(view).when(tracked).configure(any(),any(),any(),any(),any());
+        String path="/api/v1/repositories/"+REPO_CONN_ID+"/tracked-branches";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("Authorization","Bearer "+validUserJwt()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("TRACKED_BRANCHES_READ"))
+                .andExpect(jsonPath("$.data.trackedBranches").isEmpty());
+        mvc.perform(put(path).header("Authorization","Bearer "+validUserJwt()).contentType("application/json")
+                .content("{\"expectedConfigRevision\":\"v1:1:2\",\"trackedBranches\":[]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("TRACKED_BRANCHES_CONFIGURED"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/integrations/github/webhooks"))
+                .andExpect(status().isServiceUnavailable()).andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.code").value("WEBHOOK_INGRESS_DISABLED"));
+    }
+
     @Test
     void consumerResponseContainsOnly4CommonFieldsAndOmitsAdminFieldsEvenWhenNullableFieldsAreNull() throws Exception {
         Instant now = Instant.parse("2026-12-08T10:00:00Z");

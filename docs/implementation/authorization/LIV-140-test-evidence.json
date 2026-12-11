@@ -1,0 +1,154 @@
+{
+  "date": "2026-12-11",
+  "timezone": "Asia/Bangkok",
+  "branch": "feature/LIV-140-github-oauth-login",
+  "base": "97de26490cf0c97b1899e06075c1c83565978e17",
+  "scope": "GitHub login on S01; exact Gateway routes; frontend completion; opt-in config, contracts, tests and setup docs",
+  "verification": {
+    "fullS01": {
+      "tests": 197,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "package": "PASS",
+      "log": "backend/identity-organization-service/target/liv140-live-final-s01.log",
+      "finishedAt": "2026-12-11T12:25:08+07:00"
+    },
+    "fullGateway": {
+      "tests": 43,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "package": "PASS",
+      "finishedAt": "2026-12-11T11:15:29+07:00",
+      "log": "backend/identity-organization-service/target/liv140-pr-release-gateway-idle.log"
+    },
+    "fullFrontend": {
+      "tests": 158,
+      "failures": 0,
+      "skipped": 0,
+      "typecheck": "PASS",
+      "productionBuild": "PASS_WITH_VITE_GITHUB_LOGIN_ENABLED_TRUE",
+      "log": "backend/identity-organization-service/target/liv140-frontend-release-verify.log",
+      "knownWarning": "Existing production JS chunk above 500 kB; build succeeds"
+    },
+    "staticOpenApi": "PASS",
+    "staticGatewayInventory": {
+      "apis": 152,
+      "entries": 126,
+      "routeGroups": 37,
+      "internalExposure": false
+    },
+    "composeOverlayWithExistingLocalOverrides": "PASS_NO_SERVICES_RESTARTED",
+    "setupPowerShellSyntax": {
+      "blocks": 4,
+      "result": "PASS",
+      "commandsExecuted": false
+    },
+    "postman": {
+      "requests": 6,
+      "assertions": 9,
+      "failures": 0,
+      "executedAgainstLiveServer": true,
+      "providerConsent": "Separate real-browser test PASS",
+      "evidence": "LIV-140-live-evidence.json"
+    },
+    "stagedIgnorePatchComparison": "EXACTLY_UNCHANGED",
+    "packagedGitHubProfileAndUserService": "PASS",
+    "packagedMigrationCount": 18,
+    "runtimeOpenApiAfterBuilderCleanup": {
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "package": "PASS",
+      "log": "backend/identity-organization-service/target/liv140-openapi-final-style.log",
+      "scope": "Supplementary earlier targeted regression; latest full S01 suite above includes final builder and scope compatibility fix"
+    },
+    "composeS02ProfileIsolation": "PASS_WITH_S01_GITHUB_PROFILE_ENABLED; NO_SERVICES_RESTARTED"
+  },
+  "coverage": {
+    "backendAdapter": "numeric immutable ID; verified primary/private email; unverified/missing email; scopes and normalization; upstream failures/body sanitization; pagination; actual Spring token response conversion with comma-delimited full/reduced scopes",
+    "backendProtocol": "new/relogin; rename; no roles/password; collision; denied consent; reduced scope; invalid grant; state/CSRF/Origin; one-time error/replay; usable S01 JWT; actual registration; runtime OpenAPI",
+    "frontend": "GitHub start; redirect allowlist; feature flag; memory-only JWT; StrictMode single completion; old-session restore suppression; session generation; error screens; CSRF transport; completion response validation",
+    "regression": "existing OAuth/local credential/session/platform and Gateway/frontend suites",
+    "metric": "case/assertion matrix, not measured line/branch coverage"
+  },
+  "reviewFixes": {
+    "genericFailedPayload": "preserved empty-payload behavior; safe encrypted errors are only selected by GitHub callback",
+    "runtimeOpenApi": "concrete GitHub schemas built in the existing foundation customizer; no cross-customizer ordering dependency",
+    "compose": "strict duplicate-key validation and effective flags/profile/mount checked with Docker Compose",
+    "frontendResponse": "only LOGIN_SUCCEEDED and valid token fields accepted",
+    "readability": "Callback error type imported and code extraction shared; deep OpenAPI response builder split into named local values",
+    "githubScopeDelimiter": "Real Spring 7.1.1 token converter plus GitHub comma-delimited scope fixture reproduced rejection; adapter now normalizes comma/whitespace and still requires email permission. Two regression cases added.",
+    "composeScopeIsolation": "Removed unintended S01_PROFILES substitution from S02; effective local Compose verified S02 stays db without S01 OAuth variables.",
+    "authorizationResponseIssuer": "Explicit RFC 9207 issuer for GitHub; mismatch/missing/duplicate and config changes rejected; OIDC discovery and identity namespace unchanged",
+    "postmanReservedGlobal": "Renamed const data to oauthStartData to run in Newman sandbox; all nine original assertions PASS"
+  },
+  "historicalRuns": [
+    {
+      "log": "backend/identity-organization-service/target/liv140-full-s01-verify.log",
+      "result": "FAIL: generic failed-payload assertion; production fixed without loosening test"
+    },
+    {
+      "log": "backend/identity-organization-service/target/liv140-full-s01-final.log",
+      "result": "FAIL: new concrete runtime OpenAPI returned 500; production customizer fixed"
+    },
+    {
+      "log": "backend/identity-organization-service/target/liv140-regression-fixes.log",
+      "result": "PASS 2/2 for both exact regression cases"
+    },
+    {
+      "log": "backend/identity-organization-service/target/liv140-full-frontend.log",
+      "result": "PASS 156/156 before final completion-data validation"
+    },
+    {
+      "log": "backend/identity-organization-service/target/liv140-full-frontend-final.log",
+      "result": "157/158 PASS under concurrent Maven load; existing unrelated S02 GitHubConnect async ErrorState test timed out; no S02 implementation/assertion changed"
+    },
+    {
+      "log": "backend/identity-organization-service/target/liv140-pr-final-s01.log",
+      "result": "PASS 189/189 before final GitHub scope response compatibility fix"
+    },
+    {
+      "log": "backend/identity-organization-service/target/liv140-comma-scopes-before-fix.log",
+      "result": "EXPECTED FAIL: 16 adapter tests, one error reproduced valid comma-delimited GitHub scopes rejected; production fix preserves reduced-scope denial"
+    },
+    {
+      "log": "backend/identity-organization-service/target/liv140-pr-release-gateway.log",
+      "result": "42/43 PASS while full S01 ran concurrently; pre-existing S02 refused-connection case expected 503 but observed 504. Must rerun alone; no production Gateway or existing test changed."
+    },
+    {
+      "log": "backend/identity-organization-service/target/liv140-pr-release-s01.log",
+      "result": "PASS 191/191 before live issuer compatibility fix"
+    },
+    {
+      "log": "backend/identity-organization-service/target/liv140-issuer-before-fix.log",
+      "result": "EXPECTED FAIL: callback with real GitHub iss rejected consent-denied response"
+    },
+    {
+      "log": "backend/identity-organization-service/target/liv140-live-postman-before-fix.json",
+      "result": "FAIL: Newman reserved global data conflicted with collection const data; renamed variable, same assertions rerun PASS"
+    }
+  ],
+  "liveGitHub": "PASS_CORE_FLOW_REAL_PROVIDER; detailed cases/limits in LIV-140-live-evidence.json",
+  "browserLive": "PASS_NEW_LOGIN_RELOGIN_CANCEL_AUTHORIZE_REFRESH_LOGOUT",
+  "remoteCI": "PENDING_FINAL_PUSH_VERIFICATION; PR #82 base develop retained by explicit Owner decision, with inherited LIV-139 until #77 merges",
+  "persistentDatabaseChanges": "One real OAuth-only Identity/external identity created by authorized GitHub login; no membership/role or migration added",
+  "repositorySecrets": "NONE_ADDED; placeholders/test fixtures only",
+  "existingIgnoreStaging": "PRESERVED",
+  "readiness": "LIVE_CORE_FLOW_VERIFIED; INDEPENDENT_REVIEW_AND_REMOTE_CI_REMAIN",
+  "finalReview": {
+    "jira": "LIV-140 re-read 2026-12-11; live E2E mandatory for Done",
+    "base": "origin/feature/LIV-139-oauth-foundation at 97de26490cf0c97b1899e06075c1c83565978e17 after fetch; PR #77 still draft/open",
+    "taskFiles": 37,
+    "commitGroups": 6,
+    "scope": "S01, Gateway, frontend, opt-in config, contracts, tests, setup docs; no migrations or other service edits",
+    "liveAcceptance": "PENDING_CLIENT_ID_SECRET_AND_REAL_CONSENT",
+    "ci": "Base is now develop by explicit Owner decision; CI must be checked on the final pushed head",
+    "gatewayRerun": "43/43 PASS alone; earlier 503/504 failure retained in historicalRuns; assertions and existing implementation unchanged",
+    "frontendRerun": "Reused verified 158/158 full suite and enabled production build; frontend unchanged since that run",
+    "prBase": "develop; inherited LIV-139 diff accepted explicitly until PR #77 merges"
+  },
+  "liveEvidence": "LIV-140-live-evidence.json"
+}
