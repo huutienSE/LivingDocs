@@ -56,6 +56,13 @@ public class Identity {
         this.passwordHash = Objects.requireNonNull(passwordHash, "passwordHash");
     }
 
+    /** OAuth-only accounts have no local password; email policy is checked by the service. */
+    public static Identity external(String email) {
+        Identity identity = new Identity();
+        identity.email = Objects.requireNonNull(email, "email");
+        return identity;
+    }
+
     public String passwordHashForVerification() {
         return passwordHash;
     }
