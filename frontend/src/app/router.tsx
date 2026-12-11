@@ -9,6 +9,10 @@ import {
   RequireWorkspaceAccessRoute,
 } from "@/auth/guards";
 import { platformPages } from "@/auth/platformAccess";
+import { AccountAccessPage } from "@/features/account/AccountAccessPage";
+import { AccountOverviewPage } from "@/features/account/AccountOverviewPage";
+import { AccountRequestsPage } from "@/features/account/AccountRequestsPage";
+import { AccountSecurityPage } from "@/features/account/AccountSecurityPage";
 import { AdminOverviewPage } from "@/features/admin/AdminOverviewPage";
 import { AdminGrantsPage } from "@/features/admin/grants/AdminGrantsPage";
 import { AdminMembersPage } from "@/features/admin/members/AdminMembersPage";
@@ -27,6 +31,7 @@ import { GitHubAuthCompletePage } from "@/features/workspace/repositories/GitHub
 import { WorkspaceRepositoriesPage } from "@/features/workspace/repositories/WorkspaceRepositoriesPage";
 import { WorkspaceReviewPage } from "@/features/workspace/review/WorkspaceReviewPage";
 import { WorkspaceOverviewPage } from "@/features/workspace/WorkspaceOverviewPage";
+import { AccountShell } from "@/layouts/AccountShell";
 import { OnboardingShell } from "@/layouts/OnboardingShell";
 import { PlatformAdminShell } from "@/layouts/PlatformAdminShell";
 import { PlatformProvisioningRequestsPage } from "@/features/platform/PlatformProvisioningRequestsPage";
@@ -55,6 +60,13 @@ export function AppRoutes() {
 
         <Route element={<OnboardingShell />}>
           <Route path="/onboarding" element={<OnboardingPage />} />
+        </Route>
+
+        <Route path="/account" element={<AccountShell />}>
+          <Route index element={<AccountOverviewPage />} />
+          <Route path="access" element={<AccountAccessPage />} />
+          <Route path="security" element={<AccountSecurityPage />} />
+          <Route path="requests" element={<AccountRequestsPage />} />
         </Route>
 
         <Route element={<RequirePlatformAdminRoute />}>
