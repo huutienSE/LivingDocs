@@ -173,6 +173,13 @@ spring:
             predicates:
               - Path=/api/v1/repositories/{repositoryId}/tracked-branches
               - Method=PUT
+          - id: s02-post-api-068-webhook
+            uri: ${S02_SERVICE_URI:http://127.0.0.1:8082}
+            metadata:
+              response-timeout: 10000
+            predicates:
+              - Path=/integrations/github/webhooks
+              - Method=POST
 
           #s03 ====================
           - id: s03-get-api-078-086
@@ -275,3 +282,7 @@ livingdocs:
   security:
     github-login:
       enabled: ${GATEWAY_GITHUB_LOGIN_ENABLED:false}
+    google-login:
+      enabled: ${GATEWAY_GOOGLE_LOGIN_ENABLED:false}
+    github-webhook:
+      enabled: ${GATEWAY_GITHUB_WEBHOOK_ENABLED:false}
