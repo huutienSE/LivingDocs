@@ -14,6 +14,7 @@ import { AdminGrantsPage } from "@/features/admin/grants/AdminGrantsPage";
 import { AdminMembersPage } from "@/features/admin/members/AdminMembersPage";
 import { AdminWorkspaceDetailPage } from "@/features/admin/workspaces/AdminWorkspaceDetailPage";
 import { AdminWorkspacesPage } from "@/features/admin/workspaces/AdminWorkspacesPage";
+import { OAuthCompletePage } from "@/features/auth/OAuthCompletePage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { RegisterPage } from "@/features/auth/RegisterPage";
 import { LandingPage } from "@/features/landing/LandingPage";
@@ -40,6 +41,7 @@ import { WorkspaceShell } from "@/layouts/WorkspaceShell";
 export function AppRoutes() {
   return (
     <Routes>
+      <Route path="/auth/oauth/complete" element={<OAuthCompletePage />} />
       <Route element={<PublicOnlyRoute />}>
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
