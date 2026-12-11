@@ -23,6 +23,11 @@ livingdocs:
       timeout-ms: ${S02_BINDING_TIMEOUT_MS:1500}
       allow-http: ${S02_BINDING_ALLOW_HTTP:false} # băt phải dùng https/tls
   security:
+    oauth:
+      enabled: ${S01_OAUTH_ENABLED:false}
+      key-path: ${S01_OAUTH_KEY_PATH:}
+      origin: ${S01_OAUTH_ORIGIN:}
+      completion-uri: ${S01_OAUTH_COMPLETION_URI:}
     jwt:
       # định  danh hệ thống nơi phát hành jwt
       issuer: ${JWT_ISSUER:urn:livingdocs:s01}
