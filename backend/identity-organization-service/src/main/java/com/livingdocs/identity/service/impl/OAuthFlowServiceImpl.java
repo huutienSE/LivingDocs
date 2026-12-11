@@ -87,8 +87,11 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
     }
 
     private String authorizationResponseIssuer(ClientRegistration registration) {
-        return properties.getAuthorizationResponseIssuers().getOrDefault(
-                registration.getRegistrationId(), registration.getProviderDetails().getIssuerUri());
+        return properties
+                .getAuthorizationResponseIssuers()
+                .getOrDefault(
+                        registration.getRegistrationId(),
+                        registration.getProviderDetails().getIssuerUri());
     }
 
     private UUID active(UUID actor, HttpServletRequest r) {
@@ -203,17 +206,25 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
                             || !r.getRequestURI()
                                     .equals("/api/v1/auth/" + c.getProvider() + "/callback"))
                         throw OAuthException.invalid();
-                    for (String key : r.getParameterMap().keySet())
-                        if (!Set.of(
-                                                "state",
-                                                "code",
-                                                "error",
-                                                "error_description",
-                                                "error_uri",
-                                                "iss")
-                                        .contains(key)
-                                || r.getParameterValues(key).length != 1)
+                    var responseParameters =
+                            Set.of(
+                                    "state",
+                                    "code",
+                                    "error",
+                                    "error_description",
+                                    "error_uri",
+                                    "iss");
+                    for (String key : r.getParameterMap().keySet()) {
+                        // Google returns additional metadata (for example scope/authuser).
+                        // RFC 6749 requires clients to ignore unrecognized response parameters;
+                        // none of them supplies identity, granted scopes or authorization proof.
+                        if (responseParameters.contains(key)) {
+                            if (r.getParameterValues(key).length != 1)
+                                throw OAuthException.invalid();
+                        } else if (!"google".equals(c.getProvider())) {
                             throw OAuthException.invalid();
+                        }
+                    }
                     if ((r.getParameter("code") == null) == (r.getParameter("error") == null))
                         throw OAuthException.invalid();
                     Map<String, Object> p = codec.open(c.getId(), c.getPayload(), Map.class);
@@ -224,8 +235,10 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
                             || !reg.getRedirectUri().equals(p.get("redirect")))
                         throw OAuthException.invalid();
                     String iss = r.getParameter("iss");
-                    boolean issuerRequired = properties.getAuthorizationResponseIssuers()
-                            .containsKey(c.getProvider());
+                    boolean issuerRequired =
+                            properties
+                                    .getAuthorizationResponseIssuers()
+                                    .containsKey(c.getProvider());
                     if ((issuerRequired && iss == null)
                             || (iss != null && !iss.equals(authorizationResponseIssuer(reg))))
                         throw OAuthException.invalid();

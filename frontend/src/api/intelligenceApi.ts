@@ -120,3 +120,97 @@ export async function getAnalysisJobEvidence(jobId: string): Promise<AnalysisJob
   });
   return envelope.data;
 }
+
+// ---- Drift issues (API-082/083/085, PROPOSED, LIV-128) ----
+
+export type DriftIssueState = "DETECTED" | "ANALYZED" | "SUGGESTED" | "RESOLVED" | "DISMISSED";
+export type DriftObservationKind = "MISMATCH_DETECTED" | "MISMATCH_ANALYZED" | "CONSISTENCY_REVERTED";
+
+export interface DriftIssueView {
+  driftIssueId: string;
+  repositoryId: string;
+  workspaceId: string;
+  targetKind: AnalysisTargetKind;
+  targetRef: string;
+  documentId: string;
+  documentVersion: string;
+  driftClassification: FindingClassification | null;
+  severityStatus: FindingSeverityStatus;
+  severity: FindingSeverity | null;
+  state: DriftIssueState;
+  openedAtSha: string;
+  lastObservedSha: string;
+  lastConsistentSha: string | null;
+  lastObservedAt: string;
+  revertObserved: boolean;
+}
+
+export interface DriftIssuePage {
+  items: DriftIssueView[];
+  page: number;
+  size: number;
+  totalElements: number;
+}
+
+export interface DriftEvidenceView {
+  findingId: string;
+  observationKind: DriftObservationKind;
+  evaluatedTargetSha: string;
+  documentVersion: string;
+  documentBoundSha: string;
+  observedAt: string;
+  impactOutcome: AnalysisOutcome;
+  evidenceStatus: AnalysisEvidenceStatus;
+  primaryReason: string;
+  location?: EvidenceLocation;
+}
+
+export interface DriftEvidenceList {
+  driftIssueId: string;
+  items: DriftEvidenceView[];
+}
+
+export interface DriftIssueListParams {
+  page?: number;
+  size?: number;
+  state?: DriftIssueState;
+  severity?: FindingSeverity;
+  targetKind?: AnalysisTargetKind;
+}
+
+/** Lists drift issues of a repository, newest observation first (API-082). */
+export async function listDriftIssues(
+  repositoryId: string,
+  params: DriftIssueListParams = {},
+): Promise<DriftIssuePage> {
+  const query: Record<string, string | number> = {};
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && String(value).length > 0) {
+      query[key] = value as string | number;
+    }
+  }
+  const envelope = await requestEnvelope<DriftIssuePage>({
+    method: "GET",
+    url: `/api/v1/repositories/${encodeURIComponent(repositoryId)}/drift-issues`,
+    params: query,
+  });
+  return envelope.data;
+}
+
+/** Loads one drift issue (API-083). */
+export async function getDriftIssue(driftIssueId: string): Promise<DriftIssueView> {
+  const envelope = await requestEnvelope<DriftIssueView>({
+    method: "GET",
+    url: `/api/v1/drift-issues/${encodeURIComponent(driftIssueId)}`,
+  });
+  return envelope.data;
+}
+
+/** Loads the evidence timeline of a drift issue: path, symbol, SHAs and document version (API-085). */
+export async function getDriftIssueEvidence(driftIssueId: string): Promise<DriftEvidenceList> {
+  const envelope = await requestEnvelope<DriftEvidenceList>({
+    method: "GET",
+    url: `/api/v1/drift-issues/${encodeURIComponent(driftIssueId)}/evidence`,
+  });
+  return envelope.data;
+}

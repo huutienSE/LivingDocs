@@ -16,7 +16,7 @@ public class ServiceTokenRequest {
     @NotBlank private String path; // endpoint của service đích
     @NotNull private UUID tenantId;
     private UUID workspaceId;
-    @Schema(description = "Required for tracked branch, DOCUMENT_* and source operations; omit for REPOSITORY_CONNECT")
+    @Schema(description = "Required for tracked branch, S03 intelligence, DOCUMENT_* and source operations; omit for REPOSITORY_CONNECT")
     private UUID repositoryConnectionId;
     private String action;
     @Schema(description = "SHA-256 of the raw User JWT for API-039; omit for service-only source operations",
