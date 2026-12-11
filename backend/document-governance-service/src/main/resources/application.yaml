@@ -1,6 +1,13 @@
 spring:
   application:
     name: document-governance-service
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
   config:
     import: "optional:file:./.env[.properties]"
   profiles:
@@ -13,3 +20,71 @@ management:
   endpoints:
     exposure:
       include: health, info
+
+springdoc:
+  api-docs:
+    enabled: ${S04_OPENAPI_ENABLED:false}
+    version: OPENAPI_3_0
+  packages-to-scan: com.livingdocs.document.controller
+  paths-to-match: /api/v1/document-versions/*,/api/v1/documents/*/versions,/api/v1/documents/*,/api/v1/documents/*/source-links,/internal/v1/documents/source-links/lookup,/api/v1/document-versions/*/staff-decisions,/api/v1/document-versions/*/submit,/api/v1/review-queue,/api/v1/document-versions/*/review-context,/api/v1/document-versions/*/review-history,/api/v1/document-versions/*/review-comments,/api/v1/document-versions/*/staff-edits,/api/v1/document-versions/*/content,/api/v1/document-versions/*/evidence,/api/v1/workspaces/*/documents,/api/v1/workspaces/*/collections,/api/v1/approval-queue,/api/v1/document-versions/*/approval-context,/api/v1/document-versions/*/manager-decisions,/api/v1/document-versions/*/approval-history,/api/v1/document-versions/*/publish
+  override-with-generic-response: false
+
+livingdocs:
+  source:
+    enabled: ${S04_SOURCE_VALIDATION_ENABLED:false}
+    service-token-uri: ${S01_SOURCE_SERVICE_TOKEN_URI:}
+    validation-uri: ${S02_SOURCE_VALIDATION_URI:}
+    workload-secret-path: ${S04_SOURCE_WORKLOAD_SECRET_PATH:}
+    timeout-seconds: ${S04_SOURCE_TIMEOUT_SECONDS:17}
+  staff-edits:
+    query-timeout-ms: ${S04_STAFF_EDITS_QUERY_TIMEOUT_MS:2000}
+  review-comments:
+    default-page-size: ${S04_REVIEW_COMMENTS_DEFAULT_PAGE_SIZE:20}
+    max-page-size: ${S04_REVIEW_COMMENTS_MAX_PAGE_SIZE:100}
+    query-timeout-ms: ${S04_REVIEW_COMMENTS_QUERY_TIMEOUT_MS:2000}
+  review-history:
+    default-page-size: ${S04_REVIEW_HISTORY_DEFAULT_PAGE_SIZE:20}
+    max-page-size: ${S04_REVIEW_HISTORY_MAX_PAGE_SIZE:100}
+    query-timeout-ms: ${S04_REVIEW_HISTORY_QUERY_TIMEOUT_MS:2000}
+  review-context:
+    query-timeout-ms: ${S04_REVIEW_CONTEXT_QUERY_TIMEOUT_MS:2000}
+  review-queue:
+    access-context-uri: ${S01_REVIEW_QUEUE_ACCESS_CONTEXT_URI:${livingdocs.review.access-context-uri:}}
+    allow-insecure-http: ${S04_REVIEW_QUEUE_ALLOW_INSECURE_HTTP:${livingdocs.review.allow-insecure-http:false}}
+    default-page-size: ${S04_REVIEW_QUEUE_DEFAULT_PAGE_SIZE:20}
+    max-page-size: ${S04_REVIEW_QUEUE_MAX_PAGE_SIZE:100}
+    query-timeout-ms: ${S04_REVIEW_QUEUE_QUERY_TIMEOUT_MS:2000}
+  authorization:
+    access-context-uri: ${S01_READ_ACCESS_CONTEXT_URI:${livingdocs.review-queue.access-context-uri:}}
+    access-context-allow-insecure-http: ${S04_READ_ALLOW_INSECURE_HTTP:${livingdocs.review-queue.allow-insecure-http:false}}
+    service-token-uri: ${S01_AUTHORIZATION_SERVICE_TOKEN_URI:${livingdocs.review.service-token-uri:}}
+    authorization-uri: ${S01_AUTHORIZATION_EVALUATION_URI:${livingdocs.review.authorization-uri:}}
+    workload-secret-path: ${S04_AUTHORIZATION_WORKLOAD_SECRET_PATH:${livingdocs.review.workload-secret-path:}}
+    allow-insecure-http: ${S04_AUTHORIZATION_ALLOW_INSECURE_HTTP:${livingdocs.review.allow-insecure-http:false}}
+  source-resolve:
+    uri: ${S02_SOURCE_RESOLVE_URI:}
+    allow-insecure-http: ${S04_SOURCE_RESOLVE_ALLOW_INSECURE_HTTP:false}
+    timeout-ms: ${S04_SOURCE_RESOLVE_TIMEOUT_MS:16000}
+  review:
+    access-context-uri: ${S01_REVIEW_ACCESS_CONTEXT_URI:}
+    service-token-uri: ${S01_REVIEW_SERVICE_TOKEN_URI:}
+    authorization-uri: ${S01_REVIEW_AUTHORIZATION_URI:}
+    workload-secret-path: ${S04_REVIEW_WORKLOAD_SECRET_PATH:}
+    allow-insecure-http: ${S04_REVIEW_ALLOW_INSECURE_HTTP:false}
+  approval:
+    # API-122/123 read Manager scope from the same S01 API-038 endpoint as Staff Review unless overridden.
+    access-context-uri: ${S01_APPROVAL_ACCESS_CONTEXT_URI:${livingdocs.review.access-context-uri:}}
+    allow-insecure-http: ${S04_APPROVAL_ALLOW_INSECURE_HTTP:${livingdocs.review.allow-insecure-http:false}}
+    queue:
+      max-page-size: ${S04_APPROVAL_QUEUE_MAX_PAGE_SIZE:100}
+    history:
+      default-page-size: ${S04_APPROVAL_HISTORY_DEFAULT_PAGE_SIZE:20}
+      max-page-size: ${S04_APPROVAL_HISTORY_MAX_PAGE_SIZE:100}
+      query-timeout-ms: ${S04_APPROVAL_HISTORY_QUERY_TIMEOUT_MS:2000}
+  submit:
+    access-context-uri: ${S01_SUBMIT_ACCESS_CONTEXT_URI:}
+    allow-insecure-http: ${S04_SUBMIT_ALLOW_INSECURE_HTTP:false}
+  security:
+    issuer-uri: ${S01_ISSUER_URI:}
+    jwk-set-uri: ${S01_JWK_SET_URI:}
+    audience: ${S04_TOKEN_AUDIENCE:}

@@ -1,0 +1,48 @@
+# LIV-135 — Alert rules (nguong ban dau cho demo; dieu chinh theo evidence thuc te).
+# 401/403 la tu choi dung nghiep vu, khong tinh vao System Failure Rate.
+groups:
+  - name: livingdocs-availability
+    rules:
+      - alert: ServiceDown
+        expr: up{job!="prometheus"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} khong scrape duoc"
+          description: "Target {{ $labels.instance }} DOWN hon 1 phut."
+
+  - name: livingdocs-gateway
+    rules:
+      - alert: GatewaySystemFailureRateHigh
+        expr: |
+          sum by (routeId) (rate(spring_cloud_gateway_requests_seconds_count{outcome="SERVER_ERROR"}[5m]))
+            / sum by (routeId) (rate(spring_cloud_gateway_requests_seconds_count[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Route {{ $labels.routeId }} loi 5xx > 5%"
+          description: "Gom 503 UPSTREAM_UNAVAILABLE va 504 UPSTREAM_TIMEOUT. Khong tinh 4xx."
+
+      - alert: GatewayLatencyP95High
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le, routeId) (rate(spring_cloud_gateway_requests_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Route {{ $labels.routeId }} p95 > 1s"
+
+  - name: livingdocs-runtime
+    rules:
+      - alert: JvmHeapHigh
+        expr: |
+          sum by (job, instance) (jvm_memory_used_bytes{area="heap"})
+            / sum by (job, instance) (jvm_memory_max_bytes{area="heap"} > 0) > 0.9
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }} heap > 90%"

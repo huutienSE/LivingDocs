@@ -1,0 +1,1506 @@
+openapi: 3.0.3
+info:
+  title: LivingDocs S03 — Sprint 3 Contract Candidates
+  version: 0.2.0
+  description: LD-API-001 v0.4 + LIV-133. CANDIDATE/PLANNED không phải API đã chạy; x-contract-state thể hiện trạng
+    thái. Domain owner phải duyệt request/response còn để CandidateObject.
+x-livingdocs-source: LD-API-001 v0.4 / LIV-133
+paths:
+  /api/v1/analysis-jobs:
+    post:
+      tags:
+        - S03 Public
+      operationId: api077_post
+      summary: Tạo analysis job
+      description: 'LD-API-001 API-077. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-077
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '202':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobAccepted'
+        '400': &id001
+          $ref: '#/components/responses/Problem'
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+          description: Đổi payload với cùng key trả 409. Scope của key phải do owner xác nhận.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnalysisJobCreateRequest'
+  /api/v1/analysis-jobs/{jobId}:
+    get:
+      tags:
+        - S03 Public
+      operationId: api078_get
+      summary: Trạng thái analysis job
+      description: 'LD-API-001 API-078. Trạng thái: PROPOSED (LIV-126) — contract đề xuất theo schema S03 V1, chờ lead duyệt, chưa có controller. Cần quyền ANALYSIS_READ trên repository. Job không tồn tại hoặc thuộc tenant/repository khác đều trả 404, không lộ sự tồn tại.'
+      x-api-id: API-078
+      x-contract-state: PROPOSED
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Trạng thái job trong scope của người gọi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisJobViewApiResponse'
+              example:
+                code: ANALYSIS_JOB_LOADED
+                message: Analysis job loaded
+                data:
+                      jobId: 11111111-1111-4111-8111-111111111111
+                      repositoryId: 22222222-2222-4222-8222-222222222222
+                      workspaceId: 33333333-3333-4333-8333-333333333333
+                      sourceBinding:
+                        repositoryConnectionId: 22222222-2222-4222-8222-222222222222
+                        targetKind: PULL_REQUEST
+                        targetRef: refs/pull/42/head
+                        targetSha: 0123456789abcdef0123456789abcdef01234567
+                        comparisonBeforeSha: 89abcdef0123456789abcdef0123456789abcdef
+                      comparisonIntent: REVISION_COMPARISON
+                      status: COMPLETED
+                      resultDisposition: APPLIED_CURRENT
+                      processingStatus: COMPLETE
+                      overallOutcome: ACTIONABLE
+                      evidenceStatus: VERIFIED
+                      coverageSummary: {}
+                      safeDiagnostics: []
+                      createdAt: '2026-12-11T03:00:00Z'
+                      updatedAt: '2026-12-11T03:00:05Z'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+  /api/v1/repositories/{repositoryId}/analysis-jobs:
+    get:
+      tags:
+        - S03 Public
+      operationId: api079_get
+      summary: Danh sách analysis jobs
+      description: 'LD-API-001 API-079. Trạng thái: PROPOSED (LIV-126) — chờ lead duyệt, chưa có controller. Cần quyền ANALYSIS_READ trên repository. Sắp xếp createdAt giảm dần.'
+      x-api-id: API-079
+      x-contract-state: PROPOSED
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Trang jobs của repository trong scope của người gọi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisJobPageApiResponse'
+              example:
+                code: ANALYSIS_JOBS_LOADED
+                message: Analysis jobs loaded
+                data:
+                  items:
+                    - jobId: 11111111-1111-4111-8111-111111111111
+                      repositoryId: 22222222-2222-4222-8222-222222222222
+                      workspaceId: 33333333-3333-4333-8333-333333333333
+                      sourceBinding:
+                        repositoryConnectionId: 22222222-2222-4222-8222-222222222222
+                        targetKind: TRACKED_BRANCH
+                        targetRef: refs/heads/main
+                        targetSha: 0123456789abcdef0123456789abcdef01234567
+                        comparisonBeforeSha: null
+                      comparisonIntent: INITIAL_ASSESSMENT
+                      status: CLAIMED
+                      resultDisposition: PENDING
+                      processingStatus: null
+                      overallOutcome: null
+                      evidenceStatus: null
+                      coverageSummary: {}
+                      safeDiagnostics: []
+                      createdAt: '2026-12-11T03:00:00Z'
+                      updatedAt: '2026-12-11T03:00:00Z'
+                  page: 0
+                  size: 20
+                  totalElements: 1
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: repositoryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          description: Trang bắt đầu từ 0.
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 20
+          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AnalysisJobStatus'
+          description: Lọc theo trạng thái job.
+  /api/v1/analysis-jobs/{jobId}/replay:
+    post:
+      tags:
+        - S03 Public
+      operationId: api080_post
+      summary: Replay analysis job
+      description: 'LD-API-001 API-080. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-080
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '202':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobAccepted'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+            description: ID authoritative của service, định dạng chốt khi implementation hoàn thiện.
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+          description: Đổi payload với cùng key trả 409. Scope của key phải do owner xác nhận.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
+  /api/v1/analysis-jobs/{jobId}/evidence:
+    get:
+      tags:
+        - S03 Public
+      operationId: api081_get
+      summary: Analysis evidence
+      description: 'LD-API-001 API-081. Trạng thái: PROPOSED (LIV-126) — chờ lead duyệt, chưa có controller. Cần quyền ANALYSIS_READ. Trả kết luận theo từng finding của job, gồm cả NO_IMPACT (không phải drift). Không trả source code thô. `location` được map từ evidence_payload; shape chi tiết do owner S03 xác nhận khi implement.'
+      x-api-id: API-081
+      x-contract-state: PROPOSED
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Evidence của job trong scope của người gọi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisJobEvidenceApiResponse'
+              examples:
+                actionable:
+                  summary: Finding ACTIONABLE có drift issue
+                  value:
+                    code: ANALYSIS_JOB_EVIDENCE_LOADED
+                    message: Analysis job evidence loaded
+                    data:
+                      jobId: 11111111-1111-4111-8111-111111111111
+                      overallOutcome: ACTIONABLE
+                      evidenceStatus: VERIFIED
+                      items:
+                        - findingId: 44444444-4444-4444-8444-444444444444
+                          driftIssueId: 55555555-5555-4555-8555-555555555555
+                          unitDisposition: EVALUATED
+                          impactOutcome: ACTIONABLE
+                          driftClassification: SIGNATURE
+                          severityStatus: EVALUATED
+                          severity: HIGH
+                          issueAdmission: SUPPORTED_BY_INITIAL_EVIDENCE
+                          primaryReason: SIGNATURE_CHANGED
+                          evidenceStatus: VERIFIED
+                          location:
+                            sourcePath: src/main/java/com/example/OrderService.java
+                            symbol: OrderService.place(String)
+                            startLine: 40
+                            endLine: 58
+                noImpact:
+                  summary: Không phải drift (NO_IMPACT)
+                  value:
+                    code: ANALYSIS_JOB_EVIDENCE_LOADED
+                    message: Analysis job evidence loaded
+                    data:
+                      jobId: 11111111-1111-4111-8111-111111111111
+                      overallOutcome: NO_IMPACT
+                      evidenceStatus: VERIFIED
+                      items:
+                        - findingId: 66666666-6666-4666-8666-666666666666
+                          driftIssueId: null
+                          unitDisposition: EVALUATED
+                          impactOutcome: NO_IMPACT
+                          driftClassification: null
+                          severityStatus: SEVERITY_NOT_EVALUATED
+                          severity: null
+                          issueAdmission: NOT_APPLICABLE
+                          primaryReason: WHITESPACE_ONLY_CHANGE
+                          evidenceStatus: VERIFIED
+                          location:
+                            sourcePath: src/main/java/com/example/OrderService.java
+                            symbol: null
+                            startLine: null
+                            endLine: null
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+  /api/v1/repositories/{repositoryId}/drift-issues:
+    get:
+      tags:
+        - S03 Public
+      operationId: api082_get
+      summary: Danh sách drift issues
+      description: 'LD-API-001 API-082. Trạng thái: PROPOSED (LIV-128) — chờ lead duyệt, chưa có controller. Cần quyền DRIFT_READ trên repository. Sắp xếp lastObservedAt giảm dần. Repository ngoài scope/tenant trả 404, không lộ sự tồn tại.'
+      x-api-id: API-082
+      x-contract-state: PROPOSED
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Trang drift issues của repository trong scope của người gọi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriftIssuePageApiResponse'
+              example:
+                code: DRIFT_ISSUES_LOADED
+                message: Drift issues loaded
+                data:
+                  items:
+                    - driftIssueId: 55555555-5555-4555-8555-555555555555
+                      repositoryId: 22222222-2222-4222-8222-222222222222
+                      workspaceId: 33333333-3333-4333-8333-333333333333
+                      targetKind: PULL_REQUEST
+                      targetRef: refs/pull/42/head
+                      documentId: 44444444-4444-4444-8444-444444444444
+                      documentVersion: '3'
+                      driftClassification: SIGNATURE
+                      severityStatus: EVALUATED
+                      severity: HIGH
+                      state: DETECTED
+                      openedAtSha: 0123456789abcdef0123456789abcdef01234567
+                      lastObservedSha: 0123456789abcdef0123456789abcdef01234567
+                      lastConsistentSha: 89abcdef0123456789abcdef0123456789abcdef
+                      lastObservedAt: '2026-12-11T03:00:05Z'
+                      revertObserved: false
+                    - driftIssueId: 77777777-7777-4777-8777-777777777777
+                      repositoryId: 22222222-2222-4222-8222-222222222222
+                      workspaceId: 33333333-3333-4333-8333-333333333333
+                      targetKind: TRACKED_BRANCH
+                      targetRef: refs/heads/main
+                      documentId: 44444444-4444-4444-8444-444444444444
+                      documentVersion: '3'
+                      driftClassification: null
+                      severityStatus: SEVERITY_NOT_EVALUATED
+                      severity: null
+                      state: DETECTED
+                      openedAtSha: 0123456789abcdef0123456789abcdef01234567
+                      lastObservedSha: 0123456789abcdef0123456789abcdef01234567
+                      lastConsistentSha: null
+                      lastObservedAt: '2026-12-11T03:00:05Z'
+                      revertObserved: false
+                  page: 0
+                  size: 20
+                  totalElements: 2
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: repositoryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 20
+          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+        - name: state
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/DriftIssueState'
+        - name: severity
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/DriftSeverity'
+        - name: targetKind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - PULL_REQUEST
+              - TRACKED_BRANCH
+  /api/v1/drift-issues/{driftIssueId}:
+    get:
+      tags:
+        - S03 Public
+      operationId: api083_get
+      summary: Chi tiết drift issue
+      description: 'LD-API-001 API-083. Trạng thái: PROPOSED (LIV-128) — chờ lead duyệt, chưa có controller. Cần quyền DRIFT_READ. Issue không tồn tại hoặc thuộc tenant/repository khác đều trả 404, không lộ sự tồn tại. Không trả binding_id, claim_id, canonical_subject_key, issue_identity_key.'
+      x-api-id: API-083
+      x-contract-state: PROPOSED
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Drift issue trong scope của người gọi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriftIssueViewApiResponse'
+              example:
+                code: DRIFT_ISSUE_LOADED
+                message: Drift issue loaded
+                data:
+                  driftIssueId: 55555555-5555-4555-8555-555555555555
+                  repositoryId: 22222222-2222-4222-8222-222222222222
+                  workspaceId: 33333333-3333-4333-8333-333333333333
+                  targetKind: PULL_REQUEST
+                  targetRef: refs/pull/42/head
+                  documentId: 44444444-4444-4444-8444-444444444444
+                  documentVersion: '3'
+                  driftClassification: SIGNATURE
+                  severityStatus: EVALUATED
+                  severity: HIGH
+                  state: DETECTED
+                  openedAtSha: 0123456789abcdef0123456789abcdef01234567
+                  lastObservedSha: 0123456789abcdef0123456789abcdef01234567
+                  lastConsistentSha: 89abcdef0123456789abcdef0123456789abcdef
+                  lastObservedAt: '2026-12-11T03:00:05Z'
+                  revertObserved: false
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: driftIssueId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+  /api/v1/drift-issues/{driftIssueId}/history:
+    get:
+      tags:
+        - S03 Public
+      operationId: api084_get
+      summary: Drift issue history
+      description: 'LD-API-001 API-084. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-084
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: driftIssueId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+  /api/v1/drift-issues/{driftIssueId}/evidence:
+    get:
+      tags:
+        - S03 Public
+      operationId: api085_get
+      summary: Evidence của drift issue
+      description: 'LD-API-001 API-085. Trạng thái: PROPOSED (LIV-128) — chờ lead duyệt, chưa có controller. Cần quyền DRIFT_READ. Trả các quan sát theo thời gian (MISMATCH_DETECTED, MISMATCH_ANALYZED, CONSISTENCY_REVERTED) gắn với SHA và phiên bản tài liệu; không trả source code thô. `location` map từ evidence_payload, shape chi tiết do owner S03 xác nhận khi implement.'
+      x-api-id: API-085
+      x-contract-state: PROPOSED
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Evidence của drift issue trong scope của người gọi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriftEvidenceListApiResponse'
+              example:
+                code: DRIFT_EVIDENCE_LOADED
+                message: Drift evidence loaded
+                data:
+                  driftIssueId: 55555555-5555-4555-8555-555555555555
+                  items:
+                    - findingId: 44444444-4444-4444-8444-444444444445
+                      observationKind: MISMATCH_DETECTED
+                      evaluatedTargetSha: 0123456789abcdef0123456789abcdef01234567
+                      documentVersion: '3'
+                      documentBoundSha: 89abcdef0123456789abcdef0123456789abcdef
+                      observedAt: '2026-12-11T03:00:05Z'
+                      impactOutcome: ACTIONABLE
+                      evidenceStatus: VERIFIED
+                      primaryReason: SIGNATURE_CHANGED
+                      location:
+                        sourcePath: src/main/java/com/example/OrderService.java
+                        symbol: OrderService.place(String)
+                        startLine: 40
+                        endLine: 58
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: driftIssueId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+  /api/v1/drift-issues/{driftIssueId}/suggestions:
+    get:
+      tags:
+        - S03 Public
+      operationId: api086_get
+      summary: Drift suggestions
+      description: 'LD-API-001 API-086. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-086
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: driftIssueId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+  /api/v1/drift-issues/{driftIssueId}/dismiss:
+    post:
+      tags:
+        - S03 Public
+      operationId: api087_post
+      summary: Dismiss drift guarded
+      description: 'LD-API-001 API-087. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-087
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriftIssueView'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: driftIssueId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
+  /api/v1/drift-issues/{driftIssueId}/suggestions/{suggestionId}/decisions:
+    post:
+      tags:
+        - S03 Public
+      operationId: api088_post
+      summary: Suggestion decisions
+      description: 'LD-API-001 API-088. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-088
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: driftIssueId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+        - name: suggestionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
+  /api/v1/repositories/{repositoryId}/code-entities:
+    get:
+      tags:
+        - S03 Public
+      operationId: api089_get
+      summary: Code entities
+      description: 'LD-API-001 API-089. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-089
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: repositoryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+  /api/v1/repositories/{repositoryId}/dependencies:
+    get:
+      tags:
+        - S03 Public
+      operationId: api090_get
+      summary: Dependency graph
+      description: 'LD-API-001 API-090. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-090
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: repositoryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+  /api/v1/repositories/{repositoryId}/drift-metrics:
+    get:
+      tags:
+        - S03 Public
+      operationId: api091_get
+      summary: Drift metrics
+      description: 'LD-API-001 API-091. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-091
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: repositoryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+  /api/v1/repositories/{repositoryId}/drift-policy:
+    get:
+      tags:
+        - S03 Public
+      operationId: api092_get
+      summary: Drift policy
+      description: 'LD-API-001 API-092. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-092
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: repositoryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+    put:
+      tags:
+        - S03 Public
+      operationId: api093_put
+      summary: Cập nhật drift policy
+      description: 'LD-API-001 API-093. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-093
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: repositoryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
+  /internal/v1/analysis-jobs:
+    post:
+      tags:
+        - S03 Internal
+      operationId: api096_post
+      summary: Nhận processing request internal
+      description: 'LD-API-001 API-096. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
+        có controller/CI và xác nhận owner.'
+      x-api-id: API-096
+      x-contract-state: INTERNAL_CANDIDATE
+      x-gateway-exposure: not-enabled
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - serviceAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
+  /internal/v1/revalidation/impact:
+    post:
+      tags:
+        - S03 Internal
+      operationId: api097_post
+      summary: Source revalidation impact
+      description: 'LD-API-001 API-097. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
+        có controller/CI và xác nhận owner.'
+      x-api-id: API-097
+      x-contract-state: INTERNAL_CANDIDATE
+      x-gateway-exposure: not-enabled
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - serviceAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
+  /internal/v1/analysis-jobs/{jobId}/outcome:
+    get:
+      tags:
+        - S03 Internal
+      operationId: api098_get
+      summary: Lookup analysis outcome
+      description: 'LD-API-001 API-098. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
+        có controller/CI và xác nhận owner.'
+      x-api-id: API-098
+      x-contract-state: INTERNAL_CANDIDATE
+      x-gateway-exposure: not-enabled
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - serviceAuth: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+            description: ID authoritative của service, định dạng chốt khi implementation hoàn thiện.
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    serviceAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Internal service identity; không public qua Gateway.
+  responses:
+    Problem:
+      description: RFC 9457 + LivingDocs code/correlationId
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details + extension code/correlationId.
+      required:
+        - type
+        - title
+        - status
+        - detail
+        - instance
+        - code
+        - correlationId
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+        code:
+          type: string
+        correlationId:
+          type: string
+    CandidateObject:
+      type: object
+      additionalProperties: true
+      description: 'CHƯA CHỐT: shape DTO dự kiến theo LD-API-001; service owner phải thay bằng properties/required
+        cụ thể trước khi tuyên bố contract stable. Không dùng làm client codegen chính thức.'
+    SourceBinding:
+      type: object
+      description: Đích phân tích. targetKind/targetRef khớp C1 event và DB S03 (PULL_REQUEST + refs/pull/{N}/head, TRACKED_BRANCH + refs/heads/...).
+      required:
+        - repositoryConnectionId
+        - targetKind
+        - targetRef
+        - targetSha
+      properties:
+        repositoryConnectionId:
+          type: string
+          format: uuid
+        targetKind:
+          type: string
+          enum:
+            - PULL_REQUEST
+            - TRACKED_BRANCH
+        targetRef:
+          type: string
+        targetSha:
+          type: string
+        comparisonBeforeSha:
+          type: string
+          nullable: true
+    JobAccepted:
+      type: object
+      description: CANDIDATE — operationId/jobId sẽ do owner S02/S03 chốt. 202 không có nghĩa job hoàn thành.
+      properties:
+        jobId:
+          type: string
+        operationId:
+          type: string
+    AnalysisJobCreateRequest:
+      type: object
+      description: 'CANDIDATE S03: job chạy async; source binding phải đúng snapshot do S02 cấp.'
+      properties:
+        repositoryConnectionId:
+          type: string
+          format: uuid
+        targetKind:
+          type: string
+          enum:
+            - PR
+            - TRACKED_BRANCH
+        targetRef:
+          type: string
+        headSha:
+          type: string
+        comparisonSha:
+          type: string
+          nullable: true
+        configRevision:
+          type: string
+        analysisKind:
+          type: string
+    AnalysisJobStatus:
+      type: string
+      enum:
+        - CLAIMED
+        - COMPLETED
+        - SUPPRESSED
+        - FAILED
+        - RETRY_PENDING
+    AnalysisJobView:
+      type: object
+      description: PROPOSED (LIV-126) — map từ intelligence.analysis_jobs. Không lộ current_attempt_id, lease_expires_at, external_job_key, row_version.
+      required:
+        - jobId
+        - repositoryId
+        - workspaceId
+        - sourceBinding
+        - comparisonIntent
+        - status
+        - resultDisposition
+        - coverageSummary
+        - safeDiagnostics
+        - createdAt
+        - updatedAt
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        repositoryId:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        sourceBinding:
+          $ref: '#/components/schemas/SourceBinding'
+        comparisonIntent:
+          type: string
+          enum:
+            - REVISION_COMPARISON
+            - INITIAL_ASSESSMENT
+        status:
+          $ref: '#/components/schemas/AnalysisJobStatus'
+        resultDisposition:
+          type: string
+          enum:
+            - PENDING
+            - APPLIED_CURRENT
+            - SUPPRESSED_STALE
+            - DEFERRED_UNKNOWN_CURRENTNESS
+            - TERMINAL_FAILED
+        processingStatus:
+          type: string
+          nullable: true
+          enum:
+            - COMPLETE
+            - PARTIAL
+            - FAILED
+            - OUT_OF_SCOPE
+        overallOutcome:
+          type: string
+          nullable: true
+          enum:
+            - ACTIONABLE
+            - NO_IMPACT
+            - INCONCLUSIVE
+        evidenceStatus:
+          type: string
+          nullable: true
+          enum:
+            - VERIFIED
+            - PARTIAL
+            - REJECTED
+        coverageSummary:
+          type: object
+          additionalProperties: true
+        safeDiagnostics:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AnalysisJobViewApiResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/AnalysisJobView'
+    AnalysisJobPage:
+      type: object
+      required: [items, page, size, totalElements]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalysisJobView'
+        page:
+          type: integer
+          minimum: 0
+          format: int32
+        size:
+          type: integer
+          minimum: 1
+          format: int32
+        totalElements:
+          type: integer
+          minimum: 0
+          format: int64
+    AnalysisJobPageApiResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/AnalysisJobPage'
+    EvidenceLocation:
+      type: object
+      description: Vị trí nguồn đã được xác minh. Không chứa source code thô.
+      required: [sourcePath]
+      properties:
+        sourcePath:
+          type: string
+        symbol:
+          type: string
+          nullable: true
+        startLine:
+          type: integer
+          nullable: true
+          minimum: 1
+        endLine:
+          type: integer
+          nullable: true
+          minimum: 1
+    AnalysisFindingView:
+      type: object
+      description: PROPOSED (LIV-126) — map từ intelligence.analysis_findings.
+      required:
+        - findingId
+        - unitDisposition
+        - impactOutcome
+        - severityStatus
+        - issueAdmission
+        - primaryReason
+        - evidenceStatus
+      properties:
+        findingId:
+          type: string
+          format: uuid
+        driftIssueId:
+          type: string
+          format: uuid
+          nullable: true
+        unitDisposition:
+          type: string
+          enum:
+            - EVALUATED
+            - EXCLUDED
+        impactOutcome:
+          type: string
+          enum:
+            - ACTIONABLE
+            - NO_IMPACT
+            - INCONCLUSIVE
+        driftClassification:
+          type: string
+          nullable: true
+          enum:
+            - REFERENTIAL
+            - SIGNATURE
+            - SEMANTIC
+        severityStatus:
+          type: string
+          enum:
+            - EVALUATED
+            - SEVERITY_NOT_EVALUATED
+        severity:
+          type: string
+          nullable: true
+          description: Chỉ có giá trị khi severityStatus = EVALUATED.
+          enum:
+            - LOW
+            - MEDIUM
+            - HIGH
+            - CRITICAL
+        issueAdmission:
+          type: string
+          enum:
+            - SUPPORTED_BY_INITIAL_EVIDENCE
+            - INSUFFICIENT_EVIDENCE
+            - NOT_APPLICABLE
+        primaryReason:
+          type: string
+        evidenceStatus:
+          type: string
+          enum:
+            - VERIFIED
+            - PARTIAL
+            - REJECTED
+        location:
+          $ref: '#/components/schemas/EvidenceLocation'
+    AnalysisJobEvidence:
+      type: object
+      required: [jobId, items]
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        overallOutcome:
+          type: string
+          nullable: true
+          enum:
+            - ACTIONABLE
+            - NO_IMPACT
+            - INCONCLUSIVE
+        evidenceStatus:
+          type: string
+          nullable: true
+          enum:
+            - VERIFIED
+            - PARTIAL
+            - REJECTED
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalysisFindingView'
+    AnalysisJobEvidenceApiResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/AnalysisJobEvidence'
+    DriftIssueState:
+      type: string
+      enum:
+        - DETECTED
+        - ANALYZED
+        - SUGGESTED
+        - RESOLVED
+        - DISMISSED
+    DriftSeverity:
+      type: string
+      enum:
+        - LOW
+        - MEDIUM
+        - HIGH
+        - CRITICAL
+    DriftIssueView:
+      type: object
+      description: PROPOSED (LIV-128) — map từ intelligence.drift_issues. Không lộ binding_id, claim_id, canonical_subject_key, issue_identity_key, row_version.
+      required:
+        - driftIssueId
+        - repositoryId
+        - workspaceId
+        - targetKind
+        - targetRef
+        - documentId
+        - documentVersion
+        - severityStatus
+        - state
+        - openedAtSha
+        - lastObservedSha
+        - lastObservedAt
+        - revertObserved
+      properties:
+        driftIssueId:
+          type: string
+          format: uuid
+        repositoryId:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        targetKind:
+          type: string
+          enum:
+            - PULL_REQUEST
+            - TRACKED_BRANCH
+        targetRef:
+          type: string
+        documentId:
+          type: string
+          format: uuid
+          description: Luôn có giá trị (drift_issues.document_id NOT NULL).
+        documentVersion:
+          type: string
+        driftClassification:
+          type: string
+          nullable: true
+          enum:
+            - REFERENTIAL
+            - SIGNATURE
+            - SEMANTIC
+        severityStatus:
+          type: string
+          enum:
+            - EVALUATED
+            - SEVERITY_NOT_EVALUATED
+        severity:
+          type: string
+          nullable: true
+          description: Chỉ có giá trị khi severityStatus = EVALUATED.
+          enum:
+            - LOW
+            - MEDIUM
+            - HIGH
+            - CRITICAL
+        state:
+          $ref: '#/components/schemas/DriftIssueState'
+        openedAtSha:
+          type: string
+        lastObservedSha:
+          type: string
+        lastConsistentSha:
+          type: string
+          nullable: true
+        lastObservedAt:
+          type: string
+          format: date-time
+        revertObserved:
+          type: boolean
+    DriftIssueViewApiResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DriftIssueView'
+    DriftIssuePage:
+      type: object
+      required: [items, page, size, totalElements]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DriftIssueView'
+        page:
+          type: integer
+          minimum: 0
+          format: int32
+        size:
+          type: integer
+          minimum: 1
+          format: int32
+        totalElements:
+          type: integer
+          minimum: 0
+          format: int64
+    DriftIssuePageApiResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DriftIssuePage'
+    DriftEvidenceView:
+      type: object
+      description: PROPOSED (LIV-128) — map từ intelligence.drift_evidence + analysis_findings.
+      required:
+        - findingId
+        - observationKind
+        - evaluatedTargetSha
+        - documentVersion
+        - documentBoundSha
+        - observedAt
+        - impactOutcome
+        - evidenceStatus
+        - primaryReason
+      properties:
+        findingId:
+          type: string
+          format: uuid
+        observationKind:
+          type: string
+          enum:
+            - MISMATCH_DETECTED
+            - MISMATCH_ANALYZED
+            - CONSISTENCY_REVERTED
+        evaluatedTargetSha:
+          type: string
+        documentVersion:
+          type: string
+        documentBoundSha:
+          type: string
+        observedAt:
+          type: string
+          format: date-time
+        impactOutcome:
+          type: string
+          enum:
+            - ACTIONABLE
+            - NO_IMPACT
+            - INCONCLUSIVE
+        evidenceStatus:
+          type: string
+          enum:
+            - VERIFIED
+            - PARTIAL
+            - REJECTED
+        primaryReason:
+          type: string
+        location:
+          $ref: '#/components/schemas/EvidenceLocation'
+    DriftEvidenceList:
+      type: object
+      required: [driftIssueId, items]
+      properties:
+        driftIssueId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DriftEvidenceView'
+    DriftEvidenceListApiResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DriftEvidenceList'

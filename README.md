@@ -6,9 +6,9 @@ LivingDocs is an AI-assisted system designed to help engineering teams detect do
 
 ## Project Status
 
-Technical Foundation — Initial Repository Setup.
+Phạm vi release là **Integrated Flow 1 Baseline**. Luồng đã được nghiệm thu trên stack `livingdocs` gồm kết nối repository GitHub thật, xác minh source SHA, tạo Collection và tài liệu, Staff Review, Manager Approval và Publish qua API.
 
-Architecture and technology decisions are subject to the project's formal review and approval process.
+Export, nút Publish trên frontend và nghiệm thu đầy đủ Flow 2 thuộc các lượt sau.
 
 ## Project Management
 
@@ -21,7 +21,7 @@ This repository serves as the shared source-code and technical implementation wo
 
 ## Repository Structure
 
-LivingDocs uses an initial monorepo structure to support parallel development across different technical areas.
+LivingDocs is organized as a monorepo with independently built services.
 
 ```text
 LivingDocs/
@@ -29,6 +29,8 @@ LivingDocs/
 ├── ai-service/
 ├── frontend/
 ├── infrastructure/
+├── contracts/
+├── scripts/
 ├── tests/
 ├── docs/
 ├── .github/
@@ -41,31 +43,28 @@ LivingDocs/
 
 | Directory | Purpose |
 |-----------|---------|
-| `backend/` | Backend application development and technical experiments. |
-| `ai-service/` | AI-related development, source-code analysis, and evaluation. |
-| `frontend/` | Frontend application development. |
-| `infrastructure/` | Infrastructure, local environment, and deployment configurations. |
+| `backend/` | S01 Identity, S02 Repository Integration, S03 Source Intelligence, and S04 Document Governance. |
+| `ai-service/` | S05 AI runtime. |
+| `frontend/` | Browser application. |
+| `infrastructure/` | API Gateway, Docker Compose, and monitoring configuration. |
+| `contracts/` | OpenAPI and event contracts. |
+| `scripts/` | Contract validators and acceptance runners. |
 | `tests/` | Cross-component integration, end-to-end, and performance tests. |
-| `docs/` | Repository-local technical documentation and implementation guides. |
-| `.github/` | GitHub-specific configuration and future automation workflows. |
+| `docs/` | Architecture decisions, database and operational documentation. |
+| `.github/` | CI workflows and build configuration. |
 
 ### Architecture Status
 
-**Status: INITIAL STRUCTURE — NOT ARCHITECTURE BASELINED**
-
-This repository structure is an initial organizational scaffold, not a final system architecture.
-
-- Directory names do not define final microservice boundaries.
-- Backend and AI areas may contain multiple components or experimental implementations.
-- Technology selections and deployment topology remain subject to formal evaluation and approval.
-- The structure may evolve through future technical tasks and approved Architecture Decision Records (ADRs).
-- Confluence remains the source of truth for controlled project documentation and architecture decisions.
+- Gateway xác thực JWT. Các service kiểm tra quyền và phạm vi dữ liệu theo nghiệp vụ. Flyway quản lý schema PostgreSQL theo từng service.
+- S01 quản lý Identity và quyền truy cập, S02 quản lý repository và source SHA, còn S04 quản lý trạng thái và lịch sử tài liệu.
+- Xem các trạng thái API và hợp đồng sự kiện trong [`contracts/`](contracts/openapi/README.md). Quyết định kiến trúc của dự án được lưu trên Confluence.
 
 
-## Development
+## Quick Start — Integrated Flow 1
 
-The initial repository structure has been established as part of TECH-02 (LIV-54).
+1. Cài Java 21, Docker Compose và Node.js. Từ `infrastructure/docker`, tạo `.env` từ `.env.example` nếu chưa có và cấu hình secret mounts ngoài repository. [Docker runbook](infrastructure/docker/README.md)
+2. Khởi động PostgreSQL và Redis. Với database mới, chuẩn bị DB roles theo runbook trước khi khởi động S01, S02 và S04. Sau đó bật Gateway và kiểm tra health của từng service.
+3. Kiểm tra Flyway đạt **S01 V20**, **S02 V10** và **S04 V13**. Với database hiện hữu, giữ volume và checksum migration, rồi dùng hướng dẫn nâng cấp tương ứng. [Backend và Flyway](backend/README.md)
+4. Từ `frontend/`, chạy `npm ci` rồi `npm run dev` với Gateway đã cấu hình. Giữ cấu hình HTTPS khi dùng OAuth với GitHub hoặc Google.
 
-Development environments, application-specific structures, build configurations, testing tools, and deployment instructions will be introduced progressively through subsequent technical tasks.
-
-Technical implementations and proof-of-concept activities must follow the project's governance and architecture decision process.
+Mỗi module Java có Maven Wrapper riêng. Chạy `./mvnw -B -ntp clean verify` trong thư mục module cần kiểm tra.

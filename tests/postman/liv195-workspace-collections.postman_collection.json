@@ -1,0 +1,317 @@
+{
+  "info": {
+    "name": "LIV-195 Workspace Collections",
+    "description": "Real Gateway / S01 / S04. Use an existing Technical Lead and a member without COLLECTION_CREATE in the same Workspace. The collection creates one uniquely named test Collection.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Anonymous list is rejected",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/collections"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Workspace member lists active Collections",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{memberJwt}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/collections?page=0&size=1"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Bounded active page\", () => { const data = pm.response.json().data; pm.expect(data.page).to.equal(0); pm.expect(data.size).to.equal(1); pm.expect(data.items.length).to.be.at.most(1); pm.expect(data.items.every(row => row.workspaceId === pm.environment.get(\"workspaceId\") && row.status === \"ACTIVE\")).to.equal(true); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Page size above the limit is rejected",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{memberJwt}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/collections?size=101"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Technical Lead without workspace membership is denied",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{leadJwt}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/workspaces/{{outOfScopeWorkspaceId}}/collections"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Workspace member cannot create",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{memberJwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/collections",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"{{collectionName}}-denied\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+              "pm.test(\"Collection permission denied\", () => pm.expect(pm.response.json().code).to.equal(\"COLLECTION_FORBIDDEN\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Blank Collection name rejected",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{leadJwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/collections",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"  \"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Client cannot choose Tenant scope",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{leadJwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/collections",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Valid\",\"tenantId\":\"00000000-0000-0000-0000-000000000000\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Technical Lead creates Collection with fresh authorization",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{leadJwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/collections",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"  {{collectionName}}  \"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const created = pm.response.json().data;",
+              "pm.test(\"Canonical active Collection\", () => { pm.expect(created.collectionId).to.match(/^[0-9a-f-]{36}$/); pm.expect(created.workspaceId).to.equal(pm.environment.get(\"workspaceId\")); pm.expect(created.name).to.equal(pm.environment.get(\"collectionName\")); pm.expect(created.status).to.equal(\"ACTIVE\"); });",
+              "pm.test(\"Mutation can be traced to audit\", () => { pm.expect(pm.response.headers.get(\"X-Correlation-ID\")).to.be.a(\"string\").and.not.empty; pm.expect(pm.response.headers.get(\"Cache-Control\")).to.eql(\"no-store\"); });",
+              "if (created) pm.collectionVariables.set(\"createdCollectionId\", created.collectionId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Case-insensitive duplicate returns conflict",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{leadJwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/collections",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"{{duplicateName}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Duplicate name conflict\", () => pm.expect(pm.response.json().code).to.equal(\"COLLECTION_NAME_CONFLICT\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Member reads created Collection on the same Workspace",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{memberJwt}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/collections?page=0&size=100"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Created Collection appears exactly once\", () => { const data = pm.response.json().data; const id = pm.collectionVariables.get(\"createdCollectionId\"); pm.expect(data.items.filter(row => row.collectionId === id)).to.have.lengthOf(1); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

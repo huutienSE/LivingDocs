@@ -1,0 +1,273 @@
+name: S01 Gateway Authentication CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+# Workflow chỉ cần đọc source; không dùng GitHub secrets hay ghi vào repository.
+permissions:
+  contents: read
+
+jobs:
+  auth-chain:
+    name: Real JWT through Gateway
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # Compose interpolates the inactive operator profile too. These are not DB credentials.
+    env:
+      S01_OPERATOR_DB_LOGIN: ci_config_only
+      S01_OPERATOR_DB_PASSWORD: ci_config_only
+
+    steps:
+      # 1. Lấy đúng commit của PR và cài Node để chạy Newman.
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      # 2. Tạo .env và RSA key pair/pepper chỉ dùng trong runner CI.
+      # S01 chạy bằng UID 10001, nên cấp quyền đọc file tạm cho UID đó.
+      - name: Prepare ephemeral CI configuration
+        working-directory: infrastructure/docker
+        run: |
+          set -euo pipefail
+          umask 077
+          cp .env.example .env
+          sed -i 's/CHANGE_ME_POSTGRES_PASSWORD/ci_local_password/g' .env
+          ci_volume="livingdocs_auth_ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
+          echo "AUTH_CI_POSTGRES_VOLUME=$ci_volume" >> "$GITHUB_ENV"
+          sed -i "s|^POSTGRES_DATA_VOLUME=.*|POSTGRES_DATA_VOLUME=$ci_volume|" .env
+          grep -Fx "POSTGRES_DATA_VOLUME=$ci_volume" .env >/dev/null
+          docker volume create "$ci_volume" >/dev/null
+          docker volume inspect "$ci_volume" >/dev/null
+          secret_dir="$(mktemp -d "${RUNNER_TEMP}/liv137-secrets.XXXXXX")"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 \
+            -out "$secret_dir/s01_jwt_private.pem"
+          openssl pkey -in "$secret_dir/s01_jwt_private.pem" -pubout \
+            -out "$secret_dir/s01_jwt_public.pem"
+          openssl rand -hex 32 > "$secret_dir/s01_login_rate_pepper"
+          sudo chown -R 10001:10001 "$secret_dir"
+          sed -i "s|^S01_JWT_SECRETS_DIR=.*|S01_JWT_SECRETS_DIR=$secret_dir|" .env
+          docker compose --profile services --profile gateway config --quiet
+
+      # 3. PostgreSQL và Redis phải healthy trước khi S01 dùng Flyway và rate limiter.
+      - name: Start PostgreSQL and Redis
+        working-directory: infrastructure/docker
+        run: docker compose --profile services up -d --wait --wait-timeout 120 postgres redis
+
+      # 4. Tạo roles/schema trong database CI mới, với mật khẩu tạm khớp Compose .env.
+      - name: Bootstrap S01 database roles
+        working-directory: infrastructure/docker
+        run: |
+          docker compose exec -T postgres psql -U postgres -d livingdocs \
+            -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE ld_s01_migrator LOGIN PASSWORD 'ci_local_password';
+          CREATE ROLE ld_s01_app LOGIN PASSWORD 'ci_local_password';
+          GRANT CONNECT ON DATABASE livingdocs TO ld_s01_migrator, ld_s01_app;
+          CREATE SCHEMA identity AUTHORIZATION ld_s01_migrator;
+          CREATE ROLE ld_s01_bootstrap NOLOGIN NOBYPASSRLS;
+          GRANT USAGE ON SCHEMA identity TO ld_s01_app, ld_s01_bootstrap;
+          SQL
+          docker compose exec -T postgres psql -U postgres -d livingdocs \
+            -v ON_ERROR_STOP=1 < http-writer-role.sql
+          docker compose exec -T postgres psql -U postgres -d livingdocs \
+            -v ON_ERROR_STOP=1 < platform-provisioning-writer-role.sql
+
+      # 5. Cache Maven dependency layers across CI runs; build the images sequentially.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build S01 image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./backend/identity-organization-service
+          load: true
+          push: false
+          tags: livingdocs-identity-organization-service:latest
+          cache-from: type=gha,scope=auth-chain-s01
+          cache-to: type=gha,scope=auth-chain-s01,mode=max
+
+      - name: Build Gateway image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./infrastructure/api-gateway
+          load: true
+          push: false
+          tags: livingdocs-api-gateway:latest
+          cache-from: type=gha,scope=auth-chain-gateway
+          cache-to: type=gha,scope=auth-chain-gateway,mode=max
+
+      # Compose starts only the images built above; Gateway uses the internal JWKS URL.
+      - name: Start S01 and Gateway
+        working-directory: infrastructure/docker
+        run: docker compose --profile services --profile gateway up -d --no-build identity-organization-service api-gateway
+
+      # 6. Chờ JWKS, management health và Gateway auth guard trước khi chạy collection.
+      - name: Wait for JWKS and Gateway health
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8081/.well-known/jwks.json &&
+               curl -fsS -o /dev/null http://127.0.0.1:9091/actuator/health &&
+               [ "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/users/me/access-context)" = 401 ]; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+
+      - name: Verify S01 Flyway and RLS on the running database
+        working-directory: infrastructure/docker
+        run: |
+          set -euo pipefail
+          migrations="$(docker compose exec -T postgres psql -U postgres -d livingdocs -At \
+            -c 'SELECT count(*) FROM identity.flyway_schema_history WHERE success')"
+          rls_tables="$(docker compose exec -T postgres psql -U postgres -d livingdocs -At \
+            -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='identity' AND c.relkind='r' AND c.relrowsecurity")"
+          app_bypassrls="$(docker compose exec -T postgres psql -U postgres -d livingdocs -At \
+            -c "SELECT rolbypassrls FROM pg_roles WHERE rolname='ld_s01_app'")"
+          app_owns_tenants="$(docker compose exec -T postgres psql -U postgres -d livingdocs -At \
+            -c "SELECT pg_get_userbyid(relowner)='ld_s01_app' FROM pg_class WHERE oid='identity.tenants'::regclass")"
+          connect_roles="$(docker compose exec -T postgres psql -U postgres -d livingdocs -At \
+            -c "SELECT string_agg(role_code, ',' ORDER BY role_code) FROM identity.role_permissions WHERE permission_code='REPOSITORY_CONNECT'")"
+          provision_writer_scoped="$(docker compose exec -T postgres psql -U postgres -d livingdocs -At -v ON_ERROR_STOP=1 <<'SQL'
+          SELECT NOT (writer.rolcanlogin OR writer.rolsuper OR writer.rolbypassrls)
+              AND NOT (membership.inherit_option OR membership.admin_option) AND membership.set_option
+              AND receipts.relforcerowsecurity
+              AND has_column_privilege(writer.oid, 'identity.tenants', 'tenant_id', 'INSERT')
+              AND NOT has_any_column_privilege(writer.oid, 'identity.tenants', 'UPDATE')
+              AND NOT has_any_column_privilege('ld_s01_app', 'identity.tenants', 'INSERT')
+          FROM pg_roles writer
+          JOIN pg_auth_members membership ON membership.roleid = writer.oid
+          JOIN pg_roles app ON app.oid = membership.member AND app.rolname = 'ld_s01_app'
+          JOIN pg_class receipts ON receipts.oid = 'identity.tenant_provisioning_receipts'::regclass
+          WHERE writer.rolname = 'ld_s01_platform_provision_writer';
+          SQL
+          )"
+          echo "S01 migrations=$migrations RLS tables=$rls_tables app BYPASSRLS=$app_bypassrls app owns tenants=$app_owns_tenants connect roles=$connect_roles"
+          test "$migrations" = 20
+          test "$rls_tables" = 21
+          test "$app_bypassrls" = f
+          test "$app_owns_tenants" = f
+          test "$connect_roles" = DEVELOPER,TECHNICAL_LEAD
+          test "$provision_writer_scoped" = t
+          admin_functions_only="$(docker compose exec -T postgres psql -U postgres -d livingdocs -At -v ON_ERROR_STOP=1 <<'SQL'
+          SELECT has_function_privilege('ld_s01_app','identity.platform_overview(bigint)','EXECUTE')
+            AND NOT has_any_column_privilege('ld_s01_app','identity.identities','UPDATE')
+            AND NOT has_any_column_privilege('ld_s01_app','identity.tenants','UPDATE')
+            AND NOT has_any_column_privilege('ld_s01_app','identity.platform_role_assignments','INSERT')
+            AND NOT has_table_privilege('ld_s01_app','identity.platform_authorization_audit','SELECT');
+          SQL
+          )"
+          test "$admin_functions_only" = t
+
+      # 7. Một lượt Newman kiểm tra Login, JWT/JWKS, Gateway và Redis rate limit.
+      # Chỉ in báo cáo CLI; không lưu access token hoặc response thành artifact.
+      - name: Run LIV-137 HTTP security collection
+        run: |
+          npx --yes newman@6.2.3 run tests/postman/liv137-login.postman_collection.json \
+            --env-var baseUrl=http://127.0.0.1:8081 \
+            --env-var gatewayUrl=http://127.0.0.1:8080 \
+            --reporters cli
+
+      - name: Run LIV-187 PR-B browser session HTTP collection
+        run: |
+          set -euo pipefail
+          private_env="$(python3 tests/postman/setup-liv187-session-env.py --ci)"
+          test -f "$private_env"
+          npx --yes newman@6.2.3 run tests/postman/liv187-session-lifecycle.postman_collection.json \
+            --environment "$private_env" --reporters cli
+
+      - name: Run LIV-138 API-038 and Gateway HTTP collection
+        run: |
+          set -euo pipefail
+          report="$(mktemp "${RUNNER_TEMP}/liv138-newman.XXXXXX.json")"
+          trap 'rm -f "$report"' EXIT
+          npx --yes newman@6.2.3 run tests/postman/liv138-access-context.postman_collection.json \
+            --env-var baseUrl=http://127.0.0.1:8081 \
+            --env-var gatewayUrl=http://127.0.0.1:8080 \
+            --env-var runProvisioned=false \
+            --env-var runGateway=true \
+            --env-var runRevoked=false \
+            --env-var runExpired=false \
+            --reporters cli,json \
+            --reporter-json-export "$report"
+          node - "$report" <<'JS'
+          const fs = require('fs');
+          const { stats } = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')).run;
+          if (stats.requests.total !== 9 || stats.requests.failed !== 0 ||
+              stats.assertions.total !== 9 || stats.assertions.failed !== 0) {
+            console.error('Expected 9 real HTTP requests and 9 passing assertions');
+            process.exit(1);
+          }
+          console.log('PASS: LIV-138 baseline + Gateway, 9 requests and 9 assertions');
+          JS
+
+      - name: Run LIV-162 Grant route fail-closed collection
+        run: |
+          npx --yes newman@6.2.3 run tests/postman/liv162-grant-route-smoke.postman_collection.json \
+            --env-var gatewayUrl=http://127.0.0.1:8080 --reporters cli
+
+      - name: Run LIV-163 Administration route fail-closed collection
+        run: |
+          npx --yes newman@6.2.3 run tests/postman/liv163-onboarding-admin.postman_collection.json \
+            --folder "Route smoke" \
+            --env-var gatewayUrl=http://127.0.0.1:8080 --reporters cli
+
+      - name: Run LIV-190 Tenant Provisioning Request collection
+        run: |
+          set -euo pipefail
+          private_env="$(python3 tests/postman/setup-flow1-platform-requests-env.py)"
+          npx --yes newman@6.2.3 run tests/postman/flow1-platform-requests.postman_collection.json \
+            --environment "$private_env" --bail --reporters cli
+
+      - name: Run Platform provisioning and administration collections
+        run: |
+          set -euo pipefail
+          private_env="$(python3 tests/postman/setup-flow1-platform-provisioning-decisions-env.py --ci)"
+          docker_dir="$GITHUB_WORKSPACE/infrastructure/docker"
+          bootstrap_login=ld_bootstrap_liv191
+          cleanup() {
+            rm -f "$private_env"
+            if [ -n "${liv192_env:-}" ]; then rm -f "$liv192_env"; fi
+            if [ -n "${liv194_env:-}" ]; then rm -f "$liv194_env"; fi
+            docker compose --project-directory "$docker_dir" exec -T postgres psql \
+              -U postgres -d livingdocs -v bootstrap_login="$bootstrap_login" \
+              < "$docker_dir/bootstrap-disable.sql"
+          }
+          admin_id="$(node -e 'const fs = require("node:fs"); const vars = JSON.parse(fs.readFileSync(process.argv[1])).values; process.stdout.write(vars.find(v => v.key === "adminIdentityId").value);' "$private_env")"
+          docker compose --project-directory "$docker_dir" exec -T postgres psql \
+            -U postgres -d livingdocs -v bootstrap_login="$bootstrap_login" \
+            < "$docker_dir/bootstrap-login.sql"
+          trap cleanup EXIT
+          docker compose --project-directory "$docker_dir" exec -T postgres psql \
+            -U "$bootstrap_login" -d livingdocs -v initial_identity="$admin_id" \
+            -v reason='LIV-191 isolated CI fixture bootstrap' < "$docker_dir/bootstrap-platform-admin.sql"
+          npx --yes newman@6.2.3 run tests/postman/flow1-platform-provisioning-decisions.postman_collection.json \
+            --environment "$private_env" --bail --reporters cli
+          liv192_env="$(python3 tests/postman/setup-flow1-platform-provision-tenant-env.py --admin-environment "$private_env")"
+          npx --yes newman@6.2.3 run tests/postman/flow1-platform-provision-tenant.postman_collection.json \
+            --environment "$liv192_env" --bail --reporters cli
+          liv194_env="$(python3 tests/postman/setup-flow1-platform-administration-env.py --admin-environment "$private_env")"
+          npx --yes newman@6.2.3 run tests/postman/flow1-platform-administration.postman_collection.json \
+            --environment "$liv194_env" --bail --reporters cli
+
+      # 8. In trạng thái container để hỗ trợ chẩn đoán, không in key/pepper.
+      - name: Show container status
+        if: always()
+        working-directory: infrastructure/docker
+        run: if [ -f .env ]; then docker compose --profile services --profile gateway ps; fi
+
+      # Dọn container và volume chỉ thuộc runner CI tạm thời.
+      - name: Stop isolated CI containers
+        if: always()
+        working-directory: infrastructure/docker
+        run: |
+          if [ -f .env ]; then docker compose --profile services --profile gateway down -v; fi
+          if [ -n "${AUTH_CI_POSTGRES_VOLUME:-}" ] && docker volume inspect "$AUTH_CI_POSTGRES_VOLUME" >/dev/null 2>&1; then
+            docker volume rm "$AUTH_CI_POSTGRES_VOLUME"
+          fi

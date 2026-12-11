@@ -1,0 +1,2205 @@
+{
+  "info": {
+    "_postman_id": "b79841d6-liv1-8000-a124-000000000125",
+    "name": "LIV-180 API-124 & API-125 Phê duyệt cuối của Manager & Lịch sử phê duyệt (Bộ đầy đủ)",
+    "description": "Bộ kiểm thử Postman/Newman đầy đủ cho LIV-180 (S04 API-124 Manager Final Approval & API-125 Approval History) qua API Gateway. Chạy `python scripts/run_liv180_postman.py` (hoặc thêm `--newman`) để tự dựng stack thật cô lập (S01/S02/S04/Gateway/PostgreSQL/Redis) và tạo file `backend/document-governance-service/target/liv180-postman/PRIVATE.postman_environment.json`, sau đó import environment đó vào Postman rồi bấm Run Collection để chạy tuần tự 00 → 07. Bao phủ: đăng nhập S01, API-122/123 ngữ cảnh & ETag, cả 4 quyết định D1 (FINAL_APPROVE, RETURN_TO_STAFF, RETURN_TO_DEVELOPER, REJECT), luồng đa vòng với API-120 Staff PASS, chống tự phê duyệt (403 SELF_APPROVAL_FORBIDDEN), ủy quyền tươi (403/503), D3 repo-free fail-closed (503), D2 S02 stale SHA (409), If-Match (428/400/412), Idempotency replay (200) & conflict (409), lỗi HTTP transport (406/415) và API-125 phân trang/DOCUMENT_SCOPE/BVA.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!pm.environment.get('runNonce')) {",
+          "  pm.environment.set('runNonce', Date.now().toString(36) + '-' + Math.floor(Math.random() * 100000));",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "00 Đăng nhập S01 qua API Gateway",
+      "description": "Đăng nhập các tài khoản S01 thật từ environment và tự lưu JWT token cho các bước sau.",
+      "item": [
+        {
+          "name": "00.1 Đăng nhập Manager hợp lệ (managerToken)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/auth/login",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "liv180-login-manager" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{managerEmail}}\",\"password\":\"{{managerPassword}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 S01 cấp JWT cho Manager hợp lệ', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const token = pm.response.json().data.accessToken;",
+                  "  pm.expect(token.split('.')).to.have.length(3);",
+                  "  pm.environment.set('managerToken', token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.2 Đăng nhập Staff Reviewer (staffToken)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/auth/login",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "liv180-login-staff" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{staffEmail}}\",\"password\":\"{{staffPassword}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 S01 cấp JWT cho Staff Reviewer', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const token = pm.response.json().data.accessToken;",
+                  "  pm.expect(token.split('.')).to.have.length(3);",
+                  "  pm.environment.set('staffToken', token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.3 Đăng nhập Manager là tác giả/người sửa (selfAuthorManagerToken)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/auth/login",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "liv180-login-self-mgr" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{selfAuthorManagerEmail}}\",\"password\":\"{{selfAuthorManagerPassword}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 S01 cấp JWT cho Manager tự tạo/sửa tài liệu', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.environment.set('selfAuthorManagerToken', pm.response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.4 Đăng nhập Developer có quyền đọc (developerReaderToken)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/auth/login",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "liv180-login-dev" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{developerReaderEmail}}\",\"password\":\"{{developerReaderPassword}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 S01 cấp JWT cho Developer có quyền đọc', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.environment.set('developerReaderToken', pm.response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.5 Đăng nhập Manager khác Tenant (crossTenantToken)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/auth/login",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "liv180-login-xtenant" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{crossTenantEmail}}\",\"password\":\"{{crossTenantPassword}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 S01 cấp JWT cho Manager khác Tenant', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.environment.set('crossTenantToken', pm.response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.6 Đăng nhập User không có quyền đọc (noReadPermToken)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/auth/login",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "liv180-login-noread" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{noReadPermEmail}}\",\"password\":\"{{noReadPermPassword}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 S01 cấp JWT cho User không có quyền đọc', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.environment.set('noReadPermToken', pm.response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 Đọc dữ liệu nền (API-122, API-123 & API-125 ban đầu)",
+      "item": [
+        {
+          "name": "01.1 API-122 Hàng đợi phê duyệt Manager có chứa versionId",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/approval-queue?page=0&size=100",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-queue-1" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 APPROVAL_QUEUE_LOADED và versionId đang nằm trong hàng đợi', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('APPROVAL_QUEUE_LOADED');",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                  "  const ids = body.data.items.map(i => i.versionId);",
+                  "  pm.expect(ids).to.include(pm.environment.get('versionId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.2 API-123 Lấy ngữ cảnh phê duyệt (Lưu ETag hiện tại)",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-context",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-ctx-1" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 APPROVAL_CONTEXT_LOADED awaitingManagerDecision=true kèm ETag', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('APPROVAL_CONTEXT_LOADED');",
+                  "  pm.expect(body.data.awaitingManagerDecision).to.eql(true);",
+                  "  pm.expect(body.data.version.state).to.eql('IN_REVIEW');",
+                  "  pm.expect(body.data.version.reviewStage).to.eql('MANAGER_APPROVAL');",
+                  "  const etag = pm.response.headers.get('ETag');",
+                  "  pm.expect(etag).to.be.a('string').and.not.empty;",
+                  "  pm.environment.set('currentEtag', etag);",
+                  "  pm.environment.set('initialRevision', String(body.data.version.revision));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.3 API-125 Lịch sử phê duyệt ban đầu (no-store, không có ETag)",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-history?page=0&size=20",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{developerReaderToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-init" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 APPROVAL_HISTORY_LOADED, Cache-Control no-store, không có ETag', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('APPROVAL_HISTORY_LOADED');",
+                  "  pm.expect(body.message).to.eql('Approval history loaded');",
+                  "  pm.expect(body.data.versionId).to.eql(pm.environment.get('versionId'));",
+                  "  pm.expect(body.data.currentState).to.eql('IN_REVIEW');",
+                  "  pm.expect(body.data.currentReviewStage).to.eql('MANAGER_APPROVAL');",
+                  "  pm.expect(body.data.items).to.be.an('array');",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                  "  pm.expect(pm.response.headers.has('ETag')).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 API-124 Kiểm thử Bảo mật & Phân quyền (Negative)",
+      "item": [
+        {
+          "name": "02.1 Thiếu Bearer Token qua Gateway -> 401",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-401-missing" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-401-missing" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Từ chối request chưa xác thực', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.2 Gọi thẳng S04 thiếu Bearer Token -> 401 UNAUTHENTICATED + WWW-Authenticate",
+          "request": {
+            "method": "POST",
+            "url": "{{directS04Url}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-401-direct" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-401-direct" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 UNAUTHENTICATED Problem + header WWW-Authenticate Bearer', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.headers.get('WWW-Authenticate')).to.include('Bearer');",
+                  "  pm.expect(pm.response.json().code).to.eql('UNAUTHENTICATED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.3 JWT bị sửa chữ ký -> 401",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}tampered" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-401-tamper" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-401-tamper" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Từ chối JWT giả mạo/sai chữ ký', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.4 Staff (không phải Manager) gọi duyệt -> 403 APPROVAL_FORBIDDEN",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{staffToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-403-staff" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-403-staff" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 APPROVAL_FORBIDDEN khi thiếu quyền MANAGER', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().code).to.eql('APPROVAL_FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.5 Manager khác Tenant (chặn bởi RLS) -> 404 DOCUMENT_VERSION_NOT_FOUND",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{crossTenantToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-404-xtenant" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-404-xtenant" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 DOCUMENT_VERSION_NOT_FOUND cho request khác Tenant', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql('DOCUMENT_VERSION_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.6 Version không tồn tại -> 404 DOCUMENT_VERSION_NOT_FOUND",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{absentVersionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "\"{{absentVersionId}}:revision-0\"" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-404-absent" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-404-absent" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 DOCUMENT_VERSION_NOT_FOUND khi version không tồn tại', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql('DOCUMENT_VERSION_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.7 Tự phê duyệt (Creator/Initiator/Editor) -> 403 SELF_APPROVAL_FORBIDDEN",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{selfAuthorManagerToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-403-self" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-403-self" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 SELF_APPROVAL_FORBIDDEN chặn Manager tự duyệt bài mình', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().code).to.eql('SELF_APPROVAL_FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.8 D3 Tài liệu không gắn Repository -> 503 AUTHORIZATION_UNAVAILABLE (Fail-Closed)",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{repoFreeVersionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "\"{{repoFreeVersionId}}:revision-0\"" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-503-d3" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-503-d3" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('503 AUTHORIZATION_UNAVAILABLE đúng quy tắc D3 fail-closed', () => {",
+                  "  pm.response.to.have.status(503);",
+                  "  pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_UNAVAILABLE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.9 Manager cùng Tenant nhưng khác Workspace -> 403 APPROVAL_FORBIDDEN",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{otherWorkspaceVersionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "\"{{otherWorkspaceVersionId}}:revision-0\"" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-403-ws" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-403-ws" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 APPROVAL_FORBIDDEN khi ngoài phạm vi workspace được cấp', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().code).to.eql('APPROVAL_FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.10 Manager cùng Workspace nhưng khác Repository -> 403 APPROVAL_FORBIDDEN",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{otherRepoVersionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "\"{{otherRepoVersionId}}:revision-0\"" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-403-repo" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-403-repo" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 APPROVAL_FORBIDDEN khi ngoài phạm vi repository được cấp', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().code).to.eql('APPROVAL_FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.11 Tự phê duyệt do từng Minor Edit (không phải Creator) -> 403 SELF_APPROVAL_FORBIDDEN",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{minorEditSelfVersionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{selfAuthorManagerToken}}" },
+              { "key": "If-Match", "value": "\"{{minorEditSelfVersionId}}:revision-0\"" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-403-minor-edit" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-403-minor-edit" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 SELF_APPROVAL_FORBIDDEN chặn người từng thực hiện Staff minor edit', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().code).to.eql('SELF_APPROVAL_FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 API-124 Kiểm thử If-Match, Validation & Transport (Negative)",
+      "item": [
+        {
+          "name": "03.1 Thiếu header If-Match -> 428 PRECONDITION_REQUIRED",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-428" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-428" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('428 PRECONDITION_REQUIRED khi thiếu If-Match', () => {",
+                  "  pm.response.to.have.status(428);",
+                  "  pm.expect(pm.response.json().code).to.eql('PRECONDITION_REQUIRED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.2 If-Match dạng Weak/Sai định dạng -> 400 INVALID_IF_MATCH",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "W/\"{{versionId}}:revision-0\"" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-weak-etag" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-weak-etag" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_IF_MATCH khi gửi weak ETag W/', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_IF_MATCH');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.3 If-Match sai số Revision -> 412 REVISION_CONFLICT",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "\"{{versionId}}:revision-99999\"" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-412" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-412" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('412 REVISION_CONFLICT khi revision không khớp DB', () => {",
+                  "  pm.response.to.have.status(412);",
+                  "  pm.expect(pm.response.json().code).to.eql('REVISION_CONFLICT');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.4 Idempotency-Key không hợp lệ (có khoảng trắng) -> 400 INVALID_REQUEST",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "bad key with spaces" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-idem-key" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST khi Idempotency-Key chứa ký tự không hợp lệ', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.5 Lý do toàn khoảng trắng khi RETURN_TO_STAFF -> 422 RETURN_REASON_REQUIRED",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-reason-rts" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-reason-rts" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"RETURN_TO_STAFF\",\"reason\":\"   \"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 RETURN_REASON_REQUIRED cho RETURN_TO_STAFF thiếu lý do', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().code).to.eql('RETURN_REASON_REQUIRED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.6 Thiếu lý do khi RETURN_TO_DEVELOPER -> 422 RETURN_REASON_REQUIRED",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-reason-rtd" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-reason-rtd" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"RETURN_TO_DEVELOPER\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 RETURN_REASON_REQUIRED cho RETURN_TO_DEVELOPER thiếu lý do', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().code).to.eql('RETURN_REASON_REQUIRED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.7 Thiếu lý do khi REJECT -> 422 RETURN_REASON_REQUIRED",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-reason-rej" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-reason-rej" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"REJECT\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 RETURN_REASON_REQUIRED cho REJECT thiếu lý do', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().code).to.eql('RETURN_REASON_REQUIRED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.8 evidenceRefs không thuộc phiên bản hiện tại -> 422 REVIEW_EVIDENCE_INVALID",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-ev-invalid" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-ev-invalid" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\",\"evidenceRefs\":[\"{{foreignEvidenceId}}\"]}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 REVIEW_EVIDENCE_INVALID khi evidence thuộc version khác', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().code).to.eql('REVIEW_EVIDENCE_INVALID');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.9 Trùng lặp phần tử trong evidenceRefs -> 422 DUPLICATE_EVIDENCE",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-ev-dup" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-ev-dup" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\",\"evidenceRefs\":[\"{{evidenceId}}\",\"{{evidenceId}}\"]}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 DUPLICATE_EVIDENCE khi trùng evidenceRefs', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().code).to.eql('DUPLICATE_EVIDENCE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.10 Field JSON lạ & enum không thuộc D1 -> 400 INVALID_REQUEST",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-unknown-prop" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-unknown-prop" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"RETURN_STAFF\",\"unexpected\":true}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST khi có field lạ hoặc enum sai chuẩn D1', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.11 Sai trạng thái (đang ở STAFF_REVIEW) -> 409 STATE_TRANSITION_FORBIDDEN",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{wrongStateVersionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "\"{{wrongStateVersionId}}:revision-0\"" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-wrong-state" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-wrong-state" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 STATE_TRANSITION_FORBIDDEN khi chưa tới MANAGER_APPROVAL', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('STATE_TRANSITION_FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.12 Source SHA bị lệch (S02 báo STALE_SHA) -> 409 SOURCE_CHANGED_REVALIDATION_REQUIRED",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{staleSourceVersionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "\"{{staleSourceVersionId}}:revision-0\"" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-stale-sha" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-stale-sha" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 SOURCE_CHANGED_REVALIDATION_REQUIRED khi source thay đổi', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('SOURCE_CHANGED_REVALIDATION_REQUIRED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.13 Header Accept không hỗ trợ (application/xml) -> 406 NOT_ACCEPTABLE",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/xml" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-406" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-406" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('406 NOT_ACCEPTABLE khi client yêu cầu XML', () => pm.response.to.have.status(406));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.14 Content-Type không hỗ trợ (text/plain) -> 415 UNSUPPORTED_MEDIA_TYPE",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "text/plain" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-415" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-415" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('415 UNSUPPORTED_MEDIA_TYPE khi gửi text/plain', () => {",
+                  "  pm.response.to.have.status(415);",
+                  "  pm.expect(pm.response.json().code).to.eql('UNSUPPORTED_MEDIA_TYPE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.15 Version gắn Repo nhưng thiếu source_sha -> 422 SOURCE_EVIDENCE_INSUFFICIENT",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{missingShaVersionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "\"{{missingShaVersionId}}:revision-0\"" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-422-sha" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-422-sha" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"decision\":\"FINAL_APPROVE\"}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 SOURCE_EVIDENCE_INSUFFICIENT khi version có repo nhưng thiếu source_sha', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().code).to.eql('SOURCE_EVIDENCE_INSUFFICIENT');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.16 Vượt giới hạn >100 evidenceRefs (101 phần tử) -> 422 EVIDENCE_LIMIT_EXCEEDED",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-neg-422-ev-limit" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-422-ev-limit" }
+            ],
+            "body": { "mode": "raw", "raw": "{{tooManyEvidenceBody}}" }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const refs = [];",
+                  "for (let i = 1; i <= 101; i++) {",
+                  "  refs.push('00000000-0000-4000-8000-' + String(i).padStart(12, '0'));",
+                  "}",
+                  "pm.variables.set('tooManyEvidenceBody', JSON.stringify({ decision: 'FINAL_APPROVE', evidenceRefs: refs }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 EVIDENCE_LIMIT_EXCEEDED khi vượt quá 100 evidenceRefs', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().code).to.eql('EVIDENCE_LIMIT_EXCEEDED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.17 Gọi thẳng S04 sai HTTP method (GET vào /manager-decisions) -> 405 METHOD_NOT_ALLOWED",
+          "request": {
+            "method": "GET",
+            "url": "{{directS04Url}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-neg-405-post" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('405 METHOD_NOT_ALLOWED kèm Allow header khi gọi GET vào endpoint POST', () => {",
+                  "  pm.response.to.have.status(405);",
+                  "  pm.expect(pm.response.headers.get('Allow')).to.be.a('string').and.not.empty;",
+                  "  pm.expect(pm.response.json().code).to.eql('METHOD_NOT_ALLOWED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 API-124 Luồng đa vòng & Idempotency",
+      "item": [
+        {
+          "name": "04.1 Vòng 1: API-124 RETURN_TO_STAFF -> 200 IN_REVIEW / STAFF_REVIEW",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{currentEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-round1-rts" },
+              { "key": "X-Correlation-ID", "value": "liv180-round1-rts" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"RETURN_TO_STAFF\",\"reason\":\"Verify section 2 citations before approval\",\"evidenceRefs\":[\"{{evidenceId}}\"]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 MANAGER_DECISION_RECORDED chuyển về IN_REVIEW / STAFF_REVIEW', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('MANAGER_DECISION_RECORDED');",
+                  "  pm.expect(body.data.state).to.eql('IN_REVIEW');",
+                  "  pm.expect(body.data.reviewStage).to.eql('STAFF_REVIEW');",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                  "  const etag = pm.response.headers.get('ETag');",
+                  "  pm.expect(etag).to.be.a('string').and.not.empty;",
+                  "  pm.environment.set('round1OriginalEtag', pm.environment.get('currentEtag'));",
+                  "  pm.environment.set('round1ResultEtag', etag);",
+                  "  pm.environment.set('round1Body', pm.response.text());",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.2 API-122 Hàng đợi Manager tự loại bỏ version vừa trả về Staff",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/approval-queue?page=0&size=100",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-queue-after-rts" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 Version vừa trả về không còn trong hàng đợi phê duyệt Manager', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const ids = pm.response.json().data.items.map(i => i.versionId);",
+                  "  pm.expect(ids).to.not.include(pm.environment.get('versionId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.3 API-120 Staff PASS đưa version quay lại MANAGER_APPROVAL",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{staffToken}}" },
+              { "key": "If-Match", "value": "{{round1ResultEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-staff-pass" },
+              { "key": "X-Correlation-ID", "value": "liv180-staff-pass" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"PASS\",\"evidenceRefs\":[\"{{evidenceId}}\"]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 STAFF_REVIEW_RECORDED chuyển lại IN_REVIEW / MANAGER_APPROVAL', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.state).to.eql('IN_REVIEW');",
+                  "  pm.expect(body.data.reviewStage).to.eql('MANAGER_APPROVAL');",
+                  "  pm.environment.set('afterStaffPassEtag', pm.response.headers.get('ETag'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.4 Replay đúng Idempotency-Key của Vòng 1 sau khi state đã đổi -> 200 Snapshot gốc",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{round1OriginalEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-round1-rts" },
+              { "key": "X-Correlation-ID", "value": "liv180-replay-round1" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"RETURN_TO_STAFF\",\"reason\":\"Verify section 2 citations before approval\",\"evidenceRefs\":[\"{{evidenceId}}\"]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 Replay trả nguyên body và ETag Vòng 1 kể cả sau khi Staff đã PASS', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.text()).to.eql(pm.environment.get('round1Body'));",
+                  "  pm.expect(pm.response.headers.get('ETag')).to.eql(pm.environment.get('round1ResultEtag'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.5 Vòng 2: API-124 FINAL_APPROVE -> 200 APPROVED",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{afterStaffPassEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-round2-approve" },
+              { "key": "X-Correlation-ID", "value": "liv180-round2-approve" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"FINAL_APPROVE\",\"reason\":\"Verified against authoritative source\",\"evidenceRefs\":[\"{{evidenceId}}\"]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 MANAGER_DECISION_RECORDED chuyển sang APPROVED kèm ETag mới', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('MANAGER_DECISION_RECORDED');",
+                  "  pm.expect(body.data.state).to.eql('APPROVED');",
+                  "  pm.expect(body.data.reviewStage).to.eql(null);",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                  "  const etag = pm.response.headers.get('ETag');",
+                  "  pm.expect(etag).to.be.a('string').and.not.eql(pm.environment.get('afterStaffPassEtag'));",
+                  "  pm.environment.set('finalApproveEtag', etag);",
+                  "  pm.environment.set('finalApproveBody', pm.response.text());",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.6 Replay đúng Idempotency-Key của Vòng 2 FINAL_APPROVE -> 200",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{afterStaffPassEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-round2-approve" },
+              { "key": "X-Correlation-ID", "value": "liv180-replay-round2" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"FINAL_APPROVE\",\"reason\":\"Verified against authoritative source\",\"evidenceRefs\":[\"{{evidenceId}}\"]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 Replay khớp nguyên vẹn snapshot và ETag Vòng 2', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.text()).to.eql(pm.environment.get('finalApproveBody'));",
+                  "  pm.expect(pm.response.headers.get('ETag')).to.eql(pm.environment.get('finalApproveEtag'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.7 Xung đột Idempotency (trùng Key nhưng đổi Payload) -> 409 IDEMPOTENCY_CONFLICT",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{afterStaffPassEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-round2-approve" },
+              { "key": "X-Correlation-ID", "value": "liv180-idem-conflict-payload" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"REJECT\",\"reason\":\"Changed payload\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 IDEMPOTENCY_CONFLICT khi đổi payload trên cùng Idempotency-Key', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_CONFLICT');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.8 Xung đột Idempotency (trùng Key nhưng đổi If-Match) -> 409 IDEMPOTENCY_CONFLICT",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{finalApproveEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-round2-approve" },
+              { "key": "X-Correlation-ID", "value": "liv180-idem-conflict-rev" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"FINAL_APPROVE\",\"reason\":\"Verified against authoritative source\",\"evidenceRefs\":[\"{{evidenceId}}\"]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 IDEMPOTENCY_CONFLICT khi đổi revision If-Match trên cùng Idempotency-Key', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_CONFLICT');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.9 API-123 Ngữ cảnh phản ánh APPROVED (awaitingManagerDecision=false)",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-context",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-ctx-approved" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 API-123 phản ánh trạng thái APPROVED và đủ 2 quyết định phê duyệt', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json().data;",
+                  "  pm.expect(data.version.state).to.eql('APPROVED');",
+                  "  pm.expect(data.awaitingManagerDecision).to.eql(false);",
+                  "  pm.expect(data.approvalDecisions.length).to.be.at.least(2);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 API-124 Trả về Developer & Từ chối hẳn (Fixture riêng)",
+      "item": [
+        {
+          "name": "05.1 API-123 Lấy ETag cho returnDevVersionId",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{returnDevVersionId}}/approval-context",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-ctx-rtd" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 Lấy được ETag cho returnDevVersionId', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.environment.set('returnDevEtag', pm.response.headers.get('ETag'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.2 API-124 RETURN_TO_DEVELOPER -> 200 DRAFT",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{returnDevVersionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{returnDevEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-rtd" },
+              { "key": "X-Correlation-ID", "value": "liv180-rtd" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"RETURN_TO_DEVELOPER\",\"reason\":\"Re-author architecture section\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 RETURN_TO_DEVELOPER chuyển về DRAFT / reviewStage=null', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.state).to.eql('DRAFT');",
+                  "  pm.expect(d.reviewStage).to.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.3 API-123 Lấy ETag cho rejectVersionId",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{rejectVersionId}}/approval-context",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-ctx-rej" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 Lấy được ETag cho rejectVersionId', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.environment.set('rejectEtag', pm.response.headers.get('ETag'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.4 API-124 REJECT -> 200 REJECTED",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{rejectVersionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "{{rejectEtag}}" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-rej" },
+              { "key": "X-Correlation-ID", "value": "liv180-rej" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"REJECT\",\"reason\":\"Superseded by newer baseline\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 REJECT chuyển sang trạng thái kết thúc REJECTED / reviewStage=null', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.state).to.eql('REJECTED');",
+                  "  pm.expect(d.reviewStage).to.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.5 D2: RETURN_TO_STAFF vẫn thành công kể cả khi Source bị STALE_SHA -> 200",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{staleSourceVersionId}}/manager-decisions",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "If-Match", "value": "\"{{staleSourceVersionId}}:revision-0\"" },
+              { "key": "Idempotency-Key", "value": "liv180-{{runNonce}}-d2-stale-rts" },
+              { "key": "X-Correlation-ID", "value": "liv180-d2-stale-rts" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"RETURN_TO_STAFF\",\"reason\":\"Return to Staff even though source SHA drifted (D2)\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 D2 bỏ qua kiểm tra S02 với RETURN_TO_STAFF khi source SHA lệch', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('MANAGER_DECISION_RECORDED');",
+                  "  pm.expect(body.data.state).to.eql('IN_REVIEW');",
+                  "  pm.expect(body.data.reviewStage).to.eql('STAFF_REVIEW');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 API-125 Lịch sử phê duyệt (Positive, Phân trang & DOCUMENT_SCOPE)",
+      "item": [
+        {
+          "name": "06.1 Developer có DOCUMENT_SCOPE xem toàn bộ lịch sử -> 200 thứ tự vòng tăng dần",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-history",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{developerReaderToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-full" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 Developer có DOCUMENT_READ+WORKSPACE_VIEW đọc được lịch sử tăng dần theo vòng', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                  "  pm.expect(pm.response.headers.has('ETag')).to.eql(false);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.currentState).to.eql('APPROVED');",
+                  "  pm.expect(d.currentReviewStage).to.eql(null);",
+                  "  pm.expect(d.items.length).to.be.at.least(2);",
+                  "  const rounds = d.items.map(i => i.roundNo);",
+                  "  pm.expect(rounds).to.eql([...rounds].sort((a, b) => a - b));",
+                  "  pm.expect(d.items[d.items.length - 1].decision).to.eql('FINAL_APPROVE');",
+                  "  pm.expect(d.items[d.items.length - 1].resultingState).to.eql('APPROVED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.2 Phân trang tất định Trang 0 Cỡ 1",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-history?page=0&size=1",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-p0" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 page=0 size=1 trả về phần tử đầu tiên', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.page).to.eql(0);",
+                  "  pm.expect(d.size).to.eql(1);",
+                  "  pm.expect(d.items).to.have.length(1);",
+                  "  pm.expect(d.totalPages).to.eql(d.totalElements);",
+                  "  pm.environment.set('histItem0Id', d.items[0].approvalDecisionId);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.3 Phân trang tất định Trang 1 Cỡ 1 (Không trùng lặp)",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-history?page=1&size=1",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-p1" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 page=1 size=1 trả về phần tử thứ hai không trùng trang 0', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.page).to.eql(1);",
+                  "  pm.expect(d.items).to.have.length(1);",
+                  "  pm.expect(d.items[0].approvalDecisionId).to.not.eql(pm.environment.get('histItem0Id'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.4 Vượt quá tổng số trang -> 200 Danh sách rỗng",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-history?page=99&size=1",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-past" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 Trang vượt tổng số trả items rỗng kèm metadata chính xác', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.items).to.eql([]);",
+                  "  pm.expect(d.totalElements).to.be.at.least(2);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06.5 D4: Đọc lịch sử tài liệu không gắn Repo trong cùng Workspace -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{repoFreeVersionId}}/approval-history",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{developerReaderToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-repofree" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 Developer đọc được lịch sử tài liệu repo-free thuộc đúng Workspace (D4)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                  "  pm.expect(pm.response.headers.has('ETag')).to.eql(false);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('APPROVAL_HISTORY_LOADED');",
+                  "  pm.expect(body.data.items).to.eql([]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 API-125 Kiểm thử Bảo mật, BVA & Lỗi (Negative)",
+      "item": [
+        {
+          "name": "07.1 Gọi thẳng S04 thiếu token -> 401 UNAUTHENTICATED",
+          "request": {
+            "method": "GET",
+            "url": "{{directS04Url}}/api/v1/document-versions/{{versionId}}/approval-history",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-401" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 UNAUTHENTICATED khi gọi trực tiếp không token', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.headers.get('WWW-Authenticate')).to.include('Bearer');",
+                  "  pm.expect(pm.response.json().code).to.eql('UNAUTHENTICATED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07.2 Thiếu quyền DOCUMENT_READ/WORKSPACE_VIEW -> 403 REVIEW_FORBIDDEN",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-history",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{noReadPermToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-403" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 REVIEW_FORBIDDEN và detail không rò rỉ từ khóa nội bộ staff', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('REVIEW_FORBIDDEN');",
+                  "  pm.expect(body.detail.toLowerCase()).to.not.include('staff');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07.3 Khác Tenant (chặn bởi RLS) -> 404 DOCUMENT_VERSION_NOT_FOUND",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-history",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{crossTenantToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-404-xt" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 DOCUMENT_VERSION_NOT_FOUND cho request khác Tenant', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql('DOCUMENT_VERSION_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07.4 Version không tồn tại -> 404 DOCUMENT_VERSION_NOT_FOUND",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{absentVersionId}}/approval-history",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-404-absent" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 DOCUMENT_VERSION_NOT_FOUND khi version không tồn tại', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql('DOCUMENT_VERSION_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07.5 Biên giá trị Query page=-1 -> 400 INVALID_REQUEST",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-history?page=-1",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-bva-page" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST khi page âm', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07.6 Biên giá trị Query size=101 (vượt max) -> 400 INVALID_REQUEST",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-history?size=101",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-bva-size" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST khi size vượt quá giới hạn tối đa', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07.7 Tham số Query lạ (?foo=bar) -> 400 INVALID_REQUEST",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-history?foo=bar",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-bva-unknown" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST khi truyền query parameter không được hỗ trợ', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07.8 Path versionId không đúng định dạng UUID -> 400 INVALID_REQUEST",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/not-a-uuid/approval-history",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-bad-uuid" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST khi versionId không phải UUID hợp lệ', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07.9 Gọi thẳng S04 Accept không hỗ trợ (application/xml) -> 406 NOT_ACCEPTABLE",
+          "request": {
+            "method": "GET",
+            "url": "{{directS04Url}}/api/v1/document-versions/{{versionId}}/approval-history",
+            "header": [
+              { "key": "Accept", "value": "application/xml" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-406" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('406 NOT_ACCEPTABLE khi client yêu cầu XML', () => {",
+                  "  pm.response.to.have.status(406);",
+                  "  pm.expect(pm.response.json().code).to.eql('NOT_ACCEPTABLE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07.10 Cùng Tenant nhưng khác Workspace (chống enumeration) -> 404 DOCUMENT_VERSION_NOT_FOUND",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{otherWorkspaceVersionId}}/approval-history",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-404-ws" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 DOCUMENT_VERSION_NOT_FOUND khi version thuộc Workspace khác không lộ tồn tại', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql('DOCUMENT_VERSION_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07.11 Cùng Workspace nhưng khác Repository (chống enumeration) -> 404 DOCUMENT_VERSION_NOT_FOUND",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{otherRepoVersionId}}/approval-history",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-404-repo" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 DOCUMENT_VERSION_NOT_FOUND khi version thuộc Repository khác không lộ tồn tại', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql('DOCUMENT_VERSION_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07.12 Biên giá trị Query size=0 -> 400 INVALID_REQUEST",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-history?size=0",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-bva-size0" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST khi size=0', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07.13 Trùng tham số Query (?page=0&page=1) -> 400 INVALID_REQUEST",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-history?page=0&page=1",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-bva-dup" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST khi trùng query param page', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07.14 Tràn tích phân trang (?page=2147483647&size=2) -> 400 INVALID_REQUEST",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/approval-history?page=2147483647&size=2",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-bva-overflow" }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_REQUEST khi page * size vượt Integer.MAX_VALUE', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07.15 Gọi thẳng S04 sai HTTP method (POST vào /approval-history) -> 405 METHOD_NOT_ALLOWED",
+          "request": {
+            "method": "POST",
+            "url": "{{directS04Url}}/api/v1/document-versions/{{versionId}}/approval-history",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" },
+              { "key": "X-Correlation-ID", "value": "liv180-hist-405" }
+            ],
+            "body": { "mode": "raw", "raw": "{}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('405 METHOD_NOT_ALLOWED kèm Allow header khi gọi POST vào endpoint GET', () => {",
+                  "  pm.response.to.have.status(405);",
+                  "  pm.expect(pm.response.headers.get('Allow')).to.be.a('string').and.not.empty;",
+                  "  pm.expect(pm.response.json().code).to.eql('METHOD_NOT_ALLOWED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

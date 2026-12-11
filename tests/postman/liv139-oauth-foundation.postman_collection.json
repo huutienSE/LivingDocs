@@ -1,0 +1,79 @@
+{
+  "info": {
+    "name": "LIV-139 OAuth foundation HTTP checks",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Manual checks against an isolated enabled server. No real provider consent or credentials included."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://localhost:3000"
+    },
+    {
+      "key": "provider",
+      "value": "fixture"
+    }
+  ],
+  "item": [
+    {
+      "name": "Start without Origin denied",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/v1/auth/{{provider}}/start"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected denial\", () => pm.response.to.have.status(403));",
+              "pm.test(\"No token\", () => pm.expect(pm.response.text()).not.to.include(\"accessToken\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Forged callback rejected",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/v1/auth/{{provider}}/callback?state=forged&code=invalid"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected denial\", () => pm.response.to.have.status(400));",
+              "pm.test(\"No token\", () => pm.expect(pm.response.text()).not.to.include(\"accessToken\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Complete without proof denied",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/api/v1/auth/oauth/complete"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected denial\", () => pm.response.to.have.status(403));",
+              "pm.test(\"No token\", () => pm.expect(pm.response.text()).not.to.include(\"accessToken\"));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -29,24 +29,22 @@ jobs:
             db_schema: identity
             app_role: ld_s01_app
             migrator_role: ld_s01_migrator
-            expected_migrations: 2
-            expected_rls_tables: 2
 
           - name: S02 Repository
             path: backend/repository-integration-service
             db_schema: repository
             app_role: ld_s02_app
             migrator_role: ld_s02_migrator
-            expected_migrations: 1
-            expected_rls_tables: 9
+            expected_migrations: 10
+            expected_rls_tables: 13
 
           - name: S04 Document
             path: backend/document-governance-service
             db_schema: document
             app_role: ld_s04_app
             migrator_role: ld_s04_migrator
-            expected_migrations: 1
-            expected_rls_tables: 12
+            expected_migrations: 13
+            expected_rls_tables: 18
 
     services:
       postgres:
@@ -117,9 +115,34 @@ jobs:
 
       - name: Build and test with PostgreSQL and Flyway
         working-directory: ${{ matrix.path }}
-        run: ./mvnw -B -ntp clean verify
+        shell: bash
+        env:
+          S04_USE_CI_DATABASE: ${{ matrix.db_schema == 'document' }}
+          S04_TEST_ADMIN_PASSWORD: postgres
+        run: |
+          if [[ "$S04_USE_CI_DATABASE" != 'true' ]]; then
+            ./mvnw -B -ntp clean verify
+            exit
+          fi
+
+          maven_log="$RUNNER_TEMP/s04-maven.log"
+          if ./mvnw -B -ntp clean verify 2>&1 | tee "$maven_log"; then
+            exit 0
+          else
+            build_status=$?
+          fi
+
+          if ! grep -Eq '^\[(ERROR|FATAL)\].*from/to central .*HTTP Status: 429' "$maven_log"; then
+            exit "$build_status"
+          fi
+
+          echo '::warning::Maven Central returned HTTP 429. Retrying S04 verify through the Google Cloud Central mirror.'
+          ./mvnw -B -ntp -s "$GITHUB_WORKSPACE/.github/maven-central-mirror.xml" clean verify
 
       - name: Verify Flyway migrations and RLS
+        # S01 tests run Flyway against their own PostgreSQL Testcontainers.
+        # The S01/Gateway HTTP job checks the Compose database after starting S01.
+        if: matrix.db_schema != 'identity'
         env:
           PGPASSWORD: postgres
           DB_SCHEMA: ${{ matrix.db_schema }}

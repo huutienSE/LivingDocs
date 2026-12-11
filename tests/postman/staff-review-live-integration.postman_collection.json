@@ -1,0 +1,516 @@
+{
+  "info": {
+    "name": "S04 Staff APIs Real Integration - excludes Staff Decision",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "API-115/116/117/118/119/121 only. Requires a real submitted version created through API-100/105/113; run test_staff_review_live_integration.py. No SQL authority/candidate fixtures, no Staff Decision requests."
+  },
+  "item": [
+    {
+      "name": "API-115 scoped queue",
+      "request": {
+        "method": "GET",
+        "url": "{{gatewayUrl}}/api/v1/review-queue?workspaceId={{workspaceId}}&size=100",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "staff-live-newman"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('staff-live-newman'));",
+              "pm.test('Success envelope',()=>{pm.expect(b.code).to.be.a('string');pm.expect(b.message).to.be.a('string');pm.expect(b.data).to.be.an('object');});",
+              "pm.test('No cache',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+              "pm.test('Input visible in scoped Staff queue',()=>{pm.expect(b.data.items.map(x=>x.versionId)).to.include(pm.environment.get('versionId'));b.data.items.forEach(x=>{pm.expect(x.workspaceId).to.eql(pm.environment.get('workspaceId'));pm.expect(x.state).to.eql('IN_REVIEW');pm.expect(x.reviewStage).to.eql('STAFF_REVIEW');});});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "API-116 read current content and ETag",
+      "request": {
+        "method": "GET",
+        "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-context",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "staff-live-newman"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('staff-live-newman'));",
+              "pm.test('Success envelope',()=>{pm.expect(b.code).to.be.a('string');pm.expect(b.message).to.be.a('string');pm.expect(b.data).to.be.an('object');});",
+              "pm.test('No cache',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+              "const d=b.data;const text=d.content;const start=text.indexOf('sentense');pm.environment.set('editStart',start);pm.environment.set('editEnd',start+8);pm.environment.set('baseNo',d.contentRevisionNo);pm.environment.set('versionRevision',d.version.revision);pm.environment.set('sourceBinding',JSON.stringify(d.version.sourceBinding));pm.environment.set('contextEtag',pm.response.headers.get('ETag'));",
+              "pm.test('Canonical input and strong ETag',()=>{pm.expect(start).to.be.greaterThan(0);pm.expect(pm.environment.get('contextEtag')).to.include(':context-');pm.expect(d.evidence.length).to.be.greaterThan(0);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "API-117 empty comments",
+      "request": {
+        "method": "GET",
+        "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "staff-live-newman"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('staff-live-newman'));",
+              "pm.test('Success envelope',()=>{pm.expect(b.code).to.be.a('string');pm.expect(b.message).to.be.a('string');pm.expect(b.data).to.be.an('object');});",
+              "pm.test('No cache',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+              "pm.test('Initially empty',()=>{pm.expect(b.data.items).to.eql([]);pm.expect(b.data.totalElements).to.eql(0);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "API-118 persist feedback",
+      "request": {
+        "method": "POST",
+        "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "staff-live-newman"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"sectionRef\": \"historical:overview\", \"message\": \"Feedback created through the real Staff endpoint.\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201',()=>pm.response.to.have.status(201));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('staff-live-newman'));",
+              "pm.test('Success envelope',()=>{pm.expect(b.code).to.be.a('string');pm.expect(b.message).to.be.a('string');pm.expect(b.data).to.be.an('object');});",
+              "pm.test('No cache',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+              "pm.environment.set('commentId',b.data.id);pm.environment.set('commentCreatedAt',b.data.createdAt);",
+              "pm.test('Server identity and section',()=>{pm.expect(b.data.actorIdentityId).to.eql(pm.environment.get('staffIdentityId'));pm.expect(b.data.sectionRef).to.eql('historical:overview');});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "API-117 read exact feedback",
+      "request": {
+        "method": "GET",
+        "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "staff-live-newman"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('staff-live-newman'));",
+              "pm.test('Success envelope',()=>{pm.expect(b.code).to.be.a('string');pm.expect(b.message).to.be.a('string');pm.expect(b.data).to.be.an('object');});",
+              "pm.test('No cache',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+              "pm.test('Exact API-118 readback',()=>{pm.expect(b.data.totalElements).to.eql(1);const c=b.data.items[0];pm.expect(c.id).to.eql(pm.environment.get('commentId'));pm.expect(c.createdAt).to.eql(pm.environment.get('commentCreatedAt'));pm.expect(c.actorIdentityId).to.eql(pm.environment.get('staffIdentityId'));});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "API-116 comment leaves version/content unchanged",
+      "request": {
+        "method": "GET",
+        "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-context",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "staff-live-newman"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('staff-live-newman'));",
+              "pm.test('Success envelope',()=>{pm.expect(b.code).to.be.a('string');pm.expect(b.message).to.be.a('string');pm.expect(b.data).to.be.an('object');});",
+              "pm.test('No cache',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+              "pm.test('Feedback only',()=>{pm.expect(b.data.version.revision).to.eql(Number(pm.environment.get('versionRevision')));pm.expect(pm.response.headers.get('ETag')).to.eql(pm.environment.get('contextEtag'));});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "API-119 correct prose using context ETag",
+      "request": {
+        "method": "PATCH",
+        "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "staff-live-newman"
+          },
+          {
+            "key": "If-Match",
+            "value": "{{contextEtag}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"baseContentRevisionNo\": {{baseNo}}, \"corrections\": [{\"startOffset\": {{editStart}}, \"endOffset\": {{editEnd}}, \"expectedText\": \"sentense\", \"replacementText\": \"sentence\"}], \"reason\": \"Correct a single prose typo\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('staff-live-newman'));",
+              "pm.test('Success envelope',()=>{pm.expect(b.code).to.be.a('string');pm.expect(b.message).to.be.a('string');pm.expect(b.data).to.be.an('object');});",
+              "pm.test('No cache',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+              "pm.test('Version increments, state preserved',()=>{pm.expect(b.data.revision).to.eql(Number(pm.environment.get('versionRevision'))+1);pm.expect(b.data.reviewStage).to.eql('STAFF_REVIEW');pm.expect(pm.response.headers.get('ETag')).to.be.a('string');});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "API-116 read updated immutable snapshot",
+      "request": {
+        "method": "GET",
+        "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-context",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "staff-live-newman"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('staff-live-newman'));",
+              "pm.test('Success envelope',()=>{pm.expect(b.code).to.be.a('string');pm.expect(b.message).to.be.a('string');pm.expect(b.data).to.be.an('object');});",
+              "pm.test('No cache',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+              "pm.test('New content, revision, ETag and stable binding',()=>{pm.expect(b.data.content).to.include('This sentence');pm.expect(b.data.contentRevisionNo).to.eql(Number(pm.environment.get('baseNo'))+1);pm.expect(b.data.version.revision).to.eql(Number(pm.environment.get('versionRevision'))+1);pm.expect(JSON.stringify(b.data.version.sourceBinding)).to.eql(pm.environment.get('sourceBinding'));pm.expect(pm.response.headers.get('ETag')).not.to.eql(pm.environment.get('contextEtag'));});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "API-121 editor and feedback timeline",
+      "request": {
+        "method": "GET",
+        "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "staff-live-newman"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('staff-live-newman'));",
+              "pm.test('Success envelope',()=>{pm.expect(b.code).to.be.a('string');pm.expect(b.message).to.be.a('string');pm.expect(b.data).to.be.an('object');});",
+              "pm.test('No cache',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+              "pm.test('Editor traced in current workflow',()=>{pm.expect(b.data.reviewStage).to.eql('STAFF_REVIEW');pm.expect(b.data.items.some(x=>x.action==='STAFF_MINOR_EDITED'&&x.actorRef===pm.environment.get('staffIdentityId'))).to.eql(true);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "API-117 historical anchor preserved after edit",
+      "request": {
+        "method": "GET",
+        "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "staff-live-newman"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('staff-live-newman'));",
+              "pm.test('Success envelope',()=>{pm.expect(b.code).to.be.a('string');pm.expect(b.message).to.be.a('string');pm.expect(b.data).to.be.an('object');});",
+              "pm.test('No cache',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+              "pm.test('Opaque anchor unchanged',()=>{pm.expect(b.data.items[0].id).to.eql(pm.environment.get('commentId'));pm.expect(b.data.items[0].sectionRef).to.eql('historical:overview');});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "API-117 rejects invalid page budget",
+      "request": {
+        "method": "GET",
+        "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments?size=0",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "staff-live-newman"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('staff-live-newman'));",
+              "pm.test('Problem envelope',()=>{pm.expect(b.status).to.eql(400);pm.expect(b.code).to.be.a('string');pm.expect(b.correlationId).to.eql('staff-live-newman');});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "API-121 rejects invalid page budget",
+      "request": {
+        "method": "GET",
+        "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history?size=0",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "staff-live-newman"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('staff-live-newman'));",
+              "pm.test('Problem envelope',()=>{pm.expect(b.status).to.eql(400);pm.expect(b.code).to.be.a('string');pm.expect(b.correlationId).to.eql('staff-live-newman');});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "API-116 rejects extra query",
+      "request": {
+        "method": "GET",
+        "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-context?foo=bar",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "staff-live-newman"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+              "const b=pm.response.json();",
+              "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('staff-live-newman'));",
+              "pm.test('Problem envelope',()=>{pm.expect(b.status).to.eql(400);pm.expect(b.code).to.be.a('string');pm.expect(b.correlationId).to.eql('staff-live-newman');});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

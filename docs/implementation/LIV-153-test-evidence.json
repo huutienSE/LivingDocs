@@ -1,0 +1,113 @@
+{
+  "task": "LIV-153",
+  "apis": [
+    "API-048"
+  ],
+  "business": "list-repository-connections",
+  "exportedAt": "2026-12-09T15:45:40+00:00",
+  "report": "docs/implementation/LIV-153-repository-connection-list-implementation.md",
+  "baseline": {
+    "branch": "feature/LIV-153-s02-list-repository-connections",
+    "codeHeadCommit": "3d942ef47d48040882e3cfefcf0200b43feb57f0",
+    "runtimeInfrastructure": "PostgreSQL 17 Testcontainers (Flyway V1->V7 + RLS) with controlled local HttpServer/Mockito stubs for JWKS and S01",
+    "s01Modified": false,
+    "flywayMigrationsAdded": 0
+  },
+  "artifactsSha256": {
+    "contracts/openapi/s02-repository.yaml": "973e937af078abd23606a5fe248131f0079666adacdc4dcf5333ee9f6efacd87",
+    "contracts/openapi/sprint3-route-inventory.json": "04c463d6a5d7da67b96761d11fa909e1c2b6405425923e92f0703d6cbad50568",
+    "backend/repository-integration-service/src/main/resources/openapi/liv153-repository-connection-list.json": "d03a7bad02e50a456c9e1470b6d057bd5f78fabbacce3bba0f2b3bb875154e36",
+    "tests/postman/liv153-repository-connection-list.postman_collection.json": "a6907d2913105230a34e089ddabc13997de8dd56f37e947f6646962ca652df17",
+    "scripts/run_liv153_postman.py": "34cdaf8c9de9ccd492555549dc240b3ac8f9edbfbff7e435527e664cb9cff14b",
+    ".github/workflows/backend-ci.yaml": "d6a0400fa5e5da1cd730c79958f7a0e0fcd66e7b530a02724bc732ae1e4cb568"
+  },
+  "staticValidators": {
+    "openapiSpecValidator": {
+      "command": "python -m openapi_spec_validator contracts/openapi/s02-repository.yaml",
+      "status": "PASS",
+      "exitCode": 0
+    },
+    "gatewayOpenApiValidator": {
+      "command": "python scripts/validate_gateway_openapi.py",
+      "status": "PASS",
+      "exitCode": 0,
+      "cataloguedApis": 132,
+      "gatewayMethodPathEntries": 109,
+      "routeGroups": 28
+    }
+  },
+  "mavenVerification": {
+    "command": ".\\mvnw.cmd -B -ntp clean test",
+    "module": "backend/repository-integration-service",
+    "database": "PostgreSQL 17 Testcontainers (Flyway V1->V7 + RLS)",
+    "upstreamStubs": "Controlled local HttpServer (JWKS/S01) and Mockito boundary stubs",
+    "totalTestsDiscovered": 385,
+    "executedPassed": 304,
+    "failures": 0,
+    "errors": 1,
+    "errorDetail": "Pre-existing RepositoryIntegrationServiceApplicationTests.contextLoads failed on local Windows PostgreSQL credentials (FATAL: password authentication failed for user ld_s02_migrator); unrelated to LIV-153",
+    "skipped": 80,
+    "skippedReason": "@EnabledIfEnvironmentVariable(named = \"DB_URL\", matches = \"jdbc:postgresql:.*\") when DB_URL env var is unset",
+    "liv153Suites": {
+      "totalPassed": 57,
+      "failures": 0,
+      "errors": 0,
+      "suites": {
+        "com.livingdocs.client.S01RepositoryConnectionReadAuthorityTests": 10,
+        "com.livingdocs.http.RepositoryConnectionListHttpContractTests": 30,
+        "com.livingdocs.repository.RepositoryConnectionListPersistenceTests": 9,
+        "com.livingdocs.service.RepositoryConnectionListResilienceTests": 4,
+        "com.livingdocs.service.RepositoryConnectionQueryServiceTests": 4
+      }
+    },
+    "api047RegressionSuites": {
+      "totalPassed": 86,
+      "failures": 0,
+      "errors": 0,
+      "suites": {
+        "com.livingdocs.client.S01RepositoryConnectAuthorityTests": 8,
+        "com.livingdocs.http.RepositoryConnectionHttpContractTests": 63,
+        "com.livingdocs.repository.RepositoryConnectionPersistenceTests": 7,
+        "com.livingdocs.service.RepositoryConnectionResilienceTests": 5,
+        "com.livingdocs.service.RepositoryConnectionServiceTests": 3
+      }
+    }
+  },
+  "explainEvidence": {
+    "flywayV8Required": false,
+    "adminPage": {
+      "planNode": "Index Scan using idx_repository_connections_tenant_workspace on repository_connections r",
+      "sort": "Sort Key: repository_full_name, repository_connection_id (quicksort Memory: 32kB)",
+      "buffers": "shared hit=3",
+      "executionMs": 0.102
+    },
+    "consumerPage": {
+      "planNode": "Index Scan using uq_repository_connections_tenant_id on repository_connections r",
+      "sort": "Sort Key: repository_full_name, repository_connection_id (quicksort Memory: 27kB)",
+      "buffers": "shared hit=2",
+      "executionMs": 0.047
+    }
+  },
+  "livePostmanNewman": {
+    "status": "PASS",
+    "command": "python scripts/run_liv153_postman.py --newman",
+    "collection": "tests/postman/liv153-repository-connection-list.postman_collection.json",
+    "runner": "scripts/run_liv153_postman.py",
+    "guide": "docs/implementation/S02/LIV-153-API-048-Postman-Guide.md",
+    "stack": "Isolated real S01 + S02 + API Gateway JARs + disposable PostgreSQL 17 (RLS) + Redis 8.2",
+    "exitCode": 0,
+    "requestsTotal": 42,
+    "requestsFailed": 0,
+    "assertionsTotal": 65,
+    "assertionsFailed": 0,
+    "assertionsSkipped": 0
+  },
+  "unbiasedAudit": {
+    "status": "PASSED_AFTER_REMEDIATION",
+    "remediationCommits": [
+      "deecf23",
+      "460e0df",
+      "6456047"
+    ]
+  }
+}

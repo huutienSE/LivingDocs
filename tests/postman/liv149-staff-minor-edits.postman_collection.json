@@ -1,0 +1,1789 @@
+{
+  "info": {
+    "name": "LIV-149 API-119 Staff prose corrections",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Real S01 JWT/API-038/API-039, Gateway/S04, PostgreSQL/Redis. API-119 correction to API-116/history/comments and actual restart. SQL authority/Draft/source/content fixtures and fault injection only. No Manager API-124, live S02 or FE proof."
+  },
+  "item": [
+    {
+      "name": "01 Correct and read",
+      "item": [
+        {
+          "name": "Read context and capture real ETag",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-context",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('No store',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+                  "pm.test('Original snapshot',()=>{pm.expect(body.data.content).to.eql(pm.environment.get('originalContent'));pm.expect(body.data.version.revision).to.eql(1);});",
+                  "pm.environment.set('contextEtag',pm.response.headers.get('ETag'));pm.environment.set('originalBinding',JSON.stringify(body.data.version.sourceBinding));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing If-Match",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 428',()=>pm.response.to.have.status(428));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('PRECONDITION_REQUIRED'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stale If-Match",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{versionId}}:revision-0\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 412',()=>pm.response.to.have.status(412));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('REVISION_CONFLICT'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Weak tag",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "W/\"{{versionId}}:revision-1\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('INVALID_IF_MATCH'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bad JSON",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{versionId}}:revision-1\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('INVALID_REQUEST'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing fields",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{versionId}}:revision-1\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('INVALID_REQUEST'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Numeric reason",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{versionId}}:revision-1\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": 123, \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('INVALID_REQUEST'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actor spoof",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{versionId}}:revision-1\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}], \"actorIdentityId\": \"00000000-0000-0000-0000-000000000001\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('INVALID_REQUEST'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Template spoof",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{versionId}}:revision-1\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}], \"templateVersionId\": \"00000000-0000-0000-0000-000000000001\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('INVALID_REQUEST'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Correction budget",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{versionId}}:revision-1\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400',()=>pm.response.to.have.status(400));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('INVALID_REQUEST'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stale content base",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{versionId}}:revision-1\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 2, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 412',()=>pm.response.to.have.status(412));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('REVISION_CONFLICT'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Heading protected",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{versionId}}:revision-1\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 2, \"endOffset\": 7, \"expectedText\": \"Guide\", \"replacementText\": \"Other\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422',()=>pm.response.to.have.status(422));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('EDIT_SCOPE_INVALID'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Markup forbidden",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{versionId}}:revision-1\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"[sign]\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422',()=>pm.response.to.have.status(422));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('EDIT_SCOPE_INVALID'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wrong original",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{versionId}}:revision-1\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"other\", \"replacementText\": \"sign\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422',()=>pm.response.to.have.status(422));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('EDIT_SCOPE_INVALID'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Overlap",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{versionId}}:revision-1\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}, {\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422',()=>pm.response.to.have.status(422));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('EDIT_SCOPE_INVALID'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tenant denied",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{foreignTenantVersionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{foreignTenantVersionId}}:revision-0\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('DOCUMENT_VERSION_NOT_FOUND'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Workspace denied",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{foreignWorkspaceVersionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{foreignWorkspaceVersionId}}:revision-0\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('DOCUMENT_VERSION_NOT_FOUND'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repository denied",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{foreignRepositoryVersionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{foreignRepositoryVersionId}}:revision-0\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('DOCUMENT_VERSION_NOT_FOUND'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing denied",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{missingVersionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{missingVersionId}}:revision-0\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('DOCUMENT_VERSION_NOT_FOUND'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create historical comment through API-118",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sectionRef\": \"old:auth#v1\", \"message\": \"Please correct prose\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201',()=>pm.response.to.have.status(201));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('REVIEW_COMMENT_CREATED'));",
+                  "pm.test('No store',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+                  "pm.environment.set('originalComment',JSON.stringify(body.data));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Correct prose with context ETag",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{contextEtag}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('STAFF_MINOR_EDITED'));",
+                  "pm.test('No store',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+                  "pm.test('Workflow revision binding and ETag',()=>{pm.expect(body.data.state).to.eql('IN_REVIEW');pm.expect(body.data.reviewStage).to.eql('STAFF_REVIEW');pm.expect(body.data.revision).to.eql(2);pm.expect(body.data.sourceBinding).to.eql(JSON.parse(pm.environment.get('originalBinding')));pm.expect(pm.response.headers.get('ETag')).to.eql(JSON.stringify(pm.environment.get('versionId')+':revision-2'));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-116 reads new snapshot",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-context",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('No store',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+                  "pm.test('Exact snapshot',()=>{pm.expect(body.data.content).to.eql(pm.environment.get('firstContent'));pm.expect(body.data.contentRevisionNo).to.eql(2);pm.expect(body.data.version.revision).to.eql(2);pm.expect(body.data.contentRef).to.match(/^urn:livingdocs:s04:content-revision:/);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-117 preserves comment",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-comments",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('No store',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+                  "pm.test('Original comment fields unchanged',()=>{pm.expect(body.data.items).to.have.lengthOf(1);pm.expect(body.data.items[0]).to.eql(JSON.parse(pm.environment.get('originalComment')));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-121 reads editor and edit audit",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('No store',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+                  "pm.test('Editor evidence',()=>{pm.expect(body.data.items.some(i=>i.action==='STAFF_MINOR_EDITED'&&i.actorRef===pm.environment.get('actorId'))).to.eql(true);pm.expect(body.data.items.some(i=>i.origin==='CONTENT_REVISION'&&i.actorRef===pm.environment.get('actorId'))).to.eql(true);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Old ETag retry",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{versionId}}:revision-1\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 412',()=>pm.response.to.have.status(412));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('REVISION_CONFLICT'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Audit rollback",
+      "item": [
+        {
+          "name": "Audit fault rolls back correction",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{versionId}}:revision-2\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 2, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 28, \"endOffset\": 33, \"expectedText\": \"email\", \"replacementText\": \"mail\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 500',()=>pm.response.to.have.status(500));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('PERSISTENCE_ERROR'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Recovery",
+      "item": [
+        {
+          "name": "Correction after audit recovery",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{versionId}}:revision-2\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 2, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 28, \"endOffset\": 33, \"expectedText\": \"email\", \"replacementText\": \"mail\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('STAFF_MINOR_EDITED'));",
+                  "pm.test('No store',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+                  "pm.test('Next revision',()=>pm.expect(body.data.revision).to.eql(3));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Restart persisted",
+      "item": [
+        {
+          "name": "Snapshot after actual restart",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-context",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('No store',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+                  "pm.test('Final snapshot and binding',()=>{pm.expect(body.data.content).to.eql(pm.environment.get('finalContent'));pm.expect(body.data.contentRevisionNo).to.eql(3);pm.expect(body.data.version.sourceBinding).to.eql(JSON.parse(pm.environment.get('expectedBinding')));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Editor history after restart",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-history",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('No store',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+                  "pm.test('Both edit audits persist',()=>{const n=body.data.items.filter(i=>i.action==='STAFF_MINOR_EDITED').length;pm.expect(n).to.eql(2);});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Return and resubmit",
+      "item": [
+        {
+          "name": "Return through API-120",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{versionId}}:revision-3\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv149-return"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Continue explicitly\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('STAFF_REVIEW_RECORDED'));",
+                  "pm.test('No store',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resubmit through API-113",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/submit",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{versionId}}:revision-4\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "liv149-resubmit"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('DOCUMENT_SUBMITTED'));",
+                  "pm.test('No store',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Editor snapshot remains after Return/resubmit",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{versionId}}/review-context",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('No store',()=>pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+                  "pm.test('Final snapshot and binding',()=>{pm.expect(body.data.content).to.eql(pm.environment.get('finalContent'));pm.expect(body.data.contentRevisionNo).to.eql(3);pm.expect(body.data.version.sourceBinding).to.eql(JSON.parse(pm.environment.get('expectedBinding')));});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Repository revoked",
+      "item": [
+        {
+          "name": "Revoked repository denied",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{secondaryVersionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{secondaryVersionId}}:revision-1\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404',()=>pm.response.to.have.status(404));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('DOCUMENT_VERSION_NOT_FOUND'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 Staff revoked",
+      "item": [
+        {
+          "name": "Manager and Developer cannot bypass Staff",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{secondaryVersionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{secondaryVersionId}}:revision-1\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403',()=>pm.response.to.have.status(403));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('REVIEW_FORBIDDEN'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08 S01 unavailable",
+      "item": [
+        {
+          "name": "S01 outage fails closed",
+          "request": {
+            "method": "PATCH",
+            "url": "{{gatewayUrl}}/api/v1/document-versions/{{secondaryVersionId}}/staff-edits",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv149-newman"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{secondaryVersionId}}:revision-1\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"baseContentRevisionNo\": 1, \"reason\": \"Correct prose typo\", \"corrections\": [{\"startOffset\": 15, \"endOffset\": 20, \"expectedText\": \"signn\", \"replacementText\": \"sign\"}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 503',()=>pm.response.to.have.status(503));",
+                  "const body=pm.response.json();",
+                  "pm.test('Correlation',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv149-newman'));",
+                  "pm.test('Code',()=>pm.expect(body.code).to.eql('AUTHORIZATION_UNAVAILABLE'));",
+                  "pm.test('Sanitized problem',()=>{pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');pm.expect(pm.response.text()).not.to.match(/INSERT INTO|org.postgresql|test audit failure/);});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1236 @@
+{
+  "task": "LIV-180",
+  "apis": [
+    "API-124",
+    "API-125"
+  ],
+  "business": "manager-final-approval-and-approval-history",
+  "exportedAt": "2026-12-05T15:06:17.295434+00:00",
+  "report": "LIV-180-manager-approval-history-implementation.md",
+  "baseline": {
+    "branch": "feature/LIV-180-s04-manager-approval-history",
+    "headCommit": "992e4141331b98ad41e6daf8be4624bed5a5c94b",
+    "runtimeInfrastructure": "Isolated real S01 + S02 binding + S04 + API Gateway + Docker PostgreSQL 17 + Redis 8.2 + loopback HTTPS bridge for S02 API-070 (/internal/v1/source/validate)"
+  },
+  "artifactsSha256": {
+    "backend/identity-organization-service/target/identity-organization-service-0.0.1-SNAPSHOT.jar": "6b2f3ec12f9873779312aea81f5fc61993ba3a600724ae39e9cbe532570982f6",
+    "backend/repository-integration-service/target/repository-integration-service-0.0.1-SNAPSHOT.jar": "dca6f9373a662f549495cbf2138bc4f6bb0b9ee9d5ca419e588f3ec075b1f2ee",
+    "backend/document-governance-service/target/document-governance-service-0.0.1-SNAPSHOT.jar": "d6b1ed17aad13e94675c29825eb20979ab5b511b351f759ed029755ba2fc7671",
+    "infrastructure/api-gateway/target/api-gateway-0.0.1-SNAPSHOT.jar": "dce41c1bdfd59a230869703fedade1288ab628a226ff5f20d033bb76f1b6f202",
+    "scripts/run_liv180_postman.py": "1552f4ec8f9dfadba3c87982b2133ba65c7147be6dceecae17fd4adb4dc54b05",
+    "tests/postman/liv180-manager-approval-history.postman_collection.json": "420079040ca0427b72746cd7509e7020704df4f369594c2b1afbe49b9aecd404",
+    "backend/document-governance-service/src/main/resources/db/migration/V10__manager_approval_idempotency_and_snapshot.sql": "24a403a08d5a26c27dfa4015fe42a53410285b0c3db520cf94adcdd3feb11a66",
+    ".github/workflows/backend-ci.yaml": "4f73e6ba788f95af2279d8f88ae74b30c1a54906bd35f5fb2a87d31ef194dc86"
+  },
+  "mavenVerification": {
+    "command": ".\\mvnw.cmd -B -ntp clean verify",
+    "module": "backend/document-governance-service",
+    "database": "PostgreSQL 17 Testcontainers (Flyway V1->V10 + RLS)",
+    "upstreamStubs": "Mock S01/S02 HTTP stubs in Testcontainers suite",
+    "totalSuites": 58,
+    "totalTests": 348,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "liv180NewTestSuites": [
+      {
+        "className": "com.livingdocs.document.approval.ApprovalHistoryMapperTest",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationSec": 0.862
+      },
+      {
+        "className": "com.livingdocs.document.approval.ManagerDecisionPolicyTest",
+        "tests": 4,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationSec": 0.04
+      },
+      {
+        "className": "com.livingdocs.document.ApprovalHistoryApiIntegrationTest",
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationSec": 43.906
+      },
+      {
+        "className": "com.livingdocs.document.ApprovalHistoryRestartIntegrationTest",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationSec": 6.035
+      },
+      {
+        "className": "com.livingdocs.document.ApprovalMigrationIntegrationTest",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationSec": 1.216
+      },
+      {
+        "className": "com.livingdocs.document.client.S01FreshApprovalAuthorizationClientTest",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationSec": 3.324
+      },
+      {
+        "className": "com.livingdocs.document.ManagerDecisionApiIntegrationTest",
+        "tests": 8,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationSec": 7.265
+      },
+      {
+        "className": "com.livingdocs.document.ManagerDecisionConcurrencyIdempotencyIntegrationTest",
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationSec": 4.013
+      },
+      {
+        "className": "com.livingdocs.document.ManagerDecisionRestartIntegrationTest",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationSec": 4.93
+      },
+      {
+        "className": "com.livingdocs.document.security.ManagerEligibilityGuardTest",
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationSec": 0.233
+      }
+    ],
+    "liv180NewTestsSum": 36
+  },
+  "newmanVerification": {
+    "command": "python scripts/run_liv180_postman.py --newman",
+    "collection": "tests/postman/liv180-manager-approval-history.postman_collection.json",
+    "startedAt": "2026-12-04T20:33:50.771000+00:00",
+    "completedAt": "2026-12-04T20:34:10.668000+00:00",
+    "requests": 71,
+    "failedRequests": 0,
+    "assertions": 71,
+    "failedAssertions": 0,
+    "skippedAssertions": 0,
+    "responseStatuses": {
+      "200": 26,
+      "401": 4,
+      "403": 6,
+      "404": 6,
+      "503": 1,
+      "428": 1,
+      "400": 10,
+      "412": 1,
+      "422": 7,
+      "409": 4,
+      "406": 2,
+      "415": 1,
+      "405": 2
+    },
+    "executions": [
+      {
+        "index": 1,
+        "name": "00.1 Đăng nhập Manager hợp lệ (managerToken)",
+        "method": "POST",
+        "path": "/api/v1/auth/login",
+        "status": 200,
+        "code": "LOGIN_SUCCEEDED",
+        "durationMs": 171,
+        "assertions": [
+          {
+            "name": "200 S01 cấp JWT cho Manager hợp lệ",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 2,
+        "name": "00.2 Đăng nhập Staff Reviewer (staffToken)",
+        "method": "POST",
+        "path": "/api/v1/auth/login",
+        "status": 200,
+        "code": "LOGIN_SUCCEEDED",
+        "durationMs": 107,
+        "assertions": [
+          {
+            "name": "200 S01 cấp JWT cho Staff Reviewer",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 3,
+        "name": "00.3 Đăng nhập Manager là tác giả/người sửa (selfAuthorManagerToken)",
+        "method": "POST",
+        "path": "/api/v1/auth/login",
+        "status": 200,
+        "code": "LOGIN_SUCCEEDED",
+        "durationMs": 126,
+        "assertions": [
+          {
+            "name": "200 S01 cấp JWT cho Manager tự tạo/sửa tài liệu",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 4,
+        "name": "00.4 Đăng nhập Developer có quyền đọc (developerReaderToken)",
+        "method": "POST",
+        "path": "/api/v1/auth/login",
+        "status": 200,
+        "code": "LOGIN_SUCCEEDED",
+        "durationMs": 100,
+        "assertions": [
+          {
+            "name": "200 S01 cấp JWT cho Developer có quyền đọc",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 5,
+        "name": "00.5 Đăng nhập Manager khác Tenant (crossTenantToken)",
+        "method": "POST",
+        "path": "/api/v1/auth/login",
+        "status": 200,
+        "code": "LOGIN_SUCCEEDED",
+        "durationMs": 100,
+        "assertions": [
+          {
+            "name": "200 S01 cấp JWT cho Manager khác Tenant",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 6,
+        "name": "00.6 Đăng nhập User không có quyền đọc (noReadPermToken)",
+        "method": "POST",
+        "path": "/api/v1/auth/login",
+        "status": 200,
+        "code": "LOGIN_SUCCEEDED",
+        "durationMs": 110,
+        "assertions": [
+          {
+            "name": "200 S01 cấp JWT cho User không có quyền đọc",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 7,
+        "name": "01.1 API-122 Hàng đợi phê duyệt Manager có chứa versionId",
+        "method": "GET",
+        "path": "/api/v1/approval-queue?page=0&size=100",
+        "status": 200,
+        "code": "APPROVAL_QUEUE_LOADED",
+        "durationMs": 330,
+        "assertions": [
+          {
+            "name": "200 APPROVAL_QUEUE_LOADED và versionId đang nằm trong hàng đợi",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 8,
+        "name": "01.2 API-123 Lấy ngữ cảnh phê duyệt (Lưu ETag hiện tại)",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/approval-context",
+        "status": 200,
+        "code": "APPROVAL_CONTEXT_LOADED",
+        "durationMs": 202,
+        "assertions": [
+          {
+            "name": "200 APPROVAL_CONTEXT_LOADED awaitingManagerDecision=true kèm ETag",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 9,
+        "name": "01.3 API-125 Lịch sử phê duyệt ban đầu (no-store, không có ETag)",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/approval-history?page=0&size=20",
+        "status": 200,
+        "code": "APPROVAL_HISTORY_LOADED",
+        "durationMs": 252,
+        "assertions": [
+          {
+            "name": "200 APPROVAL_HISTORY_LOADED, Cache-Control no-store, không có ETag",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 10,
+        "name": "02.1 Thiếu Bearer Token qua Gateway -> 401",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 401,
+        "code": null,
+        "durationMs": 11,
+        "assertions": [
+          {
+            "name": "401 Từ chối request chưa xác thực",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 11,
+        "name": "02.2 Gọi thẳng S04 thiếu Bearer Token -> 401 UNAUTHENTICATED + WWW-Authenticate",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 401,
+        "code": "UNAUTHENTICATED",
+        "durationMs": 34,
+        "assertions": [
+          {
+            "name": "401 UNAUTHENTICATED Problem + header WWW-Authenticate Bearer",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 12,
+        "name": "02.3 JWT bị sửa chữ ký -> 401",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 401,
+        "code": null,
+        "durationMs": 29,
+        "assertions": [
+          {
+            "name": "401 Từ chối JWT giả mạo/sai chữ ký",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 13,
+        "name": "02.4 Staff (không phải Manager) gọi duyệt -> 403 APPROVAL_FORBIDDEN",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 403,
+        "code": "APPROVAL_FORBIDDEN",
+        "durationMs": 143,
+        "assertions": [
+          {
+            "name": "403 APPROVAL_FORBIDDEN khi thiếu quyền MANAGER",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 14,
+        "name": "02.5 Manager khác Tenant (chặn bởi RLS) -> 404 DOCUMENT_VERSION_NOT_FOUND",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 404,
+        "code": "DOCUMENT_VERSION_NOT_FOUND",
+        "durationMs": 161,
+        "assertions": [
+          {
+            "name": "404 DOCUMENT_VERSION_NOT_FOUND cho request khác Tenant",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 15,
+        "name": "02.6 Version không tồn tại -> 404 DOCUMENT_VERSION_NOT_FOUND",
+        "method": "POST",
+        "path": "/api/v1/document-versions/a3344a6c-b4eb-4cee-9c37-a0e91393d069/manager-decisions",
+        "status": 404,
+        "code": "DOCUMENT_VERSION_NOT_FOUND",
+        "durationMs": 131,
+        "assertions": [
+          {
+            "name": "404 DOCUMENT_VERSION_NOT_FOUND khi version không tồn tại",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 16,
+        "name": "02.7 Tự phê duyệt (Creator/Initiator/Editor) -> 403 SELF_APPROVAL_FORBIDDEN",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 403,
+        "code": "SELF_APPROVAL_FORBIDDEN",
+        "durationMs": 573,
+        "assertions": [
+          {
+            "name": "403 SELF_APPROVAL_FORBIDDEN chặn Manager tự duyệt bài mình",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 17,
+        "name": "02.8 D3 Tài liệu không gắn Repository -> 503 AUTHORIZATION_UNAVAILABLE (Fail-Closed)",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4f09149-5de0-47e4-9134-e0c93c1d43fd/manager-decisions",
+        "status": 503,
+        "code": "AUTHORIZATION_UNAVAILABLE",
+        "durationMs": 216,
+        "assertions": [
+          {
+            "name": "503 AUTHORIZATION_UNAVAILABLE đúng quy tắc D3 fail-closed",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 18,
+        "name": "02.9 Manager cùng Tenant nhưng khác Workspace -> 403 APPROVAL_FORBIDDEN",
+        "method": "POST",
+        "path": "/api/v1/document-versions/047875a4-53d6-46e8-bb49-39b90964e835/manager-decisions",
+        "status": 403,
+        "code": "APPROVAL_FORBIDDEN",
+        "durationMs": 193,
+        "assertions": [
+          {
+            "name": "403 APPROVAL_FORBIDDEN khi ngoài phạm vi workspace được cấp",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 19,
+        "name": "02.10 Manager cùng Workspace nhưng khác Repository -> 403 APPROVAL_FORBIDDEN",
+        "method": "POST",
+        "path": "/api/v1/document-versions/28313a13-6365-435c-8dc5-e8a8326aee88/manager-decisions",
+        "status": 403,
+        "code": "APPROVAL_FORBIDDEN",
+        "durationMs": 189,
+        "assertions": [
+          {
+            "name": "403 APPROVAL_FORBIDDEN khi ngoài phạm vi repository được cấp",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 20,
+        "name": "02.11 Tự phê duyệt do từng Minor Edit (không phải Creator) -> 403 SELF_APPROVAL_FORBIDDEN",
+        "method": "POST",
+        "path": "/api/v1/document-versions/0ddf852f-0de5-4155-b0fd-b20bee7ecd47/manager-decisions",
+        "status": 403,
+        "code": "SELF_APPROVAL_FORBIDDEN",
+        "durationMs": 480,
+        "assertions": [
+          {
+            "name": "403 SELF_APPROVAL_FORBIDDEN chặn người từng thực hiện Staff minor edit",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 21,
+        "name": "03.1 Thiếu header If-Match -> 428 PRECONDITION_REQUIRED",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 428,
+        "code": "PRECONDITION_REQUIRED",
+        "durationMs": 51,
+        "assertions": [
+          {
+            "name": "428 PRECONDITION_REQUIRED khi thiếu If-Match",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 22,
+        "name": "03.2 If-Match dạng Weak/Sai định dạng -> 400 INVALID_IF_MATCH",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 400,
+        "code": "INVALID_IF_MATCH",
+        "durationMs": 67,
+        "assertions": [
+          {
+            "name": "400 INVALID_IF_MATCH khi gửi weak ETag W/",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 23,
+        "name": "03.3 If-Match sai số Revision -> 412 REVISION_CONFLICT",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 412,
+        "code": "REVISION_CONFLICT",
+        "durationMs": 372,
+        "assertions": [
+          {
+            "name": "412 REVISION_CONFLICT khi revision không khớp DB",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 24,
+        "name": "03.4 Idempotency-Key không hợp lệ (có khoảng trắng) -> 400 INVALID_REQUEST",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 400,
+        "code": "INVALID_REQUEST",
+        "durationMs": 150,
+        "assertions": [
+          {
+            "name": "400 INVALID_REQUEST khi Idempotency-Key chứa ký tự không hợp lệ",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 25,
+        "name": "03.5 Lý do toàn khoảng trắng khi RETURN_TO_STAFF -> 422 RETURN_REASON_REQUIRED",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 422,
+        "code": "RETURN_REASON_REQUIRED",
+        "durationMs": 489,
+        "assertions": [
+          {
+            "name": "422 RETURN_REASON_REQUIRED cho RETURN_TO_STAFF thiếu lý do",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 26,
+        "name": "03.6 Thiếu lý do khi RETURN_TO_DEVELOPER -> 422 RETURN_REASON_REQUIRED",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 422,
+        "code": "RETURN_REASON_REQUIRED",
+        "durationMs": 346,
+        "assertions": [
+          {
+            "name": "422 RETURN_REASON_REQUIRED cho RETURN_TO_DEVELOPER thiếu lý do",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 27,
+        "name": "03.7 Thiếu lý do khi REJECT -> 422 RETURN_REASON_REQUIRED",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 422,
+        "code": "RETURN_REASON_REQUIRED",
+        "durationMs": 406,
+        "assertions": [
+          {
+            "name": "422 RETURN_REASON_REQUIRED cho REJECT thiếu lý do",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 28,
+        "name": "03.8 evidenceRefs không thuộc phiên bản hiện tại -> 422 REVIEW_EVIDENCE_INVALID",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 422,
+        "code": "REVIEW_EVIDENCE_INVALID",
+        "durationMs": 345,
+        "assertions": [
+          {
+            "name": "422 REVIEW_EVIDENCE_INVALID khi evidence thuộc version khác",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 29,
+        "name": "03.9 Trùng lặp phần tử trong evidenceRefs -> 422 DUPLICATE_EVIDENCE",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 422,
+        "code": "DUPLICATE_EVIDENCE",
+        "durationMs": 32,
+        "assertions": [
+          {
+            "name": "422 DUPLICATE_EVIDENCE khi trùng evidenceRefs",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 30,
+        "name": "03.10 Field JSON lạ & enum không thuộc D1 -> 400 INVALID_REQUEST",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 400,
+        "code": "INVALID_REQUEST",
+        "durationMs": 24,
+        "assertions": [
+          {
+            "name": "400 INVALID_REQUEST khi có field lạ hoặc enum sai chuẩn D1",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 31,
+        "name": "03.11 Sai trạng thái (đang ở STAFF_REVIEW) -> 409 STATE_TRANSITION_FORBIDDEN",
+        "method": "POST",
+        "path": "/api/v1/document-versions/1ac4cf81-3fb9-4695-ad8d-a42276695ba1/manager-decisions",
+        "status": 409,
+        "code": "STATE_TRANSITION_FORBIDDEN",
+        "durationMs": 365,
+        "assertions": [
+          {
+            "name": "409 STATE_TRANSITION_FORBIDDEN khi chưa tới MANAGER_APPROVAL",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 32,
+        "name": "03.12 Source SHA bị lệch (S02 báo STALE_SHA) -> 409 SOURCE_CHANGED_REVALIDATION_REQUIRED",
+        "method": "POST",
+        "path": "/api/v1/document-versions/22debf10-5e39-429a-b992-91ca39032ef1/manager-decisions",
+        "status": 409,
+        "code": "SOURCE_CHANGED_REVALIDATION_REQUIRED",
+        "durationMs": 483,
+        "assertions": [
+          {
+            "name": "409 SOURCE_CHANGED_REVALIDATION_REQUIRED khi source thay đổi",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 33,
+        "name": "03.13 Header Accept không hỗ trợ (application/xml) -> 406 NOT_ACCEPTABLE",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 406,
+        "code": "NOT_ACCEPTABLE",
+        "durationMs": 39,
+        "assertions": [
+          {
+            "name": "406 NOT_ACCEPTABLE khi client yêu cầu XML",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 34,
+        "name": "03.14 Content-Type không hỗ trợ (text/plain) -> 415 UNSUPPORTED_MEDIA_TYPE",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 415,
+        "code": "UNSUPPORTED_MEDIA_TYPE",
+        "durationMs": 19,
+        "assertions": [
+          {
+            "name": "415 UNSUPPORTED_MEDIA_TYPE khi gửi text/plain",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 35,
+        "name": "03.15 Version gắn Repo nhưng thiếu source_sha -> 422 SOURCE_EVIDENCE_INSUFFICIENT",
+        "method": "POST",
+        "path": "/api/v1/document-versions/32a2d34b-88b7-44a3-94e2-bad6de8792ba/manager-decisions",
+        "status": 422,
+        "code": "SOURCE_EVIDENCE_INSUFFICIENT",
+        "durationMs": 308,
+        "assertions": [
+          {
+            "name": "422 SOURCE_EVIDENCE_INSUFFICIENT khi version có repo nhưng thiếu source_sha",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 36,
+        "name": "03.16 Vượt giới hạn >100 evidenceRefs (101 phần tử) -> 422 EVIDENCE_LIMIT_EXCEEDED",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 422,
+        "code": "EVIDENCE_LIMIT_EXCEEDED",
+        "durationMs": 27,
+        "assertions": [
+          {
+            "name": "422 EVIDENCE_LIMIT_EXCEEDED khi vượt quá 100 evidenceRefs",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 37,
+        "name": "03.17 Gọi thẳng S04 sai HTTP method (GET vào /manager-decisions) -> 405 METHOD_NOT_ALLOWED",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 405,
+        "code": "METHOD_NOT_ALLOWED",
+        "durationMs": 14,
+        "assertions": [
+          {
+            "name": "405 METHOD_NOT_ALLOWED kèm Allow header khi gọi GET vào endpoint POST",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 38,
+        "name": "04.1 Vòng 1: API-124 RETURN_TO_STAFF -> 200 IN_REVIEW / STAFF_REVIEW",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 200,
+        "code": "MANAGER_DECISION_RECORDED",
+        "durationMs": 537,
+        "assertions": [
+          {
+            "name": "200 MANAGER_DECISION_RECORDED chuyển về IN_REVIEW / STAFF_REVIEW",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 39,
+        "name": "04.2 API-122 Hàng đợi Manager tự loại bỏ version vừa trả về Staff",
+        "method": "GET",
+        "path": "/api/v1/approval-queue?page=0&size=100",
+        "status": 200,
+        "code": "APPROVAL_QUEUE_LOADED",
+        "durationMs": 116,
+        "assertions": [
+          {
+            "name": "200 Version vừa trả về không còn trong hàng đợi phê duyệt Manager",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 40,
+        "name": "04.3 API-120 Staff PASS đưa version quay lại MANAGER_APPROVAL",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/staff-decisions",
+        "status": 200,
+        "code": "STAFF_REVIEW_RECORDED",
+        "durationMs": 650,
+        "assertions": [
+          {
+            "name": "200 STAFF_REVIEW_RECORDED chuyển lại IN_REVIEW / MANAGER_APPROVAL",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 41,
+        "name": "04.4 Replay đúng Idempotency-Key của Vòng 1 sau khi state đã đổi -> 200 Snapshot gốc",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 200,
+        "code": "MANAGER_DECISION_RECORDED",
+        "durationMs": 405,
+        "assertions": [
+          {
+            "name": "200 Replay trả nguyên body và ETag Vòng 1 kể cả sau khi Staff đã PASS",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 42,
+        "name": "04.5 Vòng 2: API-124 FINAL_APPROVE -> 200 APPROVED",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 200,
+        "code": "MANAGER_DECISION_RECORDED",
+        "durationMs": 497,
+        "assertions": [
+          {
+            "name": "200 MANAGER_DECISION_RECORDED chuyển sang APPROVED kèm ETag mới",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 43,
+        "name": "04.6 Replay đúng Idempotency-Key của Vòng 2 FINAL_APPROVE -> 200",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 200,
+        "code": "MANAGER_DECISION_RECORDED",
+        "durationMs": 430,
+        "assertions": [
+          {
+            "name": "200 Replay khớp nguyên vẹn snapshot và ETag Vòng 2",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 44,
+        "name": "04.7 Xung đột Idempotency (trùng Key nhưng đổi Payload) -> 409 IDEMPOTENCY_CONFLICT",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 409,
+        "code": "IDEMPOTENCY_CONFLICT",
+        "durationMs": 349,
+        "assertions": [
+          {
+            "name": "409 IDEMPOTENCY_CONFLICT khi đổi payload trên cùng Idempotency-Key",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 45,
+        "name": "04.8 Xung đột Idempotency (trùng Key nhưng đổi If-Match) -> 409 IDEMPOTENCY_CONFLICT",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/manager-decisions",
+        "status": 409,
+        "code": "IDEMPOTENCY_CONFLICT",
+        "durationMs": 351,
+        "assertions": [
+          {
+            "name": "409 IDEMPOTENCY_CONFLICT khi đổi revision If-Match trên cùng Idempotency-Key",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 46,
+        "name": "04.9 API-123 Ngữ cảnh phản ánh APPROVED (awaitingManagerDecision=false)",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/approval-context",
+        "status": 200,
+        "code": "APPROVAL_CONTEXT_LOADED",
+        "durationMs": 135,
+        "assertions": [
+          {
+            "name": "200 API-123 phản ánh trạng thái APPROVED và đủ 2 quyết định phê duyệt",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 47,
+        "name": "05.1 API-123 Lấy ETag cho returnDevVersionId",
+        "method": "GET",
+        "path": "/api/v1/document-versions/1055aa77-9aa1-4862-86ed-39e0a2f9da62/approval-context",
+        "status": 200,
+        "code": "APPROVAL_CONTEXT_LOADED",
+        "durationMs": 140,
+        "assertions": [
+          {
+            "name": "200 Lấy được ETag cho returnDevVersionId",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 48,
+        "name": "05.2 API-124 RETURN_TO_DEVELOPER -> 200 DRAFT",
+        "method": "POST",
+        "path": "/api/v1/document-versions/1055aa77-9aa1-4862-86ed-39e0a2f9da62/manager-decisions",
+        "status": 200,
+        "code": "MANAGER_DECISION_RECORDED",
+        "durationMs": 377,
+        "assertions": [
+          {
+            "name": "200 RETURN_TO_DEVELOPER chuyển về DRAFT / reviewStage=null",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 49,
+        "name": "05.3 API-123 Lấy ETag cho rejectVersionId",
+        "method": "GET",
+        "path": "/api/v1/document-versions/b6561cfb-9140-4fbf-b7cb-7260ba398963/approval-context",
+        "status": 200,
+        "code": "APPROVAL_CONTEXT_LOADED",
+        "durationMs": 176,
+        "assertions": [
+          {
+            "name": "200 Lấy được ETag cho rejectVersionId",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 50,
+        "name": "05.4 API-124 REJECT -> 200 REJECTED",
+        "method": "POST",
+        "path": "/api/v1/document-versions/b6561cfb-9140-4fbf-b7cb-7260ba398963/manager-decisions",
+        "status": 200,
+        "code": "MANAGER_DECISION_RECORDED",
+        "durationMs": 390,
+        "assertions": [
+          {
+            "name": "200 REJECT chuyển sang trạng thái kết thúc REJECTED / reviewStage=null",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 51,
+        "name": "05.5 D2: RETURN_TO_STAFF vẫn thành công kể cả khi Source bị STALE_SHA -> 200",
+        "method": "POST",
+        "path": "/api/v1/document-versions/22debf10-5e39-429a-b992-91ca39032ef1/manager-decisions",
+        "status": 200,
+        "code": "MANAGER_DECISION_RECORDED",
+        "durationMs": 283,
+        "assertions": [
+          {
+            "name": "200 D2 bỏ qua kiểm tra S02 với RETURN_TO_STAFF khi source SHA lệch",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 52,
+        "name": "06.1 Developer có DOCUMENT_SCOPE xem toàn bộ lịch sử -> 200 thứ tự vòng tăng dần",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/approval-history",
+        "status": 200,
+        "code": "APPROVAL_HISTORY_LOADED",
+        "durationMs": 138,
+        "assertions": [
+          {
+            "name": "200 Developer có DOCUMENT_READ+WORKSPACE_VIEW đọc được lịch sử tăng dần theo vòng",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 53,
+        "name": "06.2 Phân trang tất định Trang 0 Cỡ 1",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/approval-history?page=0&size=1",
+        "status": 200,
+        "code": "APPROVAL_HISTORY_LOADED",
+        "durationMs": 150,
+        "assertions": [
+          {
+            "name": "200 page=0 size=1 trả về phần tử đầu tiên",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 54,
+        "name": "06.3 Phân trang tất định Trang 1 Cỡ 1 (Không trùng lặp)",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/approval-history?page=1&size=1",
+        "status": 200,
+        "code": "APPROVAL_HISTORY_LOADED",
+        "durationMs": 112,
+        "assertions": [
+          {
+            "name": "200 page=1 size=1 trả về phần tử thứ hai không trùng trang 0",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 55,
+        "name": "06.4 Vượt quá tổng số trang -> 200 Danh sách rỗng",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/approval-history?page=99&size=1",
+        "status": 200,
+        "code": "APPROVAL_HISTORY_LOADED",
+        "durationMs": 186,
+        "assertions": [
+          {
+            "name": "200 Trang vượt tổng số trả items rỗng kèm metadata chính xác",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 56,
+        "name": "06.5 D4: Đọc lịch sử tài liệu không gắn Repo trong cùng Workspace -> 200",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4f09149-5de0-47e4-9134-e0c93c1d43fd/approval-history",
+        "status": 200,
+        "code": "APPROVAL_HISTORY_LOADED",
+        "durationMs": 133,
+        "assertions": [
+          {
+            "name": "200 Developer đọc được lịch sử tài liệu repo-free thuộc đúng Workspace (D4)",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 57,
+        "name": "07.1 Gọi thẳng S04 thiếu token -> 401 UNAUTHENTICATED",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/approval-history",
+        "status": 401,
+        "code": "UNAUTHENTICATED",
+        "durationMs": 4,
+        "assertions": [
+          {
+            "name": "401 UNAUTHENTICATED khi gọi trực tiếp không token",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 58,
+        "name": "07.2 Thiếu quyền DOCUMENT_READ/WORKSPACE_VIEW -> 403 REVIEW_FORBIDDEN",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/approval-history",
+        "status": 403,
+        "code": "REVIEW_FORBIDDEN",
+        "durationMs": 58,
+        "assertions": [
+          {
+            "name": "403 REVIEW_FORBIDDEN và detail không rò rỉ từ khóa nội bộ staff",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 59,
+        "name": "07.3 Khác Tenant (chặn bởi RLS) -> 404 DOCUMENT_VERSION_NOT_FOUND",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/approval-history",
+        "status": 404,
+        "code": "DOCUMENT_VERSION_NOT_FOUND",
+        "durationMs": 137,
+        "assertions": [
+          {
+            "name": "404 DOCUMENT_VERSION_NOT_FOUND cho request khác Tenant",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 60,
+        "name": "07.4 Version không tồn tại -> 404 DOCUMENT_VERSION_NOT_FOUND",
+        "method": "GET",
+        "path": "/api/v1/document-versions/a3344a6c-b4eb-4cee-9c37-a0e91393d069/approval-history",
+        "status": 404,
+        "code": "DOCUMENT_VERSION_NOT_FOUND",
+        "durationMs": 127,
+        "assertions": [
+          {
+            "name": "404 DOCUMENT_VERSION_NOT_FOUND khi version không tồn tại",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 61,
+        "name": "07.5 Biên giá trị Query page=-1 -> 400 INVALID_REQUEST",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/approval-history?page=-1",
+        "status": 400,
+        "code": "INVALID_REQUEST",
+        "durationMs": 27,
+        "assertions": [
+          {
+            "name": "400 INVALID_REQUEST khi page âm",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 62,
+        "name": "07.6 Biên giá trị Query size=101 (vượt max) -> 400 INVALID_REQUEST",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/approval-history?size=101",
+        "status": 400,
+        "code": "INVALID_REQUEST",
+        "durationMs": 112,
+        "assertions": [
+          {
+            "name": "400 INVALID_REQUEST khi size vượt quá giới hạn tối đa",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 63,
+        "name": "07.7 Tham số Query lạ (?foo=bar) -> 400 INVALID_REQUEST",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/approval-history?foo=bar",
+        "status": 400,
+        "code": "INVALID_REQUEST",
+        "durationMs": 24,
+        "assertions": [
+          {
+            "name": "400 INVALID_REQUEST khi truyền query parameter không được hỗ trợ",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 64,
+        "name": "07.8 Path versionId không đúng định dạng UUID -> 400 INVALID_REQUEST",
+        "method": "GET",
+        "path": "/api/v1/document-versions/not-a-uuid/approval-history",
+        "status": 400,
+        "code": "INVALID_REQUEST",
+        "durationMs": 24,
+        "assertions": [
+          {
+            "name": "400 INVALID_REQUEST khi versionId không phải UUID hợp lệ",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 65,
+        "name": "07.9 Gọi thẳng S04 Accept không hỗ trợ (application/xml) -> 406 NOT_ACCEPTABLE",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/approval-history",
+        "status": 406,
+        "code": "NOT_ACCEPTABLE",
+        "durationMs": 7,
+        "assertions": [
+          {
+            "name": "406 NOT_ACCEPTABLE khi client yêu cầu XML",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 66,
+        "name": "07.10 Cùng Tenant nhưng khác Workspace (chống enumeration) -> 404 DOCUMENT_VERSION_NOT_FOUND",
+        "method": "GET",
+        "path": "/api/v1/document-versions/047875a4-53d6-46e8-bb49-39b90964e835/approval-history",
+        "status": 404,
+        "code": "DOCUMENT_VERSION_NOT_FOUND",
+        "durationMs": 118,
+        "assertions": [
+          {
+            "name": "404 DOCUMENT_VERSION_NOT_FOUND khi version thuộc Workspace khác không lộ tồn tại",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 67,
+        "name": "07.11 Cùng Workspace nhưng khác Repository (chống enumeration) -> 404 DOCUMENT_VERSION_NOT_FOUND",
+        "method": "GET",
+        "path": "/api/v1/document-versions/28313a13-6365-435c-8dc5-e8a8326aee88/approval-history",
+        "status": 404,
+        "code": "DOCUMENT_VERSION_NOT_FOUND",
+        "durationMs": 130,
+        "assertions": [
+          {
+            "name": "404 DOCUMENT_VERSION_NOT_FOUND khi version thuộc Repository khác không lộ tồn tại",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 68,
+        "name": "07.12 Biên giá trị Query size=0 -> 400 INVALID_REQUEST",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/approval-history?size=0",
+        "status": 400,
+        "code": "INVALID_REQUEST",
+        "durationMs": 29,
+        "assertions": [
+          {
+            "name": "400 INVALID_REQUEST khi size=0",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 69,
+        "name": "07.13 Trùng tham số Query (?page=0&page=1) -> 400 INVALID_REQUEST",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/approval-history?page=0&page=1",
+        "status": 400,
+        "code": "INVALID_REQUEST",
+        "durationMs": 20,
+        "assertions": [
+          {
+            "name": "400 INVALID_REQUEST khi trùng query param page",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 70,
+        "name": "07.14 Tràn tích phân trang (?page=2147483647&size=2) -> 400 INVALID_REQUEST",
+        "method": "GET",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/approval-history?page=2147483647&size=2",
+        "status": 400,
+        "code": "INVALID_REQUEST",
+        "durationMs": 111,
+        "assertions": [
+          {
+            "name": "400 INVALID_REQUEST khi page * size vượt Integer.MAX_VALUE",
+            "result": "PASS"
+          }
+        ]
+      },
+      {
+        "index": 71,
+        "name": "07.15 Gọi thẳng S04 sai HTTP method (POST vào /approval-history) -> 405 METHOD_NOT_ALLOWED",
+        "method": "POST",
+        "path": "/api/v1/document-versions/c4455af9-b4e5-4985-b37c-c02240816031/approval-history",
+        "status": 405,
+        "code": "METHOD_NOT_ALLOWED",
+        "durationMs": 8,
+        "assertions": [
+          {
+            "name": "405 METHOD_NOT_ALLOWED kèm Allow header khi gọi POST vào endpoint GET",
+            "result": "PASS"
+          }
+        ]
+      }
+    ]
+  },
+  "staticAndCiChecks": {
+    "validateGatewayOpenApi": {
+      "command": "python scripts/validate_gateway_openapi.py",
+      "result": "PASS",
+      "cataloguedApis": 128,
+      "gatewayRouteEntries": 104,
+      "routeGroups": 26,
+      "internalExposureCount": 0
+    },
+    "backendCiWorkflow": {
+      "file": ".github/workflows/backend-ci.yaml",
+      "service": "S04 Document",
+      "dbSchema": "document",
+      "expectedMigrations": 10,
+      "expectedRlsTables": 15
+    }
+  },
+  "limits": [
+    "Loopback HTTPS bridge serves /internal/v1/source/validate for S02 API-070 instead of live GitHub App installation; S02SourceReviewValidator wire & receipt validation still executes against HTTPS.",
+    "Outbox event CandidateLifecycleOutcome is deferred to Flow 2 per locked decision D5.",
+    "S01/S02 outage fault-injection, live grant revocation, DB query timeout, restart persistence, and multi-thread FOR UPDATE race are proved in the PostgreSQL 17 Testcontainers suite (348/348 tests).",
+    "API Gateway returns 401 with WWW-Authenticate: Bearer and empty body for anonymous/tampered JWT; direct S04 returns RFC 9457 application/problem+json UNAUTHENTICATED.",
+    "Local commits only (not pushed); no FE, load/SLA, or remote GitHub Actions CI run in this local evidence."
+  ]
+}
