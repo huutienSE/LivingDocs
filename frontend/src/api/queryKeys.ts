@@ -92,6 +92,27 @@ export const queryKeys = {
     ] as const,
   workspaceRepositoryConnections: (workspaceId: string) =>
     ["workspaces", workspaceId, "repository-connections"] as const,
+  userProfile: (identityId: string) => ["users", "me", identityId] as const,
+  tenantDetails: (tenantId: string) => ["tenants", tenantId, "details"] as const,
+  workspaceDetails: (workspaceId: string) => ["workspaces", workspaceId, "details"] as const,
+  workspaceCollections: (workspaceId: string) => ["workspaces", workspaceId, "collections"] as const,
+  workspaceTemplates: (workspaceId: string) => ["workspaces", workspaceId, "templates"] as const,
+  workspaceKnowledge: (workspaceId: string, query: string) =>
+    ["workspaces", workspaceId, "knowledge", query] as const,
+  workspaceLinkedEntities: (workspaceId: string) =>
+    ["workspaces", workspaceId, "linked-code-entities"] as const,
+  repoTrackedBranches: (repositoryId: string) =>
+    ["repositories", repositoryId, "tracked-branches"] as const,
+  repoPullRequests: (repositoryId: string) =>
+    ["repositories", repositoryId, "pull-requests"] as const,
+  repoCommits: (repositoryId: string) =>
+    ["repositories", repositoryId, "commits"] as const,
+  repoDriftPolicy: (repositoryId: string) =>
+    ["repositories", repositoryId, "drift-policy"] as const,
+  repoCodeEntities: (repositoryId: string) =>
+    ["repositories", repositoryId, "code-entities"] as const,
+  repoDependencies: (repositoryId: string) =>
+    ["repositories", repositoryId, "dependencies"] as const,
 };
 
 export async function invalidateGrantLists(client: QueryClient, tenantId: string, workspaceId: string) {
