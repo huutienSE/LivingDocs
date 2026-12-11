@@ -56,7 +56,15 @@ public interface ScopeAuthorizationPort {
 			UUID repositoryConnectionId,
 			String externalJobKey,
 			String attemptId,
-			Set<String> requiredCapabilities) {
+			Set<String> requiredCapabilities,
+            UUID jobId) {
+
+        public WorkerScopeRequest(String servicePrincipal, UUID tenantId, UUID workspaceId,
+                                  UUID repositoryConnectionId, String externalJobKey, String attemptId,
+                                  Set<String> requiredCapabilities) {
+            this(servicePrincipal, tenantId, workspaceId, repositoryConnectionId, externalJobKey, attemptId,
+                    requiredCapabilities, null);
+        }
 
 		public WorkerScopeRequest {
 			Objects.requireNonNull(servicePrincipal, "servicePrincipal");

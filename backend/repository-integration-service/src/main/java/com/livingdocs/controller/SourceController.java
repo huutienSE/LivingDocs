@@ -80,13 +80,19 @@ public class SourceController {
                                                                           SourceServiceAuthentication identity) {
         checkTarget(body.getTargetKind(), body.getTargetRef());
         var request = mapper.toDomain(body);
+        if (request.eventAuthority() != null && !"s03".equals(identity.getName())
+                && !"workload:s03".equals(identity.getName())) {
+            throw new SourceApiException(SourceApiError.FORBIDDEN_SCOPE);
+        }
         var result = validator.validate(identity.authorize(request.repositoryConnectionId()), request);
         requireCurrent(result.reason());
         if (result.validationStatus() != ValidationStatus.PASS) throw new SourceApiException(SourceApiError.INTERNAL_ERROR);
         if (!Instant.now().isBefore(result.expiresAt())) throw new SourceApiException(SourceApiError.VALIDATION_EXPIRED);
         log.atInfo().addKeyValue("operation", "validate").addKeyValue("outcome", "CURRENT")
                 .addKeyValue("validationId", result.validationId()).log("Source request completed");
-        return ResponseEntity.ok(SuccessResponse.of(SuccessCode.SOURCE_VALIDATED, mapper.toReceipt(result)));
+        var receipt = mapper.toReceipt(result);
+        if (request.eventAuthority() != null) receipt.setEventAuthorityVerified(true);
+        return ResponseEntity.ok(SuccessResponse.of(SuccessCode.SOURCE_VALIDATED, receipt));
     }
 
     // API-071 (C2): S03 gọi để lấy danh sách file thay đổi hoặc nội dung code

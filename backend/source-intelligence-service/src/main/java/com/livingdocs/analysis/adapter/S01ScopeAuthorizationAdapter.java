@@ -9,6 +9,7 @@ import com.livingdocs.analysis.client.C2SnapshotClient;
 import com.livingdocs.analysis.config.C2Properties;
 import com.livingdocs.analysis.model.C2Models.DependencyFailure;
 import com.livingdocs.analysis.port.ScopeAuthorizationPort;
+import com.livingdocs.analysis.repository.AnalysisWorkerStore;
 import com.livingdocs.analysis.security.S03CorrelationFilter;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -57,13 +58,20 @@ public class S01ScopeAuthorizationAdapter implements ScopeAuthorizationPort {
 	private final RestClient http;
 	private final JsonMapper json;
 	private final Clock clock;
+	private final AnalysisWorkerStore workerStore;
 
 	@Autowired
-	public S01ScopeAuthorizationAdapter(C2SnapshotClient c2Client, JsonMapper json) {
-		this(c2Client, json, Clock.systemUTC());
+	public S01ScopeAuthorizationAdapter(C2SnapshotClient c2Client, JsonMapper json, AnalysisWorkerStore workerStore) {
+		this(c2Client, json, Clock.systemUTC(), workerStore);
 	}
 
 	public S01ScopeAuthorizationAdapter(C2SnapshotClient c2Client, JsonMapper json, Clock clock) {
+        this(c2Client, json, clock, null);
+    }
+
+    private S01ScopeAuthorizationAdapter(C2SnapshotClient c2Client, JsonMapper json, Clock clock,
+                                         AnalysisWorkerStore workerStore) {
+        this.workerStore = workerStore;
 		this.c2Client = Objects.requireNonNull(c2Client, "c2Client");
 		this.json = Objects.requireNonNull(json, "json");
 		this.clock = Objects.requireNonNull(clock, "clock");
@@ -202,16 +210,16 @@ public class S01ScopeAuthorizationAdapter implements ScopeAuthorizationPort {
 	@Override
 	public AuthorizationDecision verifyWorkerScope(WorkerScopeRequest request) {
 		Objects.requireNonNull(request, "request");
-		// LIV-125 durable worker lease / Kafka claim endpoint lands separately; fail closed on invalid worker scope.
-		if (!request.servicePrincipal().startsWith("workload:")
-				|| request.servicePrincipal().length() <= "workload:".length()
-				|| request.externalJobKey().isBlank()
-				|| request.attemptId().isBlank()
-				|| !request.requiredCapabilities().contains(REQUIRED_WORKER_CAPABILITY)) {
-			return new AuthorizationDecision(
-					DecisionStatus.DENIED, Optional.of("WORKER_SCOPE_INVALID"), Optional.empty());
-		}
-		return new AuthorizationDecision(DecisionStatus.AUTHORIZED, Optional.empty(), Optional.empty());
+        if (!"workload:s03".equals(request.servicePrincipal())
+                || !request.requiredCapabilities().equals(Set.of(REQUIRED_WORKER_CAPABILITY))
+                || request.jobId() == null || request.externalJobKey().isBlank() || request.attemptId().isBlank()) {
+            return new AuthorizationDecision(DecisionStatus.DENIED, Optional.of("WORKER_SCOPE_INVALID"), Optional.empty());
+        }
+        if (workerStore == null) return unavailable("WORKER_LEASE_STORE_UNAVAILABLE");
+        if (!workerStore.active(request)) {
+            return new AuthorizationDecision(DecisionStatus.DENIED, Optional.of("WORKER_LEASE_INVALID"), Optional.empty());
+        }
+        return new AuthorizationDecision(DecisionStatus.AUTHORIZED, Optional.empty(), Optional.empty());
 	}
 
 	private String extractProblemCode(String body) {

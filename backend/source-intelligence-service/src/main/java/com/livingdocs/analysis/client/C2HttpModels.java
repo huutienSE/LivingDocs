@@ -74,6 +74,8 @@ public final class C2HttpModels {
     }
     @Getter @AllArgsConstructor
     public static class ValidateRequest {
+        @Setter @JsonInclude(JsonInclude.Include.NON_NULL)
+        private com.livingdocs.analysis.model.RepositoryEventAuthority eventAuthority;
         private final UUID repositoryConnectionId;
         private final String targetKind;
         private final String targetRef;
@@ -82,6 +84,7 @@ public final class C2HttpModels {
     }
     @Getter @Setter @NoArgsConstructor @JsonIgnoreProperties(ignoreUnknown=true)
     public static class ValidationReceiptDto {
+        private Boolean eventAuthorityVerified;
         private String validationStatus;
         private String reason;
         private UUID validationId;

@@ -212,3 +212,10 @@ jobs:
       - name: Build and test
         working-directory: ${{ matrix.path }}
         run: ./mvnw -B -ntp clean verify
+
+      - name: Verify S03 packaged C1 schema
+        if: matrix.name == 'S03 Intelligence'
+        run: |
+          jar=$(find backend/source-intelligence-service/target -maxdepth 1 -name '*.jar' -print -quit)
+          unzip -p "$jar" BOOT-INF/classes/contracts/events/repository-source-event.v1.schema.json |
+            cmp - contracts/events/repository-source-event.v1.schema.json

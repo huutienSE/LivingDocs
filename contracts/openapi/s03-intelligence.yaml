@@ -54,7 +54,7 @@ paths:
         - S03 Public
       operationId: api078_get
       summary: Trạng thái analysis job
-      description: 'LD-API-001 API-078. Trạng thái: PROPOSED (LIV-126) — contract đề xuất theo schema S03 V1, chờ lead duyệt, chưa có controller. Cần quyền ANALYSIS_READ trên repository. Job không tồn tại hoặc thuộc tenant/repository khác đều trả 404, không lộ sự tồn tại.'
+      description: 'LD-API-001 API-078. Trạng thái: PROPOSED (LIV-126) — contract đề xuất theo schema S03 V1, controller thuộc LIV-127; nghiệm thu runtime qua LIV-125. Cần quyền ANALYSIS_READ trên repository. Job không tồn tại hoặc thuộc tenant/repository khác đều trả 404, không lộ sự tồn tại.'
       x-api-id: API-078
       x-contract-state: PROPOSED
       x-gateway-exposure: public
@@ -107,7 +107,7 @@ paths:
         - S03 Public
       operationId: api079_get
       summary: Danh sách analysis jobs
-      description: 'LD-API-001 API-079. Trạng thái: PROPOSED (LIV-126) — chờ lead duyệt, chưa có controller. Cần quyền ANALYSIS_READ trên repository. Sắp xếp createdAt giảm dần.'
+      description: 'LD-API-001 API-079. Trạng thái: PROPOSED (LIV-126) — controller thuộc LIV-127; nghiệm thu runtime qua LIV-125. Cần quyền ANALYSIS_READ trên repository. Sắp xếp createdAt giảm dần.'
       x-api-id: API-079
       x-contract-state: PROPOSED
       x-gateway-exposure: public
@@ -233,7 +233,7 @@ paths:
         - S03 Public
       operationId: api081_get
       summary: Analysis evidence
-      description: 'LD-API-001 API-081. Trạng thái: PROPOSED (LIV-126) — chờ lead duyệt, chưa có controller. Cần quyền ANALYSIS_READ. Trả kết luận theo từng finding của job, gồm cả NO_IMPACT (không phải drift). Không trả source code thô. `location` được map từ evidence_payload; shape chi tiết do owner S03 xác nhận khi implement.'
+      description: 'LD-API-001 API-081. Trạng thái: PROPOSED (LIV-126) — controller thuộc LIV-127; nghiệm thu runtime qua LIV-125. Cần quyền ANALYSIS_READ. Trả kết luận theo từng finding của job, gồm cả NO_IMPACT (không phải drift). Không trả source code thô. `location` được map từ evidence_payload; shape chi tiết do owner S03 xác nhận khi implement.'
       x-api-id: API-081
       x-contract-state: PROPOSED
       x-gateway-exposure: public
@@ -314,7 +314,7 @@ paths:
         - S03 Public
       operationId: api082_get
       summary: Danh sách drift issues
-      description: 'LD-API-001 API-082. Trạng thái: PROPOSED (LIV-128) — chờ lead duyệt, chưa có controller. Cần quyền DRIFT_READ trên repository. Sắp xếp lastObservedAt giảm dần. Repository ngoài scope/tenant trả 404, không lộ sự tồn tại.'
+      description: 'LD-API-001 API-082. Trạng thái: PROPOSED (LIV-128) — controller thuộc LIV-127; nghiệm thu runtime qua LIV-125. Cần quyền DRIFT_READ trên repository. Sắp xếp lastObservedAt giảm dần. Repository ngoài scope/tenant trả 404, không lộ sự tồn tại.'
       x-api-id: API-082
       x-contract-state: PROPOSED
       x-gateway-exposure: public
@@ -417,7 +417,7 @@ paths:
         - S03 Public
       operationId: api083_get
       summary: Chi tiết drift issue
-      description: 'LD-API-001 API-083. Trạng thái: PROPOSED (LIV-128) — chờ lead duyệt, chưa có controller. Cần quyền DRIFT_READ. Issue không tồn tại hoặc thuộc tenant/repository khác đều trả 404, không lộ sự tồn tại. Không trả binding_id, claim_id, canonical_subject_key, issue_identity_key.'
+      description: 'LD-API-001 API-083. Trạng thái: PROPOSED (LIV-128) — controller thuộc LIV-127; nghiệm thu runtime qua LIV-125. Cần quyền DRIFT_READ. Issue không tồn tại hoặc thuộc tenant/repository khác đều trả 404, không lộ sự tồn tại. Không trả binding_id, claim_id, canonical_subject_key, issue_identity_key.'
       x-api-id: API-083
       x-contract-state: PROPOSED
       x-gateway-exposure: public
@@ -515,7 +515,7 @@ paths:
         - S03 Public
       operationId: api085_get
       summary: Evidence của drift issue
-      description: 'LD-API-001 API-085. Trạng thái: PROPOSED (LIV-128) — chờ lead duyệt, chưa có controller. Cần quyền DRIFT_READ. Trả các quan sát theo thời gian (MISMATCH_DETECTED, MISMATCH_ANALYZED, CONSISTENCY_REVERTED) gắn với SHA và phiên bản tài liệu; không trả source code thô. `location` map từ evidence_payload, shape chi tiết do owner S03 xác nhận khi implement.'
+      description: 'LD-API-001 API-085. Trạng thái: PROPOSED (LIV-128) — controller thuộc LIV-127; nghiệm thu runtime qua LIV-125. Cần quyền DRIFT_READ. Trả các quan sát theo thời gian (MISMATCH_DETECTED, MISMATCH_ANALYZED, CONSISTENCY_REVERTED) gắn với SHA và phiên bản tài liệu; không trả source code thô. `location` map từ evidence_payload, shape chi tiết do owner S03 xác nhận khi implement.'
       x-api-id: API-085
       x-contract-state: PROPOSED
       x-gateway-exposure: public
@@ -1062,6 +1062,7 @@ components:
     AnalysisJobStatus:
       type: string
       enum:
+        - QUEUED
         - CLAIMED
         - COMPLETED
         - SUPPRESSED

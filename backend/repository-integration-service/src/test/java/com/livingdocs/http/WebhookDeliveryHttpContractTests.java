@@ -50,6 +50,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(properties = {
         "livingdocs.webhook.admission.enabled=true",
@@ -237,6 +238,9 @@ class WebhookDeliveryHttpContractTests {
         when(prCommit.getBaseRef()).thenReturn("refs/heads/main");
         when(prCommit.getBaseSha()).thenReturn(SHA_A);
         when(prCommit.getHeadRepositoryFullName()).thenReturn("fork-user/livingdocs-core");
+        when(prCommit.getHeadRef()).thenReturn("refs/heads/topic");
+        String mergeBase = "c".repeat(40);
+        when(prCommit.getMergeBaseSha()).thenReturn(mergeBase);
         when(github.readOpenPullRequest(access, 42)).thenReturn(Optional.of(prCommit));
         byte[] prBody = ("""
                 {"installation":{"id":%s},"repository":{"id":%s},"action":"opened","number":42,
@@ -266,6 +270,14 @@ class WebhookDeliveryHttpContractTests {
                     """).setParameter("t", f.tenant()).getSingleResult();
             assertTrue(prPayload.contains("\"PR_VERIFICATION\""));
             assertTrue(prPayload.contains("\"fork-user\""));
+            Object[] head = (Object[]) em.createNativeQuery("""
+                    SELECT head_ref, merge_base_sha, source_revision FROM repository.source_target_heads
+                    WHERE tenant_id = :t AND target_kind = 'PR' AND target_ref = '42'
+                    """).setParameter("t", f.tenant()).getSingleResult();
+            assertEquals("refs/heads/topic", head[0]);
+            assertEquals(mergeBase, head[1]);
+            assertEquals(((Number) head[2]).longValue(), new JsonMapper().readTree(prPayload)
+                    .path("source").path("targetGeneration").asLong());
         });
     }
 

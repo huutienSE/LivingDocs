@@ -1,0 +1,12 @@
+**
+!backend/
+!backend/source-intelligence-service/
+!backend/source-intelligence-service/pom.xml
+!backend/source-intelligence-service/mvnw
+!backend/source-intelligence-service/.mvn/
+!backend/source-intelligence-service/.mvn/**
+!backend/source-intelligence-service/src/
+!backend/source-intelligence-service/src/**
+!contracts/
+!contracts/events/
+!contracts/events/repository-source-event.v1.schema.json

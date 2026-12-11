@@ -20,6 +20,7 @@ export function jobStatusTone(status: string): "success" | "pending" | "danger" 
   switch (status) {
     case "COMPLETED":
       return "success";
+    case "QUEUED":
     case "CLAIMED":
     case "RETRY_PENDING":
       return "pending";

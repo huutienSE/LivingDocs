@@ -121,7 +121,8 @@ public class SourceObservationCore {
         var target=new SourceTargetKey(new SourceScope(binding.tenant(),binding.workspace()),binding.repository(),proposal.kind(),proposal.ref());
         Observation observation=proposal.deleted() ? Observation.absent() : proposal.baseRef()==null
                 ? Observation.present(proposal.sourceRepositoryId(),proposal.headSha())
-                : Observation.present(proposal.sourceRepositoryId(),proposal.headSha(),proposal.baseRef(),proposal.baseSha());
+                : Observation.present(proposal.sourceRepositoryId(), proposal.headSha(), proposal.baseRef(),
+                        proposal.baseSha(), proposal.headRef(), proposal.mergeBaseSha());
         return writeObservation(target,proposal.kind()==com.livingdocs.model.TargetKind.PR
                         ? connections.findForWrite(target).orElseThrow(SourceObservationCore::unavailable).getExternalRepoId()
                         : proposal.sourceRepositoryId(),proposal.configRevision(),proposal.expectedObservationVersion(),observation,proposal.expiresAt());

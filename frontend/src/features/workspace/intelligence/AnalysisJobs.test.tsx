@@ -73,7 +73,7 @@ describe("AnalysisJobsPage (LIV-126)", () => {
 
   it("shows the real job id, target SHA and lifecycle status for the repository", async () => {
     const list = vi.spyOn(intelligenceApi, "listAnalysisJobs").mockResolvedValue({
-      items: [job({ status: "CLAIMED", overallOutcome: null, processingStatus: null, evidenceStatus: null })],
+      items: [job({ status: "QUEUED", overallOutcome: null, processingStatus: null, evidenceStatus: null })],
       page: 0,
       size: 20,
       totalElements: 1,
@@ -84,7 +84,7 @@ describe("AnalysisJobsPage (LIV-126)", () => {
     expect(list).toHaveBeenCalledWith(REPO_ID, { page: 0, size: 20 });
     expect(screen.getByText("11111111")).toBeInTheDocument();
     expect(screen.getByText("01234567")).toBeInTheDocument();
-    expect(screen.getByText("Claimed")).toBeInTheDocument();
+    expect(screen.getByText("Queued")).toBeInTheDocument();
   });
 
   it("renders a NO_IMPACT job as 'no drift' with its evidence", async () => {
