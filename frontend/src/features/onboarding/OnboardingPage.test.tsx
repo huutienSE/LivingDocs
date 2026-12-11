@@ -86,7 +86,7 @@ describe("OnboardingPage", () => {
     list.mockResolvedValue({
       ...emptyRequests, totalElements: 1, items: [{ ...pending, status: "APPROVED" }],
     });
-    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    await user.click(screen.getByRole("button", { name: "Refresh status" }));
 
     expect(await screen.findByText("Organization setup is pending", { exact: true })).toBeInTheDocument();
     expect(screen.queryByText("Waiting for invitation")).not.toBeInTheDocument();
@@ -117,7 +117,7 @@ describe("OnboardingPage", () => {
     expect(await screen.findByText("You already have an open request.")).toBeInTheDocument();
     expect(submit.mock.calls[0][1]).toEqual(submit.mock.calls[1][1]);
     list.mockResolvedValue({ ...emptyRequests, items: [{ ...pending, status: "REJECTED" }], totalElements: 1 });
-    await user.click(screen.getByRole("button", { name: /refresh/i }));
+    await user.click(screen.getByRole("button", { name: "Refresh status" }));
     await user.click(await screen.findByRole("button", { name: "Request an organization" }));
     expect(submit.mock.calls[2][1]).not.toEqual(submit.mock.calls[1][1]);
   });
@@ -148,7 +148,7 @@ describe("OnboardingPage", () => {
       tenantPermissions: ["TENANT_ADMIN"],
       workspaceGrants: [],
     });
-    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    await user.click(screen.getByRole("button", { name: "Refresh status" }));
     expect(await screen.findByRole("navigation", { name: "Organization navigation" })).toBeInTheDocument();
     expect(authApi.loginWithPassword).toHaveBeenCalledTimes(1);
   });

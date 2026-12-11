@@ -28,7 +28,7 @@ function show(path: string, strict = false) {
   const app = <AppProviders><MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/login" element={<LoginPage />} />
     <Route path="/auth/oauth/complete" element={<OAuthCompletePage />} />
-    <Route path="/onboarding" element={<SessionProbe />} />
+    <Route path="/account/requests" element={<SessionProbe />} />
     <Route path="/account/security" element={<div>Security Target</div>} />
   </Routes></MemoryRouter></AppProviders>;
   return render(strict ? <React.StrictMode>{app}</React.StrictMode> : app);
@@ -46,7 +46,7 @@ describe("LIV-140 GitHub login", () => {
     window.history.replaceState({}, "", "/");
   });
 
-  it("installs JWT in memory, loads access context and routes an unassigned user to onboarding", async () => {
+  it("installs JWT in memory, loads access context and routes an unassigned user to account requests", async () => {
     const completion = vi.spyOn(authApi, "completeOAuthLogin").mockResolvedValue(login);
     vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(context);
     show("/auth/oauth/complete", true);
@@ -141,13 +141,13 @@ describe("LIV-140 GitHub login", () => {
       });
 
       const user = userEvent.setup();
-      window.history.replaceState({}, "", "/onboarding");
+      window.history.replaceState({}, "", "/account/requests");
       const view = render(
         <AppProviders>
-          <MemoryRouter initialEntries={["/onboarding"]}>
+          <MemoryRouter initialEntries={["/account/requests"]}>
             <Routes>
               <Route
-                path="/onboarding"
+                path="/account/requests"
                 element={
                   <div>
                     <SessionProbe />
