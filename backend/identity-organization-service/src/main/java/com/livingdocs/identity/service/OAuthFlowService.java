@@ -22,6 +22,8 @@ public interface OAuthFlowService {
 
     void failed(HttpServletRequest request);
 
+    void failed(HttpServletRequest request, String safeCode);
+
     Object complete(HttpServletRequest request, HttpServletResponse response);
 
     String reauthenticate(UUID actor, String password, HttpServletRequest request);

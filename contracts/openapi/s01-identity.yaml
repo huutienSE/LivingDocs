@@ -443,19 +443,18 @@ paths:
       tags:
         - S01 Public
       operationId: api005_get
-      summary: '[BLOCKED] GitHub OAuth start'
-      description: 'LD-API-001 API-005. Trạng thái: BLOCKED_SECURITY. Không coi đây là endpoint hoạt động khi chưa
-        có controller/CI và xác nhận owner.'
+      summary: GitHub OAuth start
+      description: LIV-140 GitHub login; requires opt-in OAuth configuration and trusted HTTPS origin.
       x-api-id: API-005
-      x-contract-state: BLOCKED_SECURITY
-      x-gateway-exposure: not-enabled
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: feature-gated
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Authorization URL and expiry; no-store.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CandidateObject'
+                $ref: '#/components/schemas/OAuthStartApiResponse'
         '400': *id001
         '401': *id001
         '403': *id001
@@ -468,19 +467,19 @@ paths:
       tags:
         - S01 Public
       operationId: api006_get
-      summary: '[BLOCKED] GitHub OAuth callback'
-      description: 'LD-API-001 API-006. Trạng thái: BLOCKED_SECURITY. Không coi đây là endpoint hoạt động khi chưa
-        có controller/CI và xác nhận owner.'
+      summary: GitHub OAuth callback
+      description: LIV-140 GitHub login; requires opt-in OAuth configuration and trusted HTTPS origin.
       x-api-id: API-006
-      x-contract-state: BLOCKED_SECURITY
-      x-gateway-exposure: not-enabled
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: feature-gated
       responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
+        '303':
+          description: Fixed same-origin frontend completion redirect; no tokens in URL.
+          headers:
+            Location:
               schema:
-                $ref: '#/components/schemas/CandidateObject'
+                type: string
+                format: uri
         '400': *id001
         '401': *id001
         '403': *id001
@@ -2098,8 +2097,8 @@ paths:
       - S01 OAuth foundation
       operationId: OAuthProviderStart
       summary: '[FEATURE-GATED] OAuthProviderStart'
-      description: Disabled by default, Gateway not enabled. API-005/006 stays BLOCKED_SECURITY
-        until LIV-140.
+      description: Disabled by default. LIV-140 exposes only exact GitHub login and completion
+        routes when explicitly enabled.
       x-api-id: OAuthProviderStart
       x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
@@ -2166,8 +2165,8 @@ paths:
       - S01 OAuth foundation
       operationId: OAuthProviderCallback
       summary: '[FEATURE-GATED] OAuthProviderCallback'
-      description: Disabled by default, Gateway not enabled. API-005/006 stays BLOCKED_SECURITY
-        until LIV-140.
+      description: Disabled by default. LIV-140 exposes only exact GitHub login and completion
+        routes when explicitly enabled.
       x-api-id: OAuthProviderCallback
       x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
@@ -2230,8 +2229,8 @@ paths:
       - S01 OAuth foundation
       operationId: OAuthLinkStart
       summary: '[FEATURE-GATED] OAuthLinkStart'
-      description: Disabled by default, Gateway not enabled. API-005/006 stays BLOCKED_SECURITY
-        until LIV-140.
+      description: Disabled by default. LIV-140 exposes only exact GitHub login and completion
+        routes when explicitly enabled.
       x-api-id: OAuthLinkStart
       x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
@@ -2324,8 +2323,8 @@ paths:
       - S01 OAuth foundation
       operationId: OAuthReauthenticationStart
       summary: '[FEATURE-GATED] OAuthReauthenticationStart'
-      description: Disabled by default, Gateway not enabled. API-005/006 stays BLOCKED_SECURITY
-        until LIV-140.
+      description: Disabled by default. LIV-140 exposes only exact GitHub login and completion
+        routes when explicitly enabled.
       x-api-id: OAuthReauthenticationStart
       x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
@@ -2404,8 +2403,8 @@ paths:
       - S01 OAuth foundation
       operationId: OAuthPasswordProof
       summary: '[FEATURE-GATED] OAuthPasswordProof'
-      description: Disabled by default, Gateway not enabled. API-005/006 stays BLOCKED_SECURITY
-        until LIV-140.
+      description: Disabled by default. LIV-140 exposes only exact GitHub login and completion
+        routes when explicitly enabled.
       x-api-id: OAuthPasswordProof
       x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
@@ -2492,11 +2491,11 @@ paths:
       - S01 OAuth foundation
       operationId: OAuthComplete
       summary: '[FEATURE-GATED] OAuthComplete'
-      description: Disabled by default, Gateway not enabled. API-005/006 stays BLOCKED_SECURITY
-        until LIV-140.
+      description: Disabled by default. LIV-140 exposes only exact GitHub login and completion
+        routes when explicitly enabled.
       x-api-id: OAuthComplete
       x-contract-state: IN_PROGRESS
-      x-gateway-exposure: not-enabled
+      x-gateway-exposure: feature-gated
       security: []
       responses:
         '400':
