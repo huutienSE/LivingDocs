@@ -4,6 +4,12 @@ import com.livingdocs.identity.security.RedisLoginRateLimiter.LoginSecurityUnava
 import com.livingdocs.identity.security.WorkloadCredentialRegistry.InvalidWorkloadException;
 import com.livingdocs.identity.security.WorkloadCredentialRegistry.RegistryUnavailableException;
 import com.livingdocs.identity.service.impl.ServiceTokenServiceImpl.WorkloadScopeException;
+import com.livingdocs.identity.service.RepositoryBindingClient;
+import com.livingdocs.identity.service.PlatformAdministrationService.AdministrationFailure;
+import com.livingdocs.identity.service.PlatformProvisioningRequestService.DecisionFailure;
+import com.livingdocs.identity.service.PlatformTenantProvisioningService.ProvisioningFailure;
+import com.livingdocs.identity.service.PlatformTenantProvisioningService.Reason;
+import com.livingdocs.identity.service.TenantProvisioningRequestService.Conflict;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.net.URI;
@@ -20,6 +26,8 @@ import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -63,8 +71,63 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AuthorityException.class)
     public ResponseEntity<ProblemDetail> authority(AuthorityException ex, HttpServletRequest request) {
+        if ("ACCESS_TOKEN_REVOKED".equals(ex.getCode())) {
+            return problem(HttpStatus.UNAUTHORIZED, ex.getCode(), "Unauthenticated", "Sign in again", request);
+        }
         return problem(HttpStatus.FORBIDDEN, ex.getCode(), "Forbidden",
                 "Current authority is unavailable for this identity", request);
+    }
+
+    @ExceptionHandler(RepositoryBindingClient.Unavailable.class)
+    public ResponseEntity<ProblemDetail> bindingUnavailable(Exception ex, HttpServletRequest request) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "BINDING_UNAVAILABLE", "Service unavailable",
+                "Repository binding authority is temporarily unavailable", request);
+    }
+
+    @ExceptionHandler(GrantConflictException.class)
+    public ResponseEntity<ProblemDetail> grantConflict(Exception ex, HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "GRANT_CONFLICT", "Conflict", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(Conflict.class)
+    public ResponseEntity<ProblemDetail> provisioningRequestConflict(Conflict ex, HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, ex.code(), "Conflict", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(DecisionFailure.class)
+    public ResponseEntity<ProblemDetail> platformDecision(DecisionFailure ex, HttpServletRequest request) {
+        String title = ex.getStatus() == HttpStatus.NOT_FOUND ? "Not found" : "Conflict";
+        return problem(ex.getStatus(), ex.getCode(), title, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(ProvisioningFailure.class)
+    public ResponseEntity<ProblemDetail> tenantProvisioning(ProvisioningFailure ex, HttpServletRequest request) {
+        boolean missing = ex.getReason() == Reason.NOT_FOUND;
+        return problem(missing ? HttpStatus.NOT_FOUND : HttpStatus.CONFLICT, ex.getReason().getCode(),
+                missing ? "Not found" : "Conflict", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(AdministrationFailure.class)
+    public ResponseEntity<ProblemDetail> platformAdministration(AdministrationFailure ex, HttpServletRequest request) {
+        HttpStatus status = switch (ex.getReason()) {
+            case NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case TOKEN_REVOKED -> HttpStatus.UNAUTHORIZED;
+            case UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            default -> HttpStatus.CONFLICT;
+        };
+        return problem(status, ex.getReason().getCode(), status.getReasonPhrase(), ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(AdminConflictException.class)
+    public ResponseEntity<ProblemDetail> adminConflict(Exception ex, HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "ADMIN_CONFLICT", "Conflict",
+                "The administration action conflicts with current authority", request);
+    }
+
+    @ExceptionHandler(AdminPreconditionException.class)
+    public ResponseEntity<ProblemDetail> adminPrecondition(Exception ex, HttpServletRequest request) {
+        return problem(HttpStatus.PRECONDITION_FAILED, "ROLE_SET_CHANGED", "Precondition failed",
+                "The workspace role set changed; reload it and retry", request);
     }
 
     @ExceptionHandler(InvalidCredentialsException.class)
@@ -90,6 +153,17 @@ public class GlobalExceptionHandler {
                 "Service unavailable", "Login is temporarily unavailable", request);
     }
 
+    @ExceptionHandler(SessionException.class)
+    public ResponseEntity<ProblemDetail> session(SessionException ex, HttpServletRequest request) {
+        ResponseEntity<ProblemDetail> response = problem(ex.getStatus(), ex.getCode(),
+                ex.getStatus().getReasonPhrase(), ex.getMessage(), request);
+        if (ex.getRetryAfterSeconds() > 0) {
+            return ResponseEntity.status(ex.getStatus()).headers(response.getHeaders())
+                    .header("Retry-After", Long.toString(ex.getRetryAfterSeconds())).body(response.getBody());
+        }
+        return response;
+    }
+
     @ExceptionHandler(IdentityAlreadyExistsException.class)
     public ResponseEntity<ProblemDetail> duplicateIdentity(
             IdentityAlreadyExistsException ex, HttpServletRequest request) {
@@ -98,11 +172,13 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({MethodArgumentNotValidException.class, ConstraintViolationException.class,
-            HttpMessageNotReadableException.class})
+            HttpMessageNotReadableException.class, MissingRequestHeaderException.class,
+            MethodArgumentTypeMismatchException.class})
     public ResponseEntity<ProblemDetail> invalidRequest(Exception ex, HttpServletRequest request) {
         String detail = "/api/v1/auth/login".equals(request.getRequestURI())
                 ? "Login request is invalid" : request.getRequestURI().startsWith("/internal/v1/")
-                ? "Internal request is invalid" : "Registration request is invalid";
+                ? "Internal request is invalid" : "/api/v1/auth/register".equals(request.getRequestURI())
+                ? "Registration request is invalid" : "Request is invalid";
         return problem(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "Invalid request", detail, request);
     }
 
@@ -142,17 +218,28 @@ public class GlobalExceptionHandler {
         body.setInstance(URI.create("urn:uuid:" + UUID.randomUUID()));
         body.setProperty("code", code);
 
-        String incoming = request.getHeader("X-Correlation-ID");
-        String correlationId = incoming != null && SAFE_CORRELATION_ID.matcher(incoming).matches()
-                ? incoming : UUID.randomUUID().toString();
+        String correlationId = correlationId(request);
         body.setProperty("correlationId", correlationId);
 
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(status).contentType(PROBLEM_JSON)
                 .header("X-Correlation-ID", correlationId);
-        if ("/api/v1/auth/login".equals(request.getRequestURI())
-                || request.getRequestURI().startsWith("/internal/v1/")) {
+        if (request.getRequestURI().startsWith("/api/v1/auth/")
+                || request.getRequestURI().startsWith("/internal/v1/")
+                || request.getRequestURI().startsWith("/api/v1/tenant-provisioning-requests")
+                || request.getRequestURI().startsWith("/api/v1/platform/tenant-provisioning-requests")
+                || request.getRequestURI().startsWith("/api/v1/platform/")) {
             builder.header("Cache-Control", "no-store");
         }
         return builder.body(body);
+    }
+
+    public static String correlationId(HttpServletRequest request) {
+        String attribute = GlobalExceptionHandler.class.getName() + ".correlationId";
+        if (request.getAttribute(attribute) instanceof String saved) return saved;
+        String incoming = request.getHeader("X-Correlation-ID");
+        String id = incoming != null && SAFE_CORRELATION_ID.matcher(incoming).matches()
+                ? incoming : UUID.randomUUID().toString();
+        request.setAttribute(attribute, id);
+        return id;
     }
 }

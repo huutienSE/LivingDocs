@@ -46,21 +46,27 @@ public class AuthorityInvariants {
         return tenant;
     }
 
-    /** Serialize all ownership changes on the same tenant before counting owners. */
+    /** CLI and HTTP ownership changes share this transaction-scoped lock. */
     public void lockTenant(UUID tenantId) {
-        var ids = jdbc.queryForList("SELECT tenant_id FROM identity.tenants WHERE tenant_id = ? FOR UPDATE",
-                UUID.class, required(tenantId, "tenantId"));
+        UUID scopedTenant = required(tenantId, "tenantId");
+        // The HTTP writer cannot lock tenants with SELECT FOR UPDATE. Hash collisions
+        // only serialize unrelated tenants; they cannot weaken the owner invariant.
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?::text, 163))",
+                scopedTenant.toString());
+        var ids = jdbc.queryForList("SELECT tenant_id FROM identity.tenants WHERE tenant_id = ?",
+                UUID.class, scopedTenant);
         require(ids.size() == 1, "Tenant not found");
     }
 
-    public int activeOwnerCount(UUID tenantId) {
+    public int activeOwnerCount(UUID tenantId, UUID excludingMembership) {
         return jdbc.queryForObject("""
                 SELECT count(*) FROM identity.tenant_role_assignments a
                 JOIN identity.tenant_memberships m ON m.tenant_id = a.tenant_id
                     AND m.membership_id = a.tenant_membership_id
-                WHERE a.tenant_id = ? AND m.status = 'ACTIVE' AND a.status = 'ACTIVE'
-                    AND a.role_code = 'TENANT_OWNER'
-                """, Integer.class, tenantId);
+                JOIN identity.identities i ON i.identity_id=m.identity_id
+                WHERE a.tenant_id = ? AND m.status = 'ACTIVE' AND a.status = 'ACTIVE' AND i.status='ACTIVE'
+                    AND a.role_code = 'TENANT_OWNER' AND m.membership_id IS DISTINCT FROM ?
+                """, Integer.class, tenantId, excludingMembership);
     }
 
     public Workspace activeWorkspace(UUID tenantId, UUID workspaceId) {

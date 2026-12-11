@@ -4,6 +4,7 @@ import com.livingdocs.identity.dto.response.AccessContextResponse;
 import com.livingdocs.identity.dto.response.ProblemResponse;
 import com.livingdocs.identity.dto.response.SuccessResponse;
 import com.livingdocs.identity.model.SuccessCode;
+import com.livingdocs.identity.security.AccessTokenLifecycleGuard;
 import com.livingdocs.identity.service.AccessContextService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -41,17 +42,22 @@ public class AccessContextController {
                               "message": "Access context loaded",
                               "data": {
                                 "identityId": "5c94a297-169d-4fea-8582-a22f82dd799e",
+                                "email": "staff@livingdocs.example",
                                 "tenantId": "22222222-2222-4222-8222-222222222222",
+                                "tenantName": "LivingDocs Engineering",
                                 "authzRevision": 8,
                                 "evaluatedAt": "2026-11-16T10:00:00Z",
                                 "tenantRoles": [],
                                 "tenantPermissions": [],
                                 "workspaceGrants": [{
                                   "workspaceId": "33333333-3333-4333-8333-333333333333",
+                                  "workspaceName": "Platform Documentation",
+                                  "workspaceMembershipId": "44444444-4444-4444-8444-444444444444",
                                   "roles": ["MANAGER", "STAFF"],
                                   "permissions": ["DOCUMENT_FINAL_APPROVE", "DOCUMENT_PUBLISH",
                                     "DOCUMENT_READ", "DOCUMENT_STAFF_REVIEW", "WORKSPACE_VIEW"],
-                                  "repositoryIds": []
+                                  "repositoryIds": [],
+                                  "repositoryGrantStatuses": []
                                 }]
                               }
                             }
@@ -65,7 +71,7 @@ public class AccessContextController {
     })
     //Spring Security cung cấp JWT đã xác thực. // @AuthenticationPrincipal yêu cầu Spring lấy principal từ SecurityContext
     public ResponseEntity<SuccessResponse<AccessContextResponse>> current(@AuthenticationPrincipal Jwt jwt) {
-        AccessContextResponse data = service.current(UUID.fromString(jwt.getSubject())); //Chuyển JWT Subject thành Identity ID và truyen goi den serice
+        AccessContextResponse data = service.current(UUID.fromString(jwt.getSubject()), AccessTokenLifecycleGuard.authnVersion(jwt)); //Chuyển JWT Subject thành Identity ID và truyen goi den serice
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()) // CacheControl.noStore() → thêm Cache-Control: no-store, tránh lưu response chứa quyền trong HTTP cache.
                 .body(SuccessResponse.of(SuccessCode.ACCESS_CONTEXT_LOADED, data));
     }

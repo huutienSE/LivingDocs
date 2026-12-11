@@ -53,4 +53,53 @@ public class TenantContext {
             return work.get();
         });
     }
+
+    /** Use only with a principal derived from a verified JWT, then check its authority in the same transaction. */
+    public <T> T readInTenantForActor(UUID verifiedIdentityId, UUID tenantId, Supplier<T> work) {
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        tx.setReadOnly(true);
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return tx.execute(status -> {
+            jdbc.queryForObject("SELECT set_config('app.identity_id', ?, true)", String.class,
+                    verifiedIdentityId.toString());
+            jdbc.queryForObject("SELECT set_config('app.tenant_id', ?, true)", String.class,
+                    tenantId.toString());
+            Boolean active = jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM identity.identities
+                    WHERE identity_id = ? AND status = 'ACTIVE')
+                    """, Boolean.class, verifiedIdentityId);
+            if (!Boolean.TRUE.equals(active)) throw new AuthorityException("IDENTITY_INACTIVE");
+            return work.get();
+        });
+    }
+
+    /** Recipient-only invitation reads do not require an existing Tenant membership. */
+    public <T> T readForIdentity(UUID identityId, Supplier<T> work) {
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        tx.setReadOnly(true);
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return tx.execute(status -> {
+            requireActiveIdentity(identityId);
+            return work.get();
+        });
+    }
+
+    public <T> T writeForIdentity(UUID verifiedIdentityId, Supplier<T> work) {
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return tx.execute(status -> {
+            requireActiveIdentity(verifiedIdentityId);
+            return work.get();
+        });
+    }
+
+    private void requireActiveIdentity(UUID identityId) {
+        jdbc.queryForObject("SELECT set_config('app.identity_id', ?, true)", String.class,
+                identityId.toString());
+        Boolean active = jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM identity.identities
+                WHERE identity_id = ? AND status = 'ACTIVE')
+                """, Boolean.class, identityId);
+        if (!Boolean.TRUE.equals(active)) throw new AuthorityException("IDENTITY_INACTIVE");
+    }
 }

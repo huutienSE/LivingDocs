@@ -12,6 +12,16 @@ spring:
       timeout: 2s
 
 livingdocs:
+  invitation:
+    ttl: ${TENANT_INVITATION_TTL:7d}
+  s02:
+    binding:
+      base-url: ${S02_BINDING_BASE_URL:}
+      path: ${S02_BINDING_PATH:/internal/v1/repository-bindings/verify} # đường dẫn http s02 dùng để xác minh req một grant
+      audience: ${S02_BINDING_AUDIENCE:livingdocs-s02-internal} # service đihcs được phép nhận service jwt
+      operation: ${S02_BINDING_OPERATION:repository-binding:verify} # thao tác
+      timeout-ms: ${S02_BINDING_TIMEOUT_MS:1500}
+      allow-http: ${S02_BINDING_ALLOW_HTTP:false} # băt phải dùng https/tls
   security:
     jwt:
       # định  danh hệ thống nơi phát hành jwt
@@ -32,6 +42,11 @@ livingdocs:
       rate-limit:
         # đường dẫn đến file pepper trong redis limiter sử dụng HMAC để tạo key từ email đã chuẩn hóa - HMAC-SHA256(email, pepper) -
         pepper-path: ${LOGIN_RATE_LIMIT_PEPPER_PATH:}
+    session:
+      allowed-origins: ${S01_SESSION_ALLOWED_ORIGINS:http://localhost:3000}
+      cookie-secure: ${S01_SESSION_COOKIE_SECURE:true}
+      cleanup-delay-ms: 86400000
+      cleanup-initial-delay-ms: 3600000
 
 server:
   port: ${SERVER_PORT:0}

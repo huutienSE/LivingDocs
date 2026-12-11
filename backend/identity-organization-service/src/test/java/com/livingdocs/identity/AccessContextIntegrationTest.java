@@ -74,12 +74,25 @@ class AccessContextIntegrationTest {
                 "ld_bootstrap_test", "test_bootstrap_password"))
                 .queryForObject("SELECT identity.bootstrap_platform_admin(?, ?)", UUID.class,
                 platformAdmin, "Approved platform bootstrap for isolated test");
-        mvc.perform(get("/api/v1/users/me/access-context")
-                        .header("Authorization", "Bearer " + tokens.issue(platformAdmin)))
+        String jwt = tokens.issue(platformAdmin);
+        mvc.perform(get("/api/v1/users/me/access-context").header("Authorization", "Bearer " + jwt))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.tenantId").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.authzRevision").value(0))
                 .andExpect(jsonPath("$.data.tenantPermissions").isEmpty())
-                .andExpect(jsonPath("$.data.workspaceGrants").isEmpty());
+                .andExpect(jsonPath("$.data.workspaceGrants").isEmpty())
+                .andExpect(jsonPath("$.data.platformAuthority.roles[0]").value("PLATFORM_ADMIN"))
+                .andExpect(jsonPath("$.data.platformAuthority.permissions",
+                        org.hamcrest.Matchers.hasItems("PLATFORM_PROVISIONING_REQUEST_READ",
+                                "PLATFORM_PROVISIONING_REQUEST_DECIDE")))
+                .andExpect(jsonPath("$.data.platformAuthority.authzRevision").isNumber());
+
+        admin().update("""
+                UPDATE identity.platform_role_assignments SET status='REVOKED', ended_at=CURRENT_TIMESTAMP
+                WHERE identity_id=?
+                """, platformAdmin);
+        mvc.perform(get("/api/v1/users/me/access-context").header("Authorization", "Bearer " + jwt))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.platformAuthority").value(org.hamcrest.Matchers.nullValue()));
     }
 
     @DynamicPropertySource
@@ -112,6 +125,8 @@ class AccessContextIntegrationTest {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.code").value("ACCESS_CONTEXT_LOADED"))
                 .andExpect(jsonPath("$.data.identityId").value(identity.toString()))
+                .andExpect(jsonPath("$.data.email").isNotEmpty())
+                .andExpect(jsonPath("$.data.tenantName").value((Object) null))
                 .andExpect(jsonPath("$.data.tenantId").value((Object) null))
                 .andExpect(jsonPath("$.data.tenantRoles").isEmpty())
                 .andExpect(jsonPath("$.data.workspaceGrants").isEmpty());
@@ -152,19 +167,19 @@ class AccessContextIntegrationTest {
                         .header("Authorization", "Bearer " + jwt))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.tenantId").value(tenant.toString()))
+                .andExpect(jsonPath("$.data.tenantName").value("Tenant A"))
+                .andExpect(jsonPath("$.data.workspaceGrants[0].workspaceName").isNotEmpty())
+                .andExpect(jsonPath("$.data.workspaceGrants[0].workspaceMembershipId").isNotEmpty())
                 .andExpect(jsonPath("$.data.workspaceGrants.length()").value(2))
                 .andReturn().getResponse().getContentAsString();
-        assertThat(body).contains("DOCUMENT_STAFF_REVIEW", "DOCUMENT_FINAL_APPROVE", "DOCUMENT_AUTHOR");
-        assertThat(body).doesNotContain(repository.toString());
+        assertThat(body).contains(repository.toString(), "GRANT_NOT_VERIFIED", "\"repositoryIds\":[]");
         var grants = com.jayway.jsonpath.JsonPath.read(body, "$.data.workspaceGrants");
         String firstPermissions = com.jayway.jsonpath.JsonPath.read(body,
                 "$.data.workspaceGrants[?(@.workspaceId=='" + first + "')].permissions").toString();
         String secondPermissions = com.jayway.jsonpath.JsonPath.read(body,
                 "$.data.workspaceGrants[?(@.workspaceId=='" + second + "')].permissions").toString();
-        assertThat(firstPermissions).contains("DOCUMENT_STAFF_REVIEW", "DOCUMENT_FINAL_APPROVE")
-                .doesNotContain("DOCUMENT_AUTHOR");
-        assertThat(secondPermissions).contains("DOCUMENT_AUTHOR")
-                .doesNotContain("DOCUMENT_FINAL_APPROVE", "DOCUMENT_STAFF_REVIEW");
+        assertThat(firstPermissions).doesNotContain("DOCUMENT_STAFF_REVIEW", "DOCUMENT_FINAL_APPROVE", "DOCUMENT_AUTHOR");
+        assertThat(secondPermissions).doesNotContain("DOCUMENT_AUTHOR", "DOCUMENT_FINAL_APPROVE", "DOCUMENT_STAFF_REVIEW");
         long before = admin.queryForObject("SELECT authz_revision FROM identity.tenants WHERE tenant_id = ?", Long.class, tenant);
         admin.update("UPDATE identity.tenant_memberships SET status = 'REVOKED', ended_at = now() WHERE membership_id = ?", tenantMember);
         long after = admin.queryForObject("SELECT authz_revision FROM identity.tenants WHERE tenant_id = ?", Long.class, tenant);

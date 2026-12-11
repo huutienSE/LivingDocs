@@ -5,6 +5,7 @@ import com.livingdocs.identity.dto.response.ServiceTokenResponse;
 import com.livingdocs.identity.security.ServiceJwtIssuer;
 import com.livingdocs.identity.security.WorkloadCredentialRegistry;
 import com.livingdocs.identity.security.WorkloadCredentialRegistry.InvalidWorkloadException;
+import com.livingdocs.identity.service.RepositoryBindingClient;
 import com.livingdocs.identity.service.ServiceTokenService;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -16,8 +17,11 @@ import org.springframework.stereotype.Service;
 public class ServiceTokenServiceImpl implements ServiceTokenService {
     private static final Set<String> DOCUMENT_ACTIONS = Set.of("DOCUMENT_AUTHOR", "DOCUMENT_STAFF_REVIEW",
             "DOCUMENT_FINAL_APPROVE", "DOCUMENT_PUBLISH");
+    private static final Set<String> REPOSITORY_CONFIG_ACTIONS = Set.of(
+            "TRACKED_BRANCH_READ", "TRACKED_BRANCH_CONFIGURE");
     private final WorkloadCredentialRegistry registry;
     private final ServiceJwtIssuer issuer;
+    private final RepositoryBindingClient bindings;
 
     @Override
     public ServiceTokenResponse issue(String basicAuthorization, ServiceTokenRequest request) {
@@ -67,21 +71,27 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
 
         // TRƯỜNG HỢP 2: Service muốn xin token để gọi S02 Source APIs.
         // source:validate- Caller: S04.- Mục đích: kiểm tra source SHA của tài liệu qua API-070.
-        // source:resolve: - Caller: S03.- Mục đích: lấy authoritative source snapshot qua API-069.
+        // source:resolve - Caller: S03, S04. Lấy authoritative source snapshot qua API-069.
         // Cả hai:
         // - Phải gọi đúng S02 internal audience/path.
         // - Phải có Workspace và Repository Connection.
         // - Không mang action kiểm quyền người dùng.
         // - Không cần actorTokenSha256 vì đây là service-only operation.
 
-        //*1. Đúng workload: S04 cho validate, S03 cho resolve.
+        //*1. Đúng workload: S04 cho validate, S03 hoặc S04 cho resolve.
         //* 2. Đúng operation và HTTP path.
         //* 3. Audience phải là S02 internal.
         //* 4. Có Workspace ID và Repository Connection ID.
         //* 5. Không mang action hoặc actorTokenSha256.
 
+        // TRƯỜNG HỢP 3 — FLOW 2 C2: Cấp Service JWT để S03 gọi S04 API-171.
+        // Mục đích: tìm các tài liệu/phiên bản liên kết với đường dẫn hoặc symbol code thay đổi.
+        // Chỉ cấp quyền khi đúng API S04, đúng Workspace/Repository và repository binding còn ACTIVE.
+        // Đây là bước cấp quyền, chưa thực hiện tra cứu tài liệu.
         if ("authorization:evaluate".equals(request.getOperation())) {
-            allowed &= ("s02".equals(workload.id()) && "REPOSITORY_CONNECT".equals(request.getAction())
+            allowed &= request.getAction() != null
+                    && ("s02".equals(workload.id()) && ("REPOSITORY_CONNECT".equals(request.getAction())
+                    || REPOSITORY_CONFIG_ACTIONS.contains(request.getAction()))
                     || "s04".equals(workload.id()) && DOCUMENT_ACTIONS.contains(request.getAction()))
                     && "livingdocs-s01-internal".equals(request.getAudience())
                     && "/internal/v1/authorization/evaluate".equals(request.getPath())
@@ -92,14 +102,32 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
                             ? request.getRepositoryConnectionId() == null
                             : request.getRepositoryConnectionId() != null);
         } else if ("source:validate".equals(request.getOperation())
-                || "source:resolve".equals(request.getOperation())) {
-            allowed &= ("source:validate".equals(request.getOperation()) && "s04".equals(workload.id())
+                || "source:resolve".equals(request.getOperation())
+                || "source:content".equals(request.getOperation())) {
+            allowed &= ("source:validate".equals(request.getOperation())
+                    && ("s03".equals(workload.id()) || "s04".equals(workload.id()))
                     && "/internal/v1/source/validate".equals(request.getPath())
-                    || "source:resolve".equals(request.getOperation()) && "s03".equals(workload.id())
-                    && "/internal/v1/source/resolve".equals(request.getPath()))
+                    || "source:resolve".equals(request.getOperation())
+                    && ("s03".equals(workload.id()) || "s04".equals(workload.id()))
+                    && "/internal/v1/source/resolve".equals(request.getPath())
+                    || "source:content".equals(request.getOperation())
+                    && "s03".equals(workload.id())
+                    && "/internal/v1/source/content".equals(request.getPath()))
                     && "livingdocs-s02-internal".equals(request.getAudience())
                     && request.getWorkspaceId() != null && request.getRepositoryConnectionId() != null
                     && request.getAction() == null && request.getActorTokenSha256() == null;
+        } else if ("document-mapping:lookup".equals(request.getOperation())) {
+            allowed &= "s03".equals(workload.id())
+                    && "livingdocs-s04-internal".equals(request.getAudience())
+                    && "/internal/v1/documents/source-links/lookup".equals(request.getPath())
+                    && request.getWorkspaceId() != null && request.getRepositoryConnectionId() != null
+                    && request.getAction() == null && request.getActorTokenSha256() == null;
+            if (allowed) {
+                var binding = bindings.lookup(request.getTenantId(), request.getWorkspaceId(),
+                        request.getRepositoryConnectionId());
+                allowed = binding != null && binding.activeFor(request.getTenantId(),
+                        request.getWorkspaceId(), request.getRepositoryConnectionId(), 0);
+            }
         } else allowed = false;
         if (!allowed) throw new WorkloadScopeException();
         return new ServiceTokenResponse(issuer.issue(workload.id(), request), "Bearer", 60);

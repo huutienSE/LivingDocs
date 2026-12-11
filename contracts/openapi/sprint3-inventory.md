@@ -30,9 +30,9 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-036 | S01 | `PUT` | `/api/v1/workspaces/{workspaceId}/memberships/{membershipId}/roles` | CANDIDATE | Allowlist (JWT) |
 | API-037 | S01 | `GET` | `/api/v1/workspaces/{workspaceId}/roles` | CANDIDATE | Allowlist (JWT) |
 | API-038 | S01 | `GET` | `/api/v1/users/me/access-context` | IN_PROGRESS | Allowlist (JWT); LIV-138 PR 1 |
-| API-046 | S02 | `GET` | `/api/v1/integrations/github/authorization` | CANDIDATE | Allowlist (JWT) |
-| API-047 | S02 | `POST` | `/api/v1/workspaces/{workspaceId}/repository-connections` | CANDIDATE | Allowlist (JWT) |
-| API-048 | S02 | `GET` | `/api/v1/workspaces/{workspaceId}/repository-connections` | CANDIDATE | Allowlist (JWT) |
+| API-046 | S02 | `GET` | `/api/v1/integrations/github/authorization` | IN_PROGRESS | Allowlist (JWT) |
+| API-047 | S02 | `POST` | `/api/v1/workspaces/{workspaceId}/repository-connections` | IN_PROGRESS | Allowlist (JWT) |
+| API-048 | S02 | `GET` | `/api/v1/workspaces/{workspaceId}/repository-connections` | IN_PROGRESS | Allowlist (JWT) |
 | API-049 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/connection` | CANDIDATE | Allowlist (JWT) |
 | API-050 | S02 | `POST` | `/api/v1/repositories/{repositoryId}/disconnections` | CANDIDATE | Allowlist (JWT) |
 | API-051 | S02 | `POST` | `/api/v1/repositories/{repositoryId}/reauthorizations` | CANDIDATE | Allowlist (JWT) |
@@ -45,9 +45,9 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-058 | S02 | `PUT` | `/api/v1/repositories/{repositoryId}/tracked-branches` | CANDIDATE | Allowlist (JWT) |
 | API-059 | S02 | `POST` | `/api/v1/repositories/{repositoryId}/rechecks` | CANDIDATE | Allowlist (JWT) |
 | API-068 | S02 | `POST` | `/integrations/github/webhooks` | BLOCKED_SECURITY | Không public |
-| API-069 | S02 | `POST` | `/internal/v1/source/resolve` | INTERNAL_CANDIDATE | Không public |
-| API-070 | S02 | `POST` | `/internal/v1/source/validate` | INTERNAL_CANDIDATE | Không public |
-| API-071 | S02 | `POST` | `/internal/v1/source/content` | INTERNAL_CANDIDATE | Không public |
+| API-069 | S02 | `POST` | `/internal/v1/source/resolve` | IN_PROGRESS | Không public |
+| API-070 | S02 | `POST` | `/internal/v1/source/validate` | IN_PROGRESS | Không public |
+| API-071 | S02 | `POST` | `/internal/v1/source/content` | IN_PROGRESS | Không public |
 | API-077 | S03 | `POST` | `/api/v1/analysis-jobs` | CANDIDATE | Allowlist (JWT) |
 | API-078 | S03 | `GET` | `/api/v1/analysis-jobs/{jobId}` | CANDIDATE | Allowlist (JWT) |
 | API-079 | S03 | `GET` | `/api/v1/repositories/{repositoryId}/analysis-jobs` | CANDIDATE | Allowlist (JWT) |
@@ -72,7 +72,7 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-100 | S04 | `POST` | `/api/v1/workspaces/{workspaceId}/documents` | CANDIDATE | Allowlist (JWT) |
 | API-101 | S04 | `GET` | `/api/v1/documents/{documentId}` | CANDIDATE | Allowlist (JWT) |
 | API-102 | S04 | `PATCH` | `/api/v1/documents/{documentId}/metadata` | CANDIDATE | Allowlist (JWT) |
-| API-103 | S04 | `GET` | `/api/v1/documents/{documentId}/source-links` | CANDIDATE | Allowlist (JWT) |
+| API-103 | S04 | `GET` | `/api/v1/documents/{documentId}/source-links` | IN_PROGRESS | Allowlist (JWT) |
 | API-104 | S04 | `GET` | `/api/v1/documents/{documentId}/versions` | CANDIDATE | Allowlist (JWT) |
 | API-105 | S04 | `POST` | `/api/v1/documents/{documentId}/versions` | CANDIDATE | Allowlist (JWT) |
 | API-106 | S04 | `GET` | `/api/v1/document-versions/{versionId}` | CANDIDATE | Allowlist (JWT) |
@@ -82,15 +82,15 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-110 | S04 | `GET` | `/api/v1/document-versions/compare` | CANDIDATE | Allowlist (JWT) |
 | API-111 | S04 | `GET` | `/api/v1/document-versions/{versionId}/attribution` | CANDIDATE | Allowlist (JWT) |
 | API-112 | S04 | `POST` | `/api/v1/document-versions/{versionId}/regenerate` | CANDIDATE | Allowlist (JWT) |
-| API-113 | S04 | `POST` | `/api/v1/document-versions/{versionId}/submit` | CANDIDATE | Allowlist (JWT) |
+| API-113 | S04 | `POST` | `/api/v1/document-versions/{versionId}/submit` | IN_PROGRESS | Allowlist (JWT) |
 | API-114 | S04 | `POST` | `/api/v1/document-versions/{versionId}/revalidations` | CANDIDATE | Allowlist (JWT) |
-| API-115 | S04 | `GET` | `/api/v1/review-queue` | CANDIDATE | Allowlist (JWT) |
-| API-116 | S04 | `GET` | `/api/v1/document-versions/{versionId}/review-context` | CANDIDATE | Allowlist (JWT) |
-| API-117 | S04 | `GET` | `/api/v1/document-versions/{versionId}/review-comments` | CANDIDATE | Allowlist (JWT) |
-| API-118 | S04 | `POST` | `/api/v1/document-versions/{versionId}/review-comments` | CANDIDATE | Allowlist (JWT) |
-| API-119 | S04 | `PATCH` | `/api/v1/document-versions/{versionId}/staff-edits` | CANDIDATE | Allowlist (JWT) |
+| API-115 | S04 | `GET` | `/api/v1/review-queue` | IN_PROGRESS | Allowlist (JWT) |
+| API-116 | S04 | `GET` | `/api/v1/document-versions/{versionId}/review-context` | IN_PROGRESS | Allowlist (JWT) |
+| API-117 | S04 | `GET` | `/api/v1/document-versions/{versionId}/review-comments` | IN_PROGRESS | Allowlist (JWT) |
+| API-118 | S04 | `POST` | `/api/v1/document-versions/{versionId}/review-comments` | IN_PROGRESS | Allowlist (JWT) |
+| API-119 | S04 | `PATCH` | `/api/v1/document-versions/{versionId}/staff-edits` | IN_PROGRESS | Allowlist (JWT) |
 | API-120 | S04 | `POST` | `/api/v1/document-versions/{versionId}/staff-decisions` | IN_PROGRESS | Allowlist (JWT) |
-| API-121 | S04 | `GET` | `/api/v1/document-versions/{versionId}/review-history` | CANDIDATE | Allowlist (JWT) |
+| API-121 | S04 | `GET` | `/api/v1/document-versions/{versionId}/review-history` | IN_PROGRESS | Allowlist (JWT) |
 | API-122 | S04 | `GET` | `/api/v1/approval-queue` | CANDIDATE | Allowlist (JWT) |
 | API-123 | S04 | `GET` | `/api/v1/document-versions/{versionId}/approval-context` | CANDIDATE | Allowlist (JWT) |
 | API-124 | S04 | `POST` | `/api/v1/document-versions/{versionId}/manager-decisions` | PLANNED | Allowlist (JWT) |
@@ -118,11 +118,13 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-167 | S05 | `POST` | `/internal/v1/ai/executions/{executionId}/cancel` | INTERNAL_CANDIDATE | Không public |
 | API-168 | S05 | `POST` | `/internal/v1/ai/context/retrieval` | INTERNAL_CANDIDATE | Không public |
 | API-169 | S05 | `POST` | `/internal/v1/ai/index-sync` | INTERNAL_CANDIDATE | Không public |
+| API-170 | S04 | `PUT` | `/api/v1/documents/{documentId}/source-links` | IN_PROGRESS | Allowlist (JWT) |
+| API-171 | S04 | `POST` | `/internal/v1/documents/source-links/lookup` | IN_PROGRESS | Không public |
 
 ## Các vấn đề chặn tích hợp
 
-1. **M01 API-115:** S04 chưa có `GET /api/v1/review-queue` (FE PR #15 đã gọi); Gateway route được chuẩn bị nhưng chưa chứng minh API.
-2. **M02 API-116:** S04 chưa có `GET /api/v1/document-versions/{versionId}/review-context`; phải trả `ReviewContextView` và strong `ETag` dạng `"{versionId}:revision-{revision}"` tương thích API-120.
+1. **M01 API-115:** S04 đã có controller/service/JPA và schema cụ thể trên nhánh task; xem `docs/implementation/LIV-144-staff-review-queue-implementation.md`. Còn chờ owner duyệt DTO, tích hợp FE và remote CI trước khi coi contract ổn định.
+2. **M02 API-116:** S04 context controller/service/JPA and strong ETag are implemented on the task branch; see `docs/implementation/LIV-145-staff-review-context-implementation.md`. Owner/FE DTO review and legacy content/artifact/source integrations remain pending.
 3. **M03:** FE xử lý `FORBIDDEN_SCOPE`, S04 PR #20 trả `REVIEW_FORBIDDEN`; Thịnh cần bổ sung mã mới vào `describeError()` hoặc thống nhất lỗi với Hải.
 4. **M04:** S04 API-120 đã có `documentId` và `sourceBinding`; không còn coi đó là thiếu DTO. FE cần xác thực evidence `ref` là `document_evidence_id` UUID, giới hạn tối đa 100 phần tử không trùng, và semantics retry nguyên `If-Match`/key.
 5. **M05:** S01/Gateway access JWT và JWKS đã có implementation LIV-137; domain service E2E và Refresh Token thuộc task sau. Không dùng mock issuer để tuyên bố FLOW PASS.
@@ -152,3 +154,29 @@ Kiểm thử cục bộ: chạy Maven bằng JDK 21 trong `backend/identity-orga
 | Password Reset/Change | Identity proof, email delivery và credential lifecycle | S01 owner |
 | Email Verification | Mail delivery và verification state | S01 owner |
 | Domain JWT + 403 E2E | Protected S04 endpoint và quyền LIV-138/PR #26 | S04 owner cùng S01 owner |
+
+## LIV-151 onboarding helpers
+
+Catalog keys reuse the five approved operationIds; no new numeric API IDs are assigned. Gateway remains disabled for these helpers until the integration slice.
+
+| Catalog key | Method | Path | State | Gateway |
+| --- | --- | --- | --- | --- |
+| githubAuthorizationContextCreate | POST | `/api/v1/integrations/github/authorization-contexts` | IN_PROGRESS | Allowlist (JWT; callback GET uses state + cookie) |
+| githubAuthorizationCallback | GET | `/api/v1/integrations/github/authorization/callback` | IN_PROGRESS | Allowlist (JWT; callback GET uses state + cookie) |
+| githubAuthorizationInstallationsList | GET | `/api/v1/integrations/github/authorization-contexts/{contextId}/installations` | IN_PROGRESS | Allowlist (JWT; callback GET uses state + cookie) |
+| githubAuthorizationRepositoriesList | GET | `/api/v1/integrations/github/authorization-contexts/{contextId}/installations/{installationId}/repositories` | IN_PROGRESS | Allowlist (JWT; callback GET uses state + cookie) |
+| githubAuthorizationContextCancel | DELETE | `/api/v1/integrations/github/authorization-contexts/{contextId}` | IN_PROGRESS | Allowlist (JWT; callback GET uses state + cookie) |
+
+## LIV-194 Platform Administration
+
+| API | Service | Method | Path | Status | Gateway |
+| --- | --- | --- | --- | --- | --- |
+| API-173 | S01 | `GET` | `/api/v1/platform/overview` | IMPLEMENTED | Allowlist (JWT) |
+| API-174 | S01 | `GET` | `/api/v1/platform/tenants` | IMPLEMENTED | Allowlist (JWT) |
+| API-175 | S01 | `GET` | `/api/v1/platform/tenants/{tenantId}` | IMPLEMENTED | Allowlist (JWT) |
+| API-176 | S01 | `PUT` | `/api/v1/platform/tenants/{tenantId}/status` | IMPLEMENTED | Allowlist (JWT) |
+| API-177 | S01 | `GET` | `/api/v1/platform/identities` | IMPLEMENTED | Allowlist (JWT) |
+| API-178 | S01 | `GET` | `/api/v1/platform/identities/{identityId}` | IMPLEMENTED | Allowlist (JWT) |
+| API-179 | S01 | `PUT` | `/api/v1/platform/identities/{identityId}/status` | IMPLEMENTED | Allowlist (JWT) |
+| API-180 | S01 | `PUT` | `/api/v1/platform/identities/{identityId}/platform-admin` | IMPLEMENTED | Allowlist (JWT) |
+| API-181 | S01 | `GET` | `/api/v1/platform/s01/audit-events` | IMPLEMENTED | Allowlist (JWT) |

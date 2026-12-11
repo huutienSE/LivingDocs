@@ -1,0 +1,724 @@
+{
+  "info": {
+    "_postman_id": "34c6a53f-6f83-5ead-bd4d-d531d9fab3b6",
+    "name": "LivingDocs Flow 1 · S01 + GitHub thật",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Chạy S01 login và API 046 bằng Postman. Mở browserStart trong Edge để tạo authorization context và nonce cookie trong cùng trình duyệt, hoàn tất GitHub consent rồi sao chép contextId ở trang completion vào environment. Chỉ chạy nhóm 4 khi contextId còn hiệu lực. Sau đó chạy các request kiểm tra và repo grant. Không đặt client secret, OAuth code hoặc nonce cookie trong Postman."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:18480"
+    },
+    {
+      "key": "workspaceId",
+      "value": ""
+    },
+    {
+      "key": "installationId",
+      "value": "183597993"
+    },
+    {
+      "key": "installationPage",
+      "value": "1"
+    },
+    {
+      "key": "contextId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1 · Đăng nhập S01",
+      "item": [
+        {
+          "name": "Đăng nhập S01 · lead",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{leadEmail}}\", \"password\": \"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Không cache\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\"));",
+                  "pm.environment.set(\"leadJwt\", pm.response.json().data.accessToken);",
+                  "if (\"lead\" === \"lead\") pm.environment.set(\"userJwt\", pm.response.json().data.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đăng nhập S01 · owner",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{ownerEmail}}\", \"password\": \"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Không cache\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\"));",
+                  "pm.environment.set(\"ownerJwt\", pm.response.json().data.accessToken);",
+                  "if (\"owner\" === \"lead\") pm.environment.set(\"userJwt\", pm.response.json().data.accessToken);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2 · Xem quyền trước consent",
+      "item": [
+        {
+          "name": "API 046 · quyền bắt buộc trước consent",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization?workspaceId={{workspaceId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status theo contract\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"Không cache\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\"));",
+                  "pm.test(\"Có correlation\", () => pm.expect(pm.response.headers.get(\"X-Correlation-ID\")).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3 · Browser consent GitHub",
+      "description": "Mở {{browserOrigin}}/postman/github/start trong Edge. Dùng leadEmail/password của private environment. Khi GitHub quay lại completion, chép contextId hiển thị vào Postman. Lưu ý: certificate self-signed của fixture cần người dùng tự quyết định tin cậy trong browser.",
+      "item": []
+    },
+    {
+      "name": "4 · Kiểm tra sau consent",
+      "description": "Cần contextId từ browser completion; context hết hạn sau 15 phút. Nếu thiếu ID, các request được bỏ qua trước khi gửi.",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const contextId = pm.environment.get(\"contextId\");",
+              "if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(contextId || \"\")) {",
+              "  console.error(\"Thiếu contextId: hoàn tất browser consent GitHub và đặt ID từ trang completion vào environment trước khi chạy nhóm này.\");",
+              "  pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        }
+      ],
+      "item": [
+        {
+          "name": "Đọc context sau callback",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization?workspaceId={{workspaceId}}&authorizationContextId={{contextId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status theo contract\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"Không cache\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\"));",
+                  "pm.test(\"Có correlation\", () => pm.expect(pm.response.headers.get(\"X-Correlation-ID\")).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Installation người dùng truy cập",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization-contexts/{{contextId}}/installations?page={{installationPage}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status theo contract\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"Không cache\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\"));",
+                  "pm.test(\"Có correlation\", () => pm.expect(pm.response.headers.get(\"X-Correlation-ID\")).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xác minh quyền installation",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization?workspaceId={{workspaceId}}&authorizationContextId={{contextId}}&installationId={{installationId}}&installationPage={{installationPage}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status theo contract\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"Không cache\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\"));",
+                  "pm.test(\"Có correlation\", () => pm.expect(pm.response.headers.get(\"X-Correlation-ID\")).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repository người dùng truy cập",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization-contexts/{{contextId}}/installations/{{installationId}}/repositories?page=1",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status theo contract\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"Không cache\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\"));",
+                  "pm.test(\"Có correlation\", () => pm.expect(pm.response.headers.get(\"X-Correlation-ID\")).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5 · Repo grant S01",
+      "description": "Dùng grantIdempotencyKey cố định trong phiên fixture. Chạy lại cùng payload trả đúng grant đã tạo; không sinh yêu cầu grant mới sau khi grant ACTIVE.",
+      "item": [
+        {
+          "name": "Yêu cầu repo grant",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/repository-grants",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{grantIdempotencyKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"workspaceMembershipId\": \"{{workspaceMembershipId}}\", \"repositoryConnectionId\": \"{{repositoryConnectionId}}\", \"provenance\": \"Postman Flow 1 real GitHub demo\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Không cache\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\"));",
+                  "if (pm.response.code === 201) pm.environment.set(\"grantId\", pm.response.json().data.grantId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Owner xác minh repo grant",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/tenants/{{tenantId}}/workspaces/{{workspaceId}}/repository-grants/{{grantId}}/verify",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Không cache\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lead xem effective grant · API 038",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/users/me/access-context",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{leadJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Không cache\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6 · Source SHA GitHub thật",
+      "description": "Chạy sau khi owner xác minh repo grant. JWT workload S03/S04 chỉ có hiệu lực ngắn; chạy bốn request liên tiếp. Hai source API nội bộ chỉ gọi qua loopback S02, không qua Gateway.",
+      "item": [
+        {
+          "name": "S01 cấp JWT s03 · source:resolve",
+          "request": {
+            "method": "POST",
+            "url": "{{s01Url}}/internal/v1/auth/service-tokens",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Basic {{s03WorkloadBasic}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"audience\": \"livingdocs-s02-internal\", \"operation\": \"source:resolve\", \"method\": \"POST\", \"path\": \"/internal/v1/source/resolve\", \"tenantId\": \"{{tenantId}}\", \"workspaceId\": \"{{workspaceId}}\", \"repositoryConnectionId\": \"{{repositoryConnectionId}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"s03Jwt\", pm.response.json().data.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S02 resolve SHA GitHub thật",
+          "request": {
+            "method": "POST",
+            "url": "{{s02Url}}/internal/v1/source/resolve",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{s03Jwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\": \"{{repositoryConnectionId}}\", \"targetKind\": \"TRACKED_BRANCH\", \"targetRef\": \"refs/heads/main\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const data=pm.response.json().data;",
+                  "pm.environment.set(\"resolvedSha\", data.resolvedSha);",
+                  "pm.environment.set(\"configRevision\", data.configRevision);",
+                  "pm.test(\"SHA 40 ký tự\", () => pm.expect(data.resolvedSha).to.match(/^[a-f0-9]{40}$/));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S01 cấp JWT s04 · source:validate",
+          "request": {
+            "method": "POST",
+            "url": "{{s01Url}}/internal/v1/auth/service-tokens",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Basic {{s04WorkloadBasic}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"audience\": \"livingdocs-s02-internal\", \"operation\": \"source:validate\", \"method\": \"POST\", \"path\": \"/internal/v1/source/validate\", \"tenantId\": \"{{tenantId}}\", \"workspaceId\": \"{{workspaceId}}\", \"repositoryConnectionId\": \"{{repositoryConnectionId}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"s04Jwt\", pm.response.json().data.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "S02 validate SHA GitHub thật",
+          "request": {
+            "method": "POST",
+            "url": "{{s02Url}}/internal/v1/source/validate",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{s04Jwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\": \"{{repositoryConnectionId}}\", \"targetKind\": \"TRACKED_BRANCH\", \"targetRef\": \"refs/heads/main\", \"boundHeadSha\": \"{{resolvedSha}}\", \"configRevision\": \"{{configRevision}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"SHA khớp\", () => pm.expect(pm.response.json().data.validatedHeadSha).to.eql(pm.environment.get(\"resolvedSha\")));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7 · Dọn context",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const contextId = pm.environment.get(\"contextId\");",
+              "if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(contextId || \"\")) {",
+              "  console.error(\"Thiếu contextId: hoàn tất browser consent GitHub và đặt ID từ trang completion vào environment trước khi chạy nhóm này.\");",
+              "  pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        }
+      ],
+      "item": [
+        {
+          "name": "Hủy credential local",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization-contexts/{{contextId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userJwt}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status theo contract\", () => pm.expect([204]).to.include(pm.response.code));",
+                  "pm.test(\"Không cache\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\"));",
+                  "pm.test(\"Có correlation\", () => pm.expect(pm.response.headers.get(\"X-Correlation-ID\")).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Chẩn đoán giao thức · không dùng cho browser consent",
+      "description": "Request này tạo cookie trong Postman, không chuyển nonce cookie sang trình duyệt. Chỉ dùng để quan sát API 201.",
+      "item": [
+        {
+          "name": "Bắt đầu consent",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{browserOrigin}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/integrations/github/authorization-contexts",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"workspaceId\": \"{{workspaceId}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status theo contract\", () => pm.expect([201]).to.include(pm.response.code));",
+                  "pm.test(\"Không cache\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\"));",
+                  "pm.test(\"Có correlation\", () => pm.expect(pm.response.headers.get(\"X-Correlation-ID\")).to.be.a(\"string\"));",
+                  "if (pm.response.code === 201) pm.environment.set(\"contextId\", pm.response.json().data.contextId);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

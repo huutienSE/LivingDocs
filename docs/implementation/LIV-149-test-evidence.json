@@ -1,0 +1,901 @@
+{
+  "task": "LIV-149",
+  "api": "API-119",
+  "business": "staff-minor-edits",
+  "verificationStartedAt": "2026-12-04T07:56:32.552732+00:00",
+  "verificationFinalizedAt": "2026-12-04T08:09:20.762673+00:00",
+  "exportedAt": "2026-12-04T08:24:09.779339+00:00",
+  "exportOnlyNoTestsRerun": true,
+  "sharedEvidence": {
+    "file": "staff-review-integration-evidence.json",
+    "sha256": "df40e1a77a16e67b9f0a6c2bed6d937060e5d0aa396bd72d5279398d4d72cc1d",
+    "hashNormalization": "UTF-8, line endings normalized to LF"
+  },
+  "report": "LIV-149-staff-minor-edits-implementation.md",
+  "baseline": {
+    "branch": "feature/LIV-144-s04-staff-review-queue",
+    "sourceCommit": "324729befe2c6fbbb495a678ee2640abb15aba76",
+    "productionSourceChanges": false,
+    "newWork": "Real-service integration runner, six-API Newman collection, report and evidence; no decision endpoint changes",
+    "componentVerification": {
+      "tests": 255,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "finishedAt": "2026-12-04T14:37:52+07:00",
+      "log": "backend/document-governance-service/target/liv144-149-merged-verify-20261204.log"
+    },
+    "executionPhases": [
+      "Initial complete run including operational faults and Newman",
+      "Supplemental query/media/method/version-isolation and real repository-grant revocation on the same API-created resources"
+    ]
+  },
+  "summary": {
+    "runnerRequests": 33,
+    "responseStatuses": {
+      "200": 3,
+      "401": 4,
+      "403": 8,
+      "428": 1,
+      "400": 4,
+      "412": 4,
+      "422": 3,
+      "409": 1,
+      "503": 1,
+      "500": 1,
+      "406": 1,
+      "415": 1,
+      "405": 1
+    },
+    "endpointChecks": 40,
+    "failedEndpointChecks": 0,
+    "newmanRequests": 1,
+    "newmanAssertions": 5,
+    "failedNewmanAssertions": 0,
+    "componentTests": 20
+  },
+  "requests": [
+    {
+      "sourceRequestIndex": 27,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 200,
+      "code": "STAFF_MINOR_EDITED",
+      "durationMs": 328
+    },
+    {
+      "sourceRequestIndex": 61,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 401,
+      "code": null,
+      "durationMs": 16
+    },
+    {
+      "sourceRequestIndex": 62,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 401,
+      "code": null,
+      "durationMs": 15
+    },
+    {
+      "sourceRequestIndex": 63,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 401,
+      "code": "UNAUTHENTICATED",
+      "durationMs": 16
+    },
+    {
+      "sourceRequestIndex": 64,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 401,
+      "code": "UNAUTHENTICATED",
+      "durationMs": 16
+    },
+    {
+      "sourceRequestIndex": 65,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 62
+    },
+    {
+      "sourceRequestIndex": 76,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 31
+    },
+    {
+      "sourceRequestIndex": 83,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 94
+    },
+    {
+      "sourceRequestIndex": 111,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 428,
+      "code": "PRECONDITION_REQUIRED",
+      "durationMs": 16
+    },
+    {
+      "sourceRequestIndex": 112,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 400,
+      "code": "INVALID_IF_MATCH",
+      "durationMs": 94
+    },
+    {
+      "sourceRequestIndex": 113,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 400,
+      "code": "INVALID_IF_MATCH",
+      "durationMs": 93
+    },
+    {
+      "sourceRequestIndex": 114,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 412,
+      "code": "REVISION_CONFLICT",
+      "durationMs": 78
+    },
+    {
+      "sourceRequestIndex": 115,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 412,
+      "code": "REVISION_CONFLICT",
+      "durationMs": 16
+    },
+    {
+      "sourceRequestIndex": 116,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 412,
+      "code": "REVISION_CONFLICT",
+      "durationMs": 78
+    },
+    {
+      "sourceRequestIndex": 117,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 422,
+      "code": "EDIT_SCOPE_INVALID",
+      "durationMs": 203
+    },
+    {
+      "sourceRequestIndex": 118,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 422,
+      "code": "EDIT_SCOPE_INVALID",
+      "durationMs": 94
+    },
+    {
+      "sourceRequestIndex": 119,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 422,
+      "code": "EDIT_SCOPE_INVALID",
+      "durationMs": 109
+    },
+    {
+      "sourceRequestIndex": 120,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 16
+    },
+    {
+      "sourceRequestIndex": 122,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/d729e462-2202-4fd9-b5bf-ebe423c01b67/staff-edits",
+      "status": 409,
+      "code": "STATE_TRANSITION_FORBIDDEN",
+      "durationMs": 47
+    },
+    {
+      "sourceRequestIndex": 124,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 200,
+      "code": "STAFF_MINOR_EDITED",
+      "durationMs": 938
+    },
+    {
+      "sourceRequestIndex": 125,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 412,
+      "code": "REVISION_CONFLICT",
+      "durationMs": 954
+    },
+    {
+      "sourceRequestIndex": 141,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 31
+    },
+    {
+      "sourceRequestIndex": 151,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 503,
+      "code": "AUTHORIZATION_UNAVAILABLE",
+      "durationMs": 2031
+    },
+    {
+      "sourceRequestIndex": 160,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 1594
+    },
+    {
+      "sourceRequestIndex": 173,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 500,
+      "code": "PERSISTENCE_ERROR",
+      "durationMs": 2969
+    },
+    {
+      "sourceRequestIndex": 174,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 200,
+      "code": "STAFF_MINOR_EDITED",
+      "durationMs": 406
+    },
+    {
+      "sourceRequestIndex": 243,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 406,
+      "code": "NOT_ACCEPTABLE",
+      "durationMs": 47
+    },
+    {
+      "sourceRequestIndex": 244,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 415,
+      "code": "UNSUPPORTED_MEDIA_TYPE",
+      "durationMs": 203
+    },
+    {
+      "sourceRequestIndex": 245,
+      "api": "API-119",
+      "method": "DELETE",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 405,
+      "code": "METHOD_NOT_ALLOWED",
+      "durationMs": 62
+    },
+    {
+      "sourceRequestIndex": 246,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 78
+    },
+    {
+      "sourceRequestIndex": 250,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 400,
+      "code": "INVALID_REQUEST",
+      "durationMs": 31
+    },
+    {
+      "sourceRequestIndex": 266,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 62
+    },
+    {
+      "sourceRequestIndex": 276,
+      "api": "API-119",
+      "method": "PATCH",
+      "path": "/api/v1/document-versions/07fd77b4-e200-4d22-9825-b9dbe48e63bf/staff-edits",
+      "status": 403,
+      "code": "REVIEW_FORBIDDEN",
+      "durationMs": 63
+    }
+  ],
+  "checks": [
+    {
+      "sourceCheckIndex": 38,
+      "name": "API-119 accepts API-116 ETag",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119",
+        "API-116"
+      ]
+    },
+    {
+      "sourceCheckIndex": 40,
+      "name": "API-119 content/revision/editor atomic readback",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 41,
+      "name": "API-119 preserves source/template and Staff stage",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 93,
+      "name": "API-119 JWT denied at http://127.0.0.1:8080",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 94,
+      "name": "API-119 JWT denied at http://127.0.0.1:8080",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 95,
+      "name": "API-119 JWT denied at https://127.0.0.1:8084",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 96,
+      "name": "API-119 direct authentication Problem",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 97,
+      "name": "API-119 JWT denied at https://127.0.0.1:8084",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 98,
+      "name": "API-119 direct authentication Problem",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 99,
+      "name": "API-119 Developer denied Staff action",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 112,
+      "name": "API-119 noTenant denied",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 119,
+      "name": "API-119 deniedStaff denied",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 147,
+      "name": "API-119 ETag guard",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 148,
+      "name": "API-119 ETag guard",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 149,
+      "name": "API-119 ETag guard",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 150,
+      "name": "API-119 ETag guard",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 151,
+      "name": "API-119 ETag guard",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 152,
+      "name": "API-119 stale content snapshot",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 153,
+      "name": "API-119 no-op denied",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 154,
+      "name": "API-119 heading edit denied",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 155,
+      "name": "API-119 overlapping edits denied",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 156,
+      "name": "API-119 binding spoofing denied",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 158,
+      "name": "API-119 Draft state denied",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 161,
+      "name": "API-119 concurrent edits one commit and one stale",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 162,
+      "name": "API-119 concurrent single revision/content/audit",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 179,
+      "name": "API-119 actual revoked role denies existing JWT",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 194,
+      "name": "API-119 fail closed during s01Container",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 195,
+      "name": "API-119 outage Problem",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 209,
+      "name": "API-119 fail closed during s02Container",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 210,
+      "name": "API-119 outage Problem",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 225,
+      "name": "API-119 audit failure returns sanitized 500",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 226,
+      "name": "API-119 rollback includes earlier writes",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 227,
+      "name": "API-119 recovery commits once",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 286,
+      "name": "API-119 response media rejected",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 287,
+      "name": "API-119 request media rejected",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 288,
+      "name": "API-119 unsupported method direct S04",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 289,
+      "name": "API-119 role/scope headers cannot elevate Developer",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 293,
+      "name": "API-119 numeric string is not coerced",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 313,
+      "name": "API-119 actual revoked role denies existing JWT",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    },
+    {
+      "sourceCheckIndex": 325,
+      "name": "API-119 revoked repository grant denies existing JWT",
+      "result": "PASS",
+      "relatedApis": [
+        "API-119"
+      ]
+    }
+  ],
+  "newmanExecutions": [
+    {
+      "name": "API-119 correct prose using context ETag",
+      "status": 200,
+      "assertions": [
+        {
+          "name": "HTTP 200",
+          "passed": true
+        },
+        {
+          "name": "Correlation",
+          "passed": true
+        },
+        {
+          "name": "Success envelope",
+          "passed": true
+        },
+        {
+          "name": "No cache",
+          "passed": true
+        },
+        {
+          "name": "Version increments, state preserved",
+          "passed": true
+        }
+      ]
+    }
+  ],
+  "componentSuites": [
+    {
+      "suite": "StaffMinorEditApiIntegrationTest",
+      "sourceReport": "TEST-com.livingdocs.document.StaffMinorEditApiIntegrationTest.xml",
+      "sourceReportSha256": "3409b1f76e2a3c58423e8adad202a00a48b64f03a88219c7fdaac721da264b00",
+      "suiteTimestamp": null,
+      "tests": 12,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "StaffMinorEditPolicyTest",
+      "sourceReport": "TEST-com.livingdocs.document.StaffMinorEditPolicyTest.xml",
+      "sourceReportSha256": "e364b75fd597fea093ccbd23814b4ae09519e63debedd1382bdf8582d590d15f",
+      "suiteTimestamp": null,
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "suite": "StaffMinorEditRestartIntegrationTest",
+      "sourceReport": "TEST-com.livingdocs.document.StaffMinorEditRestartIntegrationTest.xml",
+      "sourceReportSha256": "835fd54daf0273596883b750b90d812150b77facbf46ff1b2e142cbe62f33809",
+      "suiteTimestamp": null,
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "upstreamOutageResults": [
+    {
+      "dependency": "s01Container",
+      "dbUnchanged": true,
+      "result": {
+        "api": "API-119",
+        "status": 503,
+        "code": "AUTHORIZATION_UNAVAILABLE"
+      }
+    },
+    {
+      "dependency": "s02Container",
+      "dbUnchanged": true,
+      "result": {
+        "api": "API-119",
+        "status": 403,
+        "code": "REVIEW_FORBIDDEN"
+      }
+    }
+  ],
+  "sharedCheckSourceIndices": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    107,
+    114,
+    159,
+    165,
+    166,
+    167,
+    168,
+    169,
+    170,
+    171,
+    173,
+    174,
+    181,
+    182,
+    183,
+    184,
+    198,
+    199,
+    213,
+    214,
+    219,
+    231,
+    232,
+    233,
+    234,
+    263,
+    264,
+    265,
+    266,
+    298,
+    299,
+    300,
+    301,
+    302,
+    303,
+    304,
+    305,
+    307,
+    308,
+    315,
+    316,
+    317,
+    318,
+    319,
+    320,
+    327,
+    328,
+    329,
+    330,
+    331
+  ],
+  "crossApiCheckSourceIndices": [],
+  "sharedTraceReferences": {
+    "dbReadback": "#/dbReadback",
+    "revocationRollbackRestart": "#/operational",
+    "runtime": "#/runtime",
+    "findings": "#/operationalFindings",
+    "testInput": "#/resources"
+  },
+  "blockersAndLimits": [
+    {
+      "area": "No Self Final Approval",
+      "apis": [
+        "API-119"
+      ],
+      "status": "BLOCKED_DOWNSTREAM_ACCEPTANCE",
+      "missing": "S04 API-124 POST /api/v1/document-versions/{versionId}/manager-decisions is PLANNED and absent from current runtime",
+      "coverage": "Editor identities and durable content/audit verified live; actual Manager denial not claimed"
+    },
+    {
+      "area": "Repository-free",
+      "apis": [
+        "API-115",
+        "API-116",
+        "API-117",
+        "API-118",
+        "API-119",
+        "API-121"
+      ],
+      "status": "OUTSIDE_CURRENT_INPUT_CONTRACT",
+      "missing": "Current authoring and fresh DOCUMENT_* require repository; no live repository-free result claimed"
+    },
+    {
+      "area": "Cross-tenant/repository live data",
+      "apis": [
+        "API-116",
+        "API-117",
+        "API-118",
+        "API-119",
+        "API-121"
+      ],
+      "status": "LIVE_DATA_NOT_AVAILABLE",
+      "missing": "Second actual candidate with independent tenant/repository/binding/grants",
+      "coverage": "Component RLS/pool isolation; live unknown UUID, scope filters, cross-version separation and role/grant revoke verified"
+    },
+    {
+      "area": "Gateway errors",
+      "apis": [
+        "API-115",
+        "API-116",
+        "API-117",
+        "API-118",
+        "API-119",
+        "API-121"
+      ],
+      "status": "EXTERNAL_FINDING",
+      "missing": "RFC9457 body for Gateway 401 and cold JWKS error handling; direct S04 envelope verified"
+    },
+    {
+      "area": "FE/performance/CI/Owner acceptance",
+      "apis": [
+        "API-115",
+        "API-116",
+        "API-117",
+        "API-118",
+        "API-119",
+        "API-121"
+      ],
+      "status": "NOT_RUN",
+      "missing": "Not part of local API evidence; no new remote CI/review/acceptance claim"
+    }
+  ],
+  "countingRules": [
+    "Requests/checks belong to this endpoint based on exact API labels or known producer labels.",
+    "Cross-API assertions are owned by their first named endpoint and referenced by other participating endpoints.",
+    "Shared setup, DB invariants and operational recovery are references, not exclusive endpoint check counts.",
+    "Component suites use controlled test authority/data; they are not real S01/S02 live evidence.",
+    "The shared 255-test S04 regression is not counted as 255 tests for this API.",
+    "All component/live results predate this export; renaming/export did not execute new tests."
+  ]
+}

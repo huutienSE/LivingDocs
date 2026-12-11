@@ -32,40 +32,121 @@ spring:
           - id: s01-get-api-007-037
             uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
             predicates:
-              - Path=/api/v1/users/me,/api/v1/tenants/current,/api/v1/tenants/{tenantId},/api/v1/tenants/{tenantId}/memberships,/api/v1/tenants/{tenantId}/workspaces,/api/v1/workspaces/{workspaceId},/api/v1/workspaces/{workspaceId}/memberships,/api/v1/workspaces/{workspaceId}/roles
+              - Path=/api/v1/users/me,/api/v1/tenants/current,/api/v1/tenants/{tenantId},/api/v1/workspaces/{workspaceId}
               - Method=GET
           - id: s01-get-api-038-038
             uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
             predicates:
               - Path=/api/v1/users/me/access-context
               - Method=GET
+          - id: s01-post-liv-190-provisioning-request
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/tenant-provisioning-requests
+              - Method=POST
+          - id: s01-get-liv-190-own-provisioning-requests
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/tenant-provisioning-requests/me
+              - Method=GET
+          - id: s01-get-liv-191-platform-queue
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/platform/tenant-provisioning-requests
+              - Method=GET
+          - id: s01-post-liv-191-platform-decision
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/platform/tenant-provisioning-requests/{requestId}/decisions
+              - Method=POST
+          - id: s01-post-liv-192-platform-tenant
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/platform/tenants
+              - Method=POST
+          - id: s01-get-liv-194-platform-administration
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/platform/overview,/api/v1/platform/tenants,/api/v1/platform/tenants/{tenantId},/api/v1/platform/identities,/api/v1/platform/identities/{identityId},/api/v1/platform/s01/audit-events
+              - Method=GET
+          - id: s01-put-liv-194-platform-administration
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/platform/tenants/{tenantId}/status,/api/v1/platform/identities/{identityId}/status,/api/v1/platform/identities/{identityId}/platform-admin
+              - Method=PUT
+          - id: s01-get-liv-162-grants
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants,/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants/{grantId}
+              - Method=GET
+          - id: s01-get-liv-187-owner-grants
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/tenants/{tenantId}/repository-grants
+              - Method=GET
+          - id: s01-post-liv-162-grants
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants,/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants/{grantId}/verify,/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants/{grantId}/revoke
+              - Method=POST
+          - id: s01-get-liv-163-admin
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/users/me/tenant-invitations,/api/v1/tenants/{tenantId}/invitations,/api/v1/tenants/{tenantId}/memberships,/api/v1/tenants/{tenantId}/workspaces,/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/memberships,/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/roles
+              - Method=GET
+          - id: s01-post-liv-163-admin
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/tenants/{tenantId}/invitations,/api/v1/tenants/{tenantId}/invitations/cancel,/api/v1/users/me/tenant-invitations/{invitationId}/accept,/api/v1/tenants/{tenantId}/workspaces,/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/memberships
+              - Method=POST
+          - id: s01-delete-liv-163-admin
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/tenants/{tenantId}/memberships/{membershipId},/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/memberships/{membershipId}
+              - Method=DELETE
+          - id: s01-put-liv-163-admin
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/memberships/{membershipId}/roles
+              - Method=PUT
           - id: s01-post-api-001-034
             uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
             predicates:
-              - Path=/api/v1/auth/register,/api/v1/auth/login,/api/v1/tenants/{tenantId}/invitations,/api/v1/tenants/{tenantId}/workspaces,/api/v1/workspaces/{workspaceId}/memberships
+              - Path=/api/v1/auth/register,/api/v1/auth/login,/api/v1/auth/refresh,/api/v1/auth/logout
               - Method=POST
           - id: s01-patch-api-008-031
             uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
             predicates:
-              - Path=/api/v1/users/me,/api/v1/tenants/{tenantId},/api/v1/tenants/{tenantId}/memberships/{membershipId},/api/v1/workspaces/{workspaceId}
+              - Path=/api/v1/users/me,/api/v1/tenants/{tenantId},/api/v1/workspaces/{workspaceId}
               - Method=PATCH
-          - id: s01-put-api-036-036
-            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
-            predicates:
-              - Path=/api/v1/workspaces/{workspaceId}/memberships/{membershipId}/roles
-              - Method=PUT
-          - id: s01-delete-api-035-035
-            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
-            predicates:
-              - Path=/api/v1/workspaces/{workspaceId}/memberships/{membershipId}
-              - Method=DELETE
 
           #======================
           #s02
+          - id: s02-get-liv-151-authorization
+            uri: ${S02_SERVICE_URI:http://127.0.0.1:8082}
+            metadata:
+              response-timeout: 12000
+            predicates:
+              - Path=/api/v1/integrations/github/authorization,/api/v1/integrations/github/authorization/callback,/api/v1/integrations/github/authorization-contexts/{contextId}/installations,/api/v1/integrations/github/authorization-contexts/{contextId}/installations/{installationId}/repositories
+              - Method=GET
+          - id: s02-post-liv-151-context
+            uri: ${S02_SERVICE_URI:http://127.0.0.1:8082}
+            metadata:
+              response-timeout: 12000
+            predicates:
+              - Path=/api/v1/integrations/github/authorization-contexts
+              - Method=POST
+          - id: s02-delete-liv-151-context
+            uri: ${S02_SERVICE_URI:http://127.0.0.1:8082}
+            metadata:
+              response-timeout: 12000
+            predicates:
+              - Path=/api/v1/integrations/github/authorization-contexts/{contextId}
+              - Method=DELETE
           - id: s02-get-api-046-057
             uri: ${S02_SERVICE_URI:http://127.0.0.1:8082}
             predicates:
-              - Path=/api/v1/integrations/github/authorization,/api/v1/workspaces/{workspaceId}/repository-connections,/api/v1/repositories/{repositoryId}/connection,/api/v1/repositories/{repositoryId}/pull-requests,/api/v1/repositories/{repositoryId}/pull-requests/{prNumber},/api/v1/repositories/{repositoryId}/commits,/api/v1/repositories/{repositoryId}/source-events,/api/v1/repositories/{repositoryId}/tracked-branches
+              - Path=/api/v1/workspaces/{workspaceId}/repository-connections,/api/v1/repositories/{repositoryId}/connection,/api/v1/repositories/{repositoryId}/pull-requests,/api/v1/repositories/{repositoryId}/pull-requests/{prNumber},/api/v1/repositories/{repositoryId}/commits,/api/v1/repositories/{repositoryId}/source-events,/api/v1/repositories/{repositoryId}/tracked-branches
               - Method=GET
           - id: s02-post-api-047-059
             uri: ${S02_SERVICE_URI:http://127.0.0.1:8082}
@@ -131,6 +212,11 @@ spring:
             predicates:
               - Path=/api/v1/documents/{documentId}/metadata,/api/v1/document-versions/{versionId}/content,/api/v1/document-versions/{versionId}/staff-edits,/api/v1/collections/{collectionId}
               - Method=PATCH
+          - id: s04-put-api-170
+            uri: ${S04_SERVICE_URI:http://127.0.0.1:8084}
+            predicates:
+              - Path=/api/v1/documents/{documentId}/source-links
+              - Method=PUT
           httpclient:
             connect-timeout: ${GATEWAY_CONNECT_TIMEOUT_MS:2000}
             response-timeout: ${GATEWAY_RESPONSE_TIMEOUT:5s}
@@ -146,7 +232,7 @@ gateway:
 management:
   server:
     port: ${GATEWAY_MANAGEMENT_PORT:9091}
-    address: 127.0.0.1
+    address: ${GATEWAY_MANAGEMENT_ADDRESS:127.0.0.1}
 
   endpoints:
     web:

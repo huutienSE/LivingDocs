@@ -4,10 +4,12 @@ import com.livingdocs.identity.entity.TenantMembership;
 import com.livingdocs.identity.entity.Workspace;
 import com.livingdocs.identity.entity.WorkspaceMembership;
 import com.livingdocs.identity.entity.WorkspaceRoleAssignment;
+import com.livingdocs.identity.exception.AuthorityException;
 import com.livingdocs.identity.model.AuthorityCommands.AddWorkspaceMember;
 import com.livingdocs.identity.model.AuthorityCommands.AssignWorkspaceRole;
 import com.livingdocs.identity.model.AuthorityCommands.CreateWorkspace;
 import com.livingdocs.identity.model.AuthorityCommands.RevokeAuthority;
+import com.livingdocs.identity.repository.MembershipRevocationRepository;
 import com.livingdocs.identity.repository.TenantMembershipRepository;
 import com.livingdocs.identity.repository.WorkspaceMembershipRepository;
 import com.livingdocs.identity.repository.WorkspaceRepository;
@@ -30,6 +32,7 @@ public class WorkspaceAuthorityOperationsImpl implements WorkspaceAuthorityOpera
     private final WorkspaceRepository workspaces;
     private final WorkspaceMembershipRepository members;
     private final WorkspaceRoleAssignmentRepository roles;
+    private final MembershipRevocationRepository revocations;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -44,10 +47,16 @@ public class WorkspaceAuthorityOperationsImpl implements WorkspaceAuthorityOpera
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public UUID addMember(AddWorkspaceMember command) {
+        checks.lockTenant(command.tenantId());
         checks.activeWorkspace(command.tenantId(), command.workspaceId());
         TenantMembership tenantMember = tenantMembers.findActive(command.tenantId(),
                 required(command.identityId(), "identityId"))
-                .orElseThrow(() -> new IllegalArgumentException("Active tenant membership required"));
+                .orElse(null);
+        if (command.expectedTenantMembershipId() != null && (tenantMember == null
+                || !command.expectedTenantMembershipId().equals(tenantMember.getMembershipId()))) {
+            throw new AuthorityException("MEMBERSHIP_NOT_AVAILABLE");
+        }
+        require(tenantMember != null, "Active tenant membership required");
         return members.saveAndFlush(new WorkspaceMembership(command.tenantId(), command.workspaceId(),
                 tenantMember.getMembershipId(), command.identityId())).getWorkspaceMembershipId();
     }
@@ -55,6 +64,7 @@ public class WorkspaceAuthorityOperationsImpl implements WorkspaceAuthorityOpera
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public UUID assignRole(AssignWorkspaceRole command) {
+        checks.lockTenant(command.tenantId());
         checks.roleScope(command.roleCode(), "WORKSPACE");
         WorkspaceMembership member = checks.activeWorkspaceMember(command.tenantId(),
                 command.workspaceId(), command.workspaceMembershipId());
@@ -65,16 +75,19 @@ public class WorkspaceAuthorityOperationsImpl implements WorkspaceAuthorityOpera
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void revokeMember(RevokeAuthority command) {
+        checks.lockTenant(command.tenantId());
         WorkspaceMembership member = members.findById(required(command.targetId(), "targetId"))
                 .orElseThrow(() -> new IllegalArgumentException("Workspace membership not found"));
         require(command.tenantId().equals(member.getTenantId()), "Workspace membership scope mismatch");
         member.revoke();
         members.saveAndFlush(member);
+        revocations.revokeUnderWorkspaceMembership(member.getTenantId(), member.getWorkspaceMembershipId());
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void revokeRole(RevokeAuthority command) {
+        checks.lockTenant(command.tenantId());
         WorkspaceRoleAssignment role = roles.findById(required(command.targetId(), "targetId"))
                 .orElseThrow(() -> new IllegalArgumentException("Workspace role not found"));
         require(command.tenantId().equals(role.getTenantId()), "Workspace role scope mismatch");

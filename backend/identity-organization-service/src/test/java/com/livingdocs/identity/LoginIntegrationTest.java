@@ -89,7 +89,7 @@ class LoginIntegrationTest {
         UUID id = registration.registerLocal(email, "A-secure-password-123");
 
         assertThat(login.verifyCredentials(" " + email.toUpperCase() + " ", "A-secure-password-123"))
-                .isEqualTo(id);
+                .isEqualTo(new com.livingdocs.identity.service.LoginService.AuthenticatedIdentity(id, 0));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM identity.tenant_memberships", Integer.class))
                 .isZero();
     }
@@ -116,7 +116,8 @@ class LoginIntegrationTest {
     void inactiveIdentityCannotLogIn() throws Exception {
         String email = "inactive-" + UUID.randomUUID() + "@example.com";
         UUID id = registration.registerLocal(email, "A-secure-password-123");
-        jdbc.update("UPDATE identity.identities SET status = 'INACTIVE' WHERE identity_id = ?", id);
+        new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())).update("UPDATE identity.identities SET status = 'INACTIVE' WHERE identity_id = ?", id);
 
         assertThatThrownBy(() -> login.verifyCredentials(email, "A-secure-password-123"))
                 .isInstanceOf(InvalidCredentialsException.class);
@@ -124,6 +125,7 @@ class LoginIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(json(email, "A-secure-password-123")))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().doesNotExist("Set-Cookie"))
                 .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
     }
 

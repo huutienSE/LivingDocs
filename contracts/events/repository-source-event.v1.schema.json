@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://livingdocs.local/contracts/events/repository-source-event.v1.schema.json",
+  "title": "RepositorySourceChanged v1 (FROZEN)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "eventType", "schemaVersion", "occurredAt", "correlationId", "origin", "scope", "source"],
+  "properties": {
+    "eventId": {"$ref": "#/$defs/uuid"},
+    "eventType": {"const": "RepositorySourceChanged"},
+    "schemaVersion": {"const": 1},
+    "occurredAt": {"type": "string", "format": "date-time"},
+    "correlationId": {"$ref": "#/$defs/uuid"},
+    "causationId": {"$ref": "#/$defs/uuid"},
+    "origin": {
+      "type": "object", "additionalProperties": false,
+      "required": ["producer", "provider", "deliveryId"],
+      "properties": {
+        "producer": {"const": "S02"}, "provider": {"const": "GITHUB"},
+        "deliveryId": {"type": "string", "minLength": 1, "maxLength": 128}
+      }
+    },
+    "scope": {
+      "type": "object", "additionalProperties": false,
+      "required": ["tenantId", "workspaceId", "repositoryConnectionId", "repository", "bindingRevision", "policyRevision"],
+      "properties": {
+        "tenantId": {"$ref": "#/$defs/uuid"},
+        "workspaceId": {"$ref": "#/$defs/uuid"},
+        "repositoryConnectionId": {"$ref": "#/$defs/uuid"},
+        "repository": {"$ref": "#/$defs/repository"},
+        "bindingRevision": {"type": "integer", "minimum": 1},
+        "policyRevision": {"type": "integer", "minimum": 1}
+      }
+    },
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "required": ["processingMode", "targetKind", "targetRef", "targetGeneration", "comparison"],
+      "properties": {
+        "processingMode": {"enum": ["PR_VERIFICATION", "OFFICIAL_PROCESSING"]},
+        "targetKind": {"enum": ["PULL_REQUEST", "TRACKED_BRANCH"]},
+        "targetRef": {"type": "string", "minLength": 1, "maxLength": 512},
+        "targetGeneration": {"type": "integer", "minimum": 1},
+        "pullRequest": {
+          "type": "object", "additionalProperties": false,
+          "required": ["number", "baseRef", "headRepository"],
+          "properties": {
+            "number": {"type": "integer", "minimum": 1},
+            "baseRef": {"$ref": "#/$defs/branchRef"},
+            "headRepository": {"$ref": "#/$defs/repository"}
+          }
+        },
+        "isForcePush": {"type": "boolean"},
+        "comparison": {
+          "type": "object", "additionalProperties": false,
+          "required": ["kind", "headSha"],
+          "properties": {
+            "kind": {"enum": ["PR_BASE_HEAD", "PUSH_BEFORE_AFTER", "INITIAL_ASSESSMENT"]},
+            "baseSha": {"$ref": "#/$defs/sha"},
+            "headSha": {"$ref": "#/$defs/sha"}
+          },
+          "allOf": [
+            {"if": {"properties": {"kind": {"enum": ["PR_BASE_HEAD", "PUSH_BEFORE_AFTER"]}}}, "then": {"required": ["baseSha"]}},
+            {"if": {"properties": {"kind": {"const": "INITIAL_ASSESSMENT"}}}, "then": {"not": {"required": ["baseSha"]}}}
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"processingMode": {"const": "PR_VERIFICATION"}}},
+          "then": {
+            "properties": {"targetKind": {"const": "PULL_REQUEST"}, "targetRef": {"pattern": "^refs/pull/[1-9][0-9]*/head$"}, "comparison": {"properties": {"kind": {"const": "PR_BASE_HEAD"}}}},
+            "required": ["pullRequest"], "not": {"required": ["isForcePush"]}
+          },
+          "else": {
+            "properties": {"targetKind": {"const": "TRACKED_BRANCH"}, "targetRef": {"$ref": "#/$defs/branchRef"}, "comparison": {"properties": {"kind": {"enum": ["PUSH_BEFORE_AFTER", "INITIAL_ASSESSMENT"]}}}},
+            "not": {"required": ["pullRequest"]}
+          }
+        },
+        {"if": {"properties": {"comparison": {"properties": {"kind": {"const": "PUSH_BEFORE_AFTER"}}}}}, "then": {"required": ["isForcePush"]}},
+        {"if": {"properties": {"comparison": {"properties": {"kind": {"const": "INITIAL_ASSESSMENT"}}}}}, "then": {"not": {"required": ["isForcePush"]}}}
+      ]
+    }
+  },
+  "$defs": {
+    "uuid": {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+    "sha": {"type": "string", "pattern": "^(?!0{40}$)[0-9a-f]{40}$"},
+    "branchRef": {"type": "string", "pattern": "^refs/heads/[^\\s~^:?*\\[\\]\\\\]+$", "maxLength": 512},
+    "repository": {
+      "type": "object", "additionalProperties": false,
+      "required": ["providerRepositoryId", "owner", "name"],
+      "properties": {
+        "providerRepositoryId": {"type": "string", "pattern": "^[1-9][0-9]*$"},
+        "owner": {"type": "string", "minLength": 1, "maxLength": 128},
+        "name": {"type": "string", "minLength": 1, "maxLength": 128}
+      }
+    }
+  }
+}

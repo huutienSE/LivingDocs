@@ -1,0 +1,2695 @@
+{
+  "info": {
+    "name": "LIV-118 API-120 Staff Decision",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run all folders through scripts/test_api120_s01_integration.py --newman. Direct real S01/S04 HTTP with disposable PostgreSQL/Redis and CONTROLLED SQL VERIFIED-grant fixtures. The runner owns role/tenant/secret/outage phase changes and DB readback; running all folders without those phase changes is invalid. No real S02 adapter: PASS with valid evidence asserts fail-closed 503, not successful business PASS. Positive PASS remains component-test coverage with a test source provider. No production grant lifecycle, Gateway or full Golden Flow claim. Credentials/environment/raw reports remain temporary and must not be committed."
+  },
+  "item": [
+    {
+      "name": "01 Staff review",
+      "item": [
+        {
+          "name": "Login with real S01 credentials",
+          "request": {
+            "method": "POST",
+            "url": "{{s01Url}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{email}}\",\"password\":\"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('S01 issues actual User JWT', () => { pm.response.to.have.status(200); const t=pm.response.json().data.accessToken; pm.expect(t.split('.')).to.have.length(3); pm.environment.set('accessToken',t); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Load effective Staff scope from S01",
+          "request": {
+            "method": "GET",
+            "url": "{{s01Url}}/api/v1/users/me/access-context",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Effective Staff permission and repository grant', () => { pm.response.to.have.status(200); const d=pm.response.json().data; pm.expect(d.identityId).to.eql(pm.environment.get('actorId')); pm.expect(d.workspaceGrants.some(g => g.roles.includes('STAFF') && g.permissions.includes('DOCUMENT_STAFF_REVIEW') && g.repositoryIds.includes(pm.environment.get('repositoryId')))).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RETURN persists Draft after real fresh authorization",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{reviewVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{reviewVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-return"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 and stable STAFF_REVIEW_RECORDED', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().code).to.eql('STAFF_REVIEW_RECORDED'); });",
+                  "pm.test('Typed receipt and Draft transition', () => { const b=pm.response.json(); pm.expect(Object.keys(b).sort()).to.eql(['code','data','message']); pm.expect(b.message).to.be.a('string').and.not.empty; pm.expect(b.data.versionId).to.eql(pm.environment.get('reviewVersionId')); pm.expect(b.data.state).to.eql('DRAFT'); pm.expect(b.data.reviewStage).to.eql(null); pm.expect(b.data.revision).to.eql(1); pm.variables.set('returnBody',pm.response.text()); pm.variables.set('returnEtag',pm.response.headers.get('ETag')); });",
+                  "pm.test('ETag no-store and correlation', () => { pm.expect(pm.response.headers.get('ETag')).to.eql(String.fromCharCode(34)+pm.environment.get('reviewVersionId')+':revision-1'+String.fromCharCode(34)); pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'); pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exact replay preserves original receipt after fresh ALLOW",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{reviewVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{reviewVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-return"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 and stable STAFF_REVIEW_RECORDED', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().code).to.eql('STAFF_REVIEW_RECORDED'); });",
+                  "pm.test('Body and ETag are identical', () => { pm.expect(pm.response.text()).to.eql(pm.variables.get('returnBody')); pm.expect(pm.response.headers.get('ETag')).to.eql(pm.variables.get('returnEtag')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Same key with different feedback conflicts",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{reviewVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{reviewVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-return"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Different feedback\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409 and stable IDEMPOTENCY_CONFLICT', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_CONFLICT'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(409); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Same key with different original revision conflicts",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{reviewVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{reviewVersionId}}:revision-1\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-return"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409 and stable IDEMPOTENCY_CONFLICT', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_CONFLICT'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(409); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "New request with stale revision rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{blockedVersionId}}:revision-9\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-6"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 412 and stable REVISION_CONFLICT', () => { pm.response.to.have.status(412); pm.expect(pm.response.json().code).to.eql('REVISION_CONFLICT'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(412); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing If-Match rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-7"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 428 and stable PRECONDITION_REQUIRED', () => { pm.response.to.have.status(428); pm.expect(pm.response.json().code).to.eql('PRECONDITION_REQUIRED'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(428); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Weak ETag rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "W/\"{{blockedVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 and stable INVALID_IF_MATCH', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('INVALID_IF_MATCH'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(400); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing idempotency key rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{blockedVersionId}}:revision-0\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 and stable INVALID_REQUEST', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(400); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid idempotency key rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{blockedVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "invalid key"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 and stable INVALID_REQUEST', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(400); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Blank RETURN feedback rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{blockedVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-11"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"  \"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422 and stable RETURN_REASON_REQUIRED', () => { pm.response.to.have.status(422); pm.expect(pm.response.json().code).to.eql('RETURN_REASON_REQUIRED'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(422); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PASS requires evidence",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{blockedVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-12"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"PASS\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422 and stable REVIEW_EVIDENCE_REQUIRED', () => { pm.response.to.have.status(422); pm.expect(pm.response.json().code).to.eql('REVIEW_EVIDENCE_REQUIRED'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(422); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PASS rejects evidence from another version",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{blockedVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-13"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"PASS\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422 and stable REVIEW_EVIDENCE_INVALID', () => { pm.response.to.have.status(422); pm.expect(pm.response.json().code).to.eql('REVIEW_EVIDENCE_INVALID'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(422); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Duplicate evidence rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{blockedVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-14"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"PASS\", \"evidenceRefs\": [\"{{sourceEvidenceId}}\", \"{{sourceEvidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422 and stable DUPLICATE_EVIDENCE', () => { pm.response.to.have.status(422); pm.expect(pm.response.json().code).to.eql('DUPLICATE_EVIDENCE'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(422); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Fresh ALLOW cannot bypass missing S02 adapter",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{sourceVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{sourceVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-15"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"PASS\", \"evidenceRefs\": [\"{{sourceEvidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 503 and stable SOURCE_VALIDATION_UNAVAILABLE', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().code).to.eql('SOURCE_VALIDATION_UNAVAILABLE'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(503); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repository-bound PASS requires persisted source SHA",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{noShaVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{noShaVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-16"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"PASS\", \"evidenceRefs\": [\"{{noShaEvidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422 and stable SOURCE_EVIDENCE_INSUFFICIENT', () => { pm.response.to.have.status(422); pm.expect(pm.response.json().code).to.eql('SOURCE_EVIDENCE_INSUFFICIENT'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(422); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "New decision cannot review a Draft",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{reviewVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{reviewVersionId}}:revision-1\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-17"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409 and stable STATE_TRANSITION_FORBIDDEN', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().code).to.eql('STATE_TRANSITION_FORBIDDEN'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(409); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repository-free RETURN fails closed",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{freeVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{freeVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-18"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 503 and stable AUTHORIZATION_UNAVAILABLE', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_UNAVAILABLE'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(503); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repository-free PASS fails closed",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{freeVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{freeVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-19"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"PASS\", \"evidenceRefs\": [\"{{sourceEvidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 503 and stable AUTHORIZATION_UNAVAILABLE', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_UNAVAILABLE'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(503); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cross-tenant version hidden by RLS",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{foreignVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{foreignVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-20"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404 and stable DOCUMENT_VERSION_NOT_FOUND', () => { pm.response.to.have.status(404); pm.expect(pm.response.json().code).to.eql('DOCUMENT_VERSION_NOT_FOUND'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(404); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cross-workspace version denied",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{wrongWorkspaceVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{wrongWorkspaceVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-21"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 and stable REVIEW_FORBIDDEN', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().code).to.eql('REVIEW_FORBIDDEN'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(403); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown repository grant denied",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{unknownRepoVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{unknownRepoVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-22"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 and stable REVIEW_FORBIDDEN', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().code).to.eql('REVIEW_FORBIDDEN'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(403); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PENDING repository grant denied",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{pendingVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{pendingVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-23"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 and stable REVIEW_FORBIDDEN', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().code).to.eql('REVIEW_FORBIDDEN'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(403); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid bearer rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer invalid"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{blockedVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-24"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401 and stable UNAUTHENTICATED', () => { pm.response.to.have.status(401); pm.expect(pm.response.json().code).to.eql('UNAUTHENTICATED'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(401); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Anonymous request rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{blockedVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-25"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401 and stable UNAUTHENTICATED', () => { pm.response.to.have.status(401); pm.expect(pm.response.json().code).to.eql('UNAUTHENTICATED'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(401); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown body fields rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{blockedVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-26"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"], \"state\": \"APPROVED\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 and stable INVALID_REQUEST', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(400); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ETag of another version rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{reviewVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-27"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 412 and stable REVISION_CONFLICT', () => { pm.response.to.have.status(412); pm.expect(pm.response.json().code).to.eql('REVISION_CONFLICT'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(412); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing decision rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{blockedVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-28"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"feedback\": \"No action\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 and stable INVALID_REQUEST', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(400); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Null evidence item rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{blockedVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-29"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"PASS\", \"evidenceRefs\": [null]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 and stable INVALID_REQUEST', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(400); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Workload unavailable",
+      "item": [
+        {
+          "name": "New decision fails closed",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{blockedVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-denied"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 503 and stable AUTHORIZATION_UNAVAILABLE', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_UNAVAILABLE'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(503); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exact replay fails closed",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{reviewVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{reviewVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-return"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 503 and stable AUTHORIZATION_UNAVAILABLE', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_UNAVAILABLE'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(503); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Revoked Staff",
+      "item": [
+        {
+          "name": "New decision fails closed",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{blockedVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-denied"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 and stable REVIEW_FORBIDDEN', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().code).to.eql('REVIEW_FORBIDDEN'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(403); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exact replay fails closed",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{reviewVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{reviewVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-return"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 and stable REVIEW_FORBIDDEN', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().code).to.eql('REVIEW_FORBIDDEN'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(403); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Revoked tenant",
+      "item": [
+        {
+          "name": "New decision fails closed",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{blockedVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-denied"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 and stable REVIEW_FORBIDDEN', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().code).to.eql('REVIEW_FORBIDDEN'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(403); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exact replay fails closed",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{reviewVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{reviewVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-return"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 and stable REVIEW_FORBIDDEN', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().code).to.eql('REVIEW_FORBIDDEN'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(403); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 S01 unavailable",
+      "item": [
+        {
+          "name": "New decision fails closed",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{blockedVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{blockedVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-denied"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 503 and stable AUTHORIZATION_UNAVAILABLE', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_UNAVAILABLE'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(503); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exact replay fails closed",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{reviewVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-newman"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{reviewVersionId}}:revision-0\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "nm118-return"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise after Staff review\", \"evidenceRefs\": [\"{{evidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 503 and stable AUTHORIZATION_UNAVAILABLE', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_UNAVAILABLE'); });",
+                  "pm.test('RFC 9457 and correlation', () => { const p=pm.response.json(); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(p.status).to.eql(503); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv118-newman'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Live source validation",
+      "description": "Run only this folder with real account/scope and existing canonical versions. Current and stale versions must be distinct, both in STAFF_REVIEW, with valid evidence and persisted source binding. Original If-Match/key must stay unchanged for replay. Verify S04 state/decision/audit readback and no partial write for the stale case. No fixture provisioning, no skipped requests, no live PASS claim until dependencies are configured.",
+      "item": [
+        {
+          "name": "Login with real S01 credentials",
+          "request": {
+            "method": "POST",
+            "url": "{{s01Url}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{email}}\",\"password\":\"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('S01 issues actual User JWT', () => { pm.response.to.have.status(200); const t=pm.response.json().data.accessToken; pm.expect(t.split('.')).to.have.length(3); pm.environment.set('accessToken',t); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PASS with current source - real API-070",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{liveVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{liveIfMatch}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{liveKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"PASS\", \"evidenceRefs\": [\"{{liveEvidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Current-source PASS commits Manager Approval', () => { pm.response.to.have.status(200); const b=pm.response.json(); pm.expect(b.data.state).to.eql('IN_REVIEW'); pm.expect(b.data.reviewStage).to.eql('MANAGER_APPROVAL'); pm.expect(b.data.sourceBinding.targetRef).to.be.a('string').and.not.empty; pm.expect(b.data.sourceBinding.configRevision).to.be.a('string').and.not.empty; pm.environment.set('livePassBody',pm.response.text()); pm.environment.set('livePassEtag',pm.response.headers.get('ETag')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exact replay - original If-Match and key",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{liveVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{liveIfMatch}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{liveKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"PASS\", \"evidenceRefs\": [\"{{liveEvidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Replay preserves response and ETag', () => { pm.response.to.have.status(200); pm.expect(pm.response.text()).to.eql(pm.environment.get('livePassBody')); pm.expect(pm.response.headers.get('ETag')).to.eql(pm.environment.get('livePassEtag')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stale source - separate version with stale persisted SHA",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{liveStaleVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{liveStaleIfMatch}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{liveStaleKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"PASS\", \"evidenceRefs\": [\"{{liveStaleEvidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Stale source is blocked', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().code).to.eql('SOURCE_CHANGED_REVALIDATION_REQUIRED'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 Live Submit to Staff PASS",
+      "description": "Real S01/S02/S04 via Gateway with supplied Developer/Staff and a dedicated unused Draft. No provisioning, fake authority or request skipping. Requires a fresh Draft/key to prove a new Submit and PASS; rerun cannot replace that evidence. DB/restart and source-hop fault checks are separate.",
+      "item": [
+        {
+          "name": "Login real Developer",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-postmerge-newman"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{developerEmail}}\",\"password\":\"{{developerPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Actual Developer JWT',()=>{pm.response.to.have.status(200);pm.collectionVariables.set('flowDeveloperJwt',pm.response.json().data.accessToken);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Submit Draft to Staff Review",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{flowVersionId}}/submit",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-postmerge-newman"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{flowSubmitKey}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{flowVersionId}}:revision-0\""
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{flowDeveloperJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Submit enters Staff Review',()=>{pm.response.to.have.status(200);const d=pm.response.json().data;pm.expect(d.versionId).to.eql(pm.environment.get('flowVersionId'));pm.expect(d.state).to.eql('IN_REVIEW');pm.expect(d.reviewStage).to.eql('STAFF_REVIEW');pm.expect(d.revision).to.eql(1);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login real Staff",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-postmerge-newman"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{email}}\",\"password\":\"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Actual Staff JWT',()=>{pm.response.to.have.status(200);pm.collectionVariables.set('flowStaffJwt',pm.response.json().data.accessToken);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PASS newly submitted version through real API-070",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{flowVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-postmerge-newman"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{flowPassKey}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{flowVersionId}}:revision-1\""
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{flowStaffJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"PASS\",\"evidenceRefs\":[\"{{flowEvidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Staff PASS commits Manager Approval',()=>{pm.response.to.have.status(200);const d=pm.response.json().data;pm.expect(d.reviewStage).to.eql('MANAGER_APPROVAL');pm.expect(d.revision).to.eql(2);pm.variables.set('flowOriginalPassBody',pm.response.text());pm.variables.set('flowOriginalPassEtag',pm.response.headers.get('ETag'));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exact PASS replay",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{flowVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-postmerge-newman"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{flowPassKey}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{flowVersionId}}:revision-1\""
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{flowStaffJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"PASS\",\"evidenceRefs\":[\"{{flowEvidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Replay body and ETag preserved',()=>{pm.response.to.have.status(200);pm.expect(pm.response.text()).to.eql(pm.variables.get('flowOriginalPassBody'));pm.expect(pm.response.headers.get('ETag')).to.eql(pm.variables.get('flowOriginalPassEtag'));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "New key with stale review ETag",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{flowVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-postmerge-newman"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{flowPassKey}}-stale"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{flowVersionId}}:revision-1\""
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{flowStaffJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"PASS\",\"evidenceRefs\":[\"{{flowEvidenceId}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Stale revision rejected',()=>{pm.response.to.have.status(412);pm.expect(pm.response.json().code).to.eql('REVISION_CONFLICT');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conflicting decision with old key",
+          "request": {
+            "method": "POST",
+            "url": "{{s04Url}}/api/v1/document-versions/{{flowVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-postmerge-newman"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{flowPassKey}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{flowVersionId}}:revision-1\""
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{flowStaffJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\":\"RETURN_FOR_REVISION\",\"feedback\":\"Conflicting replay\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Idempotency conflict rejected',()=>{pm.response.to.have.status(409);pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_CONFLICT');});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08 Live authoring to Staff PASS",
+      "description": "Run with scripts/run_api120_authoring_newman.py. Reuses existing authoring A-C first; no SQL-created Document/Version/Evidence. Requires real Developer and Staff authority.",
+      "item": [
+        {
+          "name": "Login real Staff for authored version",
+          "request": {
+            "method": "POST",
+            "url": "{{s01Url}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "liv118-postmerge-newman"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{email}}\",\"password\":\"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Actual Staff JWT',()=>{pm.response.to.have.status(200);pm.collectionVariables.set('authoringStaffJwt',pm.response.json().data.accessToken);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Staff PASS the API-105 authored and submitted version",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{authoringStaffJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{e2eVersionId}}:revision-2\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{authoringStaffPassKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"PASS\", \"evidenceRefs\": [\"{{e2eEvidenceRef}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Real authored Draft reaches Manager Approval\", () => {",
+                  "pm.response.to.have.status(200);",
+                  "const body = pm.response.json(), d = body.data;",
+                  "pm.expect(d.versionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                  "pm.expect(d.state).to.eql(\"IN_REVIEW\"); pm.expect(d.reviewStage).to.eql(\"MANAGER_APPROVAL\");",
+                  "pm.expect(d.revision).to.eql(3);",
+                  "pm.expect(d.sourceBinding.headSha).to.eql(pm.variables.get(\"resolvedSha\"));",
+                  "pm.environment.set(\"authoringPassResponse\", JSON.stringify(body));",
+                  "pm.environment.set(\"authoringPassETag\", pm.response.headers.get(\"ETag\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exact Staff PASS replay on authored version",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{authoringStaffJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}/staff-decisions",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{e2eVersionId}}:revision-2\""
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{authoringStaffPassKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"decision\": \"PASS\", \"evidenceRefs\": [\"{{e2eEvidenceRef}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Authored version PASS replay preserves original receipt\", () => {",
+                  "pm.response.to.have.status(200);",
+                  "pm.expect(pm.response.json()).to.deep.eql(JSON.parse(pm.variables.get(\"authoringPassResponse\")));",
+                  "pm.expect(pm.response.headers.get(\"ETag\")).to.eql(pm.variables.get(\"authoringPassETag\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read authored content and final state after Staff PASS",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{authoringStaffJwt}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, application/problem+json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Canonical authored content and Manager Approval agree\", () => {",
+                  "pm.response.to.have.status(200); const d = pm.response.json().data;",
+                  "pm.expect(d.versionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                  "pm.expect(d.content).to.eql(pm.variables.get(\"editedContent\"));",
+                  "pm.expect(d.contentRevisionNo).to.eql(2); pm.expect(d.revision).to.eql(3);",
+                  "pm.expect(d.state).to.eql(\"IN_REVIEW\"); pm.expect(d.reviewStage).to.eql(\"MANAGER_APPROVAL\");",
+                  "pm.expect(d.sourceSha).to.eql(pm.variables.get(\"resolvedSha\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "s01Url",
+      "value": "http://127.0.0.1:8081"
+    },
+    {
+      "key": "s04Url",
+      "value": "http://127.0.0.1:8084"
+    },
+    {
+      "key": "liveVersionId",
+      "value": ""
+    },
+    {
+      "key": "liveIfMatch",
+      "value": ""
+    },
+    {
+      "key": "liveKey",
+      "value": ""
+    },
+    {
+      "key": "liveEvidenceId",
+      "value": ""
+    },
+    {
+      "key": "liveStaleVersionId",
+      "value": ""
+    },
+    {
+      "key": "liveStaleIfMatch",
+      "value": ""
+    },
+    {
+      "key": "liveStaleKey",
+      "value": ""
+    },
+    {
+      "key": "liveStaleEvidenceId",
+      "value": ""
+    },
+    {
+      "key": "developerEmail",
+      "value": ""
+    },
+    {
+      "key": "developerPassword",
+      "value": ""
+    },
+    {
+      "key": "flowVersionId",
+      "value": ""
+    },
+    {
+      "key": "flowEvidenceId",
+      "value": ""
+    },
+    {
+      "key": "flowSubmitKey",
+      "value": ""
+    },
+    {
+      "key": "flowPassKey",
+      "value": ""
+    },
+    {
+      "key": "flowSourceSha",
+      "value": ""
+    }
+  ]
+}

@@ -25,6 +25,9 @@ Copy-Item .env.example .env
 ```
 
 Nếu `.env` đã tồn tại, **không ghi đè**. Chỉnh `POSTGRES_PASSWORD` và mật khẩu S01/S02/S04 theo các database roles thực tế; giữ mật khẩu hiện hành nếu đã có database/volume. Không commit `.env`.
+Các lệnh `psql -U postgres` phía dưới áp dụng cho DB mới tạo từ mẫu; nếu volume
+đang dùng `POSTGRES_USER` khác (máy Owner là `livingdocs_admin`), thay đúng user
+hiện hữu trong lệnh. Không đổi `POSTGRES_USER` trong `.env` để chữa kết nối.
 
 Fresh clone LIV-138 PR 1: xem [runbook S01](../../docs/implementation/authorization/LIV-138-s01-authority-and-testing.md) để tạo JWT PEM/pepper ngoài Git, đăng ký Identity A/B/C, bootstrap một lần, tạo manifest CLI và chạy Postman/Newman trên database mới. File này chỉ giữ phần hạ tầng chung để không lặp lại toàn bộ fixture nghiệp vụ.
 
@@ -36,13 +39,30 @@ Fresh clone LIV-138 PR 1: xem [runbook S01](../../docs/implementation/authorizat
 
 | Profile | Services được định nghĩa | Mục đích |
 | --- | --- | --- |
-| Mặc định (không profile) | `postgres` | Database local |
+| Mặc định (không profile) | `postgres` | Một PostgreSQL local, volume Flow 1 hiện có |
 | `platform` | `kafka`, `redis`, `ai-service` | Nền tảng Kafka KRaft, Redis, S05 FastAPI |
+| `observability` | `kafka-ui` | Kafbat UI đọc Kafka local tại `http://127.0.0.1:8091`; chỉ bật khi thực hành LIV-185 |
+| `ai` | `ollama` | Runtime BGE-M3/Qwen cho Flow 2; không bật mặc định |
 | `services` | `identity-organization-service` (S01), `repository-integration-service` (S02), `source-intelligence-service` (S03), `document-governance-service` (S04) | Domain backend; S01/S02/S04 cần roles/Flyway |
 | `gateway` | `api-gateway` | Gateway ingress; yêu cầu cấu hình S01 JWT issuer/audience thật |
 | `operator` | `s01-provisioner` | CLI một lần, không có HTTP port; yêu cầu manifest và DB role riêng |
 
 Các profile có thể kết hợp; `postgres` không có profile và thường được Compose khởi động cùng tập services. Chạy `--profile services` **không tự kích hoạt** `gateway`. `api-gateway` cũng không khai báo `depends_on` tới S01–S04: khởi động Gateway không có nghĩa downstream đã chạy.
+
+Flow 2 dùng **cùng `compose.yaml`, Kafka và PostgreSQL**. Ollama nằm trong profile
+`ai` và tái sử dụng volume `livingdocs_phasea_ollama`. S05 nhận địa chỉ nội bộ
+`ollama:11434` và database riêng trên `postgres:5432`; `/health` không chứng
+minh model hoặc DB S05 đã sẵn sàng. Volume PostgreSQL là `external`: tạo nó
+có chủ đích khi cài mới; tên sai không được Compose tự tạo thành DB rỗng.
+Compose fallback image vẫn là `postgres:17` để bảo vệ máy cũ chưa cutover.
+`.env.example` dùng image pgvector cho **cài mới**; máy đã có volume giữ
+`POSTGRES_IMAGE=postgres:17` trong `.env` riêng cho đến khi backup/restore,
+kiểm dữ liệu/RLS và cutover được duyệt hoàn tất. Xem
+[runbook Phase A](../../docs/implementation/flow2-phasea-infrastructure-readiness.md).
+
+Kafka UI v1.5.1 dùng cùng broker `kafka:19092`, cấu hình read-only và tắt dynamic config; profile này không tự khởi động broker. Khi broker đã healthy, chỉ chạy `docker compose --profile observability up -d --no-deps kafka-ui`; không restart platform. Xem [lab Kafka và C1](../../docs/implementation/flow2-kafka-observability.md) để cài Python dependencies, quan sát messages/lag và dọn lab topic an toàn. UI chỉ bind localhost, không thay broker ACL hoặc giao diện nghiệp vụ LivingDocs.
+
+`compose.yaml` cũng hỗ trợ Flow 2 (`platform`, `ai`, `pgvector` 0.8.7 và DB `livingdocs_ai`/schema `intelligence`). Khởi tạo DB Flow 2 dùng `flow2-db-provision.py --apply` và kiểm chứng tự động bằng `tests/infrastructure/test_flow2_infrastructure.py` (`verify-flow2-db.sql`, `verify-flow2-vector.sql`) theo hướng dẫn chi tiết tại [runbook Phase A](../../docs/implementation/flow2-phasea-infrastructure-readiness.md).
 
 ### 2.1 Kiểm tra cú pháp cấu hình (không khởi động container)
 
@@ -57,11 +77,15 @@ Lệnh `config --quiet` chỉ kiểm tra model Compose và biến môi trường
 ### 2.2 Chỉ khởi động PostgreSQL
 
 ```bash
+docker volume create livingdocs_postgres_data
 docker compose up -d postgres
 docker compose ps
 ```
 
-Mong đợi `postgres` healthy. PostgreSQL host port mặc định `127.0.0.1:5432`, có thể chỉnh qua `POSTGRES_HOST_PORT`.
+Chỉ tạo volume bằng dòng đầu trên máy **cài mới**; trên máy đã có DB,
+kiểm tra volume cũ và làm theo [runbook nâng cấp Flow 2](../../docs/implementation/flow2-phasea-infrastructure-readiness.md)
+trước khi đổi image/tên volume. Mong đợi `postgres` healthy. PostgreSQL host
+port mặc định `127.0.0.1:5432`, có thể chỉnh qua `POSTGRES_HOST_PORT`.
 
 Cho LIV-138 PR 1, sau khi tạo S01 roles/schema (§3), chạy thêm `docker compose --profile platform up -d redis` trước S01. Chỉ bật `identity-organization-service` trong profile `services` để tránh kéo theo S02/S04 chưa cần cho Flow 1. Lần khởi động sau dùng `up -d` trên cùng named volume; không chạy `down -v` hoặc bootstrap lại.
 
@@ -187,6 +211,15 @@ GRANT USAGE ON SCHEMA document TO ld_s04_app;
 
 Thoát bằng `\q`. Không ghi password thật vào Git, README hoặc file `.env.example`.
 
+Sau khi tạo `ld_s01_app`, chuẩn bị hai role group trước khi khởi động S01 lần đầu. Chạy bằng DBA hiện có của database. Với database V15 đã có HTTP writer, chạy script thứ hai trước lần nâng cấp lên V16.
+
+```bash
+docker compose exec -T postgres psql -U postgres -d livingdocs -v ON_ERROR_STOP=1 < http-writer-role.sql
+docker compose exec -T postgres psql -U postgres -d livingdocs -v ON_ERROR_STOP=1 < platform-provisioning-writer-role.sql
+```
+
+Script V16 chỉ chuẩn bị role và membership. Flyway cấp các quyền trên schema `identity` khi chạy bằng `ld_s01_migrator`. Xem [runbook API-015](../../docs/implementation/authorization/flow1-platform-provision-tenant.md) để nâng cấp và nghiệm thu trên stack hiện tại.
+
 ### Xác nhận schema owner
 
 ```bash
@@ -199,7 +232,7 @@ Kết quả mong đợi: `identity` → `ld_s01_migrator`, `repository` → `ld_
 
 Không chạy SQL migration thủ công. S01/S02/S04 sử dụng `SPRING_PROFILES_ACTIVE=db` (đã khai báo trong `compose.yaml`) để chạy Flyway. Baseline `develop` tại thời điểm kiểm tra:
 
-- S01: V1, V2; LIV-138 PR 1 bổ sung V3 (`scoped_authorization`) và V4 (`platform_authority`).
+- S01: V1–V16. V16 bổ sung luồng Platform Admin provision Tenant qua API-015.
 - S02: V1.
 - S04: V1.
 

@@ -23,8 +23,8 @@
     "method": "POST",
     "path": "/api/v1/auth/logout",
     "business": "Đăng xuất có CSRF/session revocation",
-    "state": "BLOCKED_SECURITY",
-    "gatewayEnabled": false
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
   },
   {
     "apiId": "API-004",
@@ -32,8 +32,8 @@
     "method": "POST",
     "path": "/api/v1/auth/refresh",
     "business": "Refresh rotation + CSRF",
-    "state": "BLOCKED_SECURITY",
-    "gatewayEnabled": false
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
   },
   {
     "apiId": "API-005",
@@ -72,6 +72,51 @@
     "gatewayEnabled": true
   },
   {
+    "apiId": "API-011",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/tenant-provisioning-requests",
+    "business": "Gửi yêu cầu cấp Tenant",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-012",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/tenant-provisioning-requests/me",
+    "business": "Xem yêu cầu cấp Tenant của bản thân",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-013",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/tenant-provisioning-requests",
+    "business": "Platform Admin đọc hàng đợi yêu cầu cấp Tenant",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-014",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/platform/tenant-provisioning-requests/{requestId}/decisions",
+    "business": "Platform Admin duyệt hoặc từ chối yêu cầu cấp Tenant",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-015",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/platform/tenants",
+    "business": "Platform Admin tạo Tenant và gán Initial Owner",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
     "apiId": "API-016",
     "service": "S01",
     "method": "GET",
@@ -104,7 +149,7 @@
     "method": "POST",
     "path": "/api/v1/tenants/{tenantId}/invitations",
     "business": "Mời thành viên",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -113,16 +158,16 @@
     "method": "GET",
     "path": "/api/v1/tenants/{tenantId}/memberships",
     "business": "Tenant memberships",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
     "apiId": "API-024",
     "service": "S01",
-    "method": "PATCH",
+    "method": "DELETE",
     "path": "/api/v1/tenants/{tenantId}/memberships/{membershipId}",
-    "business": "Sửa membership",
-    "state": "CANDIDATE",
+    "business": "Thu hồi Tenant Membership; bảo vệ Last Active Owner",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -131,7 +176,7 @@
     "method": "GET",
     "path": "/api/v1/tenants/{tenantId}/workspaces",
     "business": "Danh sách workspaces",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -140,7 +185,7 @@
     "method": "POST",
     "path": "/api/v1/tenants/{tenantId}/workspaces",
     "business": "Tạo workspace",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -165,45 +210,45 @@
     "apiId": "API-033",
     "service": "S01",
     "method": "GET",
-    "path": "/api/v1/workspaces/{workspaceId}/memberships",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/memberships",
     "business": "Thành viên workspace",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
     "apiId": "API-034",
     "service": "S01",
     "method": "POST",
-    "path": "/api/v1/workspaces/{workspaceId}/memberships",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/memberships",
     "business": "Gán thành viên",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
     "apiId": "API-035",
     "service": "S01",
     "method": "DELETE",
-    "path": "/api/v1/workspaces/{workspaceId}/memberships/{membershipId}",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/memberships/{membershipId}",
     "business": "Gỡ thành viên",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
     "apiId": "API-036",
     "service": "S01",
     "method": "PUT",
-    "path": "/api/v1/workspaces/{workspaceId}/memberships/{membershipId}/roles",
-    "business": "Gán roles",
-    "state": "CANDIDATE",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/memberships/{membershipId}/roles",
+    "business": "Thay thế toàn bộ Workspace role set với If-Match",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
     "apiId": "API-037",
     "service": "S01",
     "method": "GET",
-    "path": "/api/v1/workspaces/{workspaceId}/roles",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/roles",
     "business": "Danh mục roles",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -234,12 +279,57 @@
     "gatewayEnabled": false
   },
   {
+    "apiId": "LIV-162-GRANT-REQUEST",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants",
+    "business": "Request PENDING Repository Grant",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "LIV-162-GRANT-LIST",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants",
+    "business": "List scoped Repository Grants",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "LIV-162-GRANT-GET",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants/{grantId}",
+    "business": "Get scoped Repository Grant",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "LIV-162-GRANT-VERIFY",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants/{grantId}/verify",
+    "business": "Verify Grant against S02",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "LIV-162-GRANT-REVOKE",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-grants/{grantId}/revoke",
+    "business": "Revoke Repository Grant",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
     "apiId": "API-046",
     "service": "S02",
     "method": "GET",
     "path": "/api/v1/integrations/github/authorization",
     "business": "GitHub integration scopes",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -248,7 +338,7 @@
     "method": "POST",
     "path": "/api/v1/workspaces/{workspaceId}/repository-connections",
     "business": "Kết nối repository",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -257,7 +347,7 @@
     "method": "GET",
     "path": "/api/v1/workspaces/{workspaceId}/repository-connections",
     "business": "Repository connections",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -374,7 +464,7 @@
     "method": "POST",
     "path": "/internal/v1/source/resolve",
     "business": "Resolve snapshot theo authoritative SHA",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -383,7 +473,7 @@
     "method": "POST",
     "path": "/internal/v1/source/validate",
     "business": "Validate source currentness",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -392,7 +482,7 @@
     "method": "POST",
     "path": "/internal/v1/source/content",
     "business": "Đọc source content theo SHA",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -590,7 +680,7 @@
     "method": "POST",
     "path": "/api/v1/workspaces/{workspaceId}/documents",
     "business": "Tạo document",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -617,7 +707,7 @@
     "method": "GET",
     "path": "/api/v1/documents/{documentId}/source-links",
     "business": "Document-source links",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -707,7 +797,7 @@
     "method": "POST",
     "path": "/api/v1/document-versions/{versionId}/submit",
     "business": "Submit Staff Review",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -725,7 +815,7 @@
     "method": "GET",
     "path": "/api/v1/review-queue",
     "business": "Hàng chờ Staff Review",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -734,7 +824,7 @@
     "method": "GET",
     "path": "/api/v1/document-versions/{versionId}/review-context",
     "business": "Review context và ETag",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -743,7 +833,7 @@
     "method": "GET",
     "path": "/api/v1/document-versions/{versionId}/review-comments",
     "business": "Review comments",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -752,7 +842,7 @@
     "method": "POST",
     "path": "/api/v1/document-versions/{versionId}/review-comments",
     "business": "Thêm review comment",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -761,7 +851,7 @@
     "method": "PATCH",
     "path": "/api/v1/document-versions/{versionId}/staff-edits",
     "business": "Staff minor edits",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -779,7 +869,7 @@
     "method": "GET",
     "path": "/api/v1/document-versions/{versionId}/review-history",
     "business": "Review history",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -788,7 +878,7 @@
     "method": "GET",
     "path": "/api/v1/approval-queue",
     "business": "Hàng chờ Manager",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -797,7 +887,7 @@
     "method": "GET",
     "path": "/api/v1/document-versions/{versionId}/approval-context",
     "business": "Approval context và ETag",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -806,7 +896,7 @@
     "method": "POST",
     "path": "/api/v1/document-versions/{versionId}/manager-decisions",
     "business": "Quyết định Manager",
-    "state": "PLANNED",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -815,7 +905,7 @@
     "method": "GET",
     "path": "/api/v1/document-versions/{versionId}/approval-history",
     "business": "Approval history",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -1024,5 +1114,155 @@
     "business": "AI index sync internal",
     "state": "INTERNAL_CANDIDATE",
     "gatewayEnabled": false
+  },
+  {
+    "apiId": "API-170",
+    "service": "S04",
+    "method": "PUT",
+    "path": "/api/v1/documents/{documentId}/source-links",
+    "business": "Thay thế explicit document-source links",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-171",
+    "service": "S04",
+    "method": "POST",
+    "path": "/internal/v1/documents/source-links/lookup",
+    "business": "Tra cứu ngược source links cho S03",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": false
+  },
+  {
+    "apiId": "LIV-163-INVITATION-CANCEL",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/tenants/{tenantId}/invitations/cancel",
+    "business": "Tenant Owner cancel invitation by email",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "LIV-163-INVITATION-LIST",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/users/me/tenant-invitations",
+    "business": "Recipient-only invitation list",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "LIV-163-INVITATION-ACCEPT",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/users/me/tenant-invitations/{invitationId}/accept",
+    "business": "Accept own invitation",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {"apiId": "githubAuthorizationContextCreate", "service": "S02", "method": "POST", "path": "/api/v1/integrations/github/authorization-contexts", "business": "Create actor/workspace-bound integration authorization context", "state": "IN_PROGRESS", "gatewayEnabled": true},
+  {"apiId": "githubAuthorizationCallback", "service": "S02", "method": "GET", "path": "/api/v1/integrations/github/authorization/callback", "business": "Consume integration OAuth callback; never logs code/state/query", "state": "IN_PROGRESS", "gatewayEnabled": true},
+  {"apiId": "githubAuthorizationInstallationsList", "service": "S02", "method": "GET", "path": "/api/v1/integrations/github/authorization-contexts/{contextId}/installations", "business": "User-accessible installations, one scoped page", "state": "IN_PROGRESS", "gatewayEnabled": true},
+  {"apiId": "githubAuthorizationRepositoriesList", "service": "S02", "method": "GET", "path": "/api/v1/integrations/github/authorization-contexts/{contextId}/installations/{installationId}/repositories", "business": "Repositories accessible to both GitHub user and App", "state": "IN_PROGRESS", "gatewayEnabled": true},
+  {"apiId": "githubAuthorizationContextCancel", "service": "S02", "method": "DELETE", "path": "/api/v1/integrations/github/authorization-contexts/{contextId}", "business": "Cancel own context and erase local encrypted credentials; does not globally revoke GitHub authorization", "state": "IN_PROGRESS", "gatewayEnabled": true},
+  {"apiId": "repositoryBindingVerify", "service": "S02", "method": "POST", "path": "/internal/v1/repository-bindings/verify", "business": "Fresh authoritative S02 binding for S01 Repository Grants; internal service JWT only", "state": "IN_PROGRESS", "gatewayEnabled": false},
+  {
+    "apiId": "LIV-187-OWNER-INVITATIONS",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/tenants/{tenantId}/invitations",
+    "business": "List Tenant invitations for current active Tenant Owner",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "LIV-187-OWNER-GRANTS",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/tenants/{tenantId}/repository-grants",
+    "business": "List Tenant Repository Grants for current active Tenant Owner",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-173",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/overview",
+    "business": "Read S01 Platform overview",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-174",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/tenants",
+    "business": "List Platform Tenants",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-175",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/tenants/{tenantId}",
+    "business": "Read a Platform Tenant",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-176",
+    "service": "S01",
+    "method": "PUT",
+    "path": "/api/v1/platform/tenants/{tenantId}/status",
+    "business": "Suspend or reactivate a Tenant",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-177",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/identities",
+    "business": "List Platform Identities",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-178",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/identities/{identityId}",
+    "business": "Read a Platform Identity",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-179",
+    "service": "S01",
+    "method": "PUT",
+    "path": "/api/v1/platform/identities/{identityId}/status",
+    "business": "Disable or enable an Identity",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-180",
+    "service": "S01",
+    "method": "PUT",
+    "path": "/api/v1/platform/identities/{identityId}/platform-admin",
+    "business": "Grant or revoke Platform Admin",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-181",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/s01/audit-events",
+    "business": "List S01 administrative audit events",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
   }
 ]

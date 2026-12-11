@@ -1,13 +1,16 @@
 package com.livingdocs.identity;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.livingdocs.identity.security.JwtTokenIssuer;
 import com.livingdocs.identity.security.ServiceJwtIssuer;
 import com.livingdocs.identity.security.JwtKeyManager;
 import com.livingdocs.identity.security.TenantContext;
+import com.livingdocs.identity.service.RepositoryBindingClient;
 import com.livingdocs.identity.dto.request.ServiceTokenRequest;
 import com.livingdocs.identity.exception.GlobalExceptionHandler;
 import com.nimbusds.jwt.SignedJWT;
+import com.nimbusds.jose.crypto.RSASSAVerifier;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import java.time.Instant;
@@ -17,18 +20,24 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import com.livingdocs.identity.service.RegistrationService;
 import java.nio.charset.StandardCharsets;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -40,19 +49,25 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import static org.mockito.Mockito.when;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest @AutoConfigureMockMvc @ActiveProfiles("db") @Testcontainers
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureMockMvc @ActiveProfiles("db") @Testcontainers
 class AuthorizationEvaluationIntegrationTest {
     @Container static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17")
             .withDatabaseName("livingdocs").withUsername("postgres").withPassword("postgres")
@@ -79,6 +94,8 @@ class AuthorizationEvaluationIntegrationTest {
     @Autowired JdbcTemplate runtimeJdbc;
     @Autowired GlobalExceptionHandler errors;
     @Autowired RegistrationService registration;
+    @Autowired Environment environment;
+    @MockitoBean RepositoryBindingClient binding;
     private final ObjectMapper json = new ObjectMapper();
 
     @Test void developerConnectAndRevocationAreFreshAndScoped() throws Exception {
@@ -158,7 +175,9 @@ class AuthorizationEvaluationIntegrationTest {
                 tenant, workspace, wm, repository, "Requested by a real technical lead", actor);
         evaluate(user, repoAssertion, repoBody, "DENY");
         // Test-only authoritative fixture: production has no PR2 verification mutation.
-        admin.update("UPDATE identity.repository_grants SET verification_status='VERIFIED', verification_source='S02', verified_at=now() WHERE repository_connection_id=?", repository);
+        admin.update("UPDATE identity.repository_grants SET verification_status='VERIFIED', verification_source='S02', verified_at=now(), verified_binding_revision=1 WHERE repository_connection_id=?", repository);
+        when(binding.lookup(tenant, workspace, repository)).thenAnswer(ignored ->
+                new RepositoryBindingClient.BindingEvidence(tenant, workspace, repository, "ACTIVE", 1, Instant.now()));
         evaluate(user, repoAssertion, repoBody, "ALLOW");
         String staffBody = documentBody(tenant, workspace, repository, "DOCUMENT_STAFF_REVIEW");
         String finalBody = documentBody(tenant, workspace, repository, "DOCUMENT_FINAL_APPROVE");
@@ -195,7 +214,10 @@ class AuthorizationEvaluationIntegrationTest {
         admin.update("UPDATE identity.tenants SET status='ACTIVE' WHERE tenant_id=?", tenant);
         admin.update("UPDATE identity.identities SET status='DISABLED' WHERE identity_id=?", actor);
         evaluate(user, assertion, body, "DENY");
-        admin.update("UPDATE identity.identities SET status='ACTIVE' WHERE identity_id=?", actor);
+        admin.update("UPDATE identity.identities SET status='ACTIVE',authn_version=1 WHERE identity_id=?", actor);
+        evaluate(user, assertion, body, "DENY");
+        String currentUser = users.issue(actor, 1);
+        evaluate(currentUser, issue(currentUser, tenant, workspace, null, "REPOSITORY_CONNECT"), body, "ALLOW");
 
         var wrongAudience = serviceRequest(tenant, workspace, null, "REPOSITORY_CONNECT");
         wrongAudience.setAudience("livingdocs-s02-internal");
@@ -214,6 +236,91 @@ class AuthorizationEvaluationIntegrationTest {
         assertBadAssertion(user, customAssertion(user, tenant, workspace, "urn:wrong:issuer", "service", Instant.now(), Instant.now().plusSeconds(30)), body);
         assertBadAssertion(user, customAssertion(user, tenant, workspace, "urn:livingdocs:s01", "user", Instant.now(), Instant.now().plusSeconds(30)), body);
         assertBadAssertion(user, customAssertion(user, tenant, workspace, "urn:livingdocs:s01", "service", Instant.now().minusSeconds(120), Instant.now().minusSeconds(60)), body);
+    }
+
+    @Test void trackedBranchReadAndConfigureRequireTechnicalLeadAndFreshRepositoryAuthority() throws Exception {
+        UUID actor = registration.registerLocal("liv188-" + UUID.randomUUID() + "@example.com", "A-secure-password-123");
+        UUID tenant = UUID.randomUUID(), workspace = UUID.randomUUID(), otherWorkspace = UUID.randomUUID();
+        UUID repository = UUID.randomUUID(), tm = UUID.randomUUID(), wm = UUID.randomUUID();
+        String hash = new BCryptPasswordEncoder().encode("test-workload-secret");
+        Files.writeString(REGISTRY, "[{\"id\":\"s02\",\"secretHash\":\"" + hash
+                + "\",\"audiences\":[\"livingdocs-s01-internal\"],\"operations\":[\"authorization:evaluate\"],\"tenantIds\":[\"" + tenant + "\"]},"
+                + "{\"id\":\"s04\",\"secretHash\":\"" + hash
+                + "\",\"audiences\":[\"livingdocs-s01-internal\"],\"operations\":[\"authorization:evaluate\"],\"tenantIds\":[\"" + tenant + "\"]}]", StandardCharsets.UTF_8);
+        JdbcTemplate admin = new JdbcTemplate(new DriverManagerDataSource(DB.getJdbcUrl(), "postgres", "postgres"));
+        admin.update("INSERT INTO identity.tenants(tenant_id,name) VALUES (?,'Tracked branch authority')", tenant);
+        admin.update("INSERT INTO identity.tenant_memberships(membership_id,tenant_id,identity_id) VALUES (?,?,?)", tm, tenant, actor);
+        admin.update("INSERT INTO identity.workspaces(workspace_id,tenant_id,name) VALUES (?,?,'Tracked branch authority')", workspace, tenant);
+        admin.update("INSERT INTO identity.workspaces(workspace_id,tenant_id,name) VALUES (?,?,'Other workspace')", otherWorkspace, tenant);
+        admin.update("INSERT INTO identity.workspace_memberships(workspace_membership_id,tenant_id,workspace_id,tenant_membership_id,identity_id) VALUES (?,?,?,?,?)", wm, tenant, workspace, tm, actor);
+        admin.update("INSERT INTO identity.workspace_role_assignments(tenant_id,workspace_id,workspace_membership_id,role_code) VALUES (?,?,?,'TECHNICAL_LEAD')", tenant, workspace, wm);
+        admin.update("INSERT INTO identity.repository_grants(tenant_id,workspace_id,workspace_membership_id,repository_connection_id,provenance,operator_identity_id) VALUES (?,?,?,?,?,?)",
+                tenant, workspace, wm, repository, "Test grant for tracked branch configuration", actor);
+        admin.update("UPDATE identity.repository_grants SET verification_status='VERIFIED', verification_source='S02', verified_at=now(), verified_binding_revision=1 WHERE repository_connection_id=?", repository);
+        assertThat(admin.queryForObject("SELECT count(*) FROM identity.role_permissions WHERE role_code='TECHNICAL_LEAD' AND permission_code IN ('TRACKED_BRANCH_READ','TRACKED_BRANCH_CONFIGURE')", Integer.class)).isEqualTo(2);
+        assertThat(admin.queryForObject("SELECT count(*) FROM identity.role_permissions WHERE role_code='DEVELOPER' AND permission_code IN ('TRACKED_BRANCH_READ','TRACKED_BRANCH_CONFIGURE')", Integer.class)).isZero();
+
+        String user = users.issue(actor);
+        String read = documentBody(tenant, workspace, repository, "TRACKED_BRANCH_READ");
+        String configure = documentBody(tenant, workspace, repository, "TRACKED_BRANCH_CONFIGURE");
+        String readAssertion = issue(user, tenant, workspace, repository, "TRACKED_BRANCH_READ");
+        String configureAssertion = issue(user, tenant, workspace, repository, "TRACKED_BRANCH_CONFIGURE");
+        when(binding.lookup(tenant, workspace, repository)).thenAnswer(ignored ->
+                new RepositoryBindingClient.BindingEvidence(tenant, workspace, repository, "ACTIVE", 1, Instant.now()));
+        evaluate(user, readAssertion, read, "ALLOW");
+        evaluate(user, configureAssertion, configure, "ALLOW");
+        var realHttp = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(
+                        "http://127.0.0.1:" + environment.getRequiredProperty("local.server.port")
+                                + "/internal/v1/authorization/evaluate"))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + user)
+                .header("X-LD-Service-Assertion", "Bearer " + configureAssertion)
+                .POST(HttpRequest.BodyPublishers.ofString(configure)).build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(realHttp.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(realHttp.body()).at("/data/decision").asText()).isEqualTo("ALLOW");
+        var context = mvc.perform(get("/api/v1/users/me/access-context")
+                .header("Authorization", "Bearer " + user)).andExpect(status().isOk()).andReturn();
+        assertThat(json.readTree(context.getResponse().getContentAsString())
+                .at("/data/workspaceGrants/0/permissions").toString())
+                .contains("TRACKED_BRANCH_READ", "TRACKED_BRANCH_CONFIGURE");
+
+        admin.update("UPDATE identity.workspace_role_assignments SET role_code='DEVELOPER' WHERE workspace_membership_id=?", wm);
+        evaluate(user, readAssertion, read, "DENY");
+        evaluate(user, configureAssertion, configure, "DENY");
+        evaluate(user, issue(user, tenant, workspace), body(tenant, workspace), "ALLOW");
+        admin.update("UPDATE identity.workspace_role_assignments SET role_code='TECHNICAL_LEAD' WHERE workspace_membership_id=?", wm);
+        admin.update("UPDATE identity.repository_grants SET status='REVOKED', ended_at=now() WHERE repository_connection_id=?", repository);
+        evaluate(user, readAssertion, read, "DENY");
+        evaluate(user, configureAssertion, configure, "DENY");
+        admin.update("UPDATE identity.repository_grants SET status='ACTIVE', ended_at=NULL WHERE repository_connection_id=?", repository);
+        when(binding.lookup(tenant, workspace, repository)).thenReturn(
+                new RepositoryBindingClient.BindingEvidence(tenant, workspace, repository, "INACTIVE", 1, Instant.now()));
+        evaluate(user, readAssertion, read, "DENY");
+        when(binding.lookup(tenant, workspace, repository)).thenThrow(new RepositoryBindingClient.Unavailable());
+        mvc.perform(post("/internal/v1/authorization/evaluate").contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Bearer " + user)
+                .header("X-LD-Service-Assertion", "Bearer " + readAssertion).content(read))
+                .andExpect(status().isServiceUnavailable());
+
+        assertBadAssertion(user, configureAssertion, read);
+        String otherAssertion = issue(user, tenant, otherWorkspace, repository, "TRACKED_BRANCH_READ");
+        evaluate(user, otherAssertion, documentBody(tenant, otherWorkspace, repository, "TRACKED_BRANCH_READ"), "DENY");
+        var s04Request = serviceRequest(tenant, workspace, repository, "TRACKED_BRANCH_CONFIGURE");
+        assertBadAssertion(user, serviceTokens.issue("s04", s04Request), configure);
+        String userHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(user.getBytes(StandardCharsets.US_ASCII)));
+        String tokenBody = "{\"audience\":\"livingdocs-s01-internal\",\"operation\":\"authorization:evaluate\",\"method\":\"POST\",\"path\":\"/internal/v1/authorization/evaluate\",\"tenantId\":\""
+                + tenant + "\",\"workspaceId\":\"" + workspace + "\",\"repositoryConnectionId\":\""
+                + repository + "\",\"action\":\"TRACKED_BRANCH_CONFIGURE\",\"actorTokenSha256\":\"" + userHash + "\"}";
+        mvc.perform(post("/internal/v1/auth/service-tokens").contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Basic " + Base64.getEncoder().encodeToString(
+                        "s04:test-workload-secret".getBytes(StandardCharsets.UTF_8)))
+                .content(tokenBody)).andExpect(status().isForbidden());
+        mvc.perform(post("/internal/v1/auth/service-tokens").contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Basic " + Base64.getEncoder().encodeToString(
+                        "s02:test-workload-secret".getBytes(StandardCharsets.UTF_8)))
+                .content(tokenBody.replace(",\"repositoryConnectionId\":\"" + repository + "\"", "")))
+                .andExpect(status().isForbidden());
     }
 
     private String customAssertion(String user, UUID tenant, UUID workspace, String tokenIssuer,
@@ -259,6 +366,139 @@ class AuthorizationEvaluationIntegrationTest {
         assertThat(validationClaims.getStringClaim("operation")).isEqualTo("source:validate");
     }
 
+    @Test void s03ReceivesScopedValidationAndContentTokensOnlyWhenRegistryAllowsThem() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        String hash = new BCryptPasswordEncoder().encode("test-workload-secret");
+        Files.writeString(REGISTRY, json.writeValueAsString(List.of(
+                Map.of("id", "s03", "secretHash", hash, "audiences", List.of("livingdocs-s02-internal"),
+                        "operations", List.of("source:validate", "source:content"),
+                        "tenantIds", List.of(tenant.toString())),
+                Map.of("id", "s04", "secretHash", hash, "audiences", List.of("livingdocs-s02-internal"),
+                        "operations", List.of("source:content"), "tenantIds", List.of(tenant.toString())))));
+        ObjectNode request = resolveTokenRequest(tenant);
+        request.put("operation", "source:validate").put("path", "/internal/v1/source/validate");
+        mvc.perform(requestSourceToken("s03", request)).andExpect(status().isOk());
+        request.put("operation", "source:content").put("path", "/internal/v1/source/content");
+        mvc.perform(requestSourceToken("s03", request)).andExpect(status().isOk());
+        expectResolveDenied("s04", request);
+        expectResolveDenied("s03", request.deepCopy().put("path", "/internal/v1/source/resolve"));
+        expectResolveDenied("s03", request.deepCopy().put("method", "GET"));
+        expectResolveDenied("s03", request.deepCopy().put("repositoryConnectionId", UUID.randomUUID().toString())
+                .put("tenantId", UUID.randomUUID().toString()));
+    }
+
+    @Test void s03MappingTokenRequiresFreshActiveRepositoryBinding() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        String hash = new BCryptPasswordEncoder().encode("test-workload-secret");
+        Files.writeString(REGISTRY, json.writeValueAsString(List.of(Map.of(
+                "id", "s03", "secretHash", hash, "audiences", List.of("livingdocs-s04-internal"),
+                "operations", List.of("document-mapping:lookup"), "tenantIds", List.of(tenant.toString())))));
+        var request = resolveTokenRequest(tenant);
+        request.put("audience", "livingdocs-s04-internal");
+        request.put("operation", "document-mapping:lookup");
+        request.put("path", "/internal/v1/documents/source-links/lookup");
+        UUID workspace = UUID.fromString(request.path("workspaceId").asText());
+        UUID repository = UUID.fromString(request.path("repositoryConnectionId").asText());
+        when(binding.lookup(tenant, workspace, repository)).thenReturn(null);
+        mvc.perform(requestSourceToken("s03", request)).andExpect(status().isForbidden());
+        when(binding.lookup(tenant, workspace, repository)).thenReturn(new RepositoryBindingClient.BindingEvidence(
+                tenant, workspace, repository, "ACTIVE", 1, Instant.now()));
+        mvc.perform(requestSourceToken("s03", request)).andExpect(status().isOk());
+        when(binding.lookup(tenant, workspace, repository)).thenReturn(new RepositoryBindingClient.BindingEvidence(
+                tenant, workspace, repository, "DISCONNECTED", 2, Instant.now()));
+        mvc.perform(requestSourceToken("s03", request)).andExpect(status().isForbidden());
+    }
+
+    @Test void s04ReceivesItsOwnRepositoryScopedResolveToken() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        writeSourceWorkloads(tenant, List.of("source:resolve", "source:validate"));
+        var request = resolveTokenRequest(tenant);
+
+        var response = mvc.perform(requestSourceToken("s04", request))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SERVICE_TOKEN_ISSUED"))
+                .andExpect(jsonPath("$.data.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.data.expiresIn").value(60))
+                .andReturn();
+        String token = json.readTree(response.getResponse().getContentAsString()).at("/data/accessToken").asText();
+        var jwt = SignedJWT.parse(token);
+        assertThat(jwt.verify(new RSASSAVerifier(signingKeys.signingKey().toRSAPublicKey()))).isTrue();
+        var claims = jwt.getJWTClaimsSet();
+        assertThat(claims.getSubject()).isEqualTo("workload:s04");
+        assertThat(claims.getAudience()).containsExactly("livingdocs-s02-internal");
+        assertThat(claims.getStringClaim("token_use")).isEqualTo("service");
+        assertThat(claims.getStringClaim("operation")).isEqualTo("source:resolve");
+        assertThat(claims.getStringClaim("http_method")).isEqualTo("POST");
+        assertThat(claims.getStringClaim("http_path")).isEqualTo("/internal/v1/source/resolve");
+        assertThat(claims.getStringClaim("tenant_id")).isEqualTo(tenant.toString());
+        assertThat(claims.getStringClaim("workspace_id")).isEqualTo(request.path("workspaceId").asText());
+        assertThat(claims.getStringClaim("repository_connection_id"))
+                .isEqualTo(request.path("repositoryConnectionId").asText());
+        assertThat(claims.getExpirationTime().toInstant()).isEqualTo(claims.getIssueTime().toInstant().plusSeconds(60));
+        assertThat(claims.getClaims()).doesNotContainKeys("action", "actor_token_sha256");
+    }
+
+    @Test void s04ResolveStillRequiresRegistryAndExactOperationScope() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        var request = resolveTokenRequest(tenant);
+        writeSourceWorkloads(tenant, List.of("source:validate"));
+        expectResolveDenied("s04", request);
+
+        writeSourceWorkloads(tenant, List.of("source:resolve", "source:validate"));
+        expectResolveDenied("s02", request);
+        var missingWorkspace = request.deepCopy();
+        missingWorkspace.remove("workspaceId");
+        var missingRepository = request.deepCopy();
+        missingRepository.remove("repositoryConnectionId");
+        for (var invalid : List.of(
+                request.deepCopy().put("tenantId", UUID.randomUUID().toString()),
+                request.deepCopy().put("audience", "livingdocs-s01-internal"),
+                request.deepCopy().put("audience", "unregistered-audience"),
+                request.deepCopy().put("method", "GET"),
+                request.deepCopy().put("path", "/internal/v1/source/validate"),
+                missingWorkspace,
+                missingRepository,
+                request.deepCopy().put("action", "DOCUMENT_AUTHOR"),
+                request.deepCopy().put("actorTokenSha256", "a".repeat(64)))) {
+            expectResolveDenied("s04", invalid);
+        }
+    }
+
+    private void writeSourceWorkloads(UUID tenant, List<String> s04Operations) throws Exception {
+        String hash = new BCryptPasswordEncoder().encode("test-workload-secret");
+        var audiences = List.of("livingdocs-s01-internal", "livingdocs-s02-internal");
+        var tenants = List.of(tenant);
+        Files.writeString(REGISTRY, json.writeValueAsString(List.of(
+                Map.of("id", "s02", "secretHash", hash, "audiences", audiences,
+                        "operations", List.of("source:resolve"), "tenantIds", tenants),
+                Map.of("id", "s04", "secretHash", hash, "audiences", audiences,
+                        "operations", s04Operations, "tenantIds", tenants))));
+    }
+
+    private ObjectNode resolveTokenRequest(UUID tenant) {
+        return json.createObjectNode()
+                .put("audience", "livingdocs-s02-internal")
+                .put("operation", "source:resolve")
+                .put("method", "POST")
+                .put("path", "/internal/v1/source/resolve")
+                .put("tenantId", tenant.toString())
+                .put("workspaceId", UUID.randomUUID().toString())
+                .put("repositoryConnectionId", UUID.randomUUID().toString());
+    }
+
+    private MockHttpServletRequestBuilder requestSourceToken(String workload, ObjectNode request) {
+        String basic = Base64.getEncoder().encodeToString((workload + ":test-workload-secret").getBytes(StandardCharsets.UTF_8));
+        return post("/internal/v1/auth/service-tokens").contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Basic " + basic).content(request.toString());
+    }
+
+    private void expectResolveDenied(String workload, ObjectNode request) throws Exception {
+        mvc.perform(requestSourceToken(workload, request))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("WORKLOAD_SCOPE_DENIED"))
+                .andExpect(jsonPath("$.data.accessToken").doesNotExist());
+    }
+
     @Test void runtimeOpenApiListsInternalContracts() throws Exception {
         var response = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn();
         var api = json.readTree(response.getResponse().getContentAsString());
@@ -275,10 +515,29 @@ class AuthorizationEvaluationIntegrationTest {
         var connectExample = api.at("/paths/~1internal~1v1~1authorization~1evaluate/post/requestBody/content/application~1json/examples/repositoryConnect/value");
         assertThat(connectExample.isMissingNode()).isFalse();
         assertThat(connectExample.toString()).contains("REPOSITORY_CONNECT").doesNotContain("repositoryConnectionId");
+        var trackedRead = api.at("/paths/~1internal~1v1~1authorization~1evaluate/post/requestBody/content/application~1json/examples/trackedBranchRead/value");
+        var trackedConfigure = api.at("/paths/~1internal~1v1~1authorization~1evaluate/post/requestBody/content/application~1json/examples/trackedBranchConfigure/value");
+        assertThat(trackedRead.toString()).contains("TRACKED_BRANCH_READ", "repositoryConnectionId");
+        assertThat(trackedConfigure.toString()).contains("TRACKED_BRANCH_CONFIGURE", "repositoryConnectionId");
+        assertThat(api.at("/components/schemas/AuthorizationEvaluationRequest/properties/action/enum").toString())
+                .contains("TRACKED_BRANCH_READ", "TRACKED_BRANCH_CONFIGURE");
         var documentExample = api.at("/paths/~1internal~1v1~1authorization~1evaluate/post/requestBody/content/application~1json/examples/documentPublish/value");
         assertThat(documentExample.toString()).contains("DOCUMENT_PUBLISH", "repositoryConnectionId");
         var sourceExample = api.at("/paths/~1internal~1v1~1auth~1service-tokens/post/requestBody/content/application~1json/examples/s03SourceResolve/value");
         assertThat(sourceExample.toString()).contains("source:resolve", "repositoryConnectionId");
+        String s04ResolveExample = "/paths/~1internal~1v1~1auth~1service-tokens/post/requestBody/content/application~1json/examples/s04SourceResolve";
+        var runtimeResolve = api.at(s04ResolveExample);
+        assertThat(runtimeResolve.path("value")).isEqualTo(sourceExample);
+        var options = new LoaderOptions();
+        options.setMaxAliasesForCollections(200);
+        try (var reader = Files.newBufferedReader(Path.of("../../contracts/openapi/s01-identity.yaml"))) {
+            var spec = json.valueToTree(new Yaml(options).load(reader));
+            assertThat(runtimeResolve).isEqualTo(spec.at(s04ResolveExample));
+            assertThat(trackedRead).isEqualTo(spec.at("/paths/~1internal~1v1~1authorization~1evaluate/post/requestBody/content/application~1json/examples/trackedBranchRead/value"));
+            assertThat(trackedConfigure).isEqualTo(spec.at("/paths/~1internal~1v1~1authorization~1evaluate/post/requestBody/content/application~1json/examples/trackedBranchConfigure/value"));
+            assertThat(api.at("/components/schemas/AuthorizationEvaluationRequest/properties/action/enum"))
+                    .isEqualTo(spec.at("/components/schemas/AuthorizationEvaluationRequest/properties/action/enum"));
+        }
         var evaluateResponses = api.at("/paths/~1internal~1v1~1authorization~1evaluate/post/responses");
         assertThat(evaluateResponses.at("/200/content/application~1json/schema").isMissingNode()).isFalse();
         assertThat(evaluateResponses.at("/200/content/application~1json/examples/allow/value").toString())
@@ -377,7 +636,7 @@ class AuthorizationEvaluationIntegrationTest {
         String body = "{\"audience\":\"livingdocs-s01-internal\",\"operation\":\"authorization:evaluate\",\"method\":\"POST\",\"path\":\"/internal/v1/authorization/evaluate\",\"tenantId\":\"" + tenant + "\",\"workspaceId\":\"" + workspace + "\",\"action\":\"" + action + "\",\"actorTokenSha256\":\"" + hash + "\""
                 + (repository == null ? "" : ",\"repositoryConnectionId\":\"" + repository + "\"") + "}";
         var response = mvc.perform(post("/internal/v1/auth/service-tokens").contentType(MediaType.APPLICATION_JSON)
-                .header("Authorization", "Basic " + Base64.getEncoder().encodeToString(((repository == null ? "s02" : "s04") + ":test-workload-secret").getBytes(StandardCharsets.UTF_8)))
+                .header("Authorization", "Basic " + Base64.getEncoder().encodeToString(((repository == null || action.startsWith("TRACKED_BRANCH_") ? "s02" : "s04") + ":test-workload-secret").getBytes(StandardCharsets.UTF_8)))
                 .content(body)).andExpect(status().isOk()).andReturn();
         return json.readTree(response.getResponse().getContentAsString()).at("/data/accessToken").asText();
     }
