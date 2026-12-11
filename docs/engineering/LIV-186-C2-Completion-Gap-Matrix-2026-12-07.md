@@ -53,3 +53,11 @@ Mỗi slice: commit test trước → contract/migration riêng nếu cần → 
 Test lần đầu được chạy sau khi cả sáu slice đã được viết. Chỉ chạy lại phần bị ảnh hưởng khi có lỗi hoặc sửa sau review. CI đã cập nhật S02 7 migration/11 RLS tables và S04 14 migration/17 RLS tables; số liệu được kiểm trên lab PostgreSQL thật. Không coi component/fault-injection test là nghiệm thu real-stack.
 
 [Implementation Document và checklist AC-01–38](LIV-186-C2-Implementation-2026-12-07.md) là báo cáo bàn giao. LIV-186 chưa đủ điều kiện Done.
+
+## Bổ sung reconcile với `develop` (`cdb27b04`, 11/12/2026)
+
+Nhánh `feature/LIV-186-c2-completion-reconcile` (tách từ `origin/feature/LIV-186-c2-completion @ 1b211a82`) đã reconcile với `origin/develop @ cdb27b04` (sau khi `LIV-152`, `LIV-160`, `LIV-124`, `LIV-139`, `LIV-140`, `LIV-127`, `LIV-126`, `LIV-128` đã vào `develop`) để mở khóa phần tích hợp downstream (`LIV-127` M6.3):
+
+- **Thay đổi reconcile:** dời migration S02 `V7 → V11__single_source_generation_and_snapshot_facts.sql`; đưa logic F1/fingerprint/binding-revision vào `SourceObservationCore.java` giữ nguyên `writeVerifiedWebhook` của `LIV-124`; giữ nested deadline của `SourceRequestExecutor`; gộp MapStruct + JavaParser/JPA/Flyway trong S03 `pom.xml`; cập nhật `.github/workflows/backend-ci.yaml` S02 (`11` migrations / `13` RLS tables), S04 (`14` migrations / `17` RLS tables).
+- **Kiểm chứng trên nền `develop` mới (PostgreSQL 17, JDK 21):** `validate_gateway_openapi.py` PASS (152 API, 126 route, không lộ internal route); S01 `200/200` PASS; S02 `525` (`523` PASS, `2` `GitHubLiveIntegrationTests` SKIPPED, CI verify `11/13`); S03 `122/122` PASS; S04 `367/367` PASS (CI verify `14/17`).
+- **Phần cố ý chừa lại (chưa đóng `LIV-186 = Done`):** (1) C2-D6 fresh grant/authz tại execution boundary S02/S04 (`AC-25`, `AC-26`); (2) S03 durable job / Kafka inbox / target fence `LIV-125` + wiring `LIV-127` (`AC-08`, `AC-17`, `AC-18`); (3) AI/External import ingress `S05`/`S02` (`AC-27`, `AC-28`); (4) real GitHub provider tests & full real-stack 4-service E2E (`AC-06`, `AC-10`); (5) `API-127` Publish guard downstream `LIV-123` (`AC-36`, một phần `AC-33`, `AC-37`).

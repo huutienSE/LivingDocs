@@ -300,3 +300,22 @@ dc93027 test(LIV-186): require valid binding revisions in source workload tokens
 0e3bb45 contract(LIV-186): describe execution binding revision checks for source JWTs
 7ff070f fix(LIV-186): fence source execution with the current binding revision
 ```
+
+## Reconcile với `develop` (`cdb27b04`) và phạm vi bàn giao mở khóa `LIV-127` (11/12/2026)
+
+Để mở khóa `LIV-127` M6.3 mà không thay đổi ranh giới nghiệm thu đã báo cáo ở trên, nhánh `feature/LIV-186-c2-completion-reconcile` đã merge `origin/develop @ cdb27b04` theo từng commit tách biệt:
+
+- **Code reconciliation:** dời logic F1 single generation, `LD-SOURCE-v1` fingerprint và `binding_revision` execution fence từ `JpaSourceObservationStore` vào `SourceObservationCore` (tương thích `writeVerifiedWebhook` của `LIV-124`); giữ cả `nested` deadline và `AtomicBoolean` slot release trong `SourceRequestExecutor`; gộp MapStruct + JavaParser/JPA/Flyway/Testcontainers trong `backend/source-intelligence-service/pom.xml`.
+- **Migration & CI:** đổi tên `V7__single_source_generation_and_snapshot_facts.sql` → `V11__single_source_generation_and_snapshot_facts.sql` (tránh đụng `V7..V10` từ `LIV-152/160/124`); cập nhật `.github/workflows/backend-ci.yaml` cho S02 (`11` migrations / `13` RLS) và S04 (`14` migrations / `17` RLS).
+- **Kiểm chứng thực tế trên nhánh reconcile (11/12/2026, JDK 21, PostgreSQL 17, `TZ=UTC`):**
+  - `python scripts/validate_gateway_openapi.py`: **PASS** (`152` catalogued APIs, `126` Gateway route entries, `37` route groups, no internal exposure).
+  - S01 Identity Organization: `200` run, `0` failures, `0` errors, `0` skipped (`BUILD SUCCESS`).
+  - S02 Repository Integration (chạy kèm PostgreSQL 17 cấu hình CI): `525` run, `0` failures, `0` errors, `2` skipped (`GitHubLiveIntegrationTests`), kiểm tra DB: `11` migrations / `13` RLS tables (`BUILD SUCCESS`).
+  - S03 Source Intelligence: `122` run, `0` failures, `0` errors, `0` skipped (`108` `LIV-127` + `14` `C2SourceMappingIntegrationTest` + `SourceIntelligenceServiceApplicationTests`, `BUILD SUCCESS`).
+  - S04 Document Governance (chạy kèm PostgreSQL 17 cấu hình CI): `367` run, `0` failures, `0` errors, `0` skipped, kiểm tra DB: `14` migrations / `17` RLS tables (`BUILD SUCCESS`).
+- **Phần chừa lại (giữ nguyên đánh giá chưa đạt DoD của `LIV-186`):**
+  1. C2-D6 fresh grant/authz tại execution boundary S02/S04 (`AC-25`, `AC-26` `PARTIAL`).
+  2. S03 durable job / Kafka inbox / target fence (`LIV-125`) và wiring adapter vào `LIV-127` M6.3 (`AC-08`, `AC-17`, `AC-18` `PARTIAL`).
+  3. AI & External import ingress `S05`/`S02` (`AC-27`, `AC-28` `BLOCKED`).
+  4. Real GitHub provider tests (`2` test skipped) & full real-stack 4-service E2E (`AC-06`, `AC-10`, DoD chung).
+  5. `API-127` Publish recheck/guard thuộc downstream `LIV-123` (`AC-36` `DOWNSTREAM`, một phần `AC-33`, `AC-37`).
