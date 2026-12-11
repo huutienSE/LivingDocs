@@ -80,7 +80,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(spring_cloud_gateway_requests_seconds_count{outcome=\"SERVER_ERROR\"}[5m])) / sum(rate(spring_cloud_gateway_requests_seconds_count[5m]))",
+          "expr": "(sum(rate(spring_cloud_gateway_requests_seconds_count{outcome=\"SERVER_ERROR\"}[5m])) or vector(0)) / (sum(rate(spring_cloud_gateway_requests_seconds_count[5m])) > 0)",
           "legendFormat": "5xx",
           "refId": "A"
         }
@@ -142,7 +142,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(spring_cloud_gateway_requests_seconds_count{outcome=\"CLIENT_ERROR\"}[5m])) / sum(rate(spring_cloud_gateway_requests_seconds_count[5m]))",
+          "expr": "(sum(rate(spring_cloud_gateway_requests_seconds_count{outcome=\"CLIENT_ERROR\"}[5m])) or vector(0)) / (sum(rate(spring_cloud_gateway_requests_seconds_count[5m])) > 0)",
           "legendFormat": "4xx",
           "refId": "A"
         }
