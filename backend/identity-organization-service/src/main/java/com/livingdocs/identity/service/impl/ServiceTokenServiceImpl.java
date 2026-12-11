@@ -19,6 +19,9 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
             "DOCUMENT_FINAL_APPROVE", "DOCUMENT_PUBLISH");
     private static final Set<String> REPOSITORY_CONFIG_ACTIONS = Set.of(
             "TRACKED_BRANCH_READ", "TRACKED_BRANCH_CONFIGURE");
+    private static final Set<String> INTELLIGENCE_ACTIONS = Set.of(
+            "ANALYSIS_READ", "ANALYSIS_TRIGGER", "DRIFT_READ",
+            "DRIFT_DISMISS", "DRIFT_SUGGESTION_DECIDE", "DRIFT_POLICY_CONFIGURE");
     private final WorkloadCredentialRegistry registry;
     private final ServiceJwtIssuer issuer;
     private final RepositoryBindingClient bindings;
@@ -92,6 +95,7 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
             allowed &= request.getAction() != null
                     && ("s02".equals(workload.id()) && ("REPOSITORY_CONNECT".equals(request.getAction())
                     || REPOSITORY_CONFIG_ACTIONS.contains(request.getAction()))
+                    || "s03".equals(workload.id()) && INTELLIGENCE_ACTIONS.contains(request.getAction())
                     || "s04".equals(workload.id()) && DOCUMENT_ACTIONS.contains(request.getAction()))
                     && "livingdocs-s01-internal".equals(request.getAudience())
                     && "/internal/v1/authorization/evaluate".equals(request.getPath())
