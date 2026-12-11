@@ -3,6 +3,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { apiClient } from "@/api/client/axiosInstance";
 import { ApiProblemError } from "@/api/client/problem";
 import {
+  getDriftIssue,
+  getDriftIssueEvidence,
+  listDriftIssues,
   getAnalysisJob,
   getAnalysisJobEvidence,
   listAnalysisJobs,
@@ -25,7 +28,7 @@ function mockAdapter(
   };
 }
 
-describe("S03 intelligence API client (API-078/079/081)", () => {
+describe("S03 intelligence API client (API-078/079/081/082/083/085)", () => {
   const originalAdapter = apiClient.defaults.adapter;
 
   afterEach(() => {
@@ -91,5 +94,30 @@ describe("S03 intelligence API client (API-078/079/081)", () => {
       constructor: ApiProblemError,
       status: 404,
     });
+  });
+
+  it("calls the drift issue contract paths and drops empty filters (API-082/083/085)", async () => {
+    setAccessToken("jwt-dev");
+    const calls: Array<{ url?: string; params?: Record<string, unknown> }> = [];
+    apiClient.defaults.adapter = mockAdapter((config) => {
+      calls.push({ url: config.url, params: config.params });
+      if (config.url?.endsWith("/evidence")) {
+        return { status: 200, data: { code: "OK", message: "ok", data: { driftIssueId: "i", items: [] } } };
+      }
+      if (config.url?.includes("/repositories/")) {
+        return { status: 200, data: { code: "OK", message: "ok", data: { items: [], page: 0, size: 20, totalElements: 0 } } };
+      }
+      return { status: 200, data: { code: "OK", message: "ok", data: { driftIssueId: "i" } } };
+    });
+
+    await listDriftIssues(REPO_ID, { page: 0, size: 20, state: "DETECTED", severity: undefined });
+    await getDriftIssue("i");
+    await getDriftIssueEvidence("i");
+
+    expect(calls).toEqual([
+      { url: `/api/v1/repositories/${REPO_ID}/drift-issues`, params: { page: 0, size: 20, state: "DETECTED" } },
+      { url: "/api/v1/drift-issues/i", params: undefined },
+      { url: "/api/v1/drift-issues/i/evidence", params: undefined },
+    ]);
   });
 });
