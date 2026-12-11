@@ -27,7 +27,20 @@ public interface WebhookFoundation {
             Instant expiresAt,
             UUID githubConnectionId,
             RepositoryIdentity repository,
-            RepositoryIdentity headRepository) {
+            RepositoryIdentity headRepository,
+            String headRef,
+            String mergeBaseSha) {
+
+        public Proposal(
+                WebhookBindingDirectory.Binding binding, TargetKind kind, String ref,
+                WebhookClassifier.Intent intent, String baseSha, String headSha, String baseRef,
+                String sourceRepositoryId, boolean forcePush, boolean deleted, String configRevision,
+                long bindingRevision, long policyRevision, long expectedObservationVersion, Instant expiresAt,
+                UUID githubConnectionId, RepositoryIdentity repository, RepositoryIdentity headRepository) {
+            this(binding, kind, ref, intent, baseSha, headSha, baseRef, sourceRepositoryId, forcePush, deleted,
+                    configRevision, bindingRevision, policyRevision, expectedObservationVersion, expiresAt,
+                    githubConnectionId, repository, headRepository, null, null);
+        }
 
         public Proposal(
                 WebhookBindingDirectory.Binding binding,
