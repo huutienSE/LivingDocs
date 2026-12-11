@@ -1,11 +1,14 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import {
   PublicOnlyRoute,
+  PlatformIndex,
   RequireAuthRoute,
   RequirePlatformAdminRoute,
+  RequirePlatformPage,
   RequireTenantOwnerRoute,
   RequireWorkspaceAccessRoute,
 } from "@/auth/guards";
+import { platformPages } from "@/auth/platformAccess";
 import { AdminOverviewPage } from "@/features/admin/AdminOverviewPage";
 import { AdminGrantsPage } from "@/features/admin/grants/AdminGrantsPage";
 import { AdminMembersPage } from "@/features/admin/members/AdminMembersPage";
@@ -24,6 +27,10 @@ import { WorkspaceOverviewPage } from "@/features/workspace/WorkspaceOverviewPag
 import { OnboardingShell } from "@/layouts/OnboardingShell";
 import { PlatformAdminShell } from "@/layouts/PlatformAdminShell";
 import { PlatformProvisioningRequestsPage } from "@/features/platform/PlatformProvisioningRequestsPage";
+import { PlatformOverviewPage } from "@/features/platform/administration/PlatformOverviewPage";
+import { PlatformOrganizationsPage } from "@/features/platform/administration/PlatformOrganizationsPage";
+import { PlatformAccountsPage } from "@/features/platform/administration/PlatformAccountsPage";
+import { PlatformAuditPage } from "@/features/platform/administration/PlatformAuditPage";
 import { TenantOwnerShell } from "@/layouts/TenantOwnerShell";
 import { WorkspaceShell } from "@/layouts/WorkspaceShell";
 
@@ -48,8 +55,25 @@ export function AppRoutes() {
 
         <Route element={<RequirePlatformAdminRoute />}>
           <Route path="/platform" element={<PlatformAdminShell />}>
-            <Route index element={<Navigate to="provisioning-requests" replace />} />
-            <Route path="provisioning-requests" element={<PlatformProvisioningRequestsPage />} />
+            <Route index element={<PlatformIndex />} />
+            <Route element={<RequirePlatformPage page="queue" />}>
+              <Route path={platformPages.queue.path} element={<PlatformProvisioningRequestsPage />} />
+            </Route>
+            <Route element={<RequirePlatformPage page="overview" />}>
+              <Route path={platformPages.overview.path} element={<PlatformOverviewPage />} />
+            </Route>
+            <Route element={<RequirePlatformPage page="organizations" />}>
+              <Route path={`${platformPages.organizations.path}/:tenantId?`} element={<PlatformOrganizationsPage />} />
+            </Route>
+            <Route element={<RequirePlatformPage page="accounts" />}>
+              <Route path={`${platformPages.accounts.path}/:identityId?`} element={<PlatformAccountsPage key="accounts" />} />
+            </Route>
+            <Route element={<RequirePlatformPage page="administrators" />}>
+              <Route path={`${platformPages.administrators.path}/:identityId?`} element={<PlatformAccountsPage key="administrators" adminAccess />} />
+            </Route>
+            <Route element={<RequirePlatformPage page="audit" />}>
+              <Route path={platformPages.audit.path} element={<PlatformAuditPage />} />
+            </Route>
           </Route>
         </Route>
 

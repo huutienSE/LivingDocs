@@ -22,6 +22,7 @@ import {
   withBrowserSessionLock,
 } from "@/auth/session";
 import { ApiProblemError, toApiProblem } from "@/api/client/problem";
+import { resolvePlatformHome } from "@/auth/platformAccess";
 
 export type AuthStatus = "anonymous" | "authenticating" | "authenticated" | "bootstrapping" | "restoreFailed";
 
@@ -49,14 +50,8 @@ export const ACCESS_CONTEXT_QUERY_KEY = ["auth", "access-context"] as const;
  * Resolves the post-login landing path based strictly on the current AccessContext snapshot.
  */
 export function resolveHomeRoute(ctx: AccessContext): string {
-  if (ctx.tenantId === null && canReadPlatformQueue(ctx)) return PLATFORM_QUEUE_ROUTE;
+  if (ctx.tenantId === null) return resolvePlatformHome(ctx) ?? resolveTenantHomeRoute(ctx);
   return resolveTenantHomeRoute(ctx);
-}
-
-export const PLATFORM_QUEUE_ROUTE = "/platform/provisioning-requests";
-
-export function canReadPlatformQueue(context: AccessContext | null): boolean {
-  return context?.platformAuthority?.permissions.includes("PLATFORM_PROVISIONING_REQUEST_READ") ?? false;
 }
 
 export function resolveTenantHomeRoute(ctx: AccessContext): string {
