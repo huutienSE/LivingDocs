@@ -169,3 +169,26 @@ export function formatGrantReason(
   }
   return "Repository access is currently inactive";
 }
+
+export async function startGitHubOAuth(): Promise<{ authorizationUrl: string; expiresIn: number }> {
+  return (await requestEnvelope<{ authorizationUrl: string; expiresIn: number }>({
+    method: "GET", url: "/api/v1/auth/github/start", skipAuth: true, withCredentials: true,
+  })).data;
+}
+
+export async function completeOAuthLogin(): Promise<LoginResult> {
+  const csrf = document.cookie.split(";").map(value => value.trim())
+    .find(value => value.startsWith("ld_oauth_csrf="))?.slice("ld_oauth_csrf=".length);
+  if (!csrf) throw new ApiProblemError({ status: 400, code: "OAUTH_REQUEST_INVALID" });
+  const envelope = await requestEnvelope<LoginResult>({
+    method: "POST", url: "/api/v1/auth/oauth/complete", skipAuth: true,
+    withCredentials: true, headers: { "X-OAuth-CSRF": csrf },
+  });
+  const result = envelope.data;
+  if (envelope.code !== "LOGIN_SUCCEEDED" || typeof result?.accessToken !== "string"
+      || !result.accessToken || result.tokenType !== "Bearer"
+      || !Number.isInteger(result.expiresIn) || result.expiresIn <= 0) {
+    throw new ApiProblemError({ status: 502, code: "OAUTH_RESPONSE_INVALID" });
+  }
+  return result;
+}
