@@ -1028,7 +1028,8 @@ def check_inf11_regression(
             notes.append(f"{schema} Flyway {installed}/{repo_count}")
 
     # Check live S01 / S02 / S04 HTTP health only if already listening (never start stopped containers)
-    for svc, port in (("S01", 8081), ("S02", 8082), ("S04", 8084)):
+    # LIV-135: Compose dat actuator tren management port rieng (S01 9092, S02 9093, S04 9095).
+    for svc, port in (("S01", 9092), ("S02", 9093), ("S04", 9095)):
         try:
             st, _, doc = http_json(f"http://127.0.0.1:{port}/actuator/health", timeout=3.0)
             if st != 200 or not isinstance(doc, dict) or doc.get("status") != "UP":

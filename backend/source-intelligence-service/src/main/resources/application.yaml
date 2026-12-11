@@ -11,5 +11,14 @@ server:
 
 management:
   endpoints:
-    exposure:
-      include: health, info
+    web:
+      exposure:
+        include: health,prometheus
+  # LIV-135: Compose dat MANAGEMENT_SERVER_PORT (S01 9092, S02 9093, S03 9094, S04 9095).
+  # Khong dat thi actuator van o business port nhu cu, nhung /actuator/prometheus bi chan o do.
+  metrics:
+    tags:
+      application: source-intelligence-service
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true

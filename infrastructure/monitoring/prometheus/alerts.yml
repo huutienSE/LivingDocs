@@ -46,3 +46,26 @@ groups:
           severity: warning
         annotations:
           summary: "{{ $labels.job }} heap > 90%"
+
+  - name: livingdocs-database
+    rules:
+      - alert: DbPoolSaturated
+        expr: |
+          max by (application) (hikaricp_connections_active / hikaricp_connections_max) > 0.8
+            or max by (application) (hikaricp_connections_pending) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.application }} Hikari pool gan day hoac co request cho connection"
+
+  - name: livingdocs-business
+    rules:
+      - alert: LoginFailureSpike
+        expr: sum(rate(livingdocs_auth_requests_total{flow="login",outcome="invalid_credentials"}[5m])) * 60 > 20
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Login sai mat khau > 20 lan/phut"
+          description: "Co the la do mat khau hang loat; xem them rate_limited tren dashboard Business Flow."
