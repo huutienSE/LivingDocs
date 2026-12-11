@@ -248,15 +248,11 @@ export async function startOAuthProviderLink(provider: OAuthProvider): Promise<O
 
 function readOAuthCsrfCookie(): string | undefined {
   return document.cookie.split(";").map(value => value.trim())
-export async function startGoogleOAuth(): Promise<{ authorizationUrl: string; expiresIn: number }> {
-  return (await requestEnvelope<{ authorizationUrl: string; expiresIn: number }>({
-    method: "GET", url: "/api/v1/auth/google/start", skipAuth: true, withCredentials: true,
-  })).data;
+    .find(value => value.startsWith("ld_oauth_csrf="))?.slice("ld_oauth_csrf=".length);
 }
 
-export async function completeOAuthLogin(): Promise<LoginResult> {
-  const csrf = document.cookie.split(";").map(value => value.trim())
-    .find(value => value.startsWith("ld_oauth_csrf="))?.slice("ld_oauth_csrf=".length);
+export async function startGoogleOAuth(): Promise<OAuthAuthorizationResult> {
+  return startOAuthLogin("google");
 }
 
 export async function completeOAuthFlow(): Promise<OAuthFlowOutcome> {
