@@ -4,7 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const alertVariants = cva(
-  "flex items-start gap-2 rounded-[6px] border px-3 py-2.5 text-[13px]",
+  "flex items-start gap-2.5 rounded-[6px] border px-4 py-3 text-[13px]",
   {
     variants: {
       variant: {

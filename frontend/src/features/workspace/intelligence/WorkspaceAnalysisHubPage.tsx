@@ -186,7 +186,7 @@ export function WorkspaceAnalysisHubPage() {
       {actionAlert ? <Alert variant={actionAlert.variant}>{actionAlert.text}</Alert> : null}
 
       {triggerOpen ? (
-        <Card className="p-4">
+        <Card className="p-5">
           <form
             className="grid grid-cols-1 gap-3 sm:grid-cols-3"
             onSubmit={(event) => {
@@ -226,7 +226,7 @@ export function WorkspaceAnalysisHubPage() {
         </Card>
       ) : null}
 
-      <Card className="p-4">
+      <Card className="p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-[220px] space-y-1">
             <Label htmlFor="workspace-jobs-repo">Repository</Label>
@@ -285,25 +285,19 @@ export function WorkspaceAnalysisHubPage() {
             <CardHeader>
               <CardTitle>Jobs ({jobsQuery.data?.totalElements ?? 0})</CardTitle>
             </CardHeader>
-            <CardContent className="p-0">
+            <CardContent>
               {jobsQuery.isLoading ? (
-                <div className="p-4">
-                  <LoadingState label="Loading analysis jobs..." />
-                </div>
+                <LoadingState label="Loading analysis jobs..." />
               ) : jobsQuery.isError ? (
-                <div className="p-4">
-                  <ErrorState
-                    message={describeError(jobsQuery.error)}
-                    onRetry={() => void jobsQuery.refetch()}
-                  />
-                </div>
+                <ErrorState
+                  message={describeError(jobsQuery.error)}
+                  onRetry={() => void jobsQuery.refetch()}
+                />
               ) : !jobsQuery.data?.items.length ? (
-                <div className="p-4">
-                  <EmptyState
-                    title="No analysis jobs yet"
-                    description="Jobs appear automatically when commits or pull requests are analyzed."
-                  />
-                </div>
+                <EmptyState
+                  title="No analysis jobs yet"
+                  description="Jobs appear automatically when commits or pull requests are analyzed."
+                />
               ) : (
                 <div className="overflow-x-auto">
                   <Table>

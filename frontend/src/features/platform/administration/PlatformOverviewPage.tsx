@@ -39,9 +39,9 @@ export function PlatformOverviewPage() {
       </div>
 
       <PlatformReadState query={query}>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {cards.map(({ title, icon: Icon, page, link, counts }) => (
-            <Card key={page} className="flex flex-col justify-between p-4">
+            <Card key={page} className="flex flex-col justify-between p-5">
               <div>
                 <h2 className="flex items-center gap-2 text-sm font-semibold">
                   <span className="grid size-7 shrink-0 place-items-center rounded-[4px] bg-[var(--accent-tint)] text-[var(--accent-hover)]">

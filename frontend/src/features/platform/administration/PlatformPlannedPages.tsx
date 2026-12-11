@@ -140,7 +140,7 @@ export function PlatformOperationsJobsPage() {
         ))}
       </div>
 
-      <Card className="overflow-x-auto">
+      <div className="overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
@@ -175,7 +175,7 @@ export function PlatformOperationsJobsPage() {
             ))}
           </TableBody>
         </Table>
-      </Card>
+      </div>
     </div>
   );
 }
@@ -209,7 +209,7 @@ export function PlatformOperationsHealthPage() {
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {HEALTH_SERVICES.map((svc) => (
-          <Card key={svc.name} className="space-y-2 p-4">
+          <Card key={svc.name} className="space-y-2.5 p-5">
             <div className="flex items-center justify-between gap-2">
               <strong className="text-sm text-[var(--text-primary)]">{svc.name}</strong>
               <Lozenge tone={svc.state === "Healthy" ? "success" : "neutral"}>{svc.state}</Lozenge>

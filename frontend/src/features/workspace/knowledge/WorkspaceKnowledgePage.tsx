@@ -79,7 +79,7 @@ export function WorkspaceKnowledgePage() {
         </p>
       </div>
 
-      <Card className="p-4">
+      <Card className="p-5">
         <form
           className="flex flex-wrap items-end gap-3"
           onSubmit={(event) => {
@@ -129,7 +129,7 @@ export function WorkspaceKnowledgePage() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         {scope !== "CODE" ? (
-          <Card className="p-4">
+          <Card className="p-5">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-[var(--text-primary)]">Published Documents</h2>
               <Lozenge>{docs.length}</Lozenge>
@@ -189,7 +189,7 @@ export function WorkspaceKnowledgePage() {
         ) : null}
 
         {scope !== "DOCS" ? (
-          <Card className="p-4">
+          <Card className="p-5">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-[var(--text-primary)]">
                 Document &harr; Code Entity Links

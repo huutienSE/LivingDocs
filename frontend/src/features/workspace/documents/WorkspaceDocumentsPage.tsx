@@ -552,31 +552,23 @@ export function WorkspaceDocumentsPage() {
             <CardHeader>
               <CardTitle>Workspace Collections</CardTitle>
             </CardHeader>
-            <CardContent className="p-0">
+            <CardContent>
               {collectionsQuery.isLoading ? (
-                <div className="p-4">
-                  <LoadingState label="Loading collections..." />
-                </div>
+                <LoadingState label="Loading collections..." />
               ) : collectionsQuery.isError && isEndpointNotImplemented(collectionsQuery.error) ? (
-                <div className="p-4">
-                  <Alert variant="info">
-                    Workspace collections management is read-only until enabled in this environment.
-                  </Alert>
-                </div>
+                <Alert variant="info">
+                  Workspace collections management is read-only until enabled in this environment.
+                </Alert>
               ) : collectionsQuery.isError ? (
-                <div className="p-4">
-                  <ErrorState
-                    message={describeError(collectionsQuery.error)}
-                    onRetry={() => void collectionsQuery.refetch()}
-                  />
-                </div>
+                <ErrorState
+                  message={describeError(collectionsQuery.error)}
+                  onRetry={() => void collectionsQuery.refetch()}
+                />
               ) : !(collectionsQuery.data?.length) ? (
-                <div className="p-4">
-                  <EmptyState
-                    title="No collections yet"
-                    description="Create a collection to organize related documents."
-                  />
-                </div>
+                <EmptyState
+                  title="No collections yet"
+                  description="Create a collection to organize related documents."
+                />
               ) : (
                 <Table>
                   <TableHeader>
@@ -605,7 +597,7 @@ export function WorkspaceDocumentsPage() {
             </CardContent>
           </Card>
 
-          <Card className="h-fit p-4">
+          <Card className="h-fit p-5">
             <h2 className="mb-3 text-sm font-semibold text-[var(--text-primary)]">Create Collection</h2>
             <form
               className="space-y-3"
@@ -652,31 +644,23 @@ export function WorkspaceDocumentsPage() {
             <CardHeader>
               <CardTitle>Document Templates</CardTitle>
             </CardHeader>
-            <CardContent className="p-0">
+            <CardContent>
               {templatesQuery.isLoading ? (
-                <div className="p-4">
-                  <LoadingState label="Loading templates..." />
-                </div>
+                <LoadingState label="Loading templates..." />
               ) : templatesQuery.isError && isEndpointNotImplemented(templatesQuery.error) ? (
-                <div className="p-4">
-                  <Alert variant="info">
-                    Workspace templates are read-only until enabled in this environment.
-                  </Alert>
-                </div>
+                <Alert variant="info">
+                  Workspace templates are read-only until enabled in this environment.
+                </Alert>
               ) : templatesQuery.isError ? (
-                <div className="p-4">
-                  <ErrorState
-                    message={describeError(templatesQuery.error)}
-                    onRetry={() => void templatesQuery.refetch()}
-                  />
-                </div>
+                <ErrorState
+                  message={describeError(templatesQuery.error)}
+                  onRetry={() => void templatesQuery.refetch()}
+                />
               ) : !(templatesQuery.data?.length) ? (
-                <div className="p-4">
-                  <EmptyState
-                    title="No templates yet"
-                    description="Create a starter template to standardize draft authoring."
-                  />
-                </div>
+                <EmptyState
+                  title="No templates yet"
+                  description="Create a starter template to standardize draft authoring."
+                />
               ) : (
                 <Table>
                   <TableHeader>
@@ -702,7 +686,7 @@ export function WorkspaceDocumentsPage() {
             </CardContent>
           </Card>
 
-          <Card className="h-fit p-4">
+          <Card className="h-fit p-5">
             <h2 className="mb-3 text-sm font-semibold text-[var(--text-primary)]">Create Template</h2>
             <form
               className="space-y-3"
@@ -764,7 +748,7 @@ export function WorkspaceDocumentsPage() {
           </CardHeader>
           <CardContent className="p-0">
             {sessionDocs.length === 0 ? (
-              <div className="p-4">
+              <div className="p-5">
                 <EmptyState
                   title="No documents loaded"
                   description="Create a new document or paste a Document ID above."
@@ -896,7 +880,7 @@ export function WorkspaceDocumentsPage() {
               </Card>
 
               <Card>
-                <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+                <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-3">
                     <div className="flex items-center gap-2">
                       <Label htmlFor="version-selector" className="text-xs">

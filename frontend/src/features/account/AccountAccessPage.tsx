@@ -101,7 +101,7 @@ export function AccountAccessPage() {
       ) : null}
 
       {showPlatform ? (
-        <Card className="p-4">
+        <Card className="p-5">
           <div className="mb-2.5 flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
               <ShieldCheck className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
@@ -124,7 +124,7 @@ export function AccountAccessPage() {
       ) : null}
 
       {showOrganization ? (
-        <Card className="p-4">
+        <Card className="p-5">
           <div className="mb-2.5 flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
               <Building2 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
@@ -151,7 +151,7 @@ export function AccountAccessPage() {
       ) : null}
 
       {filteredWorkspaces.map((grant) => (
-        <Card key={grant.workspaceId} className="p-4">
+        <Card key={grant.workspaceId} className="p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <Folder className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />

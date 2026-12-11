@@ -153,13 +153,13 @@ export function PlatformProvisioningRequestsPage() {
       {queue.isError && <Alert variant="warning">Previously loaded requests are shown below. Refresh successfully before making a decision.</Alert>}
       <div className="grid min-w-0 items-start gap-5 min-[1100px]:grid-cols-[minmax(0,1.65fr)_minmax(340px,1fr)]">
         <Card className="min-w-0 overflow-hidden">
-          <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5">
+          <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-4">
             <h2 className="text-sm font-semibold">Request queue</h2>
             <span className="text-xs text-[var(--text-secondary)]">{data.items.length ? `${page * data.size + 1}–${page * data.size + data.items.length} of ${data.totalElements}` : "0 results"}</span>
           </div>
-          {data.items.length === 0 ? <div className="p-4"><EmptyState title={`No ${formatStatusLabel(status).toLowerCase()} requests`}
+          {data.items.length === 0 ? <div className="p-5"><EmptyState title={`No ${formatStatusLabel(status).toLowerCase()} requests`}
             description={status === "PENDING" ? "New requests will appear here when they are submitted." : "There are no requests with this status."} /></div>
-            : <div className="max-h-[360px] overflow-auto sm:max-h-[510px]" role="region" aria-label="Scrollable requests table" tabIndex={0}>
+            : <div className="max-h-[360px] overflow-auto p-4 sm:max-h-[510px]" role="region" aria-label="Scrollable requests table" tabIndex={0}>
               <Table className="min-w-[570px]">
                 <TableHeader><TableRow><TableHead scope="col">Organization / requester</TableHead><TableHead scope="col">Status</TableHead><TableHead scope="col">Submitted</TableHead></TableRow></TableHeader>
                 <TableBody>{data.items.map(item => <TableRow key={item.requestId} className={selected?.requestId === item.requestId ? "bg-[var(--bg-selected)]" : undefined}>
@@ -172,7 +172,7 @@ export function PlatformProvisioningRequestsPage() {
                 </TableRow>)}</TableBody>
               </Table>
             </div>}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-default)] px-4 py-3 text-xs text-[var(--text-secondary)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-default)] px-5 py-3.5 text-xs text-[var(--text-secondary)]">
             <span>20 requests per page</span><div className="flex items-center gap-2">
               <Button className="min-h-11 sm:min-h-8" size="sm" disabled={page === 0 || locked || queue.isFetching} onClick={() => { setPage(page - 1); setSelectedId(null); }}>Previous</Button>
               <span>Page {page + 1} of {totalPages}</span>
@@ -184,7 +184,7 @@ export function PlatformProvisioningRequestsPage() {
           canDecide={canDecide} disabled={queue.isError || queue.isFetching} onLockChange={setLocked}
           onCreationResult={canProvision ? onCreationResult : undefined}
           onReload={reload} onPermissionDenied={onPermissionDenied} onSuccess={onSuccess} />
-          : <Card className="min-w-0 p-4"><h2 className="text-sm font-semibold">Request details</h2>
+          : <Card className="min-w-0 p-5"><h2 className="text-sm font-semibold">Request details</h2>
             <p className="py-12 text-center text-[13px] text-[var(--text-secondary)]">Select a request to view its details.</p></Card>}
       </div>
       <p className="text-xs text-[var(--text-secondary)]">Showing requests with the selected status. Approval does not create an organization.</p>

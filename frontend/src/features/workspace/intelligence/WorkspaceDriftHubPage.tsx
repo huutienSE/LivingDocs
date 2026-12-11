@@ -286,7 +286,7 @@ export function WorkspaceDriftHubPage() {
         />
       ) : activeTab === "issues" ? (
         <div className="space-y-4">
-          <Card className="p-4">
+          <Card className="p-5">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
               <div className="space-y-1">
                 <Label htmlFor="hub-drift-state">State</Label>
@@ -358,25 +358,19 @@ export function WorkspaceDriftHubPage() {
               <CardHeader>
                 <CardTitle>Issues ({issuesQuery.data?.totalElements ?? 0})</CardTitle>
               </CardHeader>
-              <CardContent className="p-0">
+              <CardContent>
                 {issuesQuery.isLoading ? (
-                  <div className="p-4">
-                    <LoadingState label="Loading drift issues..." />
-                  </div>
+                  <LoadingState label="Loading drift issues..." />
                 ) : issuesQuery.isError ? (
-                  <div className="p-4">
-                    <ErrorState
-                      message={describeError(issuesQuery.error)}
-                      onRetry={() => void issuesQuery.refetch()}
-                    />
-                  </div>
+                  <ErrorState
+                    message={describeError(issuesQuery.error)}
+                    onRetry={() => void issuesQuery.refetch()}
+                  />
                 ) : !issuesQuery.data?.items.length ? (
-                  <div className="p-4">
-                    <EmptyState
-                      title="No drift issues found"
-                      description="Tracked documentation is currently aligned with source revisions."
-                    />
-                  </div>
+                  <EmptyState
+                    title="No drift issues found"
+                    description="Tracked documentation is currently aligned with source revisions."
+                  />
                 ) : (
                   <div className="overflow-x-auto">
                     <Table>
@@ -426,7 +420,7 @@ export function WorkspaceDriftHubPage() {
               {selectedIssueId ? (
                 <div className="space-y-3">
                   <DriftIssueDetailPanel driftIssueId={selectedIssueId} />
-                  <Card className="p-4">
+                  <Card className="p-5">
                     <form
                       className="flex flex-wrap items-end gap-2"
                       onSubmit={(event) => {
@@ -542,18 +536,14 @@ export function WorkspaceDriftHubPage() {
             <CardHeader>
               <CardTitle>Indexed Code Entities ({entities.length})</CardTitle>
             </CardHeader>
-            <CardContent className="p-0">
+            <CardContent>
               {entitiesQuery.isLoading ? (
-                <div className="p-4">
-                  <LoadingState label="Loading indexed code entities..." />
-                </div>
+                <LoadingState label="Loading indexed code entities..." />
               ) : entities.length === 0 ? (
-                <div className="p-4">
-                  <EmptyState
-                    title="No code entities available"
-                    description="Indexed methods, controllers, and schemas will appear here after repository analysis."
-                  />
-                </div>
+                <EmptyState
+                  title="No code entities available"
+                  description="Indexed methods, controllers, and schemas will appear here after repository analysis."
+                />
               ) : (
                 <div className="overflow-x-auto">
                   <Table>

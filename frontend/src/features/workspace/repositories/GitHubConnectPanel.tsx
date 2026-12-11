@@ -240,7 +240,7 @@ export function GitHubConnectPanel({
 
   return (
     <Card>
-      <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <GitBranch className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
           <CardTitle>Connect GitHub Repository</CardTitle>

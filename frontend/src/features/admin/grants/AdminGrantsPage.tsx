@@ -260,26 +260,26 @@ export function AdminGrantsPage() {
         </Alert>
       ) : null}
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card className="p-3.5">
+      <div className="mb-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Card className="p-4">
           <div className="text-xs font-medium text-[var(--text-secondary)]">Pending Review</div>
           <div className="mt-1 text-xl font-semibold text-[var(--pending-text)]">
             {pendingTotal}
           </div>
         </Card>
-        <Card className="p-3.5">
+        <Card className="p-4">
           <div className="text-xs font-medium text-[var(--text-secondary)]">Verified</div>
           <div className="mt-1 text-xl font-semibold text-[var(--success-text)]">
             {verifiedTotal}
           </div>
         </Card>
-        <Card className="p-3.5">
+        <Card className="p-4">
           <div className="text-xs font-medium text-[var(--text-secondary)]">Revoked</div>
           <div className="mt-1 text-xl font-semibold text-[var(--text-primary)]">
             {revokedTotal}
           </div>
         </Card>
-        <Card className="p-3.5">
+        <Card className="p-4">
           <div className="text-xs font-medium text-[var(--text-secondary)]">Total Requests</div>
           <div className="mt-1 text-xl font-semibold text-[var(--text-primary)]">
             {grants.length}
@@ -453,7 +453,7 @@ export function AdminGrantsPage() {
           </Table>
 
           {selectedGrant ? (
-            <Card className="mt-4 p-4">
+            <Card className="mt-4 p-5">
               <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
                 <h2 className="text-[13px] font-semibold text-[var(--text-primary)]">
                   Request Details

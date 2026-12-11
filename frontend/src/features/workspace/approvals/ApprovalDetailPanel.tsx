@@ -218,7 +218,7 @@ export function ApprovalDetailPanel({ versionId, canDecide = true }: ApprovalDet
       ) : null}
 
       <Card>
-        <CardHeader className="flex flex-wrap items-start justify-between gap-3">
+        <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle className="text-base">{context.documentTitle}</CardTitle>

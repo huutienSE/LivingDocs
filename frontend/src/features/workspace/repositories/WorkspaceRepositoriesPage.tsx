@@ -391,7 +391,7 @@ export function WorkspaceRepositoriesPage() {
         )}
 
         {inspectedRepoId ? (
-          <Card className="mt-4 space-y-4 p-4">
+          <Card className="mt-4 space-y-4 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
               <div>
                 <strong className="text-sm text-[var(--text-primary)]">

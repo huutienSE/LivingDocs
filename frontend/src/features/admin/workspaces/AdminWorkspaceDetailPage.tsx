@@ -370,7 +370,7 @@ export function AdminWorkspaceDetailPage() {
       </div>
 
       {settingsOpen ? (
-        <Card className="mb-4 space-y-3 p-4">
+        <Card className="mb-5 space-y-4 p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">Workspace Settings</h2>
             <Lozenge tone={wsStatusInput === "ACTIVE" ? "success" : "neutral"}>

@@ -124,7 +124,7 @@ export function WorkspaceApprovalsPage() {
   const totalPages = queueQuery.data?.totalPages ?? 0;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-[var(--text-primary)]">Approvals</h1>
@@ -159,7 +159,7 @@ export function WorkspaceApprovalsPage() {
       ) : null}
 
       <Card>
-        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle>Approval Queue ({visibleItems.length})</CardTitle>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -179,7 +179,7 @@ export function WorkspaceApprovalsPage() {
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-4">
           {queueQuery.isLoading ? (
             <LoadingState label="Loading approval queue..." />
           ) : queueQuery.isError ? (

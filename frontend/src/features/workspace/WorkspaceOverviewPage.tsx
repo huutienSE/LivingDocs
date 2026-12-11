@@ -40,7 +40,7 @@ export function WorkspaceOverviewPage() {
   const activeRepoCount = repositories.filter((repo) => repo.effective).length;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-col justify-between gap-3 border-b border-[var(--border-hairline)] pb-3.5 sm:flex-row sm:items-start">
         <div>
           <h1 className="text-lg font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
@@ -62,8 +62,8 @@ export function WorkspaceOverviewPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Card className="p-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Card className="p-5">
           <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
             <span>Workspace Roles</span>
             <ShieldCheck className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
@@ -76,7 +76,7 @@ export function WorkspaceOverviewPage() {
           </p>
         </Card>
 
-        <Card className="p-4">
+        <Card className="p-5">
           <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
             <span>Permissions</span>
             <FileText className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
@@ -89,7 +89,7 @@ export function WorkspaceOverviewPage() {
           </p>
         </Card>
 
-        <Card className="p-4">
+        <Card className="p-5">
           <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
             <span>Linked Repositories</span>
             <GitBranch className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
@@ -102,7 +102,7 @@ export function WorkspaceOverviewPage() {
           </p>
         </Card>
 
-        <Card className="p-4">
+        <Card className="p-5">
           <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
             <span>Governance Queue</span>
             <MessageSquare className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
@@ -126,8 +126,8 @@ export function WorkspaceOverviewPage() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-        <Card className="p-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Card className="p-5">
           <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-[0.03em] text-[var(--text-secondary)]">
             Your Roles
           </h2>
@@ -143,7 +143,7 @@ export function WorkspaceOverviewPage() {
           </p>
         </Card>
 
-        <Card className="p-4">
+        <Card className="p-5">
           <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-[0.03em] text-[var(--text-secondary)]">
             Permissions
           </h2>

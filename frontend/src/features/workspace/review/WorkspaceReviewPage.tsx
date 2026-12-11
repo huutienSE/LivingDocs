@@ -131,7 +131,7 @@ export function WorkspaceReviewPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-[var(--text-primary)]">Staff Review</h1>
@@ -166,7 +166,7 @@ export function WorkspaceReviewPage() {
       ) : null}
 
       <Card>
-        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle>Review Queue ({queueQuery.data?.totalElements ?? 0})</CardTitle>
 
           <div className="flex flex-wrap items-center gap-3">

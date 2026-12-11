@@ -54,7 +54,7 @@ export function PlatformAdminShell() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)]">
-      <header className="flex min-h-[52px] flex-wrap items-center justify-between gap-3 border-b border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-2 sm:px-7">
+      <header className="flex min-h-[52px] flex-wrap items-center justify-between gap-3 border-b border-[var(--border-default)] bg-[var(--bg-surface)] px-5 py-2.5 sm:px-7">
         <div className="flex flex-wrap items-center gap-3">
           <BrandMark />
           <span className="border-l border-[var(--border-default)] pl-3 text-[13px] font-medium text-[var(--text-secondary)]">
@@ -93,7 +93,7 @@ export function PlatformAdminShell() {
             className={navigationOpen ? "block" : "hidden lg:block"}
           >
             {visibleAdminItems.length > 0 ? (
-              <section className="border-b border-[var(--border-hairline)] px-3 py-3">
+              <section className="border-b border-[var(--border-hairline)] px-3.5 py-3.5">
                 <h2 className="mb-1 px-2 text-[11px] font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
                   Administration
                 </h2>
@@ -124,7 +124,7 @@ export function PlatformAdminShell() {
               </section>
             ) : null}
 
-            <section className="border-b border-[var(--border-hairline)] px-3 py-3">
+            <section className="border-b border-[var(--border-hairline)] px-3.5 py-3.5">
               <div className="mb-1 flex items-center justify-between px-2">
                 <h2 className="text-[11px] font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
                   Configuration
@@ -149,7 +149,7 @@ export function PlatformAdminShell() {
               </ul>
             </section>
 
-            <section className="px-3 py-3">
+            <section className="px-3.5 py-3.5">
               <h2 className="mb-1 px-2 text-[11px] font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
                 Operations
               </h2>
@@ -190,7 +190,7 @@ export function PlatformAdminShell() {
             </section>
           </nav>
         </aside>
-        <main className="mx-auto w-full max-w-[1320px] min-w-0 px-4 py-5 sm:px-8 sm:py-7">
+        <main className="mx-auto w-full max-w-[1320px] min-w-0 px-5 py-6 sm:px-8 sm:py-7">
           <Outlet />
         </main>
       </div>

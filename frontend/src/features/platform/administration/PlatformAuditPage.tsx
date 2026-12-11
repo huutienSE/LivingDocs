@@ -68,7 +68,7 @@ export function PlatformAuditPage() {
         title="Audit Logs"
         description="Identity and organization administration events. The default time range is 30 days."
       />
-      <Card className="p-4">
+      <Card className="p-5">
         <form className="space-y-3" onSubmit={applyFilters}>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <div className="space-y-1">

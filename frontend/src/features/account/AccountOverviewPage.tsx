@@ -109,7 +109,7 @@ export function AccountOverviewPage() {
         </div>
       </div>
 
-      <Card className="p-4">
+      <Card className="p-5">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div className="flex items-center gap-3">
             <span
@@ -139,26 +139,26 @@ export function AccountOverviewPage() {
         </div>
       </Card>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Card className="p-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Card className="p-5">
           <div className="text-xs font-semibold text-[var(--text-secondary)]">Organization</div>
           <div className="mt-1.5 text-base font-semibold text-[var(--text-primary)]">
             {accessContext.tenantName?.trim() || (accessContext.tenantId ? "Assigned" : "Unassigned")}
           </div>
         </Card>
-        <Card className="p-4">
+        <Card className="p-5">
           <div className="text-xs font-semibold text-[var(--text-secondary)]">Workspaces</div>
           <div className="mt-1.5 text-xl font-bold tabular-nums text-[var(--text-primary)]">
             {accessContext.workspaceGrants.length}
           </div>
         </Card>
-        <Card className="p-4">
+        <Card className="p-5">
           <div className="text-xs font-semibold text-[var(--text-secondary)]">Distinct Roles</div>
           <div className="mt-1.5 text-xl font-bold tabular-nums text-[var(--text-primary)]">
             {allRolesCount}
           </div>
         </Card>
-        <Card className="p-4">
+        <Card className="p-5">
           <div className="text-xs font-semibold text-[var(--text-secondary)]">Access Revision</div>
           <div className="font-mono-meta mt-2 text-sm font-semibold tabular-nums text-[var(--text-primary)]">
             v{accessContext.authzRevision}
@@ -234,9 +234,9 @@ export function AccountOverviewPage() {
         <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-[0.04em] text-[var(--text-secondary)]">
           Accessible Spaces
         </h2>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {platformHome ? (
-            <Card className="flex items-center justify-between gap-3 p-4">
+            <Card className="flex items-center justify-between gap-3 p-5">
               <div>
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
@@ -257,7 +257,7 @@ export function AccountOverviewPage() {
           ) : null}
 
           {isTenantOwner ? (
-            <Card className="flex items-center justify-between gap-3 p-4">
+            <Card className="flex items-center justify-between gap-3 p-5">
               <div>
                 <div className="flex items-center gap-2">
                   <Building2 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
@@ -280,7 +280,7 @@ export function AccountOverviewPage() {
           ) : null}
 
           {accessContext.workspaceGrants.map((grant) => (
-            <Card key={grant.workspaceId} className="flex items-center justify-between gap-3 p-4">
+            <Card key={grant.workspaceId} className="flex items-center justify-between gap-3 p-5">
               <div>
                 <div className="flex items-center gap-2">
                   <Folder className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />

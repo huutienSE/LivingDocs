@@ -78,26 +78,26 @@ export function AdminOverviewPage() {
         </Alert>
       ) : null}
 
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Card className="p-3.5">
+      <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Card className="p-4">
           <div className="text-xs font-medium text-[var(--text-secondary)]">Organization</div>
           <div className="font-mono-meta mt-1.5 break-all text-[var(--text-primary)]">
             {accessContext.tenantName?.trim() || "Organization"}
           </div>
         </Card>
-        <Card className="p-3.5">
+        <Card className="p-4">
           <div className="text-xs font-medium text-[var(--text-secondary)]">Account</div>
           <div className="font-mono-meta mt-1.5 break-all text-[var(--text-primary)]">
             {accessContext.email || accessContext.identityId}
           </div>
         </Card>
-        <Card className="p-3.5">
+        <Card className="p-4">
           <div className="text-xs font-medium text-[var(--text-secondary)]">Workspaces</div>
           <div className="mt-1 text-xl font-semibold tabular-nums text-[var(--text-primary)]">
             {workspacesValue}
           </div>
         </Card>
-        <Card className="p-3.5">
+        <Card className="p-4">
           <div className="text-xs font-medium text-[var(--text-secondary)]">Pending Grants</div>
           <div className="mt-1 text-xl font-semibold tabular-nums text-[var(--text-primary)]">
             {pendingGrantsValue}
@@ -105,8 +105,8 @@ export function AdminOverviewPage() {
         </Card>
       </div>
 
-      <div className="mb-4 grid grid-cols-1 gap-3.5 md:grid-cols-2">
-        <Card className="p-4">
+      <div className="mb-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Card className="p-5">
           <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-[0.03em] text-[var(--text-secondary)]">
             Organization Roles
           </h2>
@@ -119,7 +119,7 @@ export function AdminOverviewPage() {
           </div>
         </Card>
 
-        <Card className="p-4">
+        <Card className="p-5">
           <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-[0.03em] text-[var(--text-secondary)]">
             Permissions
           </h2>
@@ -135,7 +135,7 @@ export function AdminOverviewPage() {
         </Card>
       </div>
 
-      <Card className="p-4">
+      <Card className="p-5">
         <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-[0.03em] text-[var(--text-secondary)]">
           Quick Actions
         </h2>

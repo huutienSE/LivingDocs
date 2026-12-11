@@ -93,7 +93,7 @@ export function DirectoryFilters<Status extends string>({ label, email, statuses
   const hasFilter = searchValue.trim().length > 0 || statusValue.length > 0 || hasApplied;
 
   return (
-    <Card className="p-4">
+    <Card className="p-5">
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(event) => {

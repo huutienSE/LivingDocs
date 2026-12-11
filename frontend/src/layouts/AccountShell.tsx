@@ -30,7 +30,7 @@ export function AccountShell() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)]">
-      <header className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-default)] bg-[var(--bg-surface)] px-5 py-2">
+      <header className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-default)] bg-[var(--bg-surface)] px-6 py-2.5">
         <div className="flex items-center gap-3">
           <BrandMark />
           <Separator orientation="vertical" />
@@ -68,7 +68,7 @@ export function AccountShell() {
       </header>
 
       <div className="flex flex-1 flex-col min-h-0 lg:flex-row">
-        <aside className="flex shrink-0 flex-col justify-between border-b border-[var(--border-default)] bg-[var(--bg-subtle)] px-3 py-3 lg:w-60 lg:border-r lg:border-b-0">
+        <aside className="flex shrink-0 flex-col justify-between border-b border-[var(--border-default)] bg-[var(--bg-subtle)] px-3.5 py-4 lg:w-60 lg:border-r lg:border-b-0">
           <div>
             <Button
               size="sm"
@@ -114,7 +114,7 @@ export function AccountShell() {
           </div>
         </aside>
 
-        <main className="mx-auto w-full max-w-[1220px] min-w-0 flex-1 px-4 py-5 sm:px-7">
+        <main className="mx-auto w-full max-w-[1220px] min-w-0 flex-1 px-5 py-6 sm:px-8 sm:py-7">
           <Outlet />
         </main>
       </div>
