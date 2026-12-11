@@ -108,6 +108,7 @@ public class S01SecurityConfig {
                                 "/api/v1/tenants/*/invitations", "/api/v1/tenants/*/invitations/cancel",
                                 "/api/v1/tenants/*/workspaces",
                                 "/api/v1/tenants/*/workspaces/*/memberships").authenticated()
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/users/me").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/tenants/*/memberships/*",
                                 "/api/v1/tenants/*/workspaces/*/memberships/*").authenticated()
                         .requestMatchers(HttpMethod.PUT,
