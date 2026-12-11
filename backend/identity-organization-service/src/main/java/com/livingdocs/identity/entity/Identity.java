@@ -37,6 +37,10 @@ public class Identity {
     @Getter
     private String status = "ACTIVE";
 
+    @Getter
+    @Column(name = "authn_version", nullable = false, insertable = false, updatable = false)
+    private long authnVersion;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     @Getter
@@ -50,6 +54,13 @@ public class Identity {
     public Identity(String email, String passwordHash) {
         this.email = Objects.requireNonNull(email, "email");
         this.passwordHash = Objects.requireNonNull(passwordHash, "passwordHash");
+    }
+
+    /** OAuth-only accounts have no local password; email policy is checked by the service. */
+    public static Identity external(String email) {
+        Identity identity = new Identity();
+        identity.email = Objects.requireNonNull(email, "email");
+        return identity;
     }
 
     public String passwordHashForVerification() {

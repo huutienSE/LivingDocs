@@ -41,8 +41,8 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-054 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/pull-requests/{prNumber}` | CANDIDATE | Allowlist (JWT) |
 | API-055 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/commits` | CANDIDATE | Allowlist (JWT) |
 | API-056 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/source-events` | CANDIDATE | Allowlist (JWT) |
-| API-057 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/tracked-branches` | CANDIDATE | Allowlist (JWT) |
-| API-058 | S02 | `PUT` | `/api/v1/repositories/{repositoryId}/tracked-branches` | CANDIDATE | Allowlist (JWT) |
+| API-057 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/tracked-branches` | IN_PROGRESS | Allowlist (JWT) |
+| API-058 | S02 | `PUT` | `/api/v1/repositories/{repositoryId}/tracked-branches` | IN_PROGRESS | Allowlist (JWT) |
 | API-059 | S02 | `POST` | `/api/v1/repositories/{repositoryId}/rechecks` | CANDIDATE | Allowlist (JWT) |
 | API-068 | S02 | `POST` | `/integrations/github/webhooks` | BLOCKED_SECURITY | Không public |
 | API-069 | S02 | `POST` | `/internal/v1/source/resolve` | IN_PROGRESS | Không public |
@@ -166,3 +166,21 @@ Catalog keys reuse the five approved operationIds; no new numeric API IDs are as
 | githubAuthorizationInstallationsList | GET | `/api/v1/integrations/github/authorization-contexts/{contextId}/installations` | IN_PROGRESS | Allowlist (JWT; callback GET uses state + cookie) |
 | githubAuthorizationRepositoriesList | GET | `/api/v1/integrations/github/authorization-contexts/{contextId}/installations/{installationId}/repositories` | IN_PROGRESS | Allowlist (JWT; callback GET uses state + cookie) |
 | githubAuthorizationContextCancel | DELETE | `/api/v1/integrations/github/authorization-contexts/{contextId}` | IN_PROGRESS | Allowlist (JWT; callback GET uses state + cookie) |
+
+## LIV-139 OAuth foundation
+
+Six provider-neutral helper operations: IN_PROGRESS, disabled by default, Gateway disabled. API-005/006 remains BLOCKED_SECURITY until LIV-140. Concrete schemas: s01-identity.yaml.
+
+## LIV-194 Platform Administration
+
+| API | Service | Method | Path | Status | Gateway |
+| --- | --- | --- | --- | --- | --- |
+| API-173 | S01 | `GET` | `/api/v1/platform/overview` | IMPLEMENTED | Allowlist (JWT) |
+| API-174 | S01 | `GET` | `/api/v1/platform/tenants` | IMPLEMENTED | Allowlist (JWT) |
+| API-175 | S01 | `GET` | `/api/v1/platform/tenants/{tenantId}` | IMPLEMENTED | Allowlist (JWT) |
+| API-176 | S01 | `PUT` | `/api/v1/platform/tenants/{tenantId}/status` | IMPLEMENTED | Allowlist (JWT) |
+| API-177 | S01 | `GET` | `/api/v1/platform/identities` | IMPLEMENTED | Allowlist (JWT) |
+| API-178 | S01 | `GET` | `/api/v1/platform/identities/{identityId}` | IMPLEMENTED | Allowlist (JWT) |
+| API-179 | S01 | `PUT` | `/api/v1/platform/identities/{identityId}/status` | IMPLEMENTED | Allowlist (JWT) |
+| API-180 | S01 | `PUT` | `/api/v1/platform/identities/{identityId}/platform-admin` | IMPLEMENTED | Allowlist (JWT) |
+| API-181 | S01 | `GET` | `/api/v1/platform/s01/audit-events` | IMPLEMENTED | Allowlist (JWT) |

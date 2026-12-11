@@ -41,11 +41,14 @@ export function formatDateTime(iso: string | null | undefined): string {
 const statusLabels: Record<string, string> = {
   ACCEPTED: "Accepted",
   ACTIVE: "Active",
+  APPROVED: "Approved",
   ARCHIVED: "Archived",
   CANCELLED: "Cancelled",
   ENDED: "Ended",
   EXPIRED: "Expired",
+  INVALIDATED: "Invalidated",
   PENDING: "Pending",
+  PROVISIONED: "Provisioned",
   REJECTED: "Rejected",
   REVOKED: "Revoked",
   VERIFIED: "Verified",
@@ -80,6 +83,26 @@ export function formatWorkflowLabel(value: string | null | undefined): string {
       return "Needs Revalidation";
     case "RETURN_FOR_REVISION":
       return "Returned for Revision";
+    case "FINAL_APPROVE":
+      return "Final Approve";
+    case "RETURN_TO_STAFF":
+      return "Return to Staff";
+    case "RETURN_TO_DEVELOPER":
+      return "Return to Developer";
+    case "REJECT":
+      return "Reject";
+    case "USER_AUTHORIZATION_REQUIRED":
+      return "Authorization Required";
+    case "AUTHORIZATION_PENDING":
+      return "Authorization Pending";
+    case "INSTALLATION_SELECTION_REQUIRED":
+      return "Select Installation";
+    case "VERIFIED_SUFFICIENT":
+      return "Verified";
+    case "VERIFIED_INSUFFICIENT":
+      return "Missing Permissions";
+    case "INSTALLATION_SUSPENDED":
+      return "Suspended";
     case "TRACKED_BRANCH":
       return "Branch";
     case "PR":
@@ -102,19 +125,32 @@ export function statusTone(value: string): "success" | "pending" | "danger" | "n
     case "VERIFIED":
     case "APPROVED":
     case "PUBLISHED":
+    case "PROVISIONED":
     case "PASS":
+    case "FINAL_APPROVE":
+    case "VERIFIED_SUFFICIENT":
+    case "AUTHORIZED":
       return "success";
     case "PENDING":
     case "IN_REVIEW":
     case "STAFF_REVIEW":
     case "MANAGER_APPROVAL":
+    case "USER_AUTHORIZATION_REQUIRED":
+    case "AUTHORIZATION_PENDING":
+    case "INSTALLATION_SELECTION_REQUIRED":
       return "pending";
     case "REVOKED":
     case "REJECTED":
     case "CANCELLED":
+    case "INVALIDATED":
     case "EXPIRED":
     case "NEEDS_REVALIDATION":
     case "RETURN_FOR_REVISION":
+    case "RETURN_TO_STAFF":
+    case "RETURN_TO_DEVELOPER":
+    case "REJECT":
+    case "VERIFIED_INSUFFICIENT":
+    case "INSTALLATION_SUSPENDED":
       return "danger";
     default:
       return "neutral";

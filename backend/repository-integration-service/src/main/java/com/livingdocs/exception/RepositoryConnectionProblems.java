@@ -29,7 +29,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import tools.jackson.databind.json.JsonMapper;
 
 /** RFC 9457 application/problem+json writer and MVC advice for API-047 (D09). */
-@RestControllerAdvice(assignableTypes = RepositoryConnectionController.class)
+@RestControllerAdvice(assignableTypes = {RepositoryConnectionController.class, com.livingdocs.controller.TrackedBranchController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RequiredArgsConstructor
 public class RepositoryConnectionProblems {
@@ -54,7 +54,7 @@ public class RepositoryConnectionProblems {
             response.setHeader("WWW-Authenticate", "Bearer");
         }
         if (error == RepositoryConnectionError.METHOD_NOT_ALLOWED) {
-            response.setHeader("Allow", "GET, POST");
+            response.setHeader("Allow", request.getRequestURI().endsWith("/tracked-branches") ? "GET, PUT" : "GET, POST");
         }
         json.writeValue(response.getOutputStream(), body(error, request));
     }
@@ -107,7 +107,7 @@ public class RepositoryConnectionProblems {
             builder.header("WWW-Authenticate", "Bearer");
         }
         if (error == RepositoryConnectionError.METHOD_NOT_ALLOWED) {
-            builder.header("Allow", "GET, POST");
+            builder.header("Allow", request.getRequestURI().endsWith("/tracked-branches") ? "GET, PUT" : "GET, POST");
         }
         return builder.body(body(error, request));
     }

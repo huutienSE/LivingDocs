@@ -1,14 +1,15 @@
 package com.livingdocs.identity.service.impl;
 
 import com.livingdocs.identity.dto.response.AccessContextResponse;
-import com.livingdocs.identity.entity.Identity;
 import com.livingdocs.identity.entity.RepositoryGrant;
+import com.livingdocs.identity.entity.Tenant;
 import com.livingdocs.identity.entity.RolePermission;
 import com.livingdocs.identity.entity.WorkspaceMembership;
 import com.livingdocs.identity.entity.WorkspaceRoleAssignment;
 import com.livingdocs.identity.exception.AuthorityException;
 import com.livingdocs.identity.repository.RepositoryGrantRepository;
 import com.livingdocs.identity.repository.IdentityRepository;
+import com.livingdocs.identity.repository.PlatformAuthorityRepository;
 import com.livingdocs.identity.repository.RolePermissionRepository;
 import com.livingdocs.identity.repository.TenantMembershipRepository;
 import com.livingdocs.identity.repository.TenantRepository;
@@ -45,22 +46,42 @@ public class AccessContextServiceImpl implements AccessContextService {
     private final RepositoryGrantRepository repositoryGrants;
     private final RolePermissionRepository rolePermissions;
     private final RepositoryBindingClient bindings;
+    private final PlatformAuthorityRepository platformAuthority;
 
     //
     //Xác định Tenant hiện hành của Identity B thông qua TenantContext.
     //Nếu B không có Tenant hợp lệ, trả Access Context rỗng.
     //Nếu có Tenant, thực hiện load() trong Tenant Context.
     @Override
-    public AccessContextResponse current(UUID verifiedIdentityId) {
-        UUID tenantId = context.currentTenant(verifiedIdentityId);
-        String email = context.readForIdentity(verifiedIdentityId, () -> identities.findById(verifiedIdentityId)
-                .map(Identity::getEmail).orElseThrow(() -> new AuthorityException("IDENTITY_INACTIVE")));
-        if (tenantId == null) {
-            return new AccessContextResponse(verifiedIdentityId, email, null, null, 0, Instant.now(),
-                    List.of(), List.of(), List.of());
+    public AccessContextResponse current(UUID verifiedIdentityId, long authnVersion) {
+        Subject subject = context.readForIdentity(verifiedIdentityId,
+                () -> readSubject(verifiedIdentityId, authnVersion));
+        UUID tenantId = subject.tenantId();
+        if (tenantId == null) return platformOrOnboarding(verifiedIdentityId, subject);
+
+        Loaded loaded;
+        try {
+            loaded = context.readInTenantForActor(verifiedIdentityId, tenantId,
+                    () -> load(verifiedIdentityId, subject.email(), tenantId));
+        } catch (AuthorityException ex) {
+            if (subject.platform() != null && ("TENANT_INACTIVE".equals(ex.getCode())
+                    || "TENANT_MEMBERSHIP_REQUIRED".equals(ex.getCode()))) {
+                return context.readForIdentity(verifiedIdentityId, () -> {
+                    Subject latest = readSubject(verifiedIdentityId, authnVersion);
+                    if (latest.platform() == null) throw ex;
+                    if (latest.tenantId() == null) return platformOrOnboarding(verifiedIdentityId, latest);
+                    if (!tenantId.equals(latest.tenantId())) throw new AuthorityException("AUTHORITY_CONTEXT_CHANGED");
+                    return context.readInTenantForActor(verifiedIdentityId, tenantId, () -> {
+                        var tenant = tenants.findById(tenantId).orElseThrow(() -> ex);
+                        if (!"SUSPENDED".equals(tenant.getStatus())) {
+                            throw new AuthorityException("AUTHORITY_CONTEXT_CHANGED");
+                        }
+                        return suspendedPlatformContext(verifiedIdentityId, latest, tenant);
+                    });
+                });
+            }
+            throw ex;
         }
-        Loaded loaded = context.readInTenantForActor(verifiedIdentityId, tenantId,
-                () -> load(verifiedIdentityId, email, tenantId));
         List<AccessContextResponse.WorkspaceGrant> workspaces = new ArrayList<>();
         for (var workspace : loaded.response().getWorkspaceGrants()) {
             List<UUID> effectiveIds = new ArrayList<>();
@@ -95,20 +116,41 @@ public class AccessContextServiceImpl implements AccessContextService {
                     workspace.getRoles(), visiblePermissions, effectiveIds.stream().distinct().toList(), states));
         }
         AccessContextResponse base = loaded.response();
-        Long latestRevision = context.readInTenant(tenantId, () ->
-                tenants.findById(tenantId).map(t -> t.getAuthzRevision()).orElse(null));
-        if (!java.util.Objects.equals(base.getAuthzRevision(), latestRevision)) {
-            workspaces = workspaces.stream().map(w -> new AccessContextResponse.WorkspaceGrant(
-                    w.getWorkspaceId(), w.getWorkspaceName(), w.getWorkspaceMembershipId(), w.getRoles(),
-                    w.getPermissions().stream().filter(p -> !p.startsWith("DOCUMENT_")).toList(), List.of(),
-                    w.getRepositoryGrantStatuses().stream().map(s ->
-                            new AccessContextResponse.RepositoryGrantStatus(s.getGrantId(),
-                                    s.getRepositoryConnectionId(), s.getStatus(), s.getVerificationStatus(),
-                                    false, "BINDING_UNVERIFIED")).toList())).toList();
-        }
-        return new AccessContextResponse(base.getIdentityId(), base.getEmail(), base.getTenantId(),
-                base.getTenantName(), base.getAuthzRevision(),
-                base.getEvaluatedAt(), base.getTenantRoles(), base.getTenantPermissions(), workspaces);
+        return context.readForIdentity(verifiedIdentityId, () -> {
+            Subject latest = readSubject(verifiedIdentityId, authnVersion);
+            if (!tenantId.equals(latest.tenantId())) throw new AuthorityException("AUTHORITY_CONTEXT_CHANGED");
+            return context.readInTenantForActor(verifiedIdentityId, tenantId, () -> {
+                var tenant = tenants.findById(tenantId).orElseThrow(() -> new AuthorityException("TENANT_INACTIVE"));
+                if (!"ACTIVE".equals(tenant.getStatus())) {
+                    if (latest.platform() != null) return suspendedPlatformContext(verifiedIdentityId, latest, tenant);
+                    throw new AuthorityException("TENANT_INACTIVE");
+                }
+                if (tenantMemberships.findActive(tenantId, verifiedIdentityId).isEmpty()
+                        || base.getAuthzRevision() != tenant.getAuthzRevision()) {
+                    throw new AuthorityException("AUTHORITY_CONTEXT_CHANGED");
+                }
+                return new AccessContextResponse(base.getIdentityId(), latest.email(), base.getTenantId(),
+                        base.getTenantName(), base.getAuthzRevision(), base.getEvaluatedAt(), base.getTenantRoles(),
+                        base.getTenantPermissions(), workspaces, latest.platform());
+            });
+        });
+    }
+
+    private Subject readSubject(UUID actor, long authnVersion) {
+        var identity = identities.findById(actor).orElseThrow(() -> new AuthorityException("IDENTITY_INACTIVE"));
+        if (!"ACTIVE".equals(identity.getStatus())) throw new AuthorityException("IDENTITY_INACTIVE");
+        if (identity.getAuthnVersion() != authnVersion) throw new AuthorityException("ACCESS_TOKEN_REVOKED");
+        return new Subject(identity.getEmail(), platformAuthority.readOwn(), context.currentTenant(actor));
+    }
+
+    private static AccessContextResponse suspendedPlatformContext(UUID actor, Subject subject, Tenant tenant) {
+        return new AccessContextResponse(actor, subject.email(), tenant.getTenantId(), tenant.getName(),
+                tenant.getAuthzRevision(), Instant.now(), List.of(), List.of(), List.of(), subject.platform());
+    }
+
+    private static AccessContextResponse platformOrOnboarding(UUID identity, Subject subject) {
+        return new AccessContextResponse(identity, subject.email(), null, null, 0, Instant.now(),
+                List.of(), List.of(), List.of(), subject.platform());
     }
 
     private Loaded load(UUID identityId, String email, UUID tenantId) {
@@ -191,6 +233,8 @@ public class AccessContextServiceImpl implements AccessContextService {
                 tenant.getAuthzRevision(), Instant.now(),
                 tenantRoleCodes, List.copyOf(tenantPermissions), List.copyOf(grants)), candidateGrants);
     }
+
+    private record Subject(String email, AccessContextResponse.PlatformAuthority platform, UUID tenantId) {}
 
     private record Loaded(AccessContextResponse response, List<RepositoryGrant> grants) {}
 }

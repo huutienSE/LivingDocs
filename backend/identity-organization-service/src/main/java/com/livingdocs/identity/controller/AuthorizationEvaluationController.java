@@ -6,6 +6,7 @@ import com.livingdocs.identity.dto.response.ProblemResponse;
 import com.livingdocs.identity.dto.response.SuccessResponse;
 import com.livingdocs.identity.model.SuccessCode;
 import com.livingdocs.identity.security.ServiceAssertionVerifier;
+import com.livingdocs.identity.security.AccessTokenLifecycleGuard;
 import com.livingdocs.identity.service.AuthorizationEvaluationService;
 import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.Operation;
@@ -119,6 +120,6 @@ public class AuthorizationEvaluationController {
 
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(SuccessResponse.of(SuccessCode.AUTHORIZATION_EVALUATED,
-                        service.evaluate(UUID.fromString(user.getSubject()), body)));
+                        service.evaluate(UUID.fromString(user.getSubject()), AccessTokenLifecycleGuard.authnVersion(user), body)));
     }
 }

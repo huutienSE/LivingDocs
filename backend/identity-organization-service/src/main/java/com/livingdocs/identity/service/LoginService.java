@@ -4,5 +4,7 @@ import java.util.UUID;
 
 public interface LoginService {
 
-    UUID verifyCredentials(String email, String rawPassword);
+    record AuthenticatedIdentity(UUID identityId, long authnVersion) {}
+
+    AuthenticatedIdentity verifyCredentials(String email, String rawPassword);
 }

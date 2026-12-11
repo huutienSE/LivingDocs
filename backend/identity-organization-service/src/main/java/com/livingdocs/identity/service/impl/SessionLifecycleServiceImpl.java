@@ -37,12 +37,31 @@ public class SessionLifecycleServiceImpl implements SessionLifecycleService {
     }
 
     @Override
-    public BrowserSession create(UUID identityId) {
+    public UUID requireActive(UUID identityId, String refreshToken, String csrfToken) {
+        String hash = validatedHash(refreshToken);
+        return transactions.execute(status -> {
+            var locked = sessions.lockByTokenHash(hash).orElseThrow(SessionException::invalid);
+            var row = locked.session();
+            Instant now = Instant.now();
+            if (!row.identityId().equals(identityId) || !row.currentTokenHash().equals(hash)
+                    || row.revokedAt() != null || !row.absoluteExpiresAt().isAfter(now)
+                    || !row.idleExpiresAt().isAfter(now) || locked.authnVersion() == null) {
+                throw SessionException.invalid();
+            }
+            if (!constantHashMatch(row.csrfHash(), csrfToken)) {
+                throw SessionException.csrf();
+            }
+            return row.sessionId();
+        });
+    }
+
+    @Override
+    public BrowserSession create(UUID identityId, long authnVersion) {
         String refresh = secret();
         String csrf = secret();
         Instant now = Instant.now();
         transactions.executeWithoutResult(status -> {
-            if (!sessions.isIdentityActive(identityId)) {
+            if (!Long.valueOf(authnVersion).equals(sessions.lockActiveIdentity(identityId))) {
                 throw SessionException.invalid();
             }
             sessions.create(UUID.randomUUID(), identityId, digest(refresh), digest(csrf),
@@ -58,8 +77,9 @@ public class SessionLifecycleServiceImpl implements SessionLifecycleService {
         String replacement = secret();
         Instant now = Instant.now();
         Result outcome = transactions.execute(status -> {
-            RefreshSessionRecord locked = sessions.lockByTokenHash(presentedHash).orElse(null);
-            if (locked == null) return Result.invalid();
+            var found = sessions.lockByTokenHash(presentedHash).orElse(null);
+            if (found == null) return Result.invalid();
+            RefreshSessionRecord locked = found.session();
             limiter.checkFamily(locked.sessionId());
             if (!constantHashMatch(locked.csrfHash(), csrfToken)) return Result.csrf();
             if (!locked.currentTokenHash().equals(presentedHash)) {
@@ -68,18 +88,19 @@ public class SessionLifecycleServiceImpl implements SessionLifecycleService {
             }
             if (locked.revokedAt() != null || !locked.absoluteExpiresAt().isAfter(now)
                     || !locked.idleExpiresAt().isAfter(now)) return Result.invalid();
-            if (!sessions.isIdentityActive(locked.identityId())) {
+            if (found.authnVersion() == null) {
                 sessions.revoke(locked.sessionId(), now);
                 return Result.invalid();
             }
             sessions.rotate(locked.sessionId(), presentedHash, digest(replacement), now,
                     min(now.plus(IDLE_TTL), locked.absoluteExpiresAt()));
-            return Result.success(locked.identityId(), Duration.between(now, locked.absoluteExpiresAt()).toSeconds());
+            return Result.success(locked.identityId(), found.authnVersion(),
+                    Duration.between(now, locked.absoluteExpiresAt()).toSeconds());
         });
         if (outcome == null || outcome.kind == Kind.INVALID) throw SessionException.invalid();
         if (outcome.kind == Kind.REPLAY) throw SessionException.replayed();
         if (outcome.kind == Kind.CSRF) throw SessionException.csrf();
-        return new RefreshedSession(outcome.identityId, replacement, outcome.maxAgeSeconds);
+        return new RefreshedSession(outcome.identityId, outcome.authnVersion, replacement, outcome.maxAgeSeconds);
     }
 
     @Override
@@ -87,14 +108,14 @@ public class SessionLifecycleServiceImpl implements SessionLifecycleService {
         String hash = validatedHash(refreshToken);
         Instant now = Instant.now();
         Result outcome = transactions.execute(status -> {
-            RefreshSessionRecord locked = sessions.lockByTokenHash(hash).orElse(null);
+            RefreshSessionRecord locked = sessions.lockByTokenHash(hash).map(RefreshSessionRepository.LockedSession::session).orElse(null);
             if (locked == null) return Result.invalid();
             if (!constantHashMatch(locked.csrfHash(), csrfToken)) return Result.csrf();
             if (locked.revokedAt() == null && locked.absoluteExpiresAt().isAfter(now)
                     && locked.idleExpiresAt().isAfter(now)) {
                 sessions.revoke(locked.sessionId(), now);
             }
-            return Result.success(locked.identityId(), 0);
+            return Result.success(locked.identityId(), 0, 0);
         });
         if (outcome == null || outcome.kind == Kind.INVALID) throw SessionException.invalid();
         if (outcome.kind == Kind.CSRF) throw SessionException.csrf();
@@ -135,10 +156,10 @@ public class SessionLifecycleServiceImpl implements SessionLifecycleService {
 
     private static Instant min(Instant a, Instant b) { return a.isBefore(b) ? a : b; }
     private enum Kind { SUCCESS, INVALID, REPLAY, CSRF }
-    private record Result(Kind kind, UUID identityId, long maxAgeSeconds) {
-        private static Result success(UUID id, long maxAge) { return new Result(Kind.SUCCESS, id, maxAge); }
-        private static Result invalid() { return new Result(Kind.INVALID, null, 0); }
-        private static Result replay() { return new Result(Kind.REPLAY, null, 0); }
-        private static Result csrf() { return new Result(Kind.CSRF, null, 0); }
+    private record Result(Kind kind, UUID identityId, long authnVersion, long maxAgeSeconds) {
+        private static Result success(UUID id, long epoch, long maxAge) { return new Result(Kind.SUCCESS, id, epoch, maxAge); }
+        private static Result invalid() { return new Result(Kind.INVALID, null, 0, 0); }
+        private static Result replay() { return new Result(Kind.REPLAY, null, 0, 0); }
+        private static Result csrf() { return new Result(Kind.CSRF, null, 0, 0); }
     }
 }

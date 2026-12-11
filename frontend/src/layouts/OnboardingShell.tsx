@@ -1,5 +1,5 @@
-import { Outlet } from "react-router-dom";
-import { useAuth } from "@/auth/AuthProvider";
+import { Link, Outlet } from "react-router-dom";
+import { canReadPlatformQueue, PLATFORM_QUEUE_ROUTE, useAuth } from "@/auth/AuthProvider";
 import { BrandMark } from "@/components/shared/BrandMark";
 import { Lozenge } from "@/components/shared/Lozenge";
 import { Separator } from "@/components/ui/separator";
@@ -23,6 +23,7 @@ export function OnboardingShell() {
         </div>
         <div className="flex items-center gap-2">
           <Lozenge>{hasTenant ? "No Workspace" : "No Organization"}</Lozenge>
+          {canReadPlatformQueue(accessContext) && <Link to={PLATFORM_QUEUE_ROUTE}>Platform Admin</Link>}
           <SignOutButton />
         </div>
       </header>

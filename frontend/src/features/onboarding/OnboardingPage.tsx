@@ -1,7 +1,8 @@
 import * as React from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { createIdempotencyKey } from "@/api/client/axiosInstance";
 import { ApiProblemError, describeError } from "@/api/client/problem";
 import { queryKeys } from "@/api/queryKeys";
 import {
@@ -9,6 +10,12 @@ import {
   listOwnInvitations,
   type TenantInvitation,
 } from "@/api/tenantAdminApi";
+import {
+  listOwnTenantProvisioningRequests,
+  submitTenantProvisioningRequest,
+  type TenantProvisioningRequestInput,
+  type TenantProvisioningRequestPage,
+} from "@/api/tenantProvisioningApi";
 import { resolveHomeRoute, useAuth } from "@/auth/AuthProvider";
 import { CopyableId } from "@/components/shared/CopyableId";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -17,6 +24,8 @@ import { Lozenge } from "@/components/shared/Lozenge";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
   TableBody,
@@ -26,6 +35,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatDateTime, formatStatusLabel, statusTone } from "@/lib/format";
+
+const provisioningRequestsKey = (identityId: string) => ["tenantProvisioningRequests", identityId] as const;
 
 /**
  * Post-login onboarding panel displaying account assignment status and pending organization invitations.
@@ -40,6 +51,12 @@ export function OnboardingPage() {
   const [acceptingId, setAcceptingId] = React.useState<string | null>(null);
 
   const hasTenant = Boolean(accessContext?.tenantId);
+  const requestsKey = provisioningRequestsKey(accessContext?.identityId ?? "");
+  const requests = useQuery({
+    queryKey: requestsKey,
+    queryFn: ({ signal }) => listOwnTenantProvisioningRequests(signal),
+    enabled: Boolean(accessContext),
+  });
 
   const invitationsQuery = useQuery({
     queryKey: queryKeys.ownInvitations,
@@ -88,6 +105,7 @@ export function OnboardingPage() {
       const [updated] = await Promise.all([
         refreshAccessContext(),
         !hasTenant ? invitationsQuery.refetch() : Promise.resolve(null),
+        queryClient.invalidateQueries({ queryKey: requestsKey }),
       ]);
       if (updated) {
         const nextRoute = resolveHomeRoute(updated);
@@ -101,6 +119,10 @@ export function OnboardingPage() {
   };
 
   const invitations: TenantInvitation[] = invitationsQuery.data ?? [];
+  const hasApprovedRequest = requests.data?.items.some(({ status }) => status === "APPROVED");
+  const organizationStatus = hasTenant
+    ? "Assigned — awaiting workspace role"
+    : hasApprovedRequest ? "Organization setup is pending" : "Waiting for invitation";
 
   return (
     <div className="space-y-4">
@@ -162,11 +184,15 @@ export function OnboardingPage() {
               Organization Status
             </div>
             <div className="text-[13px] font-medium text-[var(--text-primary)]">
-              {hasTenant ? "Assigned — awaiting workspace role" : "Waiting for invitation"}
+              {organizationStatus}
             </div>
           </div>
         </div>
       </Card>
+
+      <TenantProvisioningPanel key={accessContext.identityId} identityId={accessContext.identityId}
+        requests={requests}
+        canRequest={!hasTenant && !accessContext.platformAuthority?.roles.includes("PLATFORM_ADMIN")} />
 
       {!hasTenant ? (
         <Card className="p-6">
@@ -246,5 +272,111 @@ export function OnboardingPage() {
         </Card>
       ) : null}
     </div>
+  );
+}
+
+
+function TenantProvisioningPanel({ identityId, canRequest, requests }: {
+  identityId: string;
+  canRequest: boolean;
+  requests: UseQueryResult<TenantProvisioningRequestPage>;
+}) {
+  const queryClient = useQueryClient();
+  const queryKey = provisioningRequestsKey(identityId);
+  const [organizationName, setOrganizationName] = React.useState("");
+  const [purpose, setPurpose] = React.useState("");
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const attempt = React.useRef<{
+    input: TenantProvisioningRequestInput;
+    key: string;
+    previousLatestId?: string;
+  } | null>(null);
+  const latest = requests.data?.items[0];
+
+  const submission = useMutation({
+    mutationFn: (input: TenantProvisioningRequestInput) => {
+      const rejectedSinceAttempt = latest?.status === "REJECTED"
+        && latest.requestId !== attempt.current?.previousLatestId;
+      if (attempt.current?.input.organizationName !== input.organizationName
+          || attempt.current?.input.purpose !== input.purpose || rejectedSinceAttempt) {
+        attempt.current = { input, key: createIdempotencyKey(), previousLatestId: latest?.requestId };
+      }
+      return submitTenantProvisioningRequest(input, attempt.current.key);
+    },
+    onMutate: () => setSubmitError(null),
+    onSuccess: async () => {
+      attempt.current = null;
+      await queryClient.invalidateQueries({ queryKey });
+    },
+    onError: async (error) => {
+      if (error instanceof ApiProblemError && error.code === "TENANT_PROVISIONING_REQUEST_ALREADY_OPEN") {
+        setSubmitError("You already have an open tenant provisioning request.");
+        await queryClient.invalidateQueries({ queryKey });
+        return;
+      }
+      if (error instanceof ApiProblemError && error.code === "ACTIVE_TENANT_MEMBERSHIP_EXISTS") {
+        setSubmitError("You already belong to an organization.");
+        return;
+      }
+      setSubmitError(describeError(error));
+    },
+  });
+
+  const items = requests.data?.items ?? [];
+  const open = items.some(({ status }) => status === "PENDING" || status === "APPROVED");
+  const name = organizationName.trim();
+  const reason = purpose.trim();
+  const canSubmit = canRequest && !open && !submission.isPending
+    && name.length > 0 && name.length <= 255 && reason.length <= 500;
+
+  if (!canRequest && requests.isSuccess && items.length === 0) return null;
+
+  return (
+    <Card className="p-6">
+      <h2 className="text-sm font-semibold text-[var(--text-primary)]">Your organization requests</h2>
+      {submitError ? <Alert variant="danger" className="mt-3">{submitError}</Alert> : null}
+      {requests.isLoading ? (
+        <LoadingState label="Loading your requests..." />
+      ) : requests.isError ? (
+        <ErrorState message={describeError(requests.error)} onRetry={() => void requests.refetch()} />
+      ) : (
+        <>
+          {items.length > 0 ? (
+            <ul className="my-3 space-y-2">
+              {items.map((request) => (
+                <li key={request.requestId} className="flex flex-wrap items-center gap-2 text-[13px]">
+                  <span>{request.organizationName}</span>
+                  <Lozenge tone={statusTone(request.status)}>{formatStatusLabel(request.status)}</Lozenge>
+                  <span className="text-[var(--text-secondary)]">{formatDateTime(request.createdAt)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {open ? <Alert variant="info">{items.some(request => request.status === "APPROVED")
+            ? "Approved. Organization setup is pending."
+            : "You already have an open request."}</Alert> : null}
+          {canRequest && !open ? (
+            <form className="mt-3 max-w-xl space-y-3" onSubmit={(event) => {
+              event.preventDefault();
+              if (canSubmit) submission.mutate({ organizationName: name, purpose: reason || null });
+            }}>
+              <label className="block space-y-1 text-[13px]">
+                <span>Organization name</span>
+                <Input required maxLength={255} value={organizationName} disabled={submission.isPending}
+                  onChange={(event) => setOrganizationName(event.target.value)} />
+              </label>
+              <label className="block space-y-1 text-[13px]">
+                <span>Purpose (optional)</span>
+                <Textarea maxLength={500} value={purpose} disabled={submission.isPending}
+                  onChange={(event) => setPurpose(event.target.value)} />
+              </label>
+              <Button type="submit" variant="primary" size="sm" disabled={!canSubmit}>
+                {submission.isPending ? "Submitting..." : "Request an organization"}
+              </Button>
+            </form>
+          ) : null}
+        </>
+      )}
+    </Card>
   );
 }

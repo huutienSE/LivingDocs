@@ -4,7 +4,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { createIdempotencyKey } from "@/api/client/axiosInstance";
 import { describeError } from "@/api/client/problem";
+import { getSessionConnections, subscribeSessionConnections } from "@/api/client/sessionConnections";
 import { markGrantSelfRequested } from "@/api/client/selfRequestedGrants";
+import {
+  listAllWorkspaceRepositoryConnections,
+  type WorkspaceRepositoryConnectionItem,
+} from "@/api/githubIntegrationApi";
 import { invalidateGrantLists, isAuthzErrorRequiringRefresh, queryKeys } from "@/api/queryKeys";
 import { requestRepositoryGrant, type RepositoryGrant } from "@/api/repositoryGrantApi";
 import { listWorkspaceMembers, type WorkspaceSummary } from "@/api/workspaceAdminApi";
@@ -27,6 +32,7 @@ export interface RequestGrantDialogProps {
   workspaces?: WorkspaceSummary[];
   isTenantOwner: boolean;
   inferredWorkspaceMembershipId?: string | null;
+  initialRepositoryConnectionId?: string;
   onCreated?: (grant: RepositoryGrant) => void;
 }
 
@@ -43,12 +49,14 @@ export function RequestGrantDialog({
   workspaces = EMPTY_WORKSPACES,
   isTenantOwner,
   inferredWorkspaceMembershipId,
+  initialRepositoryConnectionId,
   onCreated,
 }: RequestGrantDialogProps) {
   const queryClient = useQueryClient();
-  const { refreshAccessContext } = useAuth();
+  const { accessContext, refreshAccessContext } = useAuth();
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [manualMemberMode, setManualMemberMode] = React.useState(false);
+  const [manualRepoMode, setManualRepoMode] = React.useState(false);
 
   const idempotencyRef = React.useRef<{ signature: string; key: string } | null>(null);
 
@@ -69,12 +77,41 @@ export function RequestGrantDialog({
   const watchedWorkspaceId = form.watch("workspaceId");
   const watchedProvenance = form.watch("provenance") ?? "";
   const activeWorkspaceId = fixedWorkspaceId ?? watchedWorkspaceId;
+  const hasWorkspaceView = Boolean(
+    accessContext?.workspaceGrants.some(
+      (g) => g.workspaceId === activeWorkspaceId && g.permissions.includes("WORKSPACE_VIEW"),
+    ),
+  );
 
   const membersQuery = useQuery({
     queryKey: queryKeys.workspaceMembers(tenantId, activeWorkspaceId),
     queryFn: () => listWorkspaceMembers(tenantId, activeWorkspaceId),
     enabled: open && isTenantOwner && Boolean(tenantId && activeWorkspaceId),
   });
+
+  const connectionsQuery = useQuery({
+    queryKey: queryKeys.workspaceRepositoryConnections(activeWorkspaceId),
+    queryFn: ({ signal }) => listAllWorkspaceRepositoryConnections(activeWorkspaceId, signal),
+    enabled: open && Boolean(activeWorkspaceId) && hasWorkspaceView,
+    retry: false,
+  });
+
+  const subscribeConnections = React.useCallback(
+    (onStoreChange: () => void) => subscribeSessionConnections(onStoreChange),
+    [],
+  );
+  const sessionConnections = React.useSyncExternalStore(
+    subscribeConnections,
+    () => getSessionConnections(activeWorkspaceId),
+    () => getSessionConnections(""),
+  );
+
+  const availableRepos = React.useMemo<WorkspaceRepositoryConnectionItem[]>(() => {
+    const serverItems = connectionsQuery.data ?? [];
+    const seen = new Set(serverItems.map((item) => item.repositoryConnectionId));
+    const extras = sessionConnections.filter((item) => !seen.has(item.repositoryConnectionId));
+    return [...serverItems, ...extras];
+  }, [connectionsQuery.data, sessionConnections]);
 
   React.useEffect(() => {
     if (!open) {
@@ -84,13 +121,22 @@ export function RequestGrantDialog({
     idempotencyRef.current = null;
     const initialWorkspace = fixedWorkspaceId ?? firstWorkspaceId;
     setManualMemberMode(!isTenantOwner);
+    setManualRepoMode(false);
     reset({
       workspaceId: initialWorkspace,
       workspaceMembershipId: !isTenantOwner ? (inferredWorkspaceMembershipId ?? "") : "",
-      repositoryConnectionId: "",
+      repositoryConnectionId: initialRepositoryConnectionId ?? "",
       provenance: "",
     });
-  }, [open, fixedWorkspaceId, firstWorkspaceId, isTenantOwner, inferredWorkspaceMembershipId, reset]);
+  }, [
+    open,
+    fixedWorkspaceId,
+    firstWorkspaceId,
+    isTenantOwner,
+    inferredWorkspaceMembershipId,
+    initialRepositoryConnectionId,
+    reset,
+  ]);
 
   React.useEffect(() => {
     if (!open || !isTenantOwner || manualMemberMode) {
@@ -106,6 +152,35 @@ export function RequestGrantDialog({
       setValue("workspaceMembershipId", members[0].workspaceMembershipId);
     }
   }, [open, isTenantOwner, manualMemberMode, membersQuery.data, getValues, setValue]);
+
+  React.useEffect(() => {
+    if (!open || manualRepoMode || availableRepos.length === 0) {
+      return;
+    }
+    const current = getValues("repositoryConnectionId");
+    if (current) {
+      if (availableRepos.some((repo) => repo.repositoryConnectionId === current)) {
+        return;
+      }
+      if (initialRepositoryConnectionId && current === initialRepositoryConnectionId) {
+        if (!connectionsQuery.isLoading) {
+          setManualRepoMode(true);
+        }
+        return;
+      }
+    }
+    const preferred =
+      availableRepos.find((repo) => repo.status === "ACTIVE") ?? availableRepos[0];
+    setValue("repositoryConnectionId", preferred.repositoryConnectionId);
+  }, [
+    open,
+    manualRepoMode,
+    availableRepos,
+    connectionsQuery.isLoading,
+    initialRepositoryConnectionId,
+    getValues,
+    setValue,
+  ]);
 
   const handleClose = () => {
     idempotencyRef.current = null;
@@ -257,14 +332,49 @@ export function RequestGrantDialog({
         )}
 
         <div>
-          <Label htmlFor="grant-repo-id">Repository Connection ID</Label>
-          <Input
-            id="grant-repo-id"
-            placeholder="Repository Connection UUID"
-            className="font-mono-meta"
-            hasError={Boolean(form.formState.errors.repositoryConnectionId)}
-            {...form.register("repositoryConnectionId")}
-          />
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <Label htmlFor="grant-repo-id" className="mb-0">
+              Repository Connection ID
+            </Label>
+            {availableRepos.length > 0 ? (
+              <button
+                type="button"
+                className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
+                onClick={() => {
+                  const nextManual = !manualRepoMode;
+                  setManualRepoMode(nextManual);
+                  const preferred =
+                    availableRepos.find((repo) => repo.status === "ACTIVE") ?? availableRepos[0];
+                  form.setValue(
+                    "repositoryConnectionId",
+                    nextManual ? "" : preferred.repositoryConnectionId,
+                  );
+                }}
+              >
+                {manualRepoMode ? "Choose from list" : "Enter connection ID manually"}
+              </button>
+            ) : null}
+          </div>
+
+          {!manualRepoMode && availableRepos.length > 0 ? (
+            <Select id="grant-repo-id" {...form.register("repositoryConnectionId")}>
+              {availableRepos.map((repo) => (
+                <option key={repo.repositoryConnectionId} value={repo.repositoryConnectionId}>
+                  {`${repo.repositoryFullName ?? shortId(repo.repositoryConnectionId)} (${shortId(repo.repositoryConnectionId)})${
+                    repo.status !== "ACTIVE" ? ` · ${repo.status}` : ""
+                  }`}
+                </option>
+              ))}
+            </Select>
+          ) : (
+            <Input
+              id="grant-repo-id"
+              placeholder="Repository Connection UUID"
+              className="font-mono-meta"
+              hasError={Boolean(form.formState.errors.repositoryConnectionId)}
+              {...form.register("repositoryConnectionId")}
+            />
+          )}
           {form.formState.errors.repositoryConnectionId ? (
             <p className="mt-1 text-xs text-[var(--danger-text)]">
               {form.formState.errors.repositoryConnectionId.message}

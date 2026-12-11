@@ -1,0 +1,609 @@
+{
+  "info": {
+    "_postman_id": "16016100-0000-4000-8000-000000000161",
+    "name": "LIV-160/161 API-057/058 · Real GitHub acceptance",
+    "description": "Run python scripts/run_liv160_161_postman.py --newman. Uses real S01/S02/Gateway, disposable PostgreSQL/Redis and read-only GitHub App access to a configured test repository. No GitHub repository writes.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Login lead",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{leadEmail}}\",\"password\":\"{{leadPassword}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+              "pm.environment.set('leadToken', pm.response.json().data.accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login consumer",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{consumerEmail}}\",\"password\":\"{{consumerPassword}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+              "pm.environment.set('consumerToken', pm.response.json().data.accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login crossTenant",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{crossTenantEmail}}\",\"password\":\"{{crossTenantPassword}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+              "pm.environment.set('crossTenantToken', pm.response.json().data.accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Initial read: empty and default separate",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{leadToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/repositories/{{repoAlphaId}}/tracked-branches"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+              "const d=pm.response.json().data; pm.expect(d.trackedBranches).to.deep.equal([]); pm.expect(d.defaultBranch).to.be.a('string'); pm.expect(d.configRevision).to.match(/^v1:[1-9]\\d*:[1-9]\\d*$/); pm.environment.set('rev0',d.configRevision);",
+              "pm.expect(JSON.stringify(d)).not.to.match(/credentialRef|privateKey|accessToken/);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Configure exact real GitHub branch",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{leadToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/repositories/{{repoAlphaId}}/tracked-branches",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"expectedConfigRevision\":\"{{rev0}}\",\"trackedBranches\":[\"{{trackedRef}}\"]}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+              "const d=pm.response.json().data; pm.expect(d.trackedBranches).to.deep.equal([pm.environment.get('trackedRef')]); pm.expect(d.configRevision).not.to.eql(pm.environment.get('rev0')); pm.environment.set('rev1',d.configRevision);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read back persisted branch",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{leadToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/repositories/{{repoAlphaId}}/tracked-branches"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+              "const d=pm.response.json().data; pm.expect(d.trackedBranches).to.deep.equal([pm.environment.get('trackedRef')]); pm.expect(d.configRevision).to.eql(pm.environment.get('rev1'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Identical set with stale revision is no-op",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{leadToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/repositories/{{repoAlphaId}}/tracked-branches",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"expectedConfigRevision\":\"{{rev0}}\",\"trackedBranches\":[\"{{trackedRef}}\"]}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+              "pm.expect(pm.response.json().data.configRevision).to.eql(pm.environment.get('rev1'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Missing GitHub branch rejected",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{leadToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/repositories/{{repoAlphaId}}/tracked-branches",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"expectedConfigRevision\":\"{{rev1}}\",\"trackedBranches\":[\"{{missingRef}}\"]}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+              "pm.expect(pm.response.json().code).to.eql('BRANCH_NOT_FOUND');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Stale changed set rejected",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{leadToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/repositories/{{repoAlphaId}}/tracked-branches",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"expectedConfigRevision\":\"{{rev0}}\",\"trackedBranches\":[]}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+              "pm.expect(pm.response.json().code).to.eql('CONFIG_CHANGED');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Duplicate refs rejected",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{leadToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/repositories/{{repoAlphaId}}/tracked-branches",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"expectedConfigRevision\":\"{{rev1}}\",\"trackedBranches\":[\"{{trackedRef}}\",\"{{trackedRef}}\"]}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+              "pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Developer cannot configure",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{consumerToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/repositories/{{repoAlphaId}}/tracked-branches",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"expectedConfigRevision\":\"{{rev1}}\",\"trackedBranches\":[]}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+              "pm.expect(pm.response.json().code).to.eql('FORBIDDEN_SCOPE');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cross tenant cannot read",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{crossTenantToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/repositories/{{repoAlphaId}}/tracked-branches"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+              "pm.expect(pm.response.json().code).to.eql('REPOSITORY_NOT_FOUND');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Developer cannot read",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{consumerToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/repositories/{{repoAlphaId}}/tracked-branches"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+              "pm.expect(pm.response.json().code).to.eql('FORBIDDEN_SCOPE');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Inactive repository is hidden",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{leadToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/repositories/{{repoGammaId}}/tracked-branches"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+              "pm.expect(pm.response.json().code).to.eql('REPOSITORY_NOT_FOUND');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reset to empty",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{leadToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/repositories/{{repoAlphaId}}/tracked-branches",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"expectedConfigRevision\":\"{{rev1}}\",\"trackedBranches\":[]}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+              "const d=pm.response.json().data; pm.expect(d.trackedBranches).to.deep.equal([]); pm.expect(d.configRevision).not.to.eql(pm.environment.get('rev1')); pm.environment.set('rev2',d.configRevision);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Final read matches reset",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{leadToken}}"
+          }
+        ],
+        "url": "{{gatewayUrl}}/api/v1/repositories/{{repoAlphaId}}/tracked-branches"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('No cache', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+              "const d=pm.response.json().data; pm.expect(d.trackedBranches).to.deep.equal([]); pm.expect(d.configRevision).to.eql(pm.environment.get('rev2'));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as authApi from "@/api/authApi";
 import type { AccessContext } from "@/api/authApi";
 import { ApiProblemError } from "@/api/client/problem";
+import * as githubIntegrationApi from "@/api/githubIntegrationApi";
 import * as repositoryGrantApi from "@/api/repositoryGrantApi";
 import * as workspaceAdminApi from "@/api/workspaceAdminApi";
 import { AppProviders } from "@/app/App";
@@ -222,6 +223,10 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
   });
 
   it("uses Access Context for the technical lead's first request and supports revocation", async () => {
+    vi.spyOn(githubIntegrationApi, "getGitHubAuthorization").mockRejectedValue(
+      new ApiProblemError({ status: 503, code: "GITHUB_AUTHORIZATION_CONFIG_UNAVAILABLE" }),
+    );
+    vi.spyOn(githubIntegrationApi, "listAllWorkspaceRepositoryConnections").mockResolvedValue([]);
     vi.spyOn(repositoryGrantApi, "listRepositoryGrants").mockResolvedValueOnce([]).mockResolvedValue([
       {
         grantId: "gr-1",
@@ -324,5 +329,88 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
     await user.click(screen.getByRole("button", { name: "Confirm Revoke" }));
     expect(await screen.findByText("Repository access grant revoked.")).toBeInTheDocument();
     expect(revokeSpy).toHaveBeenCalledWith(TENANT_ID, WS_ID, "gr-1");
+  });
+
+  it("populates repository selector from API-048 in RequestGrantDialog and toggles manual ID entry", async () => {
+    vi.spyOn(githubIntegrationApi, "getGitHubAuthorization").mockRejectedValue(
+      new ApiProblemError({ status: 503, code: "GITHUB_AUTHORIZATION_CONFIG_UNAVAILABLE" }),
+    );
+    vi.spyOn(githubIntegrationApi, "listAllWorkspaceRepositoryConnections").mockResolvedValue([
+      {
+        repositoryConnectionId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        repositoryFullName: "acme/docs-repo",
+        defaultBranch: "main",
+        status: "ACTIVE",
+      },
+    ]);
+    vi.spyOn(repositoryGrantApi, "listRepositoryGrants").mockResolvedValue([]);
+    const reqSpy = vi.spyOn(repositoryGrantApi, "requestRepositoryGrant").mockResolvedValue({
+      grantId: "gr-select",
+      tenantId: TENANT_ID,
+      workspaceId: WS_ID,
+      workspaceMembershipId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      repositoryConnectionId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      status: "ACTIVE",
+      verificationStatus: "PENDING",
+      verificationSource: null,
+      effectiveReason: "GRANT_NOT_VERIFIED",
+      effective: false,
+      verifiedBindingRevision: null,
+      verifiedAt: null,
+      endedAt: null,
+    });
+
+    const user = await signInWithContext({
+      identityId: LEAD_ID,
+      tenantId: TENANT_ID,
+      authzRevision: 2,
+      evaluatedAt: "2026-12-05T03:00:00Z",
+      tenantRoles: [],
+      tenantPermissions: [],
+      workspaceGrants: [
+        {
+          workspaceId: WS_ID,
+          workspaceName: "Platform",
+          workspaceMembershipId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          roles: ["TECHNICAL_LEAD"],
+          permissions: ["WORKSPACE_VIEW", "DOCUMENT_READ", "REPOSITORY_CONNECT"],
+          repositoryIds: [],
+          repositoryGrantStatuses: [],
+        },
+      ],
+    });
+
+    await screen.findByRole("heading", { name: "Workspace Overview" });
+    await user.click(screen.getByRole("link", { name: "Repositories" }));
+    await screen.findByRole("heading", { name: "Repositories" });
+
+    const requestButtons = screen.getAllByRole("button", { name: "Request Access" });
+    await user.click(requestButtons[0]);
+
+    const repoSelect = await screen.findByLabelText("Repository Connection ID");
+    expect(repoSelect.tagName).toBe("SELECT");
+    expect(repoSelect).toHaveValue("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
+    expect(screen.getByRole("option", { name: "acme/docs-repo (cccccccc)" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Enter connection ID manually" }));
+    const repoInput = screen.getByLabelText("Repository Connection ID");
+    expect(repoInput.tagName).toBe("INPUT");
+    await user.type(repoInput, "dddddddd-dddd-4ddd-8ddd-dddddddddddd");
+    await user.type(
+      screen.getByLabelText("Reason for Access"),
+      "Requesting manual repository access fallback verification.",
+    );
+    await user.click(screen.getByRole("button", { name: "Submit Request" }));
+
+    expect(reqSpy).toHaveBeenCalledWith(
+      TENANT_ID,
+      WS_ID,
+      {
+        workspaceMembershipId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        repositoryConnectionId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        provenance: "Requesting manual repository access fallback verification.",
+      },
+      expect.any(String),
+    );
   });
 });

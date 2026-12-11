@@ -1,0 +1,878 @@
+{
+  "info": {
+    "name": "LIV-190 · Tenant provisioning request acceptance",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 Own requests require authentication",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/tenant-provisioning-requests/me",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "tenant-provisioning-requests",
+            "me"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 401', () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Submit requires authentication",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Idempotency-Key",
+            "value": "{{requestKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/tenant-provisioning-requests",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "tenant-provisioning-requests"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"organizationName\": \"Test\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 401', () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Register test Identity A",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/auth/register",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "register"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{emailA}}\", \"password\": \"{{passwordA}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "pm.test('Identity persisted', () => pm.expect(pm.response.json().code).to.eql('IDENTITY_REGISTERED'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login test Identity A",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/auth/login",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{emailA}}\", \"password\": \"{{passwordA}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('S01 issued an access token', () => pm.expect(pm.response.json().data.accessToken).to.be.a('string').and.not.empty);",
+              "if (pm.response.code === 200) pm.collectionVariables.set('tokenA', pm.response.json().data.accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Register test Identity B",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/auth/register",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "register"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{emailB}}\", \"password\": \"{{passwordB}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "pm.test('Identity persisted', () => pm.expect(pm.response.json().code).to.eql('IDENTITY_REGISTERED'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login test Identity B",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/auth/login",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{emailB}}\", \"password\": \"{{passwordB}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('S01 issued an access token', () => pm.expect(pm.response.json().data.accessToken).to.be.a('string').and.not.empty);",
+              "if (pm.response.code === 200) pm.collectionVariables.set('tokenB', pm.response.json().data.accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 New Identity has no requests",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/tenant-provisioning-requests/me",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "tenant-provisioning-requests",
+            "me"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('An empty own page', () => { const d = pm.response.json().data; pm.expect(d.items).to.eql([]); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Submit normalized request",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{requestKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/tenant-provisioning-requests",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "tenant-provisioning-requests"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"organizationName\": \" LivingDocs Flow 1 Acceptance \", \"purpose\": \" Documentation \"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "pm.test('Own request is PENDING with safe fields', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.code).to.eql('TENANT_PROVISIONING_REQUEST_CREATED');",
+              "    pm.expect(Object.keys(body).sort()).to.eql(['code', 'data', 'message']);",
+              "    const d = body.data;",
+              "    pm.expect(Object.keys(d).sort()).to.eql(['createdAt', 'organizationName', 'purpose', 'requestId', 'status']);",
+              "    pm.expect(d.organizationName).to.eql('LivingDocs Flow 1 Acceptance');",
+              "    pm.expect(d.purpose).to.eql('Documentation');",
+              "    pm.expect(d.status).to.eql('PENDING');",
+              "    pm.expect(d.requestId).to.match(/^[0-9a-f-]{36}$/);",
+              "    pm.expect(d.createdAt).to.match(/Z$/);",
+              "    pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+              "});",
+              "if (pm.response.code === 201) pm.collectionVariables.set('requestId', pm.response.json().data.requestId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Replay with same normalized payload",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{requestKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/tenant-provisioning-requests",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "tenant-provisioning-requests"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"purpose\": \"Documentation\", \"organizationName\": \"LivingDocs Flow 1 Acceptance\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Same request ID', () => pm.expect(pm.response.json().data.requestId).to.eql(pm.collectionVariables.get('requestId')));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 Same key with different data conflicts",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{requestKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/tenant-provisioning-requests",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "tenant-provisioning-requests"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"organizationName\": \"Other organization\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "pm.test('RFC 9457 problem and correlation ID', () => {",
+              "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.code).to.eql('IDEMPOTENCY_CONFLICT');",
+              "    pm.expect(body.status).to.eql(409);",
+              "    for (const field of ['type', 'title', 'detail', 'instance', 'correlationId']) {",
+              "        pm.expect(body[field]).to.be.a('string').and.not.empty;",
+              "    }",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 Different key with an open request conflicts",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{secondKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/tenant-provisioning-requests",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "tenant-provisioning-requests"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"organizationName\": \"Other organization\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "pm.test('RFC 9457 problem and correlation ID', () => {",
+              "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.code).to.eql('TENANT_PROVISIONING_REQUEST_ALREADY_OPEN');",
+              "    pm.expect(body.status).to.eql(409);",
+              "    for (const field of ['type', 'title', 'detail', 'instance', 'correlationId']) {",
+              "        pm.expect(body[field]).to.be.a('string').and.not.empty;",
+              "    }",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 A sees exactly its own request",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/tenant-provisioning-requests/me?page=0&size=1",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "tenant-provisioning-requests",
+            "me"
+          ],
+          "query": [
+            {
+              "key": "page",
+              "value": "0"
+            },
+            {
+              "key": "size",
+              "value": "1"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('One own request and correct pagination', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.code).to.eql('TENANT_PROVISIONING_REQUESTS_LOADED');",
+              "    const d = body.data;",
+              "    pm.expect(d.items).to.have.lengthOf(1);",
+              "    pm.expect(d.items[0].requestId).to.eql(pm.collectionVariables.get('requestId'));",
+              "    pm.expect(d.page).to.eql(0); pm.expect(d.size).to.eql(1); pm.expect(d.totalElements).to.eql(1);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 B cannot see the request belonging to A",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenB}}"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/tenant-provisioning-requests/me",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "tenant-provisioning-requests",
+            "me"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('An empty own page', () => { const d = pm.response.json().data; pm.expect(d.items).to.eql([]); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 B may reuse the same key within its own scope",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenB}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{requestKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/tenant-provisioning-requests",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "tenant-provisioning-requests"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"organizationName\": \"Independent requester\", \"purpose\": \"   \"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "pm.test('B has a distinct request with null purpose', () => {",
+              "    const d = pm.response.json().data;",
+              "    pm.expect(d.requestId).not.to.eql(pm.collectionVariables.get('requestId'));",
+              "    pm.expect(d.purpose).to.eql(null);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15 A sees an empty page beyond its results",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/tenant-provisioning-requests/me?page=1&size=1",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "tenant-provisioning-requests",
+            "me"
+          ],
+          "query": [
+            {
+              "key": "page",
+              "value": "1"
+            },
+            {
+              "key": "size",
+              "value": "1"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('An empty own page', () => { const d = pm.response.json().data; pm.expect(d.items).to.eql([]); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16 Reject client-supplied status",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{secondKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/tenant-provisioning-requests",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "tenant-provisioning-requests"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"organizationName\": \"Test\", \"status\": \"APPROVED\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+              "pm.test('RFC 9457 problem and correlation ID', () => {",
+              "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.code).to.eql('INVALID_REQUEST');",
+              "    pm.expect(body.status).to.eql(400);",
+              "    for (const field of ['type', 'title', 'detail', 'instance', 'correlationId']) {",
+              "        pm.expect(body[field]).to.be.a('string').and.not.empty;",
+              "    }",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17 Reject page size above the limit",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/tenant-provisioning-requests/me?size=101",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "tenant-provisioning-requests",
+            "me"
+          ],
+          "query": [
+            {
+              "key": "size",
+              "value": "101"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+              "pm.test('RFC 9457 problem and correlation ID', () => {",
+              "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.code).to.eql('INVALID_REQUEST');",
+              "    pm.expect(body.status).to.eql(400);",
+              "    for (const field of ['type', 'title', 'detail', 'instance', 'correlationId']) {",
+              "        pm.expect(body[field]).to.be.a('string').and.not.empty;",
+              "    }",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18 Submitting a request does not provision a Tenant",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          }
+        ],
+        "url": {
+          "raw": "{{gatewayUrl}}/api/v1/users/me/access-context",
+          "host": [
+            "{{gatewayUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "users",
+            "me",
+            "access-context"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('No Tenant was provisioned', () => pm.expect(pm.response.json().data.tenantId).to.eql(null));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
