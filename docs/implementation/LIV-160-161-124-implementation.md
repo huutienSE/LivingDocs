@@ -18,8 +18,10 @@ Sáu business slice gốc: `26ebdad` (read), `f7f0504` (configure), `0fcfe03` (p
 
 - D15 focused: **18/18 PASS**, gồm size boundary, headers lỗi, body chậm và một deadline chung.
 - Hai `GitHubLiveIntegrationTests`: **2/2 PASS, 0 skip**, dùng GitHub App và PostgreSQL thật. Kiểm tra HEAD/SHA và cách ly workspace; đây không phải webhook HTTP E2E.
-- GitHub CI trên PR #71 ở SHA `919159e` phát hiện một lỗi: `WebhookIngressLimitsTests` bị từ chối slot sau request đã hoàn thành. Test hồi quy đỏ trước sửa; sau sửa, nhóm focused **10/10 PASS**. CI trên hai commit mới chưa chạy.
+- GitHub CI trên PR #71 ở SHA `fc12a8c` đạt **9/9 check**. Nhánh local hiện đã nhận thêm `develop` và thay đổi bộ test trong tài liệu này; CI cần chạy lại trên SHA được push kế tiếp.
 - Full `mvn verify` sau sửa với live test bật trên database mới: **463/463 PASS, 0 lỗi, 0 skip**; JAR đóng gói thành công. Báo cáo: `backend/repository-integration-service/target/live-demo-3e36668b4433/surefire-reports/`.
+- API-057/058 qua **S01 + S02 + Gateway mới nhất, PostgreSQL/Redis riêng, GitHub App thật**: Newman **16/16 request, 32/32 assertion PASS, 0 skip**. Technical Lead cấu hình ref thật, đọc lại; kiểm no-op, CAS cũ, ref không tồn tại, duplicate, Developer, tenant khác, connection inactive. Runner xác minh đúng **2 audit** cho hai thay đổi và đọc lại cấu hình sau restart S02. Báo cáo local: `backend/repository-integration-service/target/liv160-161-postman/summary.json`.
+- S01 trên nhánh hiện tại: `TrackedBranchAuthorizationMigrationTest` + `AuthorizationEvaluationIntegrationTest` **11/11 PASS**, 0 skip.
 - Database thử được tạo riêng rồi xóa sau lượt chạy. Container proxy tạm đã dừng; Docker volume nguồn và `.env` được giữ nguyên.
 
 ### Chạy lại trên Windows hoặc macOS
@@ -33,9 +35,20 @@ Cần Docker Desktop, Java 21, Python 3 và `backend/repository-integration-serv
 
 Nếu container PostgreSQL không tên `livingdocs-postgres-1`, thêm `--source-container TEN_CONTAINER`. Kết quả đạt khi thấy `LIVE PASS: 2 tests` và `FULL VERIFY PASS` với 0 lỗi/skip. Runner dùng database thử riêng và không sửa database nguồn.
 
+### Chạy API-057/058 qua Gateway và GitHub thật
+
+Chuẩn bị thêm Node.js/npx; build JAR **S01, S02, Gateway từ cùng nhánh hiện tại** bằng JDK 21. Trong thư mục từng module, chạy `mvnw -DskipTests package` cho S01 và Gateway; riêng S02 dùng `-Dlivingdocs.build.directory=target/liv160-acceptance` để runner chọn đúng JAR. Trên Windows PowerShell đặt JDK 21 trong `JAVA_HOME` và thêm `--%` sau `mvnw.cmd` khi truyền tham số `-Dlivingdocs.build.directory=...`. File `.env` S02 cần các biến `LIV122_TEST_*` và GitHub App/key như lượt test C2 ở trên. Runner chỉ đọc metadata từ database nguồn và chỉ đọc GitHub; cấu hình API-058 được ghi vào database thử tự hủy.
+
+| Hệ điều hành | Lệnh tại gốc repo sau khi build JAR |
+|---|---|
+| Windows PowerShell | `python scripts/run_liv160_161_postman.py --newman` |
+| macOS Terminal | `python3 scripts/run_liv160_161_postman.py --newman` |
+
+Thêm `--source-container TEN_CONTAINER` nếu tên PostgreSQL nguồn khác. Kết quả đạt khi `exitCode: 0`, `requestsFailed: 0`, `assertionsFailed: 0`, `assertionsSkipped: 0`. Không import `PRIVATE.postman_environment.json` lên Git.
+
 ## Nghiệm thu Jira
 
-- LIV-160/161 còn cần bằng chứng Technical Lead gọi API-057/058 trên stack thật, cập nhật GitHub test repo rồi đọc lại cấu hình qua API-057, cùng Postman/Newman theo DoD. Hai live test ở trên kiểm Source Resolve/Validation, không thay thế các bước này.
+- LIV-160/161: bằng chứng API Gateway/Newman và GitHub App thật đã có; các ca âm, audit và restart đã qua. Cần CI trên SHA mới sau khi push để chốt PR.
 - LIV-124 còn cần webhook thật được chấp nhận, dedupe, transactional outbox/publisher và bản ghi có thể retry khi broker lỗi. Foundation trong PR này chưa đáp ứng toàn bộ acceptance criteria của ticket.
 
 ## Giới hạn và việc tiếp theo
