@@ -113,31 +113,26 @@ class OutboxKafkaRelayIntegrationTests {
         new TransactionTemplate(txManager).executeWithoutResult(tx -> {
             em.createNativeQuery("SELECT set_config('app.tenant_id', :tenant, true)")
                     .setParameter("tenant", tenant.toString()).getSingleResult();
-            var gh = new GithubConnectionEntity();
-            gh.setGithubConnectionId(githubId);
-            gh.setTenantId(tenant);
-            gh.setExternalInstallationRef(installRef);
-            gh.setCredentialRef("fixture-pem");
-            gh.setStatus("CONNECTED");
-            em.persist(gh);
+            em.createNativeQuery("""
+                    INSERT INTO repository.github_connections
+                        (github_connection_id, tenant_id, external_installation_ref, credential_ref, status)
+                    VALUES (:gh, :tenant, :install, 'fixture-pem', 'CONNECTED')
+                    """).setParameter("gh", githubId).setParameter("tenant", tenant)
+                    .setParameter("install", installRef).executeUpdate();
 
-            var repo = new RepositoryConnectionEntity();
-            repo.setRepositoryConnectionId(repoId);
-            repo.setTenantId(tenant);
-            repo.setWorkspaceId(workspace);
-            repo.setGithubConnectionId(githubId);
-            repo.setExternalRepoId(externalRepoId);
-            repo.setDefaultBranch("refs/heads/main");
-            repo.setStatus("ACTIVE");
-            em.persist(repo);
+            em.createNativeQuery("""
+                    INSERT INTO repository.repository_connections
+                        (repository_connection_id, tenant_id, workspace_id, github_connection_id, external_repo_id, default_branch, status)
+                    VALUES (:repo, :tenant, :ws, :gh, :extRepo, 'refs/heads/main', 'ACTIVE')
+                    """).setParameter("repo", repoId).setParameter("tenant", tenant).setParameter("ws", workspace)
+                    .setParameter("gh", githubId).setParameter("extRepo", externalRepoId).executeUpdate();
 
-            var branch = new TrackedBranchEntity();
-            branch.setTrackedBranchId(UUID.randomUUID());
-            branch.setTenantId(tenant);
-            branch.setRepositoryConnectionId(repoId);
-            branch.setRefName("refs/heads/main");
-            branch.setActive(true);
-            em.persist(branch);
+            em.createNativeQuery("""
+                    INSERT INTO repository.tracked_branches
+                        (tracked_branch_id, tenant_id, repository_connection_id, ref_name, active)
+                    VALUES (:tb, :tenant, :repo, 'refs/heads/main', true)
+                    """).setParameter("tb", UUID.randomUUID()).setParameter("tenant", tenant)
+                    .setParameter("repo", repoId).executeUpdate();
 
             em.createNativeQuery("""
                     INSERT INTO repository.trigger_policy_revisions (tenant_id, scope_type, scope_ref, revision, rules)
