@@ -43,7 +43,7 @@ Fresh clone LIV-138 PR 1: xem [runbook S01](../../docs/implementation/authorizat
 | `platform` | `kafka`, `redis`, `ai-service` | Nền tảng Kafka KRaft, Redis, S05 FastAPI |
 | `observability` | `kafka-ui` | Kafbat UI đọc Kafka local tại `http://127.0.0.1:8091`; chỉ bật khi thực hành LIV-185 |
 | `ai` | `ollama` | Runtime BGE-M3/Qwen cho Flow 2; không bật mặc định |
-| `services` | `identity-organization-service` (S01), `repository-integration-service` (S02), `source-intelligence-service` (S03), `document-governance-service` (S04) | Domain backend; S01/S02/S04 cần roles/Flyway |
+| `services` | `identity-organization-service` (S01), `repository-integration-service` (S02), `source-intelligence-service` (S03), `document-governance-service` (S04) | Domain backend; S01/S02/S03/S04 cần roles/Flyway |
 | `gateway` | `api-gateway` | Gateway ingress; yêu cầu cấu hình S01 JWT issuer/audience thật |
 | `operator` | `s01-provisioner` | CLI một lần, không có HTTP port; yêu cầu manifest và DB role riêng |
 
@@ -138,7 +138,7 @@ docker compose --profile services logs --tail=100
 | S03 | `127.0.0.1:8083` → `8083` |
 | S04 | `127.0.0.1:8084` → `8084` |
 
-S01 trong Compose cần Redis và thư mục ngoài Git chứa JWT private/public PEM cùng login rate pepper, mount chỉ đọc tại `/run/secrets`. Không dùng `localhost` giữa các container: Gateway gọi S03 bằng `http://source-intelligence-service:8083`, không phải loopback host.
+S01 trong Compose cần Redis và thư mục ngoài Git chứa JWT private/public PEM cùng login rate pepper, mount chỉ đọc tại `/run/secrets`. S03 trong Compose sử dụng schema `intelligence` (`FLOW2_S03_DB_PASSWORD`, `FLOW2_S03_FLYWAY_PASSWORD`) và thư mục secret riêng `S03_WORKLOAD_SECRETS_DIR` (chứa `s03.secret`, mount chỉ đọc tại `/run/secrets/s03:ro`, tách biệt khỏi private key của S01). Không dùng `localhost` giữa các container: Gateway gọi S03 bằng `http://source-intelligence-service:8083`, không phải loopback host.
 
 ### 2.5 Chạy API Gateway (chỉ khi có JWT S01 thật)
 

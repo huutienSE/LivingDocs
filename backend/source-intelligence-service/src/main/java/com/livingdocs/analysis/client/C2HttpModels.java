@@ -2,6 +2,7 @@ package com.livingdocs.analysis.client;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
@@ -70,5 +71,60 @@ public final class C2HttpModels {
     public static class MappingPage {
         private String status; private UUID repositoryConnectionId; private Integer page; private Integer size; private Boolean hasMore;
         private Long evaluatedVersionCount; private Long incompleteVersionCount; private String mappingFingerprint; private List<MappingMatch> matches;
+    }
+    @Getter @AllArgsConstructor
+    public static class ValidateRequest {
+        private final UUID repositoryConnectionId;
+        private final String targetKind;
+        private final String targetRef;
+        private final String boundHeadSha;
+        private final String configRevision;
+    }
+    @Getter @Setter @NoArgsConstructor @JsonIgnoreProperties(ignoreUnknown=true)
+    public static class ValidationReceiptDto {
+        private String validationStatus;
+        private String reason;
+        private UUID validationId;
+        private UUID tenantId;
+        private UUID workspaceId;
+        private UUID repositoryConnectionId;
+        private String targetKind;
+        private String targetRef;
+        private String validatedHeadSha;
+        private String configRevision;
+        private String sourceRevision;
+        private Instant checkedAt;
+        private Instant expiresAt;
+    }
+    @Getter @AllArgsConstructor
+    public static class AuthzTokenRequest {
+        private final String audience;
+        private final String operation;
+        private final String method;
+        private final String path;
+        private final UUID tenantId;
+        private final UUID workspaceId;
+        private final UUID repositoryConnectionId;
+        private final String action;
+        private final String actorTokenSha256;
+    }
+    @Getter @AllArgsConstructor
+    public static class AuthzEvaluateRequest {
+        private final String action;
+        private final UUID tenantId;
+        private final UUID workspaceId;
+        private final UUID repositoryConnectionId;
+    }
+    @Getter @Setter @NoArgsConstructor @JsonIgnoreProperties(ignoreUnknown=true)
+    public static class AuthzEvaluateResponse {
+        private UUID decisionId;
+        private String decision;
+        private String reasonCode;
+        private String action;
+        private UUID tenantId;
+        private UUID workspaceId;
+        private UUID repositoryConnectionId;
+        private Long authzRevision;
+        private Instant evaluatedAt;
     }
 }
