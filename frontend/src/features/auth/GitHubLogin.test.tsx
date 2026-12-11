@@ -36,6 +36,7 @@ function show(path: string, strict = false) {
 describe("LIV-140 GitHub login", () => {
   beforeEach(() => {
     vi.stubEnv("VITE_GITHUB_LOGIN_ENABLED", "true");
+    vi.stubEnv("VITE_GOOGLE_LOGIN_ENABLED", "false");
     clearSession();
     document.cookie = "ld_csrf=; Max-Age=0; Path=/";
     document.cookie = "ld_oauth_csrf=; Max-Age=0; Path=/";
@@ -70,7 +71,7 @@ describe("LIV-140 GitHub login", () => {
   it.each([
     ["OAUTH_CONSENT_DENIED", "Bạn đã hủy cấp quyền"],
     ["OAUTH_ACCOUNT_CONFLICT", "Email này đã có tài khoản"],
-    ["OAUTH_EMAIL_UNVERIFIED", "email chính đã được xác minh"],
+    ["OAUTH_EMAIL_UNVERIFIED", "email đã được xác minh"],
     ["OAUTH_PROVIDER_UNAVAILABLE", "Chưa thể xác minh"],
     ["OAUTH_REQUEST_INVALID", "Liên kết có thể đã hết hạn"],
   ])("shows safe failure %s without retrying the one-time POST", async (code, message) => {
@@ -100,7 +101,7 @@ describe("LIV-140 GitHub login", () => {
     const view = show("/login");
     expect(screen.queryByRole("button", { name: "Đăng nhập bằng GitHub" })).not.toBeInTheDocument();
     view.unmount(); show("/auth/oauth/complete");
-    expect(screen.getByText("Đăng nhập GitHub chưa được bật.")).toBeInTheDocument();
+    expect(screen.getByText("Đăng nhập qua nhà cung cấp chưa được bật.")).toBeInTheDocument();
     expect(completion).not.toHaveBeenCalled();
   });
 
