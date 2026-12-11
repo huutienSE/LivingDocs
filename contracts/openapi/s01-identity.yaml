@@ -538,61 +538,96 @@ paths:
       security: []
   /api/v1/users/me:
     get:
-      tags:
-        - S01 Public
+      tags: [S01 Public]
       operationId: api007_get
-      summary: '[CANDIDATE] Hồ sơ người dùng'
-      description: 'LD-API-001 API-007. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Hồ sơ người dùng
+      description: LIV-204 API-007. Returns the verified identity's profile without creating a profile row on first read.
       x-api-id: API-007
-      x-contract-state: CANDIDATE
+      x-contract-state: IMPLEMENTED
       x-gateway-exposure: public
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Current identity profile; Cache-Control no-store.
+          headers: {Cache-Control: {schema: {type: string, enum: [no-store]}}}
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/UserProfileView'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
+              schema: {$ref: '#/components/schemas/UserProfileApiResponse'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '500': {$ref: '#/components/responses/Problem'}
+      security: [{bearerAuth: []}]
     patch:
-      tags:
-        - S01 Public
+      tags: [S01 Public]
       operationId: api008_patch
-      summary: '[CANDIDATE] Sửa hồ sơ'
-      description: 'LD-API-001 API-008. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Sửa hồ sơ người dùng
+      description: LIV-204 API-008. Updates only displayName after trimming; identity, email, status and roles are immutable here.
       x-api-id: API-008
-      x-contract-state: CANDIDATE
+      x-contract-state: IMPLEMENTED
       x-gateway-exposure: public
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Updated identity profile; Cache-Control no-store.
+          headers: {Cache-Control: {schema: {type: string, enum: [no-store]}}}
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/UserProfileView'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
+              schema: {$ref: '#/components/schemas/UserProfileApiResponse'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '500': {$ref: '#/components/responses/Problem'}
+      security: [{bearerAuth: []}]
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/UserProfilePatch'
+            schema: {$ref: '#/components/schemas/UserProfilePatch'}
+  /api/v1/users/me/notification-preferences:
+    get:
+      tags: [S01 Public]
+      operationId: api009_get
+      summary: Notification preferences của tôi
+      description: LIV-204 API-009. Returns canonical defaults without creating a row on first read.
+      x-api-id: API-009
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Current notification preferences; Cache-Control no-store.
+          headers: {Cache-Control: {schema: {type: string, enum: [no-store]}}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationPreferencesApiResponse'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '500': {$ref: '#/components/responses/Problem'}
+    patch:
+      tags: [S01 Public]
+      operationId: api010_patch
+      summary: Cập nhật notification preferences
+      description: LIV-204 API-010. Applies a non-empty partial update; omitted values remain unchanged and null values are invalid.
+      x-api-id: API-010
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NotificationPreferencesPatch'}
+      responses:
+        '200':
+          description: Updated notification preferences; Cache-Control no-store.
+          headers: {Cache-Control: {schema: {type: string, enum: [no-store]}}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationPreferencesApiResponse'}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+        '500': {$ref: '#/components/responses/Problem'}
   /api/v1/tenant-provisioning-requests:
     post:
       tags: [S01 Public]
@@ -3427,9 +3462,10 @@ components:
           maxLength: 64
           description: Required and non-blank. Length must be 12–64; independently, the UTF-8 encoding must not exceed 72 bytes for BCrypt. Unicode input can reach the byte limit first.
       description: Local registration only; no tenant, role or JWT is granted.
-    UserProfileView:
+    UserProfileResponse:
       type: object
-      description: 'CANDIDATE S01: owner xác nhận field privacy, required và profile update.'
+      description: Current verified identity profile with the existing Frontend UserProfileView shape.
+      required: [identityId, email, displayName, activeTenantId]
       properties:
         identityId:
           type: string
@@ -3439,17 +3475,73 @@ components:
           format: email
         displayName:
           type: string
+          nullable: true
         activeTenantId:
           type: string
           format: uuid
           nullable: true
+    UserProfileApiResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponseBase'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: '#/components/schemas/UserProfileResponse'
     UserProfilePatch:
       type: object
-      description: 'CANDIDATE: cập nhật thông tin cá nhân, không nhận tenant roles.'
+      description: Updates only displayName; value is trimmed before enforcing the 1..120 character range.
       additionalProperties: false
+      required: [displayName]
       properties:
         displayName:
           type: string
+          minLength: 1
+          maxLength: 120
+    NotificationPreferencesEvents:
+      type: object
+      additionalProperties: false
+      required: [driftDetected, reviewRequested, approvalDecided, invitationReceived]
+      properties:
+        driftDetected: {type: boolean}
+        reviewRequested: {type: boolean}
+        approvalDecided: {type: boolean}
+        invitationReceived: {type: boolean}
+    NotificationPreferencesView:
+      type: object
+      additionalProperties: false
+      required: [inAppEnabled, emailEnabled, digestFrequency, events]
+      properties:
+        inAppEnabled: {type: boolean}
+        emailEnabled: {type: boolean}
+        digestFrequency: {type: string, enum: [IMMEDIATE, DAILY, WEEKLY, NONE]}
+        events: {$ref: '#/components/schemas/NotificationPreferencesEvents'}
+    NotificationPreferencesApiResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponseBase'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: '#/components/schemas/NotificationPreferencesView'
+    NotificationPreferencesEventsPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        driftDetected: {type: boolean}
+        reviewRequested: {type: boolean}
+        approvalDecided: {type: boolean}
+        invitationReceived: {type: boolean}
+    NotificationPreferencesPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        inAppEnabled: {type: boolean}
+        emailEnabled: {type: boolean}
+        digestFrequency: {type: string, enum: [IMMEDIATE, DAILY, WEEKLY, NONE]}
+        events: {$ref: '#/components/schemas/NotificationPreferencesEventsPatch'}
     TenantView:
       type: object
       description: 'CANDIDATE S01: tenant membership hiện hành phải được server kiểm.'

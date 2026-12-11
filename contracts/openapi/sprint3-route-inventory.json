@@ -59,7 +59,7 @@
     "method": "GET",
     "path": "/api/v1/users/me",
     "business": "Hồ sơ người dùng",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -68,7 +68,25 @@
     "method": "PATCH",
     "path": "/api/v1/users/me",
     "business": "Sửa hồ sơ",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-009",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/users/me/notification-preferences",
+    "business": "Notification preferences của người dùng",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-010",
+    "service": "S01",
+    "method": "PATCH",
+    "path": "/api/v1/users/me/notification-preferences",
+    "business": "Cập nhật notification preferences của người dùng",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {

@@ -44,7 +44,11 @@ public enum SuccessCode {
     WORKSPACE_MEMBERS_LOADED("WORKSPACE_MEMBERS_LOADED", "Workspace members loaded"),
     WORKSPACE_MEMBER_ADDED("WORKSPACE_MEMBER_ADDED", "Workspace member added"),
     WORKSPACE_ROLES_REPLACED("WORKSPACE_ROLES_REPLACED", "Workspace roles replaced"),
-    WORKSPACE_ROLE_CATALOG_LOADED("WORKSPACE_ROLE_CATALOG_LOADED", "Workspace roles loaded");
+    WORKSPACE_ROLE_CATALOG_LOADED("WORKSPACE_ROLE_CATALOG_LOADED", "Workspace roles loaded"),
+    USER_PROFILE_LOADED("USER_PROFILE_LOADED", "User profile loaded"),
+    USER_PROFILE_UPDATED("USER_PROFILE_UPDATED", "User profile updated"),
+    NOTIFICATION_PREFERENCES_LOADED("NOTIFICATION_PREFERENCES_LOADED", "Notification preferences loaded"),
+    NOTIFICATION_PREFERENCES_UPDATED("NOTIFICATION_PREFERENCES_UPDATED", "Notification preferences updated");
 
     private final String wireCode;
     private final String defaultMessage;
