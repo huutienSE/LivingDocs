@@ -47,6 +47,7 @@ class OAuthMigrationIntegrationTest {
                             .schemas("identity")
                             .defaultSchema("identity")
                             .locations("classpath:db/migration")
+                            .target("18")
                             .load();
             assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
             assertThat(flyway.migrate().migrationsExecuted).isZero();

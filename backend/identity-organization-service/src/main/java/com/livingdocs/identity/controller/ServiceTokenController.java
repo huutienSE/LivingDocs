@@ -59,6 +59,10 @@ public class ServiceTokenController {
                                             value = """
                                                     {"audience":"livingdocs-s04-internal","operation":"document-mapping:lookup","method":"POST","path":"/internal/v1/documents/source-links/lookup","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
                                                     """),
+                                    @ExampleObject(name = "s03Authorization", summary = "S03 requests repository-scoped API-039 assertion for DRIFT_READ",
+                                            value = """
+                                                    {"audience":"livingdocs-s01-internal","operation":"authorization:evaluate","method":"POST","path":"/internal/v1/authorization/evaluate","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333","action":"DRIFT_READ","actorTokenSha256":"0000000000000000000000000000000000000000000000000000000000000000"}
+                                                    """),
                                     @ExampleObject(name = "s04SourceResolve", summary = "S04 requests a scoped resolve token for manual draft creation",
                                             description = "Authenticate as workload s04 with source:resolve enabled in the workload registry.",
                                             value = """

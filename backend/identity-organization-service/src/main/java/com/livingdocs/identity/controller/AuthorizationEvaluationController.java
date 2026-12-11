@@ -71,6 +71,14 @@ public class AuthorizationEvaluationController {
                                             value = """
                                                     {"action":"TRACKED_BRANCH_CONFIGURE","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
                                                     """),
+                                    @ExampleObject(name = "driftRead", summary = "S03 checks repository-scoped read authority for drift and evidence APIs",
+                                            value = """
+                                                    {"action":"DRIFT_READ","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
+                                                    """),
+                                    @ExampleObject(name = "driftDismiss", summary = "S03 checks repository-scoped drift dismiss authority for API-087",
+                                            value = """
+                                                    {"action":"DRIFT_DISMISS","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
+                                                    """),
                                     @ExampleObject(name = "documentPublish", summary = "S04 checks a Document action with repository scope",
                                             value = """
                                                     {"action":"DOCUMENT_PUBLISH","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
