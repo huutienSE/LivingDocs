@@ -40,6 +40,11 @@ public class GitHubAuthorizationHttpConfiguration {
         };
     }
 
+    @Bean
+    OpenApiCustomizer trackedBranchContract() {
+        return api -> overlayContract(api,loadContract("openapi/liv160-161-tracked-branches.json","Tracked branch contract is unavailable"));
+    }
+
     private static OpenAPI loadContract(String path, String failureMessage) {
         try (var input = new ClassPathResource(path).getInputStream()) {
             return io.swagger.v3.core.util.Json.mapper().readValue(input, OpenAPI.class);

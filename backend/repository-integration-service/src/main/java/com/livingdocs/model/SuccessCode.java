@@ -16,6 +16,8 @@ public enum SuccessCode {
     REPOSITORY_CONNECTION_CREATED("REPOSITORY_CONNECTION_CREATED", "Repository connection created"),
     REPOSITORY_CONNECTION_REUSED("REPOSITORY_CONNECTION_REUSED", "Repository connection already active"),
     REPOSITORY_CONNECTIONS_LISTED("REPOSITORY_CONNECTIONS_LISTED", "Repository connections listed"),
+    TRACKED_BRANCHES_READ("TRACKED_BRANCHES_READ", "Tracked branches read"),
+    TRACKED_BRANCHES_CONFIGURED("TRACKED_BRANCHES_CONFIGURED", "Tracked branches configured"),
     SOURCE_VALIDATED("SOURCE_VALIDATED", "Source validated");
 
     private final String wireCode;

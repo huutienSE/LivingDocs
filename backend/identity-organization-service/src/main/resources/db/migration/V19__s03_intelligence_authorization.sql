@@ -36,5 +36,5 @@ INSERT INTO identity.authorization_audit
      action, target_table, target_id, reason)
 SELECT tenant_id, authz_revision, NULL, session_user,
        'CATALOG_CHANGED', 'tenants', tenant_id,
-       'V18 S03 intelligence and drift permissions assigned to workspace roles'
+       'V19 S03 intelligence and drift permissions assigned to workspace roles'
   FROM revised_tenants;

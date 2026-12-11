@@ -15,7 +15,7 @@ class S03IntelligenceAuthorizationMigrationTest {
             "'ANALYSIS_READ','ANALYSIS_TRIGGER','DRIFT_READ','DRIFT_DISMISS','DRIFT_SUGGESTION_DECIDE','DRIFT_POLICY_CONFIGURE'";
 
     @Test
-    void v18AddsS03PermissionsToExpectedWorkspaceRolesAndAuditsExistingTenants() {
+    void v19AddsS03PermissionsToExpectedWorkspaceRolesAndAuditsExistingTenants() {
         try (PostgreSQLContainer<?> db = new PostgreSQLContainer<>("postgres:17")
                 .withDatabaseName("livingdocs").withUsername("postgres").withPassword("postgres")
                 .withInitScript("s01-test-schema.sql")) {
@@ -24,13 +24,13 @@ class S03IntelligenceAuthorizationMigrationTest {
             admin.execute("CREATE ROLE ld_s01_migrator LOGIN PASSWORD 'test_migrator_password'");
             admin.execute("GRANT CONNECT ON DATABASE livingdocs TO ld_s01_migrator");
             admin.execute("ALTER SCHEMA identity OWNER TO ld_s01_migrator");
-            flyway(db, "17").migrate();
+            flyway(db, "18").migrate();
 
             UUID tenant = UUID.randomUUID();
             admin.update("INSERT INTO identity.tenants(tenant_id,name) VALUES (?,'Existing tenant')", tenant);
             Long before = admin.queryForObject(
                     "SELECT authz_revision FROM identity.tenants WHERE tenant_id=?", Long.class, tenant);
-            assertThat(flyway(db, "18").migrate().migrationsExecuted).isEqualTo(1);
+            assertThat(flyway(db, "19").migrate().migrationsExecuted).isEqualTo(1);
 
             assertThat(admin.queryForObject(
                     "SELECT authz_revision FROM identity.tenants WHERE tenant_id=?", Long.class, tenant))
@@ -68,7 +68,7 @@ class S03IntelligenceAuthorizationMigrationTest {
                     Integer.class)).isZero();
             assertThat(admin.queryForObject(
                     "SELECT count(*) FROM identity.flyway_schema_history WHERE success", Integer.class))
-                    .isEqualTo(18);
+                    .isEqualTo(19);
         }
     }
 
