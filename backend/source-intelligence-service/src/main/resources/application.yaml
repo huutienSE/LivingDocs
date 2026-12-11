@@ -13,3 +13,13 @@ management:
   endpoints:
     exposure:
       include: health, info
+
+livingdocs:
+  security:
+    issuer-uri: ${JWT_ISSUER_URI:}
+    jwk-set-uri: ${JWT_JWK_SET_URI:}
+    audience: ${JWT_AUDIENCE:}
+
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_API_DOCS_ENABLED:false}
