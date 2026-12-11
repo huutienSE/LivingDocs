@@ -27,6 +27,11 @@ spring:
         webflux:
           routes:
           #s01
+          - id: s01-get-google-login
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/auth/google/start,/api/v1/auth/google/callback
+              - Method=GET
           - id: s01-get-github-login
             uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
             predicates:
@@ -262,3 +267,5 @@ livingdocs:
   security:
     github-login:
       enabled: ${GATEWAY_GITHUB_LOGIN_ENABLED:false}
+    google-login:
+      enabled: ${GATEWAY_GOOGLE_LOGIN_ENABLED:false}

@@ -176,6 +176,12 @@ export async function startGitHubOAuth(): Promise<{ authorizationUrl: string; ex
   })).data;
 }
 
+export async function startGoogleOAuth(): Promise<{ authorizationUrl: string; expiresIn: number }> {
+  return (await requestEnvelope<{ authorizationUrl: string; expiresIn: number }>({
+    method: "GET", url: "/api/v1/auth/google/start", skipAuth: true, withCredentials: true,
+  })).data;
+}
+
 export async function completeOAuthLogin(): Promise<LoginResult> {
   const csrf = document.cookie.split(";").map(value => value.trim())
     .find(value => value.startsWith("ld_oauth_csrf="))?.slice("ld_oauth_csrf=".length);

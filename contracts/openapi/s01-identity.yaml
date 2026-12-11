@@ -487,6 +487,55 @@ paths:
         '409': *id001
         '422': *id001
       security: []
+  /api/v1/auth/google/start:
+    get:
+      tags:
+        - S01 Public
+      operationId: OAuthGoogleStart
+      summary: Google OIDC start
+      description: LIV-141 Google OIDC login; requires opt-in OAuth configuration and trusted HTTPS origin.
+      x-api-id: OAuthGoogleStart
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: feature-gated
+      responses:
+        '200':
+          description: Authorization URL and expiry; no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthStartApiResponse'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security: []
+  /api/v1/auth/google/callback:
+    get:
+      tags:
+        - S01 Public
+      operationId: OAuthGoogleCallback
+      summary: Google OIDC callback
+      description: LIV-141 Google OIDC login; requires opt-in OAuth configuration and trusted HTTPS origin.
+      x-api-id: OAuthGoogleCallback
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: feature-gated
+      responses:
+        '303':
+          description: Fixed same-origin frontend completion redirect; no tokens in URL.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security: []
   /api/v1/users/me:
     get:
       tags:
