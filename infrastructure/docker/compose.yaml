@@ -139,7 +139,8 @@ services:
   source-intelligence-service:
     profiles: ["services"]
     build:
-      context: ../../backend/source-intelligence-service
+      context: ../..
+      dockerfile: backend/source-intelligence-service/Dockerfile
     environment:
       SERVER_PORT: "8083"
       SPRING_PROFILES_ACTIVE: db
@@ -157,6 +158,9 @@ services:
       LIVINGDOCS_C2_REPOSITORY_BASE_URL: ${S03_REPOSITORY_BASE_URL:-http://repository-integration-service:8082}
       LIVINGDOCS_C2_DOCUMENT_BASE_URL: ${S03_DOCUMENT_BASE_URL:-http://document-governance-service:8084}
       LIVINGDOCS_C2_SECRET_PATH: /run/secrets/s03/s03.secret
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:19092}
+      LIVINGDOCS_S03_CONSUMER_ENABLED: "${LIVINGDOCS_S03_CONSUMER_ENABLED:-false}"
+      LIVINGDOCS_S03_WORKER_ENABLED: "${LIVINGDOCS_S03_WORKER_ENABLED:-false}"
       # Local Compose network only; deployed environments must use HTTPS.
       LIVINGDOCS_C2_ALLOW_INSECURE_HTTP: "${S03_C2_ALLOW_INSECURE_HTTP:-true}"
       LIVINGDOCS_C2_TIMEOUT: ${S03_C2_TIMEOUT:-10s}
