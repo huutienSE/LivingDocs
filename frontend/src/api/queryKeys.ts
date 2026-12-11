@@ -29,6 +29,12 @@ export const queryKeys = {
     page === undefined
       ? (["document-versions", versionId, "evidence"] as const)
       : (["document-versions", versionId, "evidence", page, size] as const),
+  analysisJobs: (repositoryId: string, params?: Record<string, unknown>) =>
+    params
+      ? (["repositories", repositoryId, "analysis-jobs", params] as const)
+      : (["repositories", repositoryId, "analysis-jobs"] as const),
+  analysisJob: (jobId: string) => ["analysis-jobs", jobId] as const,
+  analysisJobEvidence: (jobId: string) => ["analysis-jobs", jobId, "evidence"] as const,
   reviewQueue: (filters?: Record<string, unknown>) =>
     filters ? (["review-queue", filters] as const) : (["review-queue"] as const),
   reviewContext: (versionId: string) => ["document-versions", versionId, "review-context"] as const,
