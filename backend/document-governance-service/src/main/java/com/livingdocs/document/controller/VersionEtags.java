@@ -1,6 +1,7 @@
 package com.livingdocs.document.controller;
 
 import com.livingdocs.document.exception.*;
+import com.livingdocs.document.model.VersionRevisionTag;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
@@ -12,7 +13,7 @@ public final class VersionEtags {
     private VersionEtags() {}
 
     public static String format(UUID version, long revision) {
-        return "\"" + version + ":revision-" + revision + "\"";
+        return VersionRevisionTag.format(version, revision);
     }
 
     /** Strong validator for the complete JSON context response, including the success envelope. */

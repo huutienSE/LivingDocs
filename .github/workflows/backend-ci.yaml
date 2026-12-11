@@ -43,8 +43,8 @@ jobs:
             db_schema: document
             app_role: ld_s04_app
             migrator_role: ld_s04_migrator
-            expected_migrations: 11
-            expected_rls_tables: 16
+            expected_migrations: 12
+            expected_rls_tables: 17
 
     services:
       postgres:
