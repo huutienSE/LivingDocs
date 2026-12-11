@@ -35,7 +35,7 @@ public class WebhookIngressServiceImpl implements WebhookIngressService {
                 var verified=parser.parse(raw,framed.get("X-Hub-Signature-256"),framed.get("X-GitHub-Event"),framed.get("X-GitHub-Delivery"),secret);
                 var proposals=foundation.prepare(verified);
                 SourceRequestDeadline.check();
-                return new PreparedWebhook(proposals,deadline);
+                return new PreparedWebhook(proposals,deadline,verified.delivery(),verified.event());
             } catch(IOException failed) {throw new IllegalArgumentException("Webhook body could not be read");}
         });
     }

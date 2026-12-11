@@ -25,6 +25,7 @@ public class WebhookFoundationImpl implements WebhookFoundation {
     private final WebhookClassifier classifier;
     private final SourceRequestExecutor requests;
 
+    @Override
     public List<Proposal> prepare(VerifiedWebhookParser.VerifiedPayload payload) {
         java.util.function.Supplier<List<Proposal>> operation=()->{
             payload.deadline().remainingNanos();
@@ -34,6 +35,11 @@ public class WebhookFoundationImpl implements WebhookFoundation {
         };
         if(SourceRequestDeadline.current()==payload.deadline()) return operation.get();
         return requests.execute(payload.deadline(),operation);
+    }
+
+    @Override
+    public ListWrapperResult prepareResult(VerifiedWebhookParser.VerifiedPayload payload) {
+        return new ListWrapperResult(prepare(payload));
     }
     private List<Proposal> prepareBounded(VerifiedWebhookParser.VerifiedPayload payload) {
         JsonNode body=payload.body();
@@ -54,6 +60,7 @@ public class WebhookFoundationImpl implements WebhookFoundation {
             var access=tokens.openRepository(scope,connection.installationRef(),connection.externalRepoId(),
                     connection.credentialRef(),connection.configRevision());
             String ref, head=null, base=null, baseRef=null, sourceRepository=connection.externalRepoId();
+            String headFullName=null;
             TargetKind kind;
             long expectedVersion;
             boolean force=false, invalidate=deleted;
@@ -92,6 +99,10 @@ public class WebhookFoundationImpl implements WebhookFoundation {
                 base=sha(pr.path("base").path("sha").asString(""),false);
                 baseRef="refs/heads/"+pr.path("base").path("ref").asString("");
                 sourceRepository=VerifiedWebhookParser.id(pr.path("head").path("repo").path("id"));
+                headFullName=observed.getHeadRepositoryFullName();
+                if (headFullName==null || headFullName.isBlank()) {
+                    headFullName=pr.path("head").path("repo").path("full_name").asString("");
+                }
                 if (!head.equals(observed.getSha()) || !base.equals(observed.getBaseSha()) || !baseRef.equals(observed.getBaseRef())
                         || !sourceRepository.equals(Long.toString(observed.getSourceRepositoryId()))) continue;
                 if (!connection.trackedBranches().contains(baseRef)) {
@@ -106,8 +117,15 @@ public class WebhookFoundationImpl implements WebhookFoundation {
             var target=lookup.findTarget(scope,binding.repository(),kind,ref).orElseThrow(()->new IllegalStateException("Binding unavailable"));
             if (!target.isAllowed() || !connection.configRevision().equals(target.getConnection().configRevision()))
                 throw new IllegalStateException("Configuration changed");
+            String repoFullName=access!=null && access.getFullName()!=null ? access.getFullName()
+                    : body.path("repository").path("full_name").asString("");
+            RepositoryIdentity repoIdentity=repoFullName!=null && !repoFullName.isBlank()
+                    ? RepositoryIdentity.fromFullName(connection.externalRepoId(),repoFullName) : null;
+            RepositoryIdentity headRepoIdentity=(!invalidate && kind==TargetKind.PR && headFullName!=null && !headFullName.isBlank())
+                    ? RepositoryIdentity.fromFullName(sourceRepository,headFullName) : null;
             result.add(new Proposal(binding,kind,ref,invalidate?null:intent,base,head,baseRef,sourceRepository,force,invalidate,
-                    connection.configRevision(),connection.bindingRevision(),policy.revision(),expectedVersion,Instant.now().plusSeconds(5)));
+                    connection.configRevision(),connection.bindingRevision(),policy.revision(),expectedVersion,Instant.now().plusSeconds(5),
+                    null,repoIdentity,headRepoIdentity));
         }
         return List.copyOf(result);
     }
