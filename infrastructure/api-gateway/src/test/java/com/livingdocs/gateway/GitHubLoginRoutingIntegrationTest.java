@@ -24,6 +24,7 @@ import java.time.Instant;
             "JWT_AUDIENCE=livingdocs-api",
             "management.server.port=0",
             "GATEWAY_GITHUB_LOGIN_ENABLED=true",
+            "GATEWAY_GOOGLE_LOGIN_ENABLED=false",
             "GATEWAY_ALLOWED_ORIGINS=https://localhost:3000"
         })
 @AutoConfigureWebTestClient

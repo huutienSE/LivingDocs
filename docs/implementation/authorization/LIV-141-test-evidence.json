@@ -1,0 +1,463 @@
+{
+  "ticket": "LIV-141",
+  "recordedAt": "2026-12-11T19:18:57.203504+07:00",
+  "scope": [
+    "Google OIDC code + PKCE S256",
+    "openid email",
+    "exact opt-in Gateway routes",
+    "shared same-origin completion/session",
+    "no auto-link by email",
+    "no new migration or implicit roles"
+  ],
+  "ownerDecision": "Approved in implementation chat on 2026-12-11 before implementation",
+  "checks": {
+    "S01": {
+      "status": "PASS",
+      "suites": 32,
+      "tests": 224,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "command": "$env:S01_OAUTH_ENABLED='false'; mvn verify",
+      "note": "No S01/Gateway/Docker source changes between d43d907 and final 74670d8; verified by git diff.",
+      "verifiedAtBase": "d43d907fc8ac89a851fcbf36dd30e8737a5f58b7",
+      "sourceUnchangedAtFinalBase": true
+    },
+    "Gateway": {
+      "status": "PASS",
+      "suites": 11,
+      "tests": 52,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "command": "mvn verify",
+      "note": "No S01/Gateway/Docker source changes between d43d907 and final 74670d8; verified by git diff.",
+      "verifiedAtBase": "d43d907fc8ac89a851fcbf36dd30e8737a5f58b7",
+      "sourceUnchangedAtFinalBase": true
+    },
+    "frontend": {
+      "status": "PASS",
+      "suites": 30,
+      "tests": 201,
+      "command": "npm test -- --maxWorkers=1",
+      "build": "npm run build PASS on final base",
+      "buildWarning": "Existing bundle size warning above 500 kB; build succeeded.",
+      "failures": 0,
+      "verifiedAtBase": "74670d8e4ba61f6991027dfb887cc40da5847584"
+    },
+    "Google OIDC integration": {
+      "status": "PASS",
+      "tests": 27,
+      "transport": "fixture",
+      "validators": "production Spring OIDC provider/default ID token decoder with RSA-signed tokens and local public JWKS",
+      "happy": [
+        "login/relogin stable sub",
+        "usable JWT and empty authority",
+        "extra Google callback metadata",
+        "same subject separated across GitHub and Google"
+      ],
+      "bad": [
+        "signature/issuer/audience/nonce mismatch",
+        "missing nonce/subject/email",
+        "expired ID token/unverified email",
+        "local or GitHub email collision without link transfer",
+        "denied consent/invalid grant",
+        "state/issuer/browser binding/duplicate code",
+        "completion CSRF/origin/replay",
+        "missing email verification or ID token; malformed ID token",
+        "expired pending/verified context",
+        "inactive linked identity and authn-version change after Google callback",
+        "provider server_error/temporarily_unavailable without detail leak",
+        "duplicate state/issuer/code do not consume legitimate pending context"
+      ]
+    },
+    "Compose configuration": {
+      "status": "PASS",
+      "matrix": [
+        "default-off",
+        "GitHub-only",
+        "Google-only",
+        "both"
+      ],
+      "actualEnv": "both provider credentials checked without displaying values; Secure cookies and read-only context mount"
+    },
+    "contract": {
+      "status": "PASS",
+      "cataloguedApis": 154,
+      "gatewayMethodPaths": 128,
+      "routeGroups": 38,
+      "kind": "static validator; no internal exposure"
+    },
+    "Compose build/runtime": {
+      "status": "PASS",
+      "services": [
+        "identity-organization-service",
+        "api-gateway"
+      ],
+      "build": "docker compose --profile services --profile gateway build",
+      "running": true,
+      "dockerHealthcheckConfigured": false,
+      "readiness": "real HTTPS start/negative API checks succeeded",
+      "unchangedOtherContainers": 7,
+      "database": {
+        "migrations": 18,
+        "maxVersion": 18,
+        "identities": 24,
+        "googleLinks": 7,
+        "githubLinks": 1
+      },
+      "images": {
+        "livingdocs-api-gateway-1": {
+          "matchesCurrentImageTag": true,
+          "image": "sha256:09af27656c74dd371bd5f1367bed10972e84aabf5266efeb64199bb40227c907",
+          "running": true,
+          "dockerHealthcheckConfigured": false
+        },
+        "livingdocs-identity-organization-service-1": {
+          "matchesCurrentImageTag": true,
+          "image": "sha256:e9e6ea712c393c5c2555018e4ae5a6eb652dda1d27ec587b1373083b23f1f97b",
+          "running": true,
+          "dockerHealthcheckConfigured": false
+        }
+      },
+      "builtServices": [
+        "identity-organization-service",
+        "repository-integration-service",
+        "source-intelligence-service",
+        "document-governance-service",
+        "api-gateway"
+      ],
+      "verifiedAtBase": "74670d8e4ba61f6991027dfb887cc40da5847584",
+      "temporaryObserverRemoved": true,
+      "frontendPreview": "standard vite preview with trusted local HTTPS"
+    },
+    "servedFrontend": {
+      "at": "2026-12-11T11:45:37.263Z",
+      "frontendStatus": 200,
+      "apiStart": 200,
+      "servedAsset": "/assets/index-BlKph_yn.js",
+      "bundleSha256": "c858cee1f8fe8c7d78aeecaba784446fd75666c3597a66f29908a01dee09d703",
+      "matchesBuiltDist": true,
+      "tlsVerification": true
+    },
+    "Google protocol negatives": {
+      "status": "PASS",
+      "verifiedAtBase": "74670d8e4ba61f6991027dfb887cc40da5847584",
+      "at": "2026-12-11T11:45:39.431Z",
+      "results": [
+        {
+          "case": "denied_response_through_real_gateway",
+          "status": 400,
+          "code": "OAUTH_CONSENT_DENIED",
+          "wrongOrigin": 403,
+          "missingCsrf": 403,
+          "replay": 400,
+          "providerConsent": "HTTP protocol simulation, not Google UI"
+        },
+        {
+          "case": "wrong_and_missing_issuer_rejected_valid_context_preserved",
+          "result": "PASS"
+        },
+        {
+          "case": "invalid_code_exchanged_against_real_google",
+          "status": 400,
+          "code": "OAUTH_REQUEST_INVALID"
+        }
+      ]
+    },
+    "GitHub regression negatives": {
+      "status": "PASS",
+      "verifiedAtBase": "74670d8e4ba61f6991027dfb887cc40da5847584",
+      "at": "2026-12-11T11:45:41.421Z",
+      "results": [
+        {
+          "case": "denied_response_through_real_gateway",
+          "status": 400,
+          "code": "OAUTH_CONSENT_DENIED",
+          "wrongOrigin": 403,
+          "missingCsrf": 403,
+          "replay": 400,
+          "providerConsent": "HTTP protocol simulation, not GitHub UI"
+        },
+        {
+          "case": "wrong_and_missing_issuer_rejected_valid_context_preserved",
+          "result": "PASS"
+        },
+        {
+          "case": "invalid_code_exchanged_against_real_github",
+          "status": 400,
+          "code": "OAUTH_REQUEST_INVALID"
+        }
+      ]
+    },
+    "Postman Google": {
+      "status": "PASS",
+      "verifiedAtBase": "74670d8e4ba61f6991027dfb887cc40da5847584",
+      "at": "2026-12-11T11:45:43.285Z",
+      "requestCount": 6,
+      "assertions": 10,
+      "failures": 0,
+      "results": [
+        {
+          "name": "Start: authorization URL, state and PKCE (not provider live login)",
+          "status": 200,
+          "assertions": 4
+        },
+        {
+          "name": "Invalid state: fixed completion redirect",
+          "status": 303,
+          "assertions": 2
+        },
+        {
+          "name": "Completion: missing CSRF rejected",
+          "status": 403,
+          "assertions": 1
+        },
+        {
+          "name": "Completion: wrong Origin rejected",
+          "status": 403,
+          "assertions": 1
+        },
+        {
+          "name": "Wrong method remains closed",
+          "status": 401,
+          "assertions": 1
+        },
+        {
+          "name": "Other providers remain closed",
+          "status": 401,
+          "assertions": 1
+        }
+      ],
+      "failureNames": [],
+      "transport": "HTTPS with mkcert CA trusted via NODE_EXTRA_CA_CERTS; TLS verification enabled",
+      "providerConsent": "Separate live browser cases; collection does not automate provider consent"
+    },
+    "live Google browser E2E": {
+      "status": "PASS",
+      "scenario": "Logout, Google relogin with the same existing account/Identity, secure completion cookies, AccessContext and refresh",
+      "verifiedAtBase": "74670d8e4ba61f6991027dfb887cc40da5847584",
+      "result": {
+        "status": "PASS",
+        "base": "74670d8e4ba61f6991027dfb887cc40da5847584",
+        "sameExistingGoogleIdentity": true,
+        "sameIdentityBeforeAndAfterLogoutInObservedRun": true,
+        "identityFingerprint": "ca47678ef7897da5",
+        "googleLinkCountBefore": 7,
+        "googleLinkCountAfter": 7,
+        "noNewGoogleIdentityOrLink": true,
+        "logoutStatus": 204,
+        "callbackStatus": 303,
+        "completionStatus": 200,
+        "accessContextStatus": 200,
+        "refreshStatus": 200,
+        "sameIdentityAfterRefresh": true,
+        "secureCookieAttributesVerified": true,
+        "temporaryCookiesCleared": true,
+        "fixedRedirectWithoutTokenQuery": true,
+        "callbackAt": "2026-12-11T12:14:08.275Z",
+        "completionAt": "2026-12-11T12:14:08.418Z",
+        "refreshAt": "2026-12-11T12:14:19.262Z"
+      },
+      "historicalFirstLoginBeforeSync": {
+        "callback": {
+          "at": "2026-12-11T10:44:52.120Z",
+          "method": "GET",
+          "path": "/api/v1/auth/google/callback",
+          "queryKeys": [
+            "state",
+            "iss",
+            "code",
+            "scope",
+            "authuser",
+            "prompt"
+          ],
+          "status": 303,
+          "originPresent": false,
+          "csrfPresent": false,
+          "bearerPresent": false,
+          "cookies": [],
+          "redirect": "https://localhost:3000/auth/oauth/complete",
+          "redirectQueryKeys": []
+        },
+        "completion": {
+          "at": "2026-12-11T10:44:52.793Z",
+          "method": "POST",
+          "path": "/api/v1/auth/oauth/complete",
+          "queryKeys": [],
+          "status": 200,
+          "originPresent": true,
+          "csrfPresent": true,
+          "bearerPresent": false,
+          "cookies": [
+            {
+              "name": "__Secure-ld-oauth",
+              "secure": true,
+              "httpOnly": true,
+              "sameSite": "Lax",
+              "cleared": true
+            },
+            {
+              "name": "ld_oauth_csrf",
+              "secure": true,
+              "httpOnly": false,
+              "sameSite": "Strict",
+              "cleared": true
+            },
+            {
+              "name": "ld_refresh",
+              "secure": true,
+              "httpOnly": true,
+              "sameSite": "Strict",
+              "cleared": false
+            },
+            {
+              "name": "ld_csrf",
+              "secure": true,
+              "httpOnly": false,
+              "sameSite": "Strict",
+              "cleared": false
+            }
+          ],
+          "code": "LOGIN_SUCCEEDED",
+          "hasAccessToken": true
+        },
+        "accessContext": {
+          "at": "2026-12-11T10:44:53.498Z",
+          "method": "GET",
+          "path": "/api/v1/users/me/access-context",
+          "queryKeys": [],
+          "status": 200,
+          "originPresent": false,
+          "csrfPresent": false,
+          "bearerPresent": true,
+          "cookies": [],
+          "identityIdFingerprint": "ca47678ef7897da5",
+          "tenantId": null,
+          "tenantRoleCount": 0,
+          "workspaceCount": 0
+        },
+        "refresh": {
+          "at": "2026-12-11T11:09:59.837Z",
+          "status": 200
+        },
+        "logout": {
+          "at": "2026-12-11T11:10:01.377Z",
+          "status": 204
+        }
+      },
+      "provider": "Actual Google OIDC; account selection completed by the user",
+      "coverageLimit": "Exact Google Cancel UI was not repeated; consent-denied protocol/fixture cases and real-provider invalid-grant negatives passed separately."
+    },
+    "remote CI": {
+      "status": "SEE_PR_CHECKS",
+      "note": "Local evidence does not certify CI. Evaluate checks on the exact pushed PR head; their results are linked from the PR."
+    },
+    "env": {
+      "status": "PASS",
+      "locations": 4,
+      "allExampleKeysPresentLocally": true,
+      "duplicateKeys": false,
+      "googleCredentialsMatchPrivateAndCompose": true,
+      "contextKeyBytes": 32,
+      "tlsFilesPresent": true,
+      "gitHubHostSecretFixed": true,
+      "verification": "GitHub rejected the old host secret with incorrect_client_credentials; Compose/private credential was accepted at client validation and rejected the intentionally invalid code. Host was aligned with that verified private credential; private backup retained. No secret values included.",
+      "optionalDefaultsAdded": [
+        "FLOW2_OLLAMA_HOST_PORT",
+        "FLOW2_S03_DB_PASSWORD",
+        "FLOW2_S03_FLYWAY_PASSWORD",
+        "FLOW2_S05_APP_PASSWORD",
+        "FLOW2_S05_DB_NAME",
+        "FLOW2_S05_DB_USER",
+        "FLOW2_S05_MIGRATOR_PASSWORD",
+        "GRAFANA_ADMIN_PASSWORD",
+        "GRAFANA_ADMIN_USER",
+        "GRAFANA_HOST_PORT",
+        "KAFKA_UI_HOST_PORT",
+        "PROMETHEUS_HOST_PORT",
+        "PROMETHEUS_RETENTION",
+        "S01_PREVIOUS_PUBLIC_KEY_PATH"
+      ]
+    },
+    "monitoringStaticValidation": {
+      "status": "PASS",
+      "dashboards": [
+        "api-gateway.json: 10 panels",
+        "system-health.json: 7 panels"
+      ]
+    }
+  },
+  "preserved": [
+    "ignore-file hashes match pre-task snapshot; index empty",
+    "existing GitHub credentials and JWT/context/TLS keys",
+    "7 unrelated containers and existing database volume",
+    "Flyway maximum version remains 18"
+  ],
+  "previousVerification": {
+    "recordedAt": "2026-12-11T17:41:04.731553+07:00",
+    "head": "27d847acbada9f76d9af752020c51ecc9e4b4aa3",
+    "S01Tests": 213,
+    "GatewayTests": 49,
+    "frontendTests": 182
+  },
+  "codeState": "LIV-141 implementation and tests published by this branch; verifiedBase identifies the develop baseline, not the final PR head.",
+  "automatedCoverageByScenario": {
+    "Google identity happy/relogin and namespace": [
+      "loginReloginUsesSubjectIssuesUsableJwtAndStoresNoProviderTokens",
+      "sameSubjectAcrossGithubAndGoogleHasSeparateIdentities"
+    ],
+    "Claims/signature and malformed token": [
+      "invalidSignedClaimsCannotCreateIdentityOrSession"
+    ],
+    "Email/link collision": [
+      "localEmailCollisionDoesNotAutoLink",
+      "githubEmailCollisionCannotCreateOrTransferGoogleLink"
+    ],
+    "Context expiry/inactive identity/epoch": [
+      "expiredPendingAndVerifiedContextsCannotCreateSession",
+      "inactiveLinkedIdentityCannotLogin",
+      "epochChangeAfterVerifiedGoogleCallbackCannotCreateSession"
+    ],
+    "Provider denial/errors and context binding": [
+      "consentDenialAndInvalidGrantAreSafeOneTimeFailures",
+      "providerErrorsNeverLeakDetailsOrCreateSession",
+      "forgedStateIssuerDuplicateCodeAndWrongBrowserDoNotConsumePendingFlow",
+      "duplicateProtocolParametersDoNotConsumeValidFlow"
+    ],
+    "Session lifecycle regression": [
+      "browserLoginRotatesAndReplayRevokesFamily",
+      "twoConcurrentRefreshesAdmitOneRotationAndRevokeOnReplay",
+      "logoutNeedsCsrfAndOriginButNotAccessJwtAndOnlyRevokesOneSession"
+    ],
+    "Foundation concurrency/link/security regression": [
+      "concurrentLoginKeepsOneIdentityAndOneExternalSubject",
+      "callbackReplayIsAtomicAcrossTwoThreads",
+      "linkNeedsFreshProofAndRejectsReplay",
+      "proofExpiresAndCannotCrossBrowserSession",
+      "encryptedContextRejectsTamperingAndDifferentContextId"
+    ]
+  },
+  "finalReview": {
+    "base": "74670d8e4ba61f6991027dfb887cc40da5847584",
+    "developCommitsIntegrated": 33,
+    "manualConflicts": false,
+    "fixedFindings": [
+      "missing OAuth/GitHub env example keys",
+      "invalid host GitHub Client Secret",
+      "Google completion regression coverage for updated tenant/platform routing"
+    ],
+    "unresolvedCodeBlockers": [],
+    "localAutomatedChecks": "PASS",
+    "remainingAcceptance": [
+      "remote CI and independent review on the exact PR head"
+    ]
+  },
+  "verifiedBase": "74670d8e4ba61f6991027dfb887cc40da5847584",
+  "publicationNotes": [
+    "Exclude both local ignore files and all real env files",
+    "Live identity/tenant identifiers are fingerprinted; no email, subject, token, cookie value, authorization code or state value is published",
+    "Image digests identify the local verification build; a Docker image build is separate from remote CI"
+  ],
+  "implementationFingerprintSha256": "bbc622333c8840a3040eaa2787663105271e7c52abf2a8a832ce8d8998ae0c07"
+}

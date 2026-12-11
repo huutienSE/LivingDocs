@@ -28,7 +28,10 @@ import static org.mockito.Mockito.when;
         properties = {
                 "JWT_ISSUER_URI=https://issuer.example.test",
                 "JWT_AUDIENCE=livingdocs-api",
-                "management.server.port=0"
+                "management.server.port=0",
+                "GATEWAY_GITHUB_LOGIN_ENABLED=false",
+                "GATEWAY_GOOGLE_LOGIN_ENABLED=false",
+                "GATEWAY_ALLOWED_ORIGINS=http://localhost:3000"
         }
 )
 @AutoConfigureWebTestClient
@@ -321,8 +324,10 @@ class GatewayRoutingIntegrationTest {
         S04.disposeNow();
     }
     @Test
-    void githubLoginIsClosedByDefault() {
+    void oauthLoginIsClosedByDefault() {
         client.get().uri("/api/v1/auth/github/start").exchange().expectStatus().isUnauthorized();
+        client.get().uri("/api/v1/auth/google/start").exchange().expectStatus().isUnauthorized();
+        client.get().uri("/api/v1/auth/google/callback").exchange().expectStatus().isUnauthorized();
         client.post().uri("/api/v1/auth/oauth/complete").exchange().expectStatus().isUnauthorized();
     }
 

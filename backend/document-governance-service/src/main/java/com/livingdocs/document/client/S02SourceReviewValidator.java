@@ -91,7 +91,7 @@ public class S02SourceReviewValidator implements SourceReviewValidator {
                     String code = json.readTree(response.body()).path("code").asString("");
                     if (response.statusCode() == 409 && Set.of("STALE_SHA", "CONFIG_CHANGED", "CONNECTION_INACTIVE").contains(code)
                             || response.statusCode() == 404 && Set.of("UNKNOWN_REF", "UNKNOWN_CONNECTION").contains(code)) {
-                        throw new SourceChangedException();
+                        throw new SourceChangedException(response.statusCode() == 409 && "STALE_SHA".equals(code));
                     }
                 }
                 throw unavailable();

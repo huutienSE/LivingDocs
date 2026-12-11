@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 
 @Service @RequiredArgsConstructor
 public class ServiceTokenServiceImpl implements ServiceTokenService {
-    private static final Set<String> DOCUMENT_ACTIONS = Set.of("DOCUMENT_AUTHOR", "DOCUMENT_STAFF_REVIEW",
+    private static final Set<String> DOCUMENT_ACTIONS = Set.of("COLLECTION_CREATE", "DOCUMENT_AUTHOR", "DOCUMENT_STAFF_REVIEW",
             "DOCUMENT_FINAL_APPROVE", "DOCUMENT_PUBLISH");
     private static final Set<String> REPOSITORY_CONFIG_ACTIONS = Set.of(
             "TRACKED_BRANCH_READ", "TRACKED_BRANCH_CONFIGURE");
@@ -107,9 +107,8 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
                     && request.getWorkspaceId() != null
                     && request.getActorTokenSha256() != null
                     && request.getActorTokenSha256().matches("[0-9a-f]{64}")
-                    && ("REPOSITORY_CONNECT".equals(request.getAction())
-                            ? request.getRepositoryConnectionId() == null
-                            : request.getRepositoryConnectionId() != null);
+                    && (("REPOSITORY_CONNECT".equals(request.getAction()) || "COLLECTION_CREATE".equals(request.getAction()))
+                            == (request.getRepositoryConnectionId() == null));
         } else if ("source:validate".equals(request.getOperation())
                 || "source:resolve".equals(request.getOperation())
                 || "source:content".equals(request.getOperation())) {

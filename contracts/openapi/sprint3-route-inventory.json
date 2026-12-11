@@ -923,7 +923,7 @@
     "method": "POST",
     "path": "/api/v1/document-versions/{versionId}/publish",
     "business": "Publish guarded",
-    "state": "PLANNED",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -950,7 +950,7 @@
     "method": "GET",
     "path": "/api/v1/workspaces/{workspaceId}/collections",
     "business": "Danh sách Collections",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -959,7 +959,7 @@
     "method": "POST",
     "path": "/api/v1/workspaces/{workspaceId}/collections",
     "business": "Tạo Collection",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -1189,6 +1189,8 @@
   {"apiId": "OAuthLinkStart", "service": "S01", "method": "POST", "path": "/api/v1/auth/{provider}/link/start", "business": "OAuthLinkStart", "state": "IN_PROGRESS", "gatewayEnabled": false},
   {"apiId": "OAuthReauthenticationStart", "service": "S01", "method": "POST", "path": "/api/v1/auth/{provider}/reauthentication/start", "business": "OAuthReauthenticationStart", "state": "IN_PROGRESS", "gatewayEnabled": false},
   {"apiId": "OAuthPasswordProof", "service": "S01", "method": "POST", "path": "/api/v1/auth/oauth/reauthenticate", "business": "OAuthPasswordProof", "state": "IN_PROGRESS", "gatewayEnabled": false},
+  {"apiId": "OAuthGoogleStart", "service": "S01", "method": "GET", "path": "/api/v1/auth/google/start", "business": "Google OIDC start", "state": "IN_PROGRESS", "gatewayEnabled": true},
+  {"apiId": "OAuthGoogleCallback", "service": "S01", "method": "GET", "path": "/api/v1/auth/google/callback", "business": "Google OIDC callback", "state": "IN_PROGRESS", "gatewayEnabled": true},
   {"apiId": "OAuthComplete", "service": "S01", "method": "POST", "path": "/api/v1/auth/oauth/complete", "business": "OAuthComplete", "state": "IN_PROGRESS", "gatewayEnabled": true},
   {
     "apiId": "API-173",
