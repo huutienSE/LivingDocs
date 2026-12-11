@@ -43,6 +43,11 @@ import { PlatformOverviewPage } from "@/features/platform/administration/Platfor
 import { PlatformOrganizationsPage } from "@/features/platform/administration/PlatformOrganizationsPage";
 import { PlatformAccountsPage } from "@/features/platform/administration/PlatformAccountsPage";
 import { PlatformAuditPage } from "@/features/platform/administration/PlatformAuditPage";
+import {
+  PlatformConfigurationPage,
+  PlatformOperationsHealthPage,
+  PlatformOperationsJobsPage,
+} from "@/features/platform/administration/PlatformPlannedPages";
 import { TenantOwnerShell } from "@/layouts/TenantOwnerShell";
 import { WorkspaceShell } from "@/layouts/WorkspaceShell";
 
@@ -94,6 +99,9 @@ export function AppRoutes() {
             <Route element={<RequirePlatformPage page="audit" />}>
               <Route path={platformPages.audit.path} element={<PlatformAuditPage />} />
             </Route>
+            <Route path="configuration/:section" element={<PlatformConfigurationPage />} />
+            <Route path="operations/jobs" element={<PlatformOperationsJobsPage />} />
+            <Route path="operations/health" element={<PlatformOperationsHealthPage />} />
           </Route>
         </Route>
 
