@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.livingdocs.identity.dto.response.LoginResponse;
 import com.livingdocs.identity.dto.response.OAuthLinkResponse;
 import com.livingdocs.identity.dto.response.OAuthReauthenticationResponse;
+import com.livingdocs.identity.dto.response.OAuthStartResponse;
 import com.livingdocs.identity.dto.response.SuccessResponse;
 import com.livingdocs.identity.exception.OAuthException;
 import com.livingdocs.identity.security.*;
@@ -23,6 +24,7 @@ import io.swagger.v3.oas.models.responses.ApiResponses;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.*;
@@ -40,7 +42,8 @@ import java.util.List;
 @EnableConfigurationProperties(OAuthProperties.class)
 public class OAuthClientConfiguration {
     @Bean
-    OpenApiCustomizer oauthProtocolDocumentation() {
+    OpenApiCustomizer oauthProtocolDocumentation(
+            @Value("${livingdocs.security.oauth.github.enabled:false}") boolean githubEnabled) {
         return api -> {
             var callback =
                     new Operation()
@@ -93,6 +96,39 @@ public class OAuthClientConfiguration {
                                                             "application/json",
                                                             new MediaType().schema(union))));
             api.path("/api/v1/auth/{provider}/callback", new PathItem().get(callback));
+            if (githubEnabled) {
+                var resolved =
+                        ModelConverters.getInstance()
+                                .resolveAsResolvedSchema(
+                                        new AnnotatedType(
+                                                        new TypeReference<
+                                                                SuccessResponse<
+                                                                        OAuthStartResponse>>() {}.getType())
+                                                .resolveAsRef(true));
+                resolved.referencedSchemas.forEach(
+                        (name, schema) -> api.getComponents().addSchemas(name, schema));
+                var startContent =
+                        new Content().addMediaType(
+                                "application/json", new MediaType().schema(resolved.schema));
+                var startResponse =
+                        new ApiResponse()
+                                .description("Authorization URL and expiry; no-store")
+                                .content(startContent);
+                var start =
+                        new Operation()
+                                .operationId("api005_get")
+                                .summary("GitHub OAuth start (opt-in)")
+                                .responses(new ApiResponses().addApiResponse("200", startResponse));
+                api.path("/api/v1/auth/github/start", new PathItem().get(start));
+                api.path(
+                        "/api/v1/auth/github/callback",
+                        new PathItem()
+                                .get(
+                                        new Operation()
+                                                .operationId("api006_get")
+                                                .summary("GitHub OAuth callback (opt-in)")
+                                                .responses(callback.getResponses())));
+            }
         };
     }
 

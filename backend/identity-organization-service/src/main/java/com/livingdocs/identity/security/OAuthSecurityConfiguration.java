@@ -1,10 +1,13 @@
 package com.livingdocs.identity.security;
 
 import com.livingdocs.identity.config.OAuthProperties;
+import com.livingdocs.identity.exception.OAuthException;
+import com.livingdocs.identity.service.GitHubOAuthUserService;
 import com.livingdocs.identity.service.OAuthFlowService;
 
 import jakarta.servlet.http.*;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
 import org.springframework.core.annotation.Order;
@@ -14,6 +17,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.*;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
@@ -25,7 +29,11 @@ public class OAuthSecurityConfiguration {
     @Bean
     @Order(-1)
     SecurityFilterChain oauthChain(
-            HttpSecurity http, OAuthFlowService flow, OAuthProperties props, JdbcTemplate jdbc)
+            HttpSecurity http,
+            OAuthFlowService flow,
+            OAuthProperties props,
+            JdbcTemplate jdbc,
+            ObjectProvider<GitHubOAuthUserService> githubUsers)
             throws Exception {
         var transientClients =
                 new OAuth2AuthorizedClientRepository() {
@@ -90,6 +98,8 @@ public class OAuthSecurityConfiguration {
                 .oauth2Login(
                         c ->
                                 c.authorizedClientRepository(transientClients)
+                                        .userInfoEndpoint(
+                                                info -> githubUsers.ifAvailable(info::userService))
                                         .authorizationEndpoint(
                                                 a ->
                                                         a.baseUri("/disabled-oauth-redirect")
@@ -105,9 +115,15 @@ public class OAuthSecurityConfiguration {
                                                                 req,
                                                                 (OAuth2User) auth.getPrincipal());
                                                     } catch (RuntimeException rejected) {
-                                                        flow.failed(req);
-                                                        OAuthAuthenticationHandlers.problem(
-                                                                req, res, 400);
+                                                        if (githubCallback(req)) {
+                                                            String code = rejectionCode(rejected);
+                                                            flow.failed(req, code);
+                                                            redirect(res, props);
+                                                        } else {
+                                                            flow.failed(req);
+                                                            OAuthAuthenticationHandlers.problem(
+                                                                    req, res, 400);
+                                                        }
                                                         return;
                                                     }
                                                     res.setHeader("Cache-Control", "no-store");
@@ -118,10 +134,38 @@ public class OAuthSecurityConfiguration {
                                                 })
                                         .failureHandler(
                                                 (req, res, error) -> {
-                                                    flow.failed(req);
-                                                    OAuthAuthenticationHandlers.problem(
-                                                            req, res, 400);
+                                                    if (githubCallback(req)) {
+                                                        String upstream = rejectionCode(error);
+                                                        String code =
+                                                                "access_denied".equals(upstream)
+                                                                        ? "OAUTH_CONSENT_DENIED"
+                                                                        : upstream;
+                                                        flow.failed(req, code);
+                                                        redirect(res, props);
+                                                    } else {
+                                                        flow.failed(req);
+                                                        OAuthAuthenticationHandlers.problem(
+                                                                req, res, 400);
+                                                    }
                                                 }))
                 .build();
+    }
+
+    private static String rejectionCode(RuntimeException error) {
+        if (error instanceof OAuthException rejected) return rejected.getCode();
+        if (error instanceof OAuth2AuthenticationException rejected)
+            return rejected.getError().getErrorCode();
+        return "OAUTH_REQUEST_INVALID";
+    }
+
+    private static boolean githubCallback(HttpServletRequest request) {
+        return "/api/v1/auth/github/callback".equals(request.getRequestURI());
+    }
+
+    private static void redirect(HttpServletResponse response, OAuthProperties props) {
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("Referrer-Policy", "no-referrer");
+        response.setStatus(303);
+        response.setHeader("Location", props.getCompletionUri());
     }
 }

@@ -266,11 +266,29 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
     }
 
     public void failed(HttpServletRequest r) {
+        markFailed(r, null);
+    }
+
+    public void failed(HttpServletRequest r, String safeCode) {
+        markFailed(r, OAuthException.failure(safeCode).getCode());
+    }
+
+    private void markFailed(HttpServletRequest r, String safeCode) {
         tx.executeWithoutResult(
                 t -> {
                     Object id = r.getAttribute("oauth.context");
-                    if (id instanceof UUID uuid)
-                        contexts.lockId(uuid).ifPresent(c -> c.transition("FAILED", ""));
+                    if (id instanceof UUID uuid) {
+                        contexts.lockId(uuid)
+                                .ifPresent(
+                                        c ->
+                                                c.transition(
+                                                        "FAILED",
+                                                        safeCode == null
+                                                                ? ""
+                                                                : codec.seal(
+                                                                        uuid,
+                                                                        Map.of("code", safeCode))));
+                    }
                 });
     }
 
@@ -300,6 +318,7 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
             result = completeTransaction(r);
         }
         OAuthCookieFactory.clear(response);
+        if (result instanceof OAuthException failure) throw failure;
         return result;
     }
 
@@ -310,10 +329,15 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
                     // loading an entity here would cache stale context state before FOR UPDATE.
                     contexts.findActorId(browserId(r)).ifPresent(actor -> active(actor, r));
                     var c = bound(r);
-                    if (!"VERIFIED".equals(c.getStatus())
-                            || !c.getCsrfHash()
-                                    .equals(OAuthContextCodec.hash(r.getHeader("X-OAuth-CSRF"))))
+                    if (!c.getCsrfHash()
+                            .equals(OAuthContextCodec.hash(r.getHeader("X-OAuth-CSRF"))))
                         throw OAuthException.invalid();
+                    if ("FAILED".equals(c.getStatus())) {
+                        var error = codec.open(c.getId(), c.getPayload(), Map.class);
+                        c.consume();
+                        return OAuthException.failure((String) error.get("code"));
+                    }
+                    if (!"VERIFIED".equals(c.getStatus())) throw OAuthException.invalid();
                     var verified = codec.open(c.getId(), c.getPayload(), VerifiedPrincipal.class);
                     var p = verified.principal();
                     if (!"LOGIN".equals(c.getPurpose())) {
