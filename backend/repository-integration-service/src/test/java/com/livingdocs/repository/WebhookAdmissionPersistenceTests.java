@@ -318,17 +318,22 @@ class WebhookAdmissionPersistenceTests {
                         UUID.randomUUID().toString(), "push"),
                 UUID.randomUUID());
 
-        // Cross-tenant RLS isolation & no direct UPDATE privilege for ld_s02_app
+        // Cross-tenant RLS isolation for ld_s02_app
         new TransactionTemplate(txManager).executeWithoutResult(tx -> {
             bindTenant(f1.tenant());
             Number visibleF2 = (Number) em.createNativeQuery(
                     "SELECT count(*) FROM repository.repository_event_outbox WHERE tenant_id = :t")
                     .setParameter("t", f2.tenant()).getSingleResult();
             assertEquals(0L, visibleF2.longValue());
-            assertThrows(RuntimeException.class, () -> em.createNativeQuery(
-                    "UPDATE repository.repository_event_outbox SET status = 'PUBLISHED' WHERE tenant_id = :t")
-                    .setParameter("t", f1.tenant()).executeUpdate());
         });
+
+        // No direct UPDATE privilege for ld_s02_app (isolated rollback transaction)
+        assertThrows(RuntimeException.class, () -> new TransactionTemplate(txManager).executeWithoutResult(tx -> {
+            bindTenant(f1.tenant());
+            em.createNativeQuery(
+                    "UPDATE repository.repository_event_outbox SET status = 'PUBLISHED' WHERE tenant_id = :t")
+                    .setParameter("t", f1.tenant()).executeUpdate();
+        }));
 
         // Concurrent SKIP LOCKED claim returns disjoint batches across workers
         var pool = Executors.newFixedThreadPool(2);
