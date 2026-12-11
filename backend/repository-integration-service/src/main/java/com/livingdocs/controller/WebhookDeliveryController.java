@@ -39,7 +39,7 @@ public class WebhookDeliveryController {
                 throw new RepositoryConnectionException(RepositoryConnectionError.UNSUPPORTED_MEDIA_TYPE);
             }
         } catch (IllegalArgumentException invalid) {
-            throw new RepositoryConnectionException(RepositoryConnectionError.UNSUPPORTED_MEDIA_TYPE, invalid);
+            throw new RepositoryConnectionException(RepositoryConnectionError.UNSUPPORTED_MEDIA_TYPE);
         }
 
         Map<String, List<String>> headers = new LinkedHashMap<>();

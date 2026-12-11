@@ -32,7 +32,7 @@ public class WebhookSecretProvider {
         try (var input = Files.newInputStream(secretPath)) {
             secret = input.readNBytes(MAX_SECRET_BYTES + 1);
         } catch (IOException unavailable) {
-            throw new RepositoryConnectionException(RepositoryConnectionError.WEBHOOK_SECRET_UNAVAILABLE, unavailable);
+            throw new RepositoryConnectionException(RepositoryConnectionError.WEBHOOK_SECRET_UNAVAILABLE);
         }
         if (secret.length < 16 || secret.length > MAX_SECRET_BYTES) {
             Arrays.fill(secret, (byte) 0);

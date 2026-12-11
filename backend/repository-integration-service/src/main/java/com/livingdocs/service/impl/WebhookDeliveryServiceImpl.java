@@ -61,27 +61,27 @@ public class WebhookDeliveryServiceImpl implements WebhookDeliveryService {
             return rce;
         }
         if (failure instanceof JacksonException) {
-            return new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST, failure);
+            return new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
         }
         if (failure instanceof IllegalArgumentException iae) {
             String msg = iae.getMessage() == null ? "" : iae.getMessage();
             if (msg.contains("Invalid webhook signature")) {
-                return new RepositoryConnectionException(RepositoryConnectionError.WEBHOOK_SIGNATURE_INVALID, iae);
+                return new RepositoryConnectionException(RepositoryConnectionError.WEBHOOK_SIGNATURE_INVALID);
             }
             if (msg.contains("exceeds configured limit") || msg.contains("Too many webhook headers")
                     || msg.contains("too large")) {
-                return new RepositoryConnectionException(RepositoryConnectionError.PAYLOAD_TOO_LARGE, iae);
+                return new RepositoryConnectionException(RepositoryConnectionError.PAYLOAD_TOO_LARGE);
             }
-            return new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST, iae);
+            return new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
         }
         if (failure instanceof SourceApiException || failure instanceof DataAccessException
                 || failure instanceof IllegalStateException) {
             String msg = failure.getMessage() == null ? "" : failure.getMessage();
             if (msg.contains("deadline") || msg.contains("timed out") || msg.contains("Deadline")) {
-                return new RepositoryConnectionException(RepositoryConnectionError.WEBHOOK_DEADLINE_EXCEEDED, failure);
+                return new RepositoryConnectionException(RepositoryConnectionError.WEBHOOK_DEADLINE_EXCEEDED);
             }
-            return new RepositoryConnectionException(RepositoryConnectionError.WEBHOOK_ADMISSION_UNAVAILABLE, failure);
+            return new RepositoryConnectionException(RepositoryConnectionError.WEBHOOK_ADMISSION_UNAVAILABLE);
         }
-        return new RepositoryConnectionException(RepositoryConnectionError.WEBHOOK_ADMISSION_UNAVAILABLE, failure);
+        return new RepositoryConnectionException(RepositoryConnectionError.WEBHOOK_ADMISSION_UNAVAILABLE);
     }
 }
