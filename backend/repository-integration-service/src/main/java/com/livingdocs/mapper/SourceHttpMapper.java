@@ -23,8 +23,13 @@ public interface SourceHttpMapper {
     }
 
     default SourceValidationRequest toDomain(SourceValidateHttpRequest request) {
+        var event = request.getEventAuthority();
+        var authority = event == null ? null : new SourceValidationRequest.EventAuthority(
+                event.getBindingRevision(), event.getPolicyRevision(), event.getTargetGeneration(),
+                event.getProviderRepositoryId(), event.getSourceRepositoryId(), event.getPrBaseRef(),
+                event.getPrBaseSha(), event.getPrMergeBaseSha());
         return new SourceValidationRequest(UUID.fromString(request.getRepositoryConnectionId()), request.getTargetKind().toDomain(),
-                request.getTargetRef(), request.getBoundHeadSha(), request.getConfigRevision());
+                request.getTargetRef(), request.getBoundHeadSha(), request.getConfigRevision(), authority);
     }
 
     @Mapping(target = "tenantId", expression = "java(result.scope().tenantId())")
@@ -59,5 +64,6 @@ public interface SourceHttpMapper {
     @Mapping(target = "sourceRevision", expression = "java(result.sourceRevision())")
     @Mapping(target = "checkedAt", expression = "java(result.checkedAt())")
     @Mapping(target = "expiresAt", expression = "java(result.expiresAt())")
+    @Mapping(target = "eventAuthorityVerified", ignore = true)
     SourceValidationReceipt toReceipt(SourceValidationResult result);
 }
