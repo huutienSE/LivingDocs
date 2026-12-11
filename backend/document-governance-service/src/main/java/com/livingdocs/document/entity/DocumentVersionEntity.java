@@ -76,6 +76,14 @@ public class DocumentVersionEntity {
         return version;
     }
 
+    @Column(name = "published_at")
+    private Instant publishedAt;
+
+    public void recordPublishTransition(DocumentState next, Instant publishedAt) {
+        review(next, null);
+        this.publishedAt = publishedAt;
+    }
+
     public void review(DocumentState state, ReviewStage reviewStage) {
         this.state = state;
         this.reviewStage = reviewStage;

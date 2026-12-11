@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 @Service @RequiredArgsConstructor
 public class AuthorizationEvaluationServiceImpl implements AuthorizationEvaluationService {
     private static final Set<String> ACTIONS = Set.of("REPOSITORY_CONNECT",
-            "TRACKED_BRANCH_READ", "TRACKED_BRANCH_CONFIGURE",
+            "TRACKED_BRANCH_READ", "TRACKED_BRANCH_CONFIGURE", "COLLECTION_CREATE",
             "ANALYSIS_READ", "ANALYSIS_TRIGGER", "DRIFT_READ",
             "DRIFT_DISMISS", "DRIFT_SUGGESTION_DECIDE", "DRIFT_POLICY_CONFIGURE",
             "DOCUMENT_AUTHOR", "DOCUMENT_STAFF_REVIEW", "DOCUMENT_FINAL_APPROVE", "DOCUMENT_PUBLISH");
@@ -25,6 +25,7 @@ public class AuthorizationEvaluationServiceImpl implements AuthorizationEvaluati
     private final TenantRepository tenants;
     private final TenantMembershipRepository tenantMembers;
     private final WorkspaceMembershipRepository workspaceMembers;
+    private final WorkspaceRepository workspaces;
     private final WorkspaceRoleAssignmentRepository workspaceRoles;
     private final RolePermissionRepository permissions;
     private final RepositoryGrantRepository repositoryGrants;
@@ -32,14 +33,10 @@ public class AuthorizationEvaluationServiceImpl implements AuthorizationEvaluati
 
     @Override
     public AuthorizationEvaluationResponse evaluate(UUID actorId, long authnVersion, AuthorizationEvaluationRequest request) {
-        // BƯỚC 1: Kiểm tra action và scope hợp lệ theo contract API-039.
-        // Connect Repository: chưa có Repository Connection -> ID phải null.
-        // Repository configuration and Document actions require a connection.
-        // Sai action/scope -> exception, chưa truy vấn quyền người dùng.
+        boolean workspaceAction = "REPOSITORY_CONNECT".equals(request.getAction())
+                || "COLLECTION_CREATE".equals(request.getAction());
         if (!ACTIONS.contains(request.getAction())
-                || ("REPOSITORY_CONNECT".equals(request.getAction())
-                        ? request.getRepositoryConnectionId() != null
-                        : request.getRepositoryConnectionId() == null)) {
+                || workspaceAction != (request.getRepositoryConnectionId() == null)) {
             throw new IllegalArgumentException("Invalid action scope");
         }
 
@@ -58,7 +55,7 @@ public class AuthorizationEvaluationServiceImpl implements AuthorizationEvaluati
         //Bên trong sẽ thực thi evaluateSnapshot(actorId, authnVersion, request).
         // Kết quả ALLOW/DENY quay về evaluate(), rồi về Controller.
         Snapshot first = context.readInTenant(tenant, () -> evaluateSnapshot(actorId, authnVersion, request));
-        if (!"ALLOW".equals(first.response().getDecision()) || "REPOSITORY_CONNECT".equals(request.getAction()))
+        if (!"ALLOW".equals(first.response().getDecision()) || workspaceAction)
             return first.response();
         var evidence = bindings.lookup(tenant, request.getWorkspaceId(), request.getRepositoryConnectionId());
         if (evidence == null || !evidence.activeFor(tenant, request.getWorkspaceId(),
@@ -87,6 +84,14 @@ public class AuthorizationEvaluationServiceImpl implements AuthorizationEvaluati
         var member = workspaceMembers.findActiveForIdentity(request.getTenantId(), actorId).stream()
                 .filter(m -> request.getWorkspaceId().equals(m.getWorkspaceId())).findFirst().orElse(null);
         if (member == null) return new Snapshot(result(request, tenant.getAuthzRevision(), false), null);
+
+        if ("COLLECTION_CREATE".equals(request.getAction())
+                && workspaces.findById(request.getWorkspaceId())
+                        .filter(workspace -> request.getTenantId().equals(workspace.getTenantId())
+                                && "ACTIVE".equals(workspace.getStatus()))
+                        .isEmpty()) {
+            return new Snapshot(result(request, tenant.getAuthzRevision(), false), null);
+        }
 
         //3. Lấy các Workspace Role ACTIVE của người dùng.
         var roles = workspaceRoles.findActive(request.getTenantId(), Set.of(member.getWorkspaceMembershipId()))

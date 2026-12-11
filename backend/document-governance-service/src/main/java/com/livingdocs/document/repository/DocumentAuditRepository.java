@@ -47,6 +47,7 @@ public class DocumentAuditRepository {
         metadata.put("correlationId", a.correlationId());
         if (a.sourceValidation() != null) metadata.put("sourceValidation", a.sourceValidation());
         metadata.put("authorization", a.authorization());
+        if (a.contentRevisionId() != null) metadata.put("contentRevisionId", a.contentRevisionId());
         audits.saveAndFlush(approvalMapper.toEntity(a, json.writeValueAsString(metadata)));
     }
 }

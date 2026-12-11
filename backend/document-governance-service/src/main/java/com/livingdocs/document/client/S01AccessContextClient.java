@@ -83,8 +83,19 @@ public class S01AccessContextClient {
                     if (!repositories.add(uuid(repository))) throw S01AuthorityException.unavailable();
                 grants.add(new S01AccessContext.Grant(workspace, roles, permissions, repositories));
             }
+            var activeWorkspaces = data.path("activeWorkspaceIds");
+            if (activeWorkspaces.isMissingNode()) {
+                return new S01AccessContext(identity, tenant, data.path("authzRevision").asLong(),
+                        Instant.parse(text(data.path("evaluatedAt"))), grants);
+            }
+            if (!activeWorkspaces.isArray()) throw S01AuthorityException.unavailable();
+            var memberships = new HashSet<UUID>();
+            for (var workspace : activeWorkspaces) {
+                if (!memberships.add(uuid(workspace))) throw S01AuthorityException.unavailable();
+            }
+            if (!memberships.containsAll(seen)) throw S01AuthorityException.unavailable();
             return new S01AccessContext(identity, tenant, data.path("authzRevision").asLong(),
-                    Instant.parse(text(data.path("evaluatedAt"))), grants);
+                    Instant.parse(text(data.path("evaluatedAt"))), grants, memberships);
         } catch (S01AuthorityException e) {
             throw e;
         } catch (InterruptedException e) {

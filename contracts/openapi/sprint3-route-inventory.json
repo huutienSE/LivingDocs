@@ -923,7 +923,7 @@
     "method": "POST",
     "path": "/api/v1/document-versions/{versionId}/publish",
     "business": "Publish guarded",
-    "state": "PLANNED",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -950,7 +950,7 @@
     "method": "GET",
     "path": "/api/v1/workspaces/{workspaceId}/collections",
     "business": "Danh sách Collections",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -959,7 +959,7 @@
     "method": "POST",
     "path": "/api/v1/workspaces/{workspaceId}/collections",
     "business": "Tạo Collection",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
