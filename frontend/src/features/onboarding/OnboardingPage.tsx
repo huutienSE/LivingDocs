@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Check, RefreshCw } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
 import { createIdempotencyKey } from "@/api/client/axiosInstance";
 import { ApiProblemError, describeError } from "@/api/client/problem";
 import { queryKeys } from "@/api/queryKeys";
@@ -170,7 +170,32 @@ export function OnboardingPage() {
           </Alert>
         ) : null}
 
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div className="flex items-center gap-2 rounded-[4px] border border-[var(--success-border)] bg-[var(--success-bg)] px-3 py-2 text-xs font-medium text-[var(--success-text)]">
+            <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>1. Account active</span>
+          </div>
+          <div
+            className={
+              hasTenant
+                ? "flex items-center gap-2 rounded-[4px] border border-[var(--success-border)] bg-[var(--success-bg)] px-3 py-2 text-xs font-medium text-[var(--success-text)]"
+                : "flex items-center gap-2 rounded-[4px] border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 py-2 text-xs font-semibold text-[var(--accent-hover)]"
+            }
+          >
+            <span>2. Organization access</span>
+          </div>
+          <div
+            className={
+              hasTenant
+                ? "flex items-center gap-2 rounded-[4px] border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 py-2 text-xs font-semibold text-[var(--accent-hover)]"
+                : "flex items-center gap-2 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-secondary)]"
+            }
+          >
+            <span>3. Workspace assigned</span>
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3.5 py-3">
             <div className="mb-1 text-[11px] font-semibold uppercase text-[var(--text-muted)]">
               Account ID
@@ -181,12 +206,36 @@ export function OnboardingPage() {
           </div>
           <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3.5 py-3">
             <div className="mb-1 text-[11px] font-semibold uppercase text-[var(--text-muted)]">
+              Signed-in Email
+            </div>
+            <div className="font-mono-meta break-all text-[var(--text-primary)]">
+              {accessContext.email ?? "Verified account"}
+            </div>
+          </div>
+          <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3.5 py-3">
+            <div className="mb-1 text-[11px] font-semibold uppercase text-[var(--text-muted)]">
               Organization Status
             </div>
             <div className="text-[13px] font-medium text-[var(--text-primary)]">
               {organizationStatus}
             </div>
           </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--border-hairline)] pt-3">
+          <Link
+            to="/account/security"
+            className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
+          >
+            Manage sign-in providers
+          </Link>
+          <span aria-hidden="true" className="text-xs text-[var(--text-muted)]">&middot;</span>
+          <Link
+            to="/account/requests"
+            className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
+          >
+            Open Identity Hub requests
+          </Link>
         </div>
       </Card>
 
