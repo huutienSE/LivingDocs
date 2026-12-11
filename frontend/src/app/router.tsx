@@ -16,6 +16,7 @@ import { AccountSecurityPage } from "@/features/account/AccountSecurityPage";
 import { AdminOverviewPage } from "@/features/admin/AdminOverviewPage";
 import { AdminGrantsPage } from "@/features/admin/grants/AdminGrantsPage";
 import { AdminMembersPage } from "@/features/admin/members/AdminMembersPage";
+import { AdminSettingsPage } from "@/features/admin/settings/AdminSettingsPage";
 import { AdminWorkspaceDetailPage } from "@/features/admin/workspaces/AdminWorkspaceDetailPage";
 import { AdminWorkspacesPage } from "@/features/admin/workspaces/AdminWorkspacesPage";
 import { OAuthCompletePage } from "@/features/auth/OAuthCompletePage";
@@ -103,6 +104,7 @@ export function AppRoutes() {
             <Route path="workspaces" element={<AdminWorkspacesPage />} />
             <Route path="workspaces/:workspaceId" element={<AdminWorkspaceDetailPage />} />
             <Route path="members" element={<AdminMembersPage />} />
+            <Route path="settings" element={<AdminSettingsPage />} />
           </Route>
         </Route>
 

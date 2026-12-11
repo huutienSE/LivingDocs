@@ -1,20 +1,36 @@
 import * as React from "react";
-import { ArrowRight, CheckSquare, Folder, RefreshCw, Users } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowRight, CheckSquare, Folder, RefreshCw, Settings, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { formatPermissionLabel, formatRoleLabel } from "@/api/authApi";
 import { describeError } from "@/api/client/problem";
+import { queryKeys } from "@/api/queryKeys";
+import { listWorkspaces } from "@/api/workspaceAdminApi";
 import { useAuth } from "@/auth/AuthProvider";
 import { Lozenge } from "@/components/shared/Lozenge";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useOrganizationGrants } from "@/features/admin/grants/useOrganizationGrants";
 
 /**
- * Organization Owner landing overview showing live scoped authorization details.
+ * Organization Owner landing overview showing live authorization details, workspace counts,
+ * and pending grant queue metrics.
  */
 export function AdminOverviewPage() {
   const { accessContext, refreshAccessContext, isRefreshingContext } = useAuth();
   const [refreshError, setRefreshError] = React.useState<string | null>(null);
+  const tenantId = accessContext?.tenantId ?? "";
+
+  const workspacesQuery = useQuery({
+    queryKey: queryKeys.workspaces(tenantId, 0, 100),
+    queryFn: () => listWorkspaces(tenantId, 0, 100),
+    enabled: Boolean(tenantId),
+    retry: false,
+  });
+
+  const { pendingCount, incomplete, isLoading: grantsLoading, error: grantsError } =
+    useOrganizationGrants(tenantId);
 
   if (!accessContext) {
     return null;
@@ -29,6 +45,13 @@ export function AdminOverviewPage() {
     }
   };
 
+  const workspacesValue = workspacesQuery.isSuccess
+    ? String(workspacesQuery.data.totalElements)
+    : "—";
+  const pendingGrantsValue = !grantsLoading && !grantsError && !incomplete
+    ? String(pendingCount)
+    : "—";
+
   return (
     <div>
       <div className="mb-4 flex flex-col justify-between gap-3 border-b border-[var(--border-hairline)] pb-3.5 sm:flex-row sm:items-start">
@@ -37,7 +60,7 @@ export function AdminOverviewPage() {
             Organization Overview
           </h1>
           <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            Manage organization access, workspaces, and repository approvals from this console.
+            Manage organization access, workspaces, settings, and repository approvals from this console.
           </p>
         </div>
         <Button size="sm" onClick={handleRefresh} disabled={isRefreshingContext}>
@@ -55,7 +78,7 @@ export function AdminOverviewPage() {
         </Alert>
       ) : null}
 
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Card className="p-3.5">
           <div className="text-xs font-medium text-[var(--text-secondary)]">Organization</div>
           <div className="font-mono-meta mt-1.5 break-all text-[var(--text-primary)]">
@@ -69,9 +92,15 @@ export function AdminOverviewPage() {
           </div>
         </Card>
         <Card className="p-3.5">
-          <div className="text-xs font-medium text-[var(--text-secondary)]">Assigned Workspaces</div>
-          <div className="mt-1 text-xl font-semibold text-[var(--text-primary)]">
-            {accessContext.workspaceGrants.length}
+          <div className="text-xs font-medium text-[var(--text-secondary)]">Workspaces</div>
+          <div className="mt-1 text-xl font-semibold tabular-nums text-[var(--text-primary)]">
+            {workspacesValue}
+          </div>
+        </Card>
+        <Card className="p-3.5">
+          <div className="text-xs font-medium text-[var(--text-secondary)]">Pending Grants</div>
+          <div className="mt-1 text-xl font-semibold tabular-nums text-[var(--text-primary)]">
+            {pendingGrantsValue}
           </div>
         </Card>
       </div>
@@ -110,7 +139,7 @@ export function AdminOverviewPage() {
         <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-[0.03em] text-[var(--text-secondary)]">
           Quick Actions
         </h2>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           <Link
             to="/admin/grants"
             className="flex items-center justify-between rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[13px] font-medium text-[var(--text-primary)] no-underline hover:bg-[var(--bg-subtle)]"
@@ -138,6 +167,16 @@ export function AdminOverviewPage() {
             <span className="flex items-center gap-2">
               <Users className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
               Members
+            </span>
+            <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+          </Link>
+          <Link
+            to="/admin/settings"
+            className="flex items-center justify-between rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[13px] font-medium text-[var(--text-primary)] no-underline hover:bg-[var(--bg-subtle)]"
+          >
+            <span className="flex items-center gap-2">
+              <Settings className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+              Organization Settings
             </span>
             <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
           </Link>
