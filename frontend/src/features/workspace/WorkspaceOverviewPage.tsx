@@ -57,7 +57,7 @@ export function WorkspaceOverviewPage() {
             to={`/workspaces/${workspaceId}/documents`}
             className="inline-flex h-7 items-center gap-1 rounded-[4px] border border-[var(--accent-primary)] bg-[var(--accent-primary)] px-2.5 text-xs font-medium text-white no-underline hover:bg-[var(--accent-hover)]"
           >
-            Documents
+            Open Documents
           </Link>
         </div>
       </div>
@@ -112,7 +112,7 @@ export function WorkspaceOverviewPage() {
               to={`/workspaces/${workspaceId}/review`}
               className="inline-flex items-center justify-between text-[var(--accent-primary)] hover:underline"
             >
-              <span>Staff Review</span>
+              <span>Open Staff Review</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
             <Link

@@ -21,6 +21,8 @@ export function OAuthCompletePage() {
   const { status, completeOAuthSignIn } = useAuth();
   const navigate = useNavigate();
   const completion = React.useRef<Promise<unknown> | null>(null);
+  const statusRef = React.useRef(status);
+  statusRef.current = status;
   const [error, setError] = React.useState<string | null>(null);
   const enabled = githubLoginEnabled() || googleLoginEnabled();
 
@@ -30,7 +32,7 @@ export function OAuthCompletePage() {
     // Reuse the same promise during StrictMode's effect replay. Never retry a spent POST.
     if (!completion.current) {
       completion.current =
-        status === "authenticated"
+        statusRef.current === "authenticated"
           ? completeOAuthFlow().then((outcome) => {
               if (!active) return;
               if (outcome.kind === "OAUTH_LINKED") {
@@ -53,7 +55,7 @@ export function OAuthCompletePage() {
     return () => {
       active = false;
     };
-  }, [enabled, status, completeOAuthSignIn, navigate]);
+  }, [enabled, completeOAuthSignIn, navigate]);
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)]">
