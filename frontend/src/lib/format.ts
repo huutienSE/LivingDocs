@@ -44,13 +44,16 @@ const statusLabels: Record<string, string> = {
   APPROVED: "Approved",
   ARCHIVED: "Archived",
   CANCELLED: "Cancelled",
+  DISABLED: "Disabled",
   ENDED: "Ended",
   EXPIRED: "Expired",
   INVALIDATED: "Invalidated",
+  OTHER_INACTIVE: "Other inactive",
   PENDING: "Pending",
   PROVISIONED: "Provisioned",
   REJECTED: "Rejected",
   REVOKED: "Revoked",
+  SUSPENDED: "Suspended",
   VERIFIED: "Verified",
 };
 

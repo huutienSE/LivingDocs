@@ -68,7 +68,7 @@ public class ExternalIdentityServiceImpl implements ExternalIdentityService {
                 || p.email() == null
                 || p.email().length() > 320
                 || !p.email().matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))
-            throw OAuthException.invalid();
+            throw OAuthException.failure("OAUTH_EMAIL_UNVERIFIED");
         String email = p.email().strip();
         if (identities.findByNormalizedEmail(email).isPresent()) throw OAuthException.conflict();
         var identity = identities.saveAndFlush(Identity.external(email));

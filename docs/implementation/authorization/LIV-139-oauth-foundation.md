@@ -1,8 +1,10 @@
 # LIV-139 — OAuth/OIDC foundation
 
-Cập nhật: 11/12/2026. Base hiện tại: develop `813a8ff8120a12d3cd33e03dad7ef64da2211271`.
+Cập nhật: 11/12/2026. Nền LIV-139 `97de264` đã merge vào develop tại `613f1b4` qua PR #77, xác nhận bằng fetch ngày 11/12/2026. Các phần đồng bộ/kiểm chứng bên dưới giữ nguyên mốc lịch sử của từng lượt.
 Các kết quả ngày 10/12 bên dưới thuộc base cũ `4196da5`.
 Phạm vi: S01 provider-neutral foundation; không nghiệm thu live GitHub/Google hoặc mở API-005/006.
+
+Hướng dẫn vận hành dùng chung: [setup nền lần đầu và context key](#setup-nền-lần-đầu). Máy đã setup giữ nguyên khóa/cấu hình; không cần làm lại khi cấu hình provider.
 
 ## Cơ sở và quyết định
 
@@ -47,6 +49,89 @@ Muốn kiểm foundation ở môi trường cô lập cần:
 
 ClientRegistration là allowlist. Không dùng Host/Forwarded của request để dựng callback. Snapshot client/redirect/endpoints/issuer/scopes được bind vào context; thay cấu hình giữa flow bị từ chối. AES payload v1 chỉ dùng active key; đổi key làm context cũ fail closed và người dùng phải start lại trong cửa sổ 10 phút, chưa cung cấp previous-key grace.
 Rate limit start: 30 lần/10 phút theo remote address do servlet nhìn thấy; không tin client X-Forwarded-For. Sau proxy có thể gom chung IP; cần chốt trusted proxy/IP policy trước rollout provider thật. Redis down fail closed. Không bật wire/access log chứa query callback.
+
+## Setup nền lần đầu
+
+**Không cần bật OAuth để chạy S01 thông thường hoặc chạy integration tests của LIV-139.** Mặc định OAuth tắt; tests tự chuẩn bị key/provider fixtures. Chỉ làm phần dưới khi môi trường chưa có context key và chuẩn bị bật một provider thực. LIV-139 cung cấp foundation, không tự đăng ký GitHub/Google hay hoàn tất browser login khi chưa có phần tích hợp provider/frontend.
+
+- DB/roles, JWT private/public keys, login-rate pepper và Redis: dùng [setup S01 hiện có](LIV-138-s01-authority-and-testing.md) và [Docker README](../../../infrastructure/docker/README.md), không tạo lại.
+- DB chưa có V16: DBA chạy `platform-provisioning-writer-role.sql` trước V16 theo [runbook nâng cấp DB](flow1-platform-provision-tenant.md). OAuth foundation hiện ở V18; giữ volume và checksum migrations hiện hữu. Những ghi nhận V16/V17 OAuth ở phần lịch sử bên dưới không phải version cần cài mới.
+- Origin/callback/completion và session cookie: dùng [cấu hình chung](#cấu-hình). HTTPS browser phải hợp lệ; certificate TLS và JWT keys là các tài nguyên riêng với context key.
+
+### Context key 32 byte
+
+File này mã hóa payload OAuth tạm bằng AES-GCM. **Tạo một lần**, ngoài Git, dùng lại khi restart; không dùng JWT private/public PEM hay login-rate pepper thay thế. Nếu đã có `oauth-context.key` và mount hoạt động, giữ nguyên đường dẫn đó, kể cả đường dẫn local cũ `s01-github-login/context`.
+
+Windows PowerShell — đường dẫn dưới là đề xuất cho máy mới:
+
+```powershell
+$oauthContextDirectory = Join-Path $env:LOCALAPPDATA 'LivingDocs\secrets\s01-oauth\context'
+New-Item -ItemType Directory -Force -Path $oauthContextDirectory -ErrorAction Stop | Out-Null
+$oauthContextKeyPath = Join-Path $oauthContextDirectory 'oauth-context.key'
+if (!(Test-Path -LiteralPath $oauthContextKeyPath)) {
+    $contextKeyBytes = New-Object byte[] 32
+    $randomNumberGenerator = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $randomNumberGenerator.GetBytes($contextKeyBytes)
+        [IO.File]::WriteAllBytes($oauthContextKeyPath, $contextKeyBytes)
+    } finally {
+        $randomNumberGenerator.Dispose()
+        [Array]::Clear($contextKeyBytes, 0, $contextKeyBytes.Length)
+    }
+}
+if ((Get-Item -LiteralPath $oauthContextKeyPath).Length -ne 32) {
+    throw 'Context key phải là 32 byte nhị phân, không phải chuỗi hex/base64.'
+}
+```
+
+macOS/Linux — Bash, có OpenSSL:
+
+```bash
+set -euo pipefail
+umask 077
+case "$(uname -s)" in
+  Darwin) oauthContextDirectory="$HOME/Library/Application Support/LivingDocs/secrets/s01-oauth/context" ;;
+  Linux) oauthContextDirectory="${XDG_CONFIG_HOME:-$HOME/.config}/LivingDocs/secrets/s01-oauth/context" ;;
+  *) exit 1 ;;
+esac
+mkdir -p "$oauthContextDirectory"
+oauthContextKeyPath="$oauthContextDirectory/oauth-context.key"
+if [[ ! -e "$oauthContextKeyPath" ]]; then
+  (set -o noclobber; openssl rand 32 > "$oauthContextKeyPath")
+fi
+[[ -f "$oauthContextKeyPath" && "$(wc -c < "$oauthContextKeyPath")" -eq 32 ]] || exit 1
+chgrp "$(id -g)" "$oauthContextDirectory" "$oauthContextKeyPath"
+chmod 750 "$oauthContextDirectory"
+chmod 640 "$oauthContextKeyPath"
+```
+
+Không in nội dung key. Chỉ user vận hành và runtime cần quyền đọc; image S01 dùng UID 10001. Trên Unix, nếu dùng quyền group như trên, bổ sung `group_add` bằng group ID của host (`id -g`) vào override private của S01 để container đọc được; kiểm mapping riêng nếu dùng rootless/user namespace và kiểm file sharing/SELinux theo host. Không mở quyền bằng `chmod 777`.
+
+### Mount và env khi bật provider
+
+Chạy S01 trực tiếp: `S01_OAUTH_KEY_PATH` trỏ tới file trên host. Chạy container: mount riêng thư mục context **chỉ đọc** và đặt `S01_OAUTH_KEY_PATH` theo đường dẫn bên trong container. Không mount thư mục chứa Client Secret/TLS/JWT mới đè lên mount JWT hiện có.
+
+Ví dụ thêm vào **override private đang dùng** khi môi trường đã có provider registration:
+
+```yaml
+services:
+  identity-organization-service:
+    environment:
+      S01_OAUTH_ENABLED: ${S01_OAUTH_ENABLED:-false}
+      S01_OAUTH_ORIGIN: ${S01_OAUTH_ORIGIN:-}
+      S01_OAUTH_COMPLETION_URI: ${S01_OAUTH_COMPLETION_URI:-}
+      S01_OAUTH_KEY_PATH: /run/oauth-secrets/oauth-context.key
+      S01_SESSION_ALLOWED_ORIGINS: ${S01_OAUTH_ORIGIN:-}
+      S01_SESSION_COOKIE_SECURE: "true"
+    volumes:
+      - ${S01_OAUTH_SECRETS_DIR:?Set the absolute host context directory}:/run/oauth-secrets:ro
+```
+
+Trên Unix, có thể thêm `group_add: ["${S01_OAUTH_HOST_GROUP_ID:?Set the host group ID}"]` cùng cấp `environment`, rồi đặt `S01_OAUTH_HOST_GROUP_ID` bằng group ID đã chọn trong env private. Overlay provider đã khai báo mount/env tương đương thì dùng lại, không thêm một bản sao. `--env-file` chỉ cung cấp biến nội suy Compose; container chỉ nhận biến được khai báo trong service. Sau khi đổi env phải recreate container.
+
+Khi provider được bật, S01 cần đọc được đúng 32 byte và validate origin/callback/completion; key sai/không đọc được phải sửa cấu hình thay vì sinh lại để né lỗi. Các replica trong cùng môi trường dùng cùng key; không đổi key theo mỗi lần deploy vì flow đang dở sẽ hết hiệu lực. Provider credentials, profile và browser acceptance thuộc task tích hợp provider.
+
+Nguồn trực tiếp: `OAuthContextCodec`, `OAuthClientConfiguration`, `application.yaml` và Dockerfile S01; đối chiếu với nền LIV-139 `97de264` ngày 11/12/2026, tác giả/lịch sử theo Git. Các đoạn setup trên mô tả cấu hình dùng chung; không được tính là live provider E2E PASS. Kết quả kiểm thử nền nằm trong phần kiểm chứng của tài liệu này.
 
 ## Contracts
 

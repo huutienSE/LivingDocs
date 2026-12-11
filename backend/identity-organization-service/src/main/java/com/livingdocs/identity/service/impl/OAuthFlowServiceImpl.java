@@ -1,5 +1,6 @@
 package com.livingdocs.identity.service.impl;
 
+import com.livingdocs.identity.config.OAuthProperties;
 import com.livingdocs.identity.dto.response.*;
 import com.livingdocs.identity.entity.*;
 import com.livingdocs.identity.exception.OAuthException;
@@ -39,6 +40,7 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
     private final OAuthContextCodec codec;
     private final TransactionTemplate tx;
     private final ClientRegistrationRepository registrations;
+    private final OAuthProperties properties;
 
     public OAuthFlowServiceImpl(
             OAuthContextRepository contexts,
@@ -50,7 +52,8 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
             SessionRequestGuard guard,
             OAuthContextCodec codec,
             TransactionTemplate tx,
-            ClientRegistrationRepository registrations) {
+            ClientRegistrationRepository registrations,
+            OAuthProperties properties) {
         this.contexts = contexts;
         this.identities = identities;
         this.external = external;
@@ -61,6 +64,7 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
         this.codec = codec;
         this.tx = tx;
         this.registrations = registrations;
+        this.properties = properties;
     }
 
     private String configuration(ClientRegistration r) {
@@ -77,7 +81,14 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
                         + "|"
                         + r.getProviderDetails().getIssuerUri()
                         + "|"
+                        + authorizationResponseIssuer(r)
+                        + "|"
                         + new TreeSet<>(r.getScopes()));
+    }
+
+    private String authorizationResponseIssuer(ClientRegistration registration) {
+        return properties.getAuthorizationResponseIssuers().getOrDefault(
+                registration.getRegistrationId(), registration.getProviderDetails().getIssuerUri());
     }
 
     private UUID active(UUID actor, HttpServletRequest r) {
@@ -213,7 +224,10 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
                             || !reg.getRedirectUri().equals(p.get("redirect")))
                         throw OAuthException.invalid();
                     String iss = r.getParameter("iss");
-                    if (iss != null && !iss.equals(reg.getProviderDetails().getIssuerUri()))
+                    boolean issuerRequired = properties.getAuthorizationResponseIssuers()
+                            .containsKey(c.getProvider());
+                    if ((issuerRequired && iss == null)
+                            || (iss != null && !iss.equals(authorizationResponseIssuer(reg))))
                         throw OAuthException.invalid();
                     c.transition("EXCHANGING", "");
                     r.setAttribute("oauth.context", c.getId());
@@ -266,11 +280,29 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
     }
 
     public void failed(HttpServletRequest r) {
+        markFailed(r, null);
+    }
+
+    public void failed(HttpServletRequest r, String safeCode) {
+        markFailed(r, OAuthException.failure(safeCode).getCode());
+    }
+
+    private void markFailed(HttpServletRequest r, String safeCode) {
         tx.executeWithoutResult(
                 t -> {
                     Object id = r.getAttribute("oauth.context");
-                    if (id instanceof UUID uuid)
-                        contexts.lockId(uuid).ifPresent(c -> c.transition("FAILED", ""));
+                    if (id instanceof UUID uuid) {
+                        contexts.lockId(uuid)
+                                .ifPresent(
+                                        c ->
+                                                c.transition(
+                                                        "FAILED",
+                                                        safeCode == null
+                                                                ? ""
+                                                                : codec.seal(
+                                                                        uuid,
+                                                                        Map.of("code", safeCode))));
+                    }
                 });
     }
 
@@ -300,6 +332,7 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
             result = completeTransaction(r);
         }
         OAuthCookieFactory.clear(response);
+        if (result instanceof OAuthException failure) throw failure;
         return result;
     }
 
@@ -310,10 +343,15 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
                     // loading an entity here would cache stale context state before FOR UPDATE.
                     contexts.findActorId(browserId(r)).ifPresent(actor -> active(actor, r));
                     var c = bound(r);
-                    if (!"VERIFIED".equals(c.getStatus())
-                            || !c.getCsrfHash()
-                                    .equals(OAuthContextCodec.hash(r.getHeader("X-OAuth-CSRF"))))
+                    if (!c.getCsrfHash()
+                            .equals(OAuthContextCodec.hash(r.getHeader("X-OAuth-CSRF"))))
                         throw OAuthException.invalid();
+                    if ("FAILED".equals(c.getStatus())) {
+                        var error = codec.open(c.getId(), c.getPayload(), Map.class);
+                        c.consume();
+                        return OAuthException.failure((String) error.get("code"));
+                    }
+                    if (!"VERIFIED".equals(c.getStatus())) throw OAuthException.invalid();
                     var verified = codec.open(c.getId(), c.getPayload(), VerifiedPrincipal.class);
                     var p = verified.principal();
                     if (!"LOGIN".equals(c.getPurpose())) {

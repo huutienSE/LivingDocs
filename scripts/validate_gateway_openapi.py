@@ -9,7 +9,7 @@ INVENTORY = ROOT / 'contracts/openapi/sprint3-route-inventory.json'
 GATEWAY = ROOT / 'infrastructure/api-gateway/src/main/resources/application.yaml'
 SPECS = ROOT / 'contracts/openapi'
 SERVICE_PREFIX = {'S01': 's01', 'S02': 's02', 'S03': 's03', 'S04': 's04'}
-BLOCKED = {'API-005', 'API-006', 'API-068'}
+BLOCKED = {'API-068'}
 
 
 def fail(message):
@@ -203,6 +203,28 @@ def validate_platform_administration_contract(inventory):
         if row['method'] == 'PUT' and ('requestBody' not in operation or '409' not in operation['responses']):
             fail(f'{api_id} missing lifecycle request or conflict contract.')
 
+def validate_github_login_contract(inventory):
+    spec = read_yaml(SPECS / 's01-identity.yaml')
+    for api_id, method, path in [
+        ('API-005', 'get', '/api/v1/auth/github/start'),
+        ('API-006', 'get', '/api/v1/auth/github/callback'),
+        ('OAuthComplete', 'post', '/api/v1/auth/oauth/complete'),
+    ]:
+        row = next(r for r in inventory if r['apiId'] == api_id)
+        operation = spec['paths'][path][method]
+        if not row['gatewayEnabled'] or row['state'] != operation['x-contract-state'] or row['state'] not in {'IN_PROGRESS', 'IMPLEMENTED'}:
+            fail('GitHub login contract/inventory mismatch: ' + api_id)
+    start = spec['paths']['/api/v1/auth/github/start']['get']
+    if start['responses']['200']['content']['application/json']['schema'].get('$ref') != '#/components/schemas/OAuthStartApiResponse':
+        fail('GitHub start must return a typed authorization URL, not a token.')
+    callback = spec['paths']['/api/v1/auth/github/callback']['get']
+    if '303' not in callback['responses'] or '200' in callback['responses'] or 'Location' not in callback['responses']['303'].get('headers', {}):
+        fail('GitHub callback must redirect to fixed frontend completion.')
+    for row in inventory:
+        if row['apiId'].startswith('OAuth') and row['apiId'] != 'OAuthComplete' and row['gatewayEnabled']:
+            fail('Provider/link helpers must not become public with GitHub login.')
+
+
 def main():
     inventory = json.loads(INVENTORY.read_text(encoding='utf-8'))
     if len(inventory) < 60:
@@ -286,6 +308,7 @@ def main():
     validate_access_context_contract(inventory)
     validate_platform_provisioning_contract(inventory)
     validate_platform_administration_contract(inventory)
+    validate_github_login_contract(inventory)
     # Static contract checks; real domain E2E is tracked separately.
     cors_source = (ROOT / 'infrastructure/api-gateway/src/main/java/com/livingdocs/gateway/config/GatewayCorsConfig.java').read_text(encoding='utf-8')
     for required in ('"If-Match"', '"Idempotency-Key"', '"ETag"', 'cors.setAllowCredentials(false)'):

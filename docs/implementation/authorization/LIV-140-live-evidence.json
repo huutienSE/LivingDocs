@@ -1,0 +1,211 @@
+{
+  "recordedAt": "2026-12-11T12:33:33+07:00",
+  "branch": "feature/LIV-140-github-oauth-login",
+  "environment": {
+    "browserOrigin": "https://localhost:3000",
+    "gateway": "http://127.0.0.1:8080",
+    "gatewayToS01": "HTTPS through existing local override",
+    "provider": "GitHub.com OAuth App",
+    "tls": "Trusted mkcert CA; no certificate verification bypass",
+    "migration": 18,
+    "newMigrations": 0
+  },
+  "rootCause": {
+    "observedCallbackKeys": [
+      "code",
+      "iss",
+      "state"
+    ],
+    "observedIssuer": "https://github.com/login/oauth",
+    "oldBehavior": "Compared OAuth authorization-response iss to the null OIDC issuer of CommonOAuth2Provider.GITHUB; valid state/cookies rejected before token exchange",
+    "fix": "Explicit authorization-response issuer configuration, required for configured providers; exact comparison plus context configuration fingerprint. OIDC discovery and external-identity namespace unchanged."
+  },
+  "browserCases": [
+    {
+      "case": "new GitHub login",
+      "result": "PASS",
+      "observedStatuses": {
+        "start": 200,
+        "callback": 303,
+        "completion": 200,
+        "API-038": 200
+      },
+      "providerTransport": "real GitHub code exchange, profile and email API",
+      "ui": "onboarding without organization"
+    },
+    {
+      "case": "reload/refresh",
+      "result": "PASS",
+      "refresh": 200,
+      "API-038": 200,
+      "sameIdentity": true
+    },
+    {
+      "case": "logout and reload",
+      "result": "PASS",
+      "logout": 204,
+      "ui": "login remains after reload"
+    },
+    {
+      "case": "GitHub relogin",
+      "result": "PASS",
+      "sameIdentity": true,
+      "externalIdentityCountAfterRelogin": 1
+    },
+    {
+      "case": "Cancel on real GitHub consent screen",
+      "result": "PASS",
+      "scope": "profile and email read-only",
+      "callback": 303,
+      "completion": 400,
+      "expectedMessage": "Bạn đã hủy cấp quyền đăng nhập GitHub.",
+      "noRefreshSessionIssued": true,
+      "precondition": "Only this local test app authorization reset to show consent again; no app secret rotation"
+    },
+    {
+      "case": "Authorize after Cancel",
+      "result": "PASS",
+      "sameIdentity": true,
+      "API-038": 200,
+      "noTokensInBrowserUrl": true
+    }
+  ],
+  "databaseVerification": {
+    "externalIdentityCountBeforeFirstLogin": 0,
+    "externalIdentityCountAfterAllCases": 1,
+    "oauthOnly": true,
+    "externalIdentityNamespace": "https://github.com/login/oauth/authorize",
+    "tenantMemberships": 0,
+    "workspaceMemberships": 0,
+    "workspaceRoles": 0,
+    "platformRoles": 0,
+    "method": "Read-only SQL counts for the tested GitHub subject; no email, token or secret selected"
+  },
+  "liveHttpNegativeCases": [
+    {
+      "case": "denied_response_through_real_gateway",
+      "status": 400,
+      "code": "OAUTH_CONSENT_DENIED",
+      "wrongOrigin": 403,
+      "missingCsrf": 403,
+      "replay": 400,
+      "providerConsent": "HTTP protocol simulation, not GitHub UI"
+    },
+    {
+      "case": "wrong_and_missing_issuer_rejected_valid_context_preserved",
+      "result": "PASS"
+    },
+    {
+      "case": "invalid_code_exchanged_against_real_github",
+      "status": 400,
+      "code": "OAUTH_REQUEST_INVALID"
+    }
+  ],
+  "postman": {
+    "at": "2026-12-11T05:29:38.808Z",
+    "requestCount": 6,
+    "assertions": 9,
+    "failures": 0,
+    "results": [
+      {
+        "name": "Start: authorization URL, state and PKCE (not provider live login)",
+        "status": 200,
+        "assertions": 3
+      },
+      {
+        "name": "Invalid state: fixed completion redirect",
+        "status": 303,
+        "assertions": 2
+      },
+      {
+        "name": "Completion: missing CSRF rejected",
+        "status": 403,
+        "assertions": 1
+      },
+      {
+        "name": "Completion: wrong Origin rejected",
+        "status": 403,
+        "assertions": 1
+      },
+      {
+        "name": "Wrong method remains closed",
+        "status": 401,
+        "assertions": 1
+      },
+      {
+        "name": "Other providers remain closed",
+        "status": 401,
+        "assertions": 1
+      }
+    ],
+    "failureNames": [],
+    "transport": "HTTPS with mkcert CA trusted via NODE_EXTRA_CA_CERTS; TLS verification enabled",
+    "providerConsent": "Separate live browser cases; collection does not automate provider consent"
+  },
+  "regression": {
+    "fullS01": {
+      "tests": 197,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "package": "PASS",
+      "log": "backend/identity-organization-service/target/liv140-live-final-s01.log"
+    },
+    "targetedIssuerTests": 22,
+    "beforeFix": "Real iss added to denied-consent regression reproduced OAUTH_REQUEST_INVALID instead of OAUTH_CONSENT_DENIED"
+  },
+  "sources": [
+    {
+      "source": "GitHub/browser UI and real local runtime",
+      "verifiedAt": "2026-12-11T12:33:33+07:00",
+      "evidence": "GitHub consent Cancel/Authorize, onboarding identity stability, reload and logout observed directly"
+    },
+    {
+      "source": "Safe local proxy audit",
+      "location": "backend/identity-organization-service/target/liv140-live-http-audit.log",
+      "fields": "Only path, method, status, query key names, issuer-match boolean and cookie names/attributes; no values or authorization header"
+    },
+    {
+      "source": "RFC 9207 sections 2.4 and 4",
+      "url": "https://www.rfc-editor.org/rfc/rfc9207.html",
+      "authors": [
+        "K. Meyer zu Selhausen",
+        "D. Fett"
+      ],
+      "publisher": "IETF / RFC Editor",
+      "published": "2022-03",
+      "trust": "Primary Standards Track source, read directly; supports static expected issuer and rejecting mismatch/missing issuer for configured supporting providers"
+    },
+    {
+      "source": "GitHub authorization documentation",
+      "url": "https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps",
+      "publisher": "GitHub",
+      "verifiedAt": "2026-12-11T12:33:33+07:00",
+      "note": "General flow/scope/PKCE reference. The exact returned iss was established from live callback observation; this page did not document it."
+    }
+  ],
+  "limits": {
+    "fixtureOnlyCases": [
+      "GitHub username change",
+      "new account with unverified primary email",
+      "different GitHub subject colliding with a local account email",
+      "provider outage",
+      "reduced scopes"
+    ],
+    "remoteCI": "Pending final push verification. Owner explicitly keeps PR #82 base develop and accepts inherited LIV-139 diff until #77 merges.",
+    "scope": "No broader live acceptance claim for fixture-only cases"
+  },
+  "cleanup": {
+    "temporaryAuditAndAccountPickerHarness": "Removed; normal Vite config running",
+    "credentials": "Only private local env outside Git; no values in shared evidence",
+    "localRuntime": "S01/Gateway/Redis and HTTPS frontend left running; other user services preserved"
+  },
+  "readiness": "Live core GitHub login/consent/session and runtime negatives verified; independent review and remote CI remain",
+  "delivery": {
+    "pr": 82,
+    "base": "develop",
+    "dependency": 77,
+    "ownerDecision": "Keep develop; accept inherited LIV-139 diff until parent merges",
+    "liv140Scope": "Own changes remain limited to LIV-140; inherited foundation retained intentionally"
+  }
+}
