@@ -88,7 +88,7 @@ export function AdminMembersPage() {
       setInviteOpen(false);
       inviteForm.reset();
       setReceiptNotice(
-        "Invitation request submitted. If an active account matches that email, a pending invitation is now visible on their Onboarding page.",
+        "Invitation request submitted. If an active account matches that email, a pending invitation is now visible on their Invitations & Requests page.",
       );
       return queryClient.invalidateQueries({ queryKey: queryKeys.ownerInvitations(tenantId) });
     },
@@ -357,7 +357,7 @@ export function AdminMembersPage() {
               </p>
             ) : (
               <p className="mt-1 text-xs text-[var(--text-muted)]">
-                Invitations appear in the recipient's Onboarding screen once registered.
+                Invitations appear in the recipient's Invitations &amp; Requests page once registered.
               </p>
             )}
           </div>

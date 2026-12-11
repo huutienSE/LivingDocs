@@ -68,7 +68,7 @@ export function PlatformAdminShell() {
               to={resolveTenantHomeRoute(accessContext)}
             >
               <Building2 className="h-3.5 w-3.5 text-[var(--text-secondary)]" aria-hidden="true" />
-              <span>{accessContext.tenantId ? "Organization" : "Onboarding"}</span>
+              <span>{accessContext.tenantId ? "Organization" : "Account & Requests"}</span>
             </Link>
           ) : null}
           <ShellAccountLink />

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { Building2, Check, Mail, RefreshCw } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
 import { createIdempotencyKey } from "@/api/client/axiosInstance";
 import { ApiProblemError, describeError } from "@/api/client/problem";
 import { queryKeys } from "@/api/queryKeys";
@@ -12,12 +13,19 @@ import {
 } from "@/api/tenantProvisioningApi";
 import { resolveHomeRoute, useAuth } from "@/auth/AuthProvider";
 import { CopyableId } from "@/components/shared/CopyableId";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { Lozenge } from "@/components/shared/Lozenge";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -35,17 +43,22 @@ const provisioningRequestsKey = (identityId: string) =>
   ["tenantProvisioningRequests", identityId] as const;
 
 /**
- * Identity Hub invitations and organization provisioning requests manager.
+ * Identity Hub onboarding, pending invitations, and organization provisioning requests view.
  */
 export function AccountRequestsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { accessContext, refreshAccessContext } = useAuth();
+  const { accessContext, refreshAccessContext, isRefreshingContext } = useAuth();
   const hasTenant = Boolean(accessContext?.tenantId);
   const identityId = accessContext?.identityId ?? "";
+  const isTenantOwner = Boolean(accessContext?.tenantRoles.includes("TENANT_OWNER"));
+  const workspaceGrants = accessContext?.workspaceGrants ?? [];
+  const needsSetup = !hasTenant || (!isTenantOwner && workspaceGrants.length === 0);
   const canRequest =
     !hasTenant && !accessContext?.platformAuthority?.roles.includes("PLATFORM_ADMIN");
+  const requestsKey = provisioningRequestsKey(identityId);
 
+  const [refreshError, setRefreshError] = React.useState<string | null>(null);
   const [inviteError, setInviteError] = React.useState<string | null>(null);
   const [inviteNotice, setInviteNotice] = React.useState<string | null>(null);
   const [acceptingId, setAcceptingId] = React.useState<string | null>(null);
@@ -65,7 +78,7 @@ export function AccountRequestsPage() {
   });
 
   const requestsQuery = useQuery({
-    queryKey: provisioningRequestsKey(identityId),
+    queryKey: requestsKey,
     queryFn: ({ signal }) => listOwnTenantProvisioningRequests(signal),
     enabled: Boolean(accessContext),
   });
@@ -82,14 +95,19 @@ export function AccountRequestsPage() {
       const updated = await refreshAccessContext();
       if (updated) {
         const nextRoute = resolveHomeRoute(updated);
-        if (nextRoute !== "/onboarding" && !nextRoute.startsWith("/account")) {
+        if (nextRoute !== "/account/requests") {
           navigate(nextRoute, { replace: true });
           return;
         }
       }
-      setInviteNotice("Invitation accepted. Access context updated.");
+      setInviteNotice("Invitation accepted. Waiting for an owner to assign your workspace.");
     },
-    onError: (error) => setInviteError(describeError(error)),
+    onError: async (error) => {
+      setInviteError(describeError(error));
+      if (error instanceof ApiProblemError && (error.status === 403 || error.status === 409)) {
+        await queryClient.invalidateQueries({ queryKey: queryKeys.ownInvitations });
+      }
+    },
     onSettled: () => setAcceptingId(null),
   });
 
@@ -110,54 +128,246 @@ export function AccountRequestsPage() {
     onMutate: () => setRequestError(null),
     onSuccess: async () => {
       attempt.current = null;
-      setOrganizationName("");
-      setPurpose("");
-      await queryClient.invalidateQueries({ queryKey: provisioningRequestsKey(identityId) });
+      await queryClient.invalidateQueries({ queryKey: requestsKey });
     },
-    onError: (error) => {
+    onError: async (error) => {
       if (error instanceof ApiProblemError && error.code === "TENANT_PROVISIONING_REQUEST_ALREADY_OPEN") {
         setRequestError("You already have an open organization request.");
+        await queryClient.invalidateQueries({ queryKey: requestsKey });
+        return;
+      }
+      if (error instanceof ApiProblemError && error.code === "ACTIVE_TENANT_MEMBERSHIP_EXISTS") {
+        setRequestError("You already belong to an organization.");
         return;
       }
       setRequestError(describeError(error));
     },
   });
 
+  if (!accessContext) {
+    return null;
+  }
+
+  const handleRefresh = async () => {
+    setRefreshError(null);
+    setInviteError(null);
+    try {
+      const [updated] = await Promise.all([
+        refreshAccessContext(),
+        !hasTenant ? invitationsQuery.refetch() : Promise.resolve(null),
+        queryClient.invalidateQueries({ queryKey: requestsKey }),
+      ]);
+      if (updated) {
+        const nextRoute = resolveHomeRoute(updated);
+        if (nextRoute !== "/account/requests") {
+          navigate(nextRoute, { replace: true });
+        }
+      }
+    } catch (error) {
+      setRefreshError(describeError(error));
+    }
+  };
+
   const invitations = invitationsQuery.data ?? [];
   const requests = requestsQuery.data?.items ?? [];
+  const hasApprovedRequest = requests.some(({ status }) => status === "APPROVED");
   const hasOpenRequest = requests.some(({ status }) => status === "PENDING" || status === "APPROVED");
+  const organizationStatus = hasTenant
+    ? "Assigned — awaiting workspace role"
+    : hasApprovedRequest
+      ? "Organization setup is pending"
+      : "Waiting for invitation";
+
+  const trimmedName = organizationName.trim();
+  const trimmedPurpose = purpose.trim();
+  const canSubmit =
+    canRequest &&
+    !hasOpenRequest &&
+    !submitMutation.isPending &&
+    trimmedName.length > 0 &&
+    trimmedName.length <= 255 &&
+    trimmedPurpose.length <= 500;
+
+  const isRefreshingAll =
+    isRefreshingContext || invitationsQuery.isFetching || requestsQuery.isFetching;
+
+  const showRequestsCard = canRequest || !requestsQuery.isSuccess || requests.length > 0;
 
   return (
-    <div className="space-y-4">
-      <div className="border-b border-[var(--border-hairline)] pb-3.5">
-        <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
-          Invitations &amp; Organization Requests
-        </h1>
-        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-          Accept pending organization invitations or request provisioning for a new organization.
-        </p>
+    <div className="space-y-5">
+      <div className="flex flex-col justify-between gap-3 border-b border-[var(--border-hairline)] pb-4 sm:flex-row sm:items-start">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
+            Invitations &amp; Requests
+          </h1>
+          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+            Accept organization invitations, check setup progress, or request a new organization.
+          </p>
+        </div>
+
+        <Button
+          size="sm"
+          variant={needsSetup ? "primary" : "default"}
+          onClick={() => void handleRefresh()}
+          disabled={isRefreshingAll}
+        >
+          <RefreshCw
+            className={isRefreshingAll ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
+            aria-hidden="true"
+          />
+          {isRefreshingContext ? "Refreshing..." : "Refresh status"}
+        </Button>
       </div>
 
+      {refreshError ? <Alert variant="danger">{refreshError}</Alert> : null}
+      {inviteNotice ? <Alert variant="success">{inviteNotice}</Alert> : null}
+
+      {needsSetup ? (
+        <Card>
+          <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+            <div>
+              <Lozenge tone={hasApprovedRequest ? "accent" : "pending"}>
+                {hasApprovedRequest ? "Approved — Pending Setup" : "Pending Setup"}
+              </Lozenge>
+              <CardTitle className="mt-2 text-base">
+                {hasTenant ? "Waiting for workspace access" : "You're not in an organization yet"}
+              </CardTitle>
+              <CardDescription className="mt-1 max-w-[560px]">
+                {hasTenant
+                  ? "Your account belongs to an organization, but you have not been assigned to a workspace yet."
+                  : "Your account is active. Accept a pending invitation below, request a new organization, or ask an owner to invite your email."}
+              </CardDescription>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 text-xs font-medium">
+              <Link
+                to="/account/security"
+                className="text-[var(--accent-primary)] hover:underline"
+              >
+                Manage sign-in
+              </Link>
+              <span aria-hidden="true" className="text-[var(--text-muted)]">
+                &middot;
+              </span>
+              <Link to="/account" className="text-[var(--accent-primary)] hover:underline">
+                Profile
+              </Link>
+            </div>
+          </CardHeader>
+
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <div className="flex items-center gap-2 rounded-[4px] border border-[var(--success-border)] bg-[var(--success-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--success-text)]">
+                <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>1. Account active</span>
+              </div>
+              <div
+                className={
+                  hasTenant
+                    ? "flex items-center gap-2 rounded-[4px] border border-[var(--success-border)] bg-[var(--success-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--success-text)]"
+                    : "flex items-center gap-2 rounded-[4px] border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3.5 py-2.5 text-xs font-semibold text-[var(--accent-hover)]"
+                }
+              >
+                {hasTenant ? <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : null}
+                <span>2. Organization access</span>
+              </div>
+              <div
+                className={
+                  hasTenant
+                    ? "flex items-center gap-2 rounded-[4px] border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3.5 py-2.5 text-xs font-semibold text-[var(--accent-hover)]"
+                    : "flex items-center gap-2 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]"
+                }
+              >
+                <span>3. Workspace assigned</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-4 py-3">
+                <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.03em] text-[var(--text-muted)]">
+                  Signed-in Email
+                </div>
+                <div className="font-mono-meta break-all text-[var(--text-primary)]">
+                  {accessContext.email ?? "Verified account"}
+                </div>
+              </div>
+              <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-4 py-3">
+                <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.03em] text-[var(--text-muted)]">
+                  Account ID
+                </div>
+                <CopyableId
+                  value={accessContext.identityId}
+                  full
+                  className="max-w-full [&>span]:min-w-0 [&>span]:break-all"
+                />
+              </div>
+              <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-4 py-3">
+                <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.03em] text-[var(--text-muted)]">
+                  Organization Status
+                </div>
+                <div className="text-[13px] font-medium text-[var(--text-primary)]">
+                  {organizationStatus}
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <Alert variant="info">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Your account currently belongs to{" "}
+              <strong>{accessContext.tenantName?.trim() || "an organization"}</strong>.
+            </span>
+            {isTenantOwner ? (
+              <Link to="/admin" className="text-xs font-semibold text-[var(--accent-primary)] hover:underline">
+                Open Admin Console
+              </Link>
+            ) : workspaceGrants[0] ? (
+              <Link
+                to={`/workspaces/${workspaceGrants[0].workspaceId}`}
+                className="text-xs font-semibold text-[var(--accent-primary)] hover:underline"
+              >
+                Open Workspace
+              </Link>
+            ) : null}
+          </div>
+        </Alert>
+      )}
+
       {!hasTenant ? (
-        <Card className="p-5">
-          <h2 className="mb-2 text-sm font-semibold text-[var(--text-primary)]">
-            Pending Invitations
-          </h2>
-          {inviteError ? <Alert variant="danger" className="mb-3">{inviteError}</Alert> : null}
-          {inviteNotice ? <Alert variant="success" className="mb-3">{inviteNotice}</Alert> : null}
-          {invitationsQuery.isLoading ? (
-            <LoadingState label="Checking pending invitations..." />
-          ) : invitationsQuery.isError ? (
-            <ErrorState
-              message={describeError(invitationsQuery.error)}
-              onRetry={() => void invitationsQuery.refetch()}
-            />
-          ) : invitations.length === 0 ? (
-            <Alert variant="info">
-              No pending invitations found for {accessContext?.email ?? "your email"}.
-            </Alert>
-          ) : (
-            <div className="overflow-x-auto">
+        <Card>
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <Mail className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+                Pending Invitations
+              </CardTitle>
+              <CardDescription className="mt-0.5 text-xs">
+                Invitations sent to {accessContext.email ?? "your registered email"} appear here.
+              </CardDescription>
+            </div>
+            <Lozenge tone={invitations.length > 0 ? "accent" : "neutral"}>
+              {invitations.length} {invitations.length === 1 ? "invitation" : "invitations"}
+            </Lozenge>
+          </CardHeader>
+
+          <CardContent className="space-y-4">
+            {inviteError ? <Alert variant="danger">{inviteError}</Alert> : null}
+
+            {invitationsQuery.isLoading ? (
+              <LoadingState label="Checking pending invitations..." />
+            ) : invitationsQuery.isError ? (
+              <ErrorState
+                message={describeError(invitationsQuery.error)}
+                onRetry={() => void invitationsQuery.refetch()}
+              />
+            ) : invitations.length === 0 ? (
+              <EmptyState
+                title="No pending invitations"
+                description={`Ask an organization owner to invite ${accessContext.email ?? "your registered email"}, then click Refresh status.`}
+              />
+            ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -170,13 +380,17 @@ export function AccountRequestsPage() {
                 <TableBody>
                   {invitations.map((invitation) => (
                     <TableRow key={invitation.invitationId}>
-                      <TableCell><CopyableId value={invitation.tenantId} /></TableCell>
+                      <TableCell>
+                        <CopyableId value={invitation.tenantId} />
+                      </TableCell>
                       <TableCell>
                         <Lozenge tone={statusTone(invitation.status)}>
                           {formatStatusLabel(invitation.status)}
                         </Lozenge>
                       </TableCell>
-                      <TableCell>{formatDateTime(invitation.expiresAt)}</TableCell>
+                      <TableCell className="text-[var(--text-secondary)]">
+                        {formatDateTime(invitation.expiresAt)}
+                      </TableCell>
                       <TableCell className="text-right">
                         <Button
                           size="sm"
@@ -191,111 +405,154 @@ export function AccountRequestsPage() {
                   ))}
                 </TableBody>
               </Table>
-            </div>
-          )}
-        </Card>
-      ) : (
-        <Alert variant="info">
-          Your account currently belongs to{" "}
-          <strong>{accessContext?.tenantName?.trim() || "an organization"}</strong>.
-        </Alert>
-      )}
-
-      <Card className="p-5">
-        <h2 className="mb-3 text-sm font-semibold text-[var(--text-primary)]">
-          Organization Provisioning Requests
-        </h2>
-        {requestError ? <Alert variant="danger" className="mb-3">{requestError}</Alert> : null}
-        {requestsQuery.isLoading ? (
-          <LoadingState label="Loading your requests..." />
-        ) : requestsQuery.isError ? (
-          <ErrorState
-            message={describeError(requestsQuery.error)}
-            onRetry={() => void requestsQuery.refetch()}
-          />
-        ) : (
-          <div className="space-y-4">
-            {requests.length > 0 ? (
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Organization Name</TableHead>
-                      <TableHead>Purpose</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Submitted</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {requests.map((request) => (
-                      <TableRow key={request.requestId}>
-                        <TableCell className="font-medium">{request.organizationName}</TableCell>
-                        <TableCell className="text-xs text-[var(--text-secondary)]">
-                          {request.purpose || "—"}
-                        </TableCell>
-                        <TableCell>
-                          <Lozenge tone={statusTone(request.status)}>
-                            {formatStatusLabel(request.status)}
-                          </Lozenge>
-                        </TableCell>
-                        <TableCell>{formatDateTime(request.createdAt)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            ) : (
-              <p className="text-xs text-[var(--text-secondary)]">No organization requests submitted yet.</p>
             )}
+          </CardContent>
+        </Card>
+      ) : null}
 
-            {canRequest && !hasOpenRequest ? (
-              <form
-                className="max-w-xl space-y-3 border-t border-[var(--border-hairline)] pt-4"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const trimmed = organizationName.trim();
-                  if (!trimmed) {
-                    setRequestError("Organization name is required.");
-                    return;
-                  }
-                  submitMutation.mutate({
-                    organizationName: trimmed,
-                    purpose: purpose.trim() || null,
-                  });
-                }}
-              >
-                <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">
-                  Request a New Organization
-                </h3>
-                <div className="space-y-1">
-                  <Label htmlFor="req-org-name">Organization name</Label>
-                  <Input
-                    id="req-org-name"
-                    required
-                    maxLength={255}
-                    value={organizationName}
-                    onChange={(event) => setOrganizationName(event.target.value)}
-                    disabled={submitMutation.isPending}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="req-org-purpose">Purpose (optional)</Label>
-                  <Textarea
-                    id="req-org-purpose"
-                    maxLength={500}
-                    value={purpose}
-                    onChange={(event) => setPurpose(event.target.value)}
-                    disabled={submitMutation.isPending}
-                  />
-                </div>
-                <Button type="submit" size="sm" variant="primary" disabled={submitMutation.isPending}>
-                  {submitMutation.isPending ? "Submitting..." : "Submit Organization Request"}
-                </Button>
-              </form>
-            ) : null}
-          </div>
-        )}
-      </Card>
+      {showRequestsCard ? (
+        <Card>
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <Building2 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+                Organization Requests
+              </CardTitle>
+              <CardDescription className="mt-0.5 text-xs">
+                Request a new organization workspace if you are setting up LivingDocs for a team.
+              </CardDescription>
+            </div>
+            <Lozenge tone={hasOpenRequest ? "accent" : "neutral"}>
+              {requests.length} {requests.length === 1 ? "request" : "requests"}
+            </Lozenge>
+          </CardHeader>
+
+          <CardContent className="space-y-4">
+            {requestError ? <Alert variant="danger">{requestError}</Alert> : null}
+
+            {requestsQuery.isLoading ? (
+              <LoadingState label="Loading your requests..." />
+            ) : requestsQuery.isError ? (
+              <ErrorState
+                message={describeError(requestsQuery.error)}
+                onRetry={() => void requestsQuery.refetch()}
+              />
+            ) : (
+              <>
+                {requests.length > 0 ? (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Organization Name</TableHead>
+                        <TableHead>Purpose</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Submitted</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {requests.map((request) => (
+                        <TableRow key={request.requestId}>
+                          <TableCell className="font-medium text-[var(--text-primary)]">
+                            {request.organizationName}
+                          </TableCell>
+                          <TableCell className="text-xs text-[var(--text-secondary)]">
+                            {request.purpose || "—"}
+                          </TableCell>
+                          <TableCell>
+                            <Lozenge tone={statusTone(request.status)}>
+                              {formatStatusLabel(request.status)}
+                            </Lozenge>
+                          </TableCell>
+                          <TableCell className="text-[var(--text-secondary)]">
+                            {formatDateTime(request.createdAt)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                ) : (
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    No organization requests submitted yet.
+                  </p>
+                )}
+
+                {hasOpenRequest ? (
+                  <Alert variant="info">
+                    {hasApprovedRequest
+                      ? "Approved. Organization setup is pending."
+                      : "You already have an open request."}
+                  </Alert>
+                ) : null}
+
+                {canRequest && !hasOpenRequest ? (
+                  <form
+                    className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-5"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (canSubmit) {
+                        submitMutation.mutate({
+                          organizationName: trimmedName,
+                          purpose: trimmedPurpose || null,
+                        });
+                      }
+                    }}
+                  >
+                    <div className="max-w-xl space-y-4">
+                      <div>
+                        <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                          Request a New Organization
+                        </h3>
+                        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                          A Platform Administrator reviews organization requests before provisioning access.
+                        </p>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="req-org-name">Organization name</Label>
+                        <Input
+                          id="req-org-name"
+                          required
+                          maxLength={255}
+                          placeholder="e.g. Acme Engineering"
+                          value={organizationName}
+                          onChange={(event) => setOrganizationName(event.target.value)}
+                          disabled={submitMutation.isPending}
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <Label htmlFor="req-org-purpose">Purpose (optional)</Label>
+                          <span className="text-[11px] tabular-nums text-[var(--text-muted)]">
+                            {trimmedPurpose.length}/500
+                          </span>
+                        </div>
+                        <Textarea
+                          id="req-org-purpose"
+                          maxLength={500}
+                          placeholder="Describe the team or repositories you plan to onboard..."
+                          value={purpose}
+                          onChange={(event) => setPurpose(event.target.value)}
+                          disabled={submitMutation.isPending}
+                        />
+                      </div>
+
+                      <Button
+                        type="submit"
+                        size="sm"
+                        variant="primary"
+                        disabled={!canSubmit}
+                      >
+                        {submitMutation.isPending ? "Submitting..." : "Request an organization"}
+                      </Button>
+                    </div>
+                  </form>
+                ) : null}
+              </>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

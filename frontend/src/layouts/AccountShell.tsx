@@ -3,6 +3,7 @@ import { Building2, ChevronRight, KeyRound, Lock, Mail, Menu, RefreshCw, User } 
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { BrandMark } from "@/components/shared/BrandMark";
+import { Lozenge } from "@/components/shared/Lozenge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { SignOutButton } from "@/features/auth/SignOutButton";
@@ -35,6 +36,13 @@ export function AccountShell() {
           <BrandMark />
           <Separator orientation="vertical" />
           <span className="text-[13px] font-semibold text-[var(--text-primary)]">Identity Hub</span>
+          {accessContext?.tenantId ? (
+            <span className="inline-flex h-[26px] items-center rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2 text-xs text-[var(--text-secondary)]">
+              {accessContext.tenantName?.trim() || "Organization"}
+            </span>
+          ) : accessContext ? (
+            <Lozenge tone="neutral">No Organization</Lozenge>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

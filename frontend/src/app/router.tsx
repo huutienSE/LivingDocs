@@ -23,7 +23,6 @@ import { OAuthCompletePage } from "@/features/auth/OAuthCompletePage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { RegisterPage } from "@/features/auth/RegisterPage";
 import { LandingPage } from "@/features/landing/LandingPage";
-import { OnboardingPage } from "@/features/onboarding/OnboardingPage";
 import { WorkspaceApprovalsPage } from "@/features/workspace/approvals/WorkspaceApprovalsPage";
 import { WorkspaceDocumentsPage } from "@/features/workspace/documents/WorkspaceDocumentsPage";
 import { AnalysisJobsPage } from "@/features/workspace/intelligence/AnalysisJobsPage";
@@ -36,7 +35,6 @@ import { WorkspaceRepositoriesPage } from "@/features/workspace/repositories/Wor
 import { WorkspaceReviewPage } from "@/features/workspace/review/WorkspaceReviewPage";
 import { WorkspaceOverviewPage } from "@/features/workspace/WorkspaceOverviewPage";
 import { AccountShell } from "@/layouts/AccountShell";
-import { OnboardingShell } from "@/layouts/OnboardingShell";
 import { PlatformAdminShell } from "@/layouts/PlatformAdminShell";
 import { PlatformProvisioningRequestsPage } from "@/features/platform/PlatformProvisioningRequestsPage";
 import { PlatformOverviewPage } from "@/features/platform/administration/PlatformOverviewPage";
@@ -67,9 +65,7 @@ export function AppRoutes() {
       <Route element={<RequireAuthRoute />}>
         <Route path="/integrations/github/complete" element={<GitHubAuthCompletePage />} />
 
-        <Route element={<OnboardingShell />}>
-          <Route path="/onboarding" element={<OnboardingPage />} />
-        </Route>
+        <Route path="/onboarding" element={<Navigate to="/account/requests" replace />} />
 
         <Route path="/account" element={<AccountShell />}>
           <Route index element={<AccountOverviewPage />} />
