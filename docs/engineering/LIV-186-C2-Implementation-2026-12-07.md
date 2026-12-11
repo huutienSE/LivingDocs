@@ -319,3 +319,9 @@ dc93027 test(LIV-186): require valid binding revisions in source workload tokens
   3. AI & External import ingress `S05`/`S02` (`AC-27`, `AC-28` `BLOCKED`).
   4. Real GitHub provider tests (`2` test skipped) & full real-stack 4-service E2E (`AC-06`, `AC-10`, DoD chung).
   5. `API-127` Publish recheck/guard thuộc downstream `LIV-123` (`AC-36` `DOWNSTREAM`, một phần `AC-33`, `AC-37`).
+
+## Đồng bộ PR #89 với baseline Flow 1 và Monitoring
+
+Mốc `develop` là `c0da09b` sau PR #87. Các migration đã phát hành của S04 giữ nguyên, gồm V12 Publish và V13 Collection. Ba migration C2 giữ nguyên nội dung SQL và chạy theo thứ tự V14 mapping coverage, V15 content provenance, V16 version origin. Gate backend sau đồng bộ là S02 11 migration và 13 bảng RLS, S04 16 migration và 19 bảng RLS.
+
+Staff Review và Manager Approval tiếp tục kiểm tra provenance trong transaction. Metrics từ PR #87 ghi nhận quyết định sau khi transaction commit. Kiểm thử nâng cấp PostgreSQL dùng schema V13 có sẵn bản Published, Publish receipt và Collection, sau đó áp dụng đúng ba migration C2 và đối chiếu dữ liệu.
