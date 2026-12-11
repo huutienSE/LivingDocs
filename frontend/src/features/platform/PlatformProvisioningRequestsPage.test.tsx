@@ -31,6 +31,16 @@ const item = {
   version: 3,
 };
 const empty = { items: [], page: 0, size: 20, totalElements: 0 };
+const approved: platformApi.PlatformProvisioningItem = { ...item, status: "APPROVED", version: 4 };
+const creationReceipt = {
+  approvedProvisionRequestId: item.requestId, tenantId: "tenant-one", tenantName: item.organizationName,
+  tenantStatus: "ACTIVE" as const, initialOwnerIdentityId: item.requesterIdentityId,
+  initialOwnerMembershipId: "membership-one", provisionedAt: item.createdAt,
+};
+
+function requestPage(entry: platformApi.PlatformProvisioningItem) {
+  return { ...empty, items: [entry], totalElements: 1 };
+}
 
 function renderQueue() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -45,6 +55,16 @@ async function enterDecision(user: ReturnType<typeof userEvent.setup>, action: "
   await user.click(screen.getByRole("button", {
     name: action === "Approve" ? "Confirm approval" : "Confirm rejection",
   }));
+}
+
+async function openApprovedRequest(user: ReturnType<typeof userEvent.setup>) {
+  await user.selectOptions(screen.getByLabelText("Status"), "APPROVED");
+  await user.click(await screen.findByRole("button", { name: "View Engineering" }));
+}
+
+async function openConfirmation(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "Create organization" }));
+  return screen.getByRole("button", { name: "Confirm creation" });
 }
 
 describe("Platform provisioning queue", () => {
@@ -200,5 +220,130 @@ describe("Platform provisioning queue", () => {
     await screen.findByText("Queue access is no longer available");
     expect(screen.queryByRole("button", { name: "View Engineering" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Decision reason")).not.toBeInTheDocument();
+  });
+
+  describe("organization creation", () => {
+    beforeEach(() => {
+      auth.permissions = ["PLATFORM_PROVISIONING_REQUEST_READ", "PLATFORM_TENANT_PROVISION", "PLATFORM_INITIAL_OWNER_ASSIGN"];
+      vi.spyOn(platformApi, "listPlatformProvisioningRequests").mockImplementation(async status =>
+        status === "APPROVED" ? requestPage(approved) : empty,
+      );
+    });
+
+    it.each(["PLATFORM_TENANT_PROVISION", "PLATFORM_INITIAL_OWNER_ASSIGN"])("hides creation when %s is missing", async missing => {
+      auth.permissions = auth.permissions.filter(permission => permission !== missing);
+      const { user } = renderQueue();
+      await openApprovedRequest(user);
+      expect(screen.getByText("Organization setup is pending.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Create organization" })).not.toBeInTheDocument();
+    });
+
+    it("cancels without a POST, then confirms once and moves the request to Provisioned", async () => {
+      let finish!: (value: typeof creationReceipt) => void;
+      const provision = vi.spyOn(platformApi, "provisionPlatformTenant")
+        .mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+      vi.mocked(platformApi.listPlatformProvisioningRequests).mockImplementation(async status => {
+        if (status === "APPROVED") return requestPage(approved);
+        if (status === "PROVISIONED") return requestPage({ ...approved, status: "PROVISIONED" });
+        return empty;
+      });
+      const { user, client } = renderQueue();
+      const otherActor = queryKeys.platformProvisioningPage("another-admin", 1, "APPROVED", 0);
+      client.setQueryData(otherActor, empty);
+      await openApprovedRequest(user);
+      await openConfirmation(user);
+      expect(screen.getByRole("heading", { name: "Confirm organization creation" })).toHaveFocus();
+      expect(screen.getByText(/make the requester its initial owner/)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.getByRole("button", { name: "Create organization" })).toHaveFocus();
+      expect(provision).not.toHaveBeenCalled();
+
+      await user.dblClick(await openConfirmation(user));
+      expect(provision).toHaveBeenCalledExactlyOnceWith(item.requestId, approved.version, expect.any(String));
+      expect(screen.getByLabelText("Status")).toBeDisabled();
+      await act(async () => { finish(creationReceipt); });
+      expect(await screen.findByText("Organization “Engineering” was created.")).toBeInTheDocument();
+      expect(screen.getByLabelText("Status")).toHaveValue("PROVISIONED");
+      await user.click(await screen.findByRole("button", { name: "View Engineering" }));
+      expect(screen.queryByRole("button", { name: "Create organization" })).not.toBeInTheDocument();
+      expect(client.getQueryState(otherActor)?.isInvalidated).toBe(false);
+    });
+
+    it.each([0, 503])("replays the exact request, version and key after an ambiguous HTTP %i outcome", async status => {
+      const provision = vi.spyOn(platformApi, "provisionPlatformTenant")
+        .mockRejectedValueOnce(new ApiProblemError({ status, code: "NETWORK_ERROR" }))
+        .mockResolvedValueOnce(creationReceipt);
+      const { user } = renderQueue();
+      await openApprovedRequest(user);
+      await user.click(await openConfirmation(user));
+      await screen.findByRole("button", { name: "Retry creation" });
+      expect(screen.getByLabelText("Status")).toBeDisabled();
+      vi.mocked(platformApi.listPlatformProvisioningRequests).mockResolvedValue(requestPage({ ...approved, version: 5 }));
+      await user.click(screen.getByRole("button", { name: "Check latest status" }));
+      await user.click(await screen.findByRole("button", { name: "Retry creation" }));
+      await screen.findByText("Organization “Engineering” was created.");
+      expect(provision.mock.calls[1]).toEqual(provision.mock.calls[0]);
+    });
+
+    it("requires a successful reload and a fresh confirmation after a version conflict", async () => {
+      const list = vi.mocked(platformApi.listPlatformProvisioningRequests);
+      const provision = vi.spyOn(platformApi, "provisionPlatformTenant")
+        .mockImplementationOnce(async () => {
+          list.mockRejectedValueOnce(new Error("Connection lost"));
+          throw new ApiProblemError({ status: 409, code: "PROVISIONING_REQUEST_VERSION_CONFLICT" });
+        })
+        .mockResolvedValueOnce(creationReceipt);
+      const { user } = renderQueue();
+      await openApprovedRequest(user);
+      await user.click(await openConfirmation(user));
+      const reload = await screen.findByRole("button", { name: "Reload latest details" });
+      expect(screen.queryByRole("button", { name: "Confirm creation" })).not.toBeInTheDocument();
+      expect(provision).toHaveBeenCalledTimes(1);
+      list.mockResolvedValue(requestPage({ ...approved, version: 5 }));
+      await user.click(reload);
+      await user.click(await openConfirmation(user));
+      await screen.findByText("Organization “Engineering” was created.");
+      expect(provision.mock.calls[1].slice(0, 2)).toEqual([item.requestId, 5]);
+      expect(provision.mock.calls[1][2]).not.toEqual(provision.mock.calls[0][2]);
+    });
+
+    it.each([
+      ["PROVISIONING_REQUEST_APPROVAL_INVALIDATED", "INVALIDATED", /approval has been invalidated/],
+      ["PROVISIONING_REQUEST_ALREADY_PROVISIONED", "PROVISIONED", /already created for this request/],
+    ] as const)("reconciles %s as %s", async (code, status, message) => {
+      vi.spyOn(platformApi, "provisionPlatformTenant").mockRejectedValue(new ApiProblemError({ status: 409, code }));
+      const { user } = renderQueue();
+      await openApprovedRequest(user);
+      await user.click(await openConfirmation(user));
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(screen.getByLabelText("Status")).toHaveValue(status);
+      expect(screen.queryByRole("button", { name: "Create organization" })).not.toBeInTheDocument();
+    });
+
+    it("refreshes access context after provisioning is denied", async () => {
+      vi.spyOn(platformApi, "provisionPlatformTenant").mockRejectedValue(new ApiProblemError({
+        status: 403, code: "PLATFORM_TENANT_PROVISION_PERMISSION_REQUIRED",
+      }));
+      const { user } = renderQueue();
+      await openApprovedRequest(user);
+      await user.click(await openConfirmation(user));
+      expect(await screen.findByText(/no longer have permission to create organizations/)).toBeInTheDocument();
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("button", { name: "Create organization" })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["IDEMPOTENCY_CONFLICT", /conflicts with an earlier one/],
+      ["PROVISIONING_REQUEST_APPROVAL_UNVERIFIED", /approval could not be verified/],
+    ] as const)("blocks resubmission after %s", async (code, message) => {
+      vi.spyOn(platformApi, "provisionPlatformTenant").mockRejectedValue(new ApiProblemError({ status: 409, code }));
+      const { user } = renderQueue();
+      await openApprovedRequest(user);
+      await user.click(await openConfirmation(user));
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(screen.getByLabelText("Status")).toHaveValue("APPROVED");
+      expect(screen.queryByRole("button", { name: "Retry creation" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Create organization" })).not.toBeInTheDocument();
+    });
   });
 });

@@ -1,7 +1,7 @@
 import { AxiosHeaders, type InternalAxiosRequestConfig } from "axios";
 import { afterEach, describe, expect, it } from "vitest";
 import { apiClient } from "@/api/client/axiosInstance";
-import { decidePlatformProvisioningRequest, listPlatformProvisioningRequests } from "./platformProvisioningApi";
+import { decidePlatformProvisioningRequest, listPlatformProvisioningRequests, provisionPlatformTenant } from "./platformProvisioningApi";
 import { queryKeys } from "./queryKeys";
 
 const originalAdapter = apiClient.defaults.adapter;
@@ -46,5 +46,24 @@ describe("platform provisioning API", () => {
     expect(key).not.toEqual(queryKeys.platformProvisioningPage("actor", 8, "PENDING", 0));
     expect(key).not.toEqual(queryKeys.platformProvisioningPage("actor", 7, "APPROVED", 0));
     expect(key).not.toEqual(queryKeys.platformProvisioningPage("actor", 7, "PENDING", 1));
+  });
+
+  it.each([201, 200])("sends the approved request version and unwraps the HTTP %i creation receipt", async status => {
+    let captured!: InternalAxiosRequestConfig;
+    const data = {
+      approvedProvisionRequestId: "request-one", tenantId: "tenant-one", tenantName: "Engineering",
+      tenantStatus: "ACTIVE", initialOwnerIdentityId: "requester", initialOwnerMembershipId: "membership-one",
+      provisionedAt: "2026-12-11T00:00:00Z",
+    };
+    apiClient.defaults.adapter = async config => {
+      captured = config;
+      return { config, status, statusText: "OK", headers: {}, data: { code: "TENANT_PROVISIONED", message: "ok", data } };
+    };
+    const key = "5902469b-4da7-46c5-b1f2-3b4fc8278468";
+    expect(await provisionPlatformTenant("request-one", 4, key)).toEqual(data);
+    expect(captured.method).toBe("post");
+    expect(captured.url).toBe("/api/v1/platform/tenants");
+    expect(JSON.parse(captured.data)).toEqual({ approvedProvisionRequestId: "request-one", expectedVersion: 4 });
+    expect(AxiosHeaders.from(captured.headers).get("Idempotency-Key")).toBe(key);
   });
 });
