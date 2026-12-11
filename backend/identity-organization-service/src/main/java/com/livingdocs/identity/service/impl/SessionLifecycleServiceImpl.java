@@ -37,6 +37,25 @@ public class SessionLifecycleServiceImpl implements SessionLifecycleService {
     }
 
     @Override
+    public UUID requireActive(UUID identityId, String refreshToken, String csrfToken) {
+        String hash = validatedHash(refreshToken);
+        return transactions.execute(status -> {
+            var locked = sessions.lockByTokenHash(hash).orElseThrow(SessionException::invalid);
+            var row = locked.session();
+            Instant now = Instant.now();
+            if (!row.identityId().equals(identityId) || !row.currentTokenHash().equals(hash)
+                    || row.revokedAt() != null || !row.absoluteExpiresAt().isAfter(now)
+                    || !row.idleExpiresAt().isAfter(now) || locked.authnVersion() == null) {
+                throw SessionException.invalid();
+            }
+            if (!constantHashMatch(row.csrfHash(), csrfToken)) {
+                throw SessionException.csrf();
+            }
+            return row.sessionId();
+        });
+    }
+
+    @Override
     public BrowserSession create(UUID identityId, long authnVersion) {
         String refresh = secret();
         String csrf = secret();

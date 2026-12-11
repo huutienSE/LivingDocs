@@ -28,7 +28,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** Real PostgreSQL 17 + Flyway V1-V7 + ld_s02_app RLS tests for RepositoryConnectionStore (D04-D08). */
+/** Real PostgreSQL 17 + Flyway migrations + ld_s02_app RLS tests for RepositoryConnectionStore. */
 @SpringBootTest(
         classes = RepositoryIntegrationServiceApplication.class,
         properties = "spring.config.import=")
@@ -177,6 +177,8 @@ class RepositoryConnectionPersistenceTests {
             assertEquals(0L, queryLong(unscoped, "select count(*) from repository.github_connections"));
             assertEquals(0L, queryLong(unscoped, "select count(*) from repository.repository_connections"));
             assertEquals(0L, queryLong(unscoped, "select count(*) from repository.repository_connection_audits"));
+            assertEquals(2L, queryDirectoryCount(unscoped, sharedInstall, "1001"));
+            assertEquals(1L, queryDirectoryCount(unscoped, sharedInstall, "1002"));
         }
 
         // Wrong tenant scope must see 0 rows of tenantA
@@ -371,7 +373,7 @@ class RepositoryConnectionPersistenceTests {
     }
 
     @Test
-    void auditTableRejectsUpdateAndDeleteAndTriggersAdvanceRevisions() throws Exception {
+    void auditRemainsAppendOnlyAndConfigChangesPreserveBindingRevision() throws Exception {
         UUID tenant = UUID.randomUUID();
         UUID workspace = UUID.randomUUID();
         UUID actor = UUID.randomUUID();
@@ -391,6 +393,22 @@ class RepositoryConnectionPersistenceTests {
             }
             conn.rollback();
         }
+        try (var conn = tenantConnection(tenant);
+             var invalidAudit = conn.prepareStatement("""
+                     insert into repository.repository_connection_audits
+                         (tenant_id, workspace_id, actor_identity_id, action, github_connection_id,
+                          repository_connection_id, external_installation_ref, external_repo_id,
+                          outcome, correlation_id, after_refs, config_revision_before, config_revision_after)
+                     select tenant_id, workspace_id, actor_identity_id, 'TRACKED_BRANCH_CONFIGURE',
+                            github_connection_id, repository_connection_id, external_installation_ref,
+                            external_repo_id, 'UPDATED', 'invalid-audit', '[]'::jsonb, 'v1:1:1', 'v1:2:1'
+                     from repository.repository_connection_audits
+                     where repository_connection_id = ? limit 1
+                     """)) {
+            invalidAudit.setObject(1, created.getRepositoryConnectionId());
+            assertThrows(SQLException.class, invalidAudit::executeUpdate);
+            conn.rollback();
+        }
 
         try (var conn = tenantConnection(tenant)) {
             long[] rev0 = revisions(conn, created.getRepositoryConnectionId());
@@ -404,7 +422,7 @@ class RepositoryConnectionPersistenceTests {
             }
             long[] rev1 = revisions(conn, created.getRepositoryConnectionId());
             assertTrue(rev1[0] > rev0[0]);
-            assertTrue(rev1[1] > rev0[1]);
+            assertEquals(rev0[1], rev1[1]);
 
             // Restoring previous full name still creates a strictly higher revision (D06)
             try (var upd = conn.prepareStatement(
@@ -414,7 +432,19 @@ class RepositoryConnectionPersistenceTests {
             }
             long[] rev2 = revisions(conn, created.getRepositoryConnectionId());
             assertTrue(rev2[0] > rev1[0]);
-            assertTrue(rev2[1] > rev1[1]);
+            assertEquals(rev1[1], rev2[1]);
+
+            try (var insert = conn.prepareStatement("""
+                    insert into repository.tracked_branches (tenant_id, repository_connection_id, ref_name)
+                    values (?, ?, 'refs/heads/main')
+                    """)) {
+                insert.setObject(1, tenant);
+                insert.setObject(2, created.getRepositoryConnectionId());
+                assertEquals(1, insert.executeUpdate());
+            }
+            long[] branchRevision = revisions(conn, created.getRepositoryConnectionId());
+            assertTrue(branchRevision[0] > rev2[0]);
+            assertEquals(rev2[1], branchRevision[1]);
 
             // Updating parent github_connections invalidates/advances binding revision
             try (var upd = conn.prepareStatement(
@@ -424,10 +454,106 @@ class RepositoryConnectionPersistenceTests {
             }
             long[] rev3 = revisions(conn, created.getRepositoryConnectionId());
             assertTrue(rev3[2] > rev2[2]);
-            assertTrue(rev3[1] > rev2[1]);
+            assertTrue(rev3[1] > branchRevision[1]);
             assertEquals(rev3[2], rev3[3]);
             conn.commit();
         }
+    }
+
+    @Test
+    void platformPolicyDefaultsToVerificationAndAllocatesAuthoritativeRevision() throws Exception {
+        long baselineRevision;
+        try (var unscoped = dataSource.getConnection();
+             var ps = unscoped.prepareStatement("""
+                     select authority_revision, rules ->> 'prVerification',
+                            rules ->> 'prAutomation', rules ->> 'commitAutomation',
+                            rules ->> 'mergeAutomation'
+                     from repository.trigger_policy_revisions
+                     where scope_type = 'PLATFORM'
+                     order by revision desc limit 1
+                     """);
+             var rs = ps.executeQuery()) {
+            assertTrue(rs.next());
+            baselineRevision = rs.getLong(1);
+            assertTrue(baselineRevision > 0);
+            assertEquals("MANDATORY", rs.getString(2));
+            assertEquals("false", rs.getString(3));
+            assertEquals("false", rs.getString(4));
+            assertEquals("false", rs.getString(5));
+        }
+
+        UUID tenant = UUID.randomUUID();
+        try (var conn = tenantConnection(tenant);
+             var insert = conn.prepareStatement("""
+                     insert into repository.trigger_policy_revisions
+                         (tenant_id, scope_type, scope_ref, revision, rules)
+                     values (?, 'WORKSPACE', ?, 1, '{"commitAutomation":true}'::jsonb)
+                     """)) {
+            insert.setObject(1, tenant);
+            insert.setObject(2, UUID.randomUUID());
+            assertEquals(1, insert.executeUpdate());
+            assertTrue(queryLong(conn,
+                    "select max(authority_revision) from repository.trigger_policy_revisions where tenant_id = ?",
+                    tenant) > baselineRevision);
+            conn.commit();
+        }
+    }
+
+    @Autowired private TrackedBranchStore trackedStore;
+    @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
+    private TrackedBranchStore.Snapshot replaceTracked(UUID tenant,UUID id,String expected,List<String> refs,UUID actor,String correlation) {
+        return new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+                .execute(tx->trackedStore.replace(tenant,id,expected,refs,actor,correlation));
+    }
+    @Test
+    void replacementReadbackNoopCasRollbackAndTenantIsolation() throws Exception {
+        UUID tenant=UUID.randomUUID(), workspace=UUID.randomUUID(), actor=UUID.randomUUID();
+        UUID ctx=seedAuthorizedContext(tenant,workspace,actor,"151","cfg-v1");
+        var created=store.persistVerifiedConnection(tenant,workspace,actor,
+                evidence(ctx,"151","cfg-v1","34001","34002","org/tracked","main"),"corr-tracked");
+        UUID id=created.getRepositoryConnectionId();
+        var initial=trackedStore.read(tenant,id);
+        assertTrue(initial.trackedBranches().isEmpty());
+        var updated=replaceTracked(tenant,id,initial.configRevision(),List.of("refs/heads/Main","refs/heads/main"),actor,"corr-change");
+        assertEquals(List.of("refs/heads/Main","refs/heads/main"),trackedStore.read(tenant,id).trackedBranches());
+        org.junit.jupiter.api.Assertions.assertNotEquals(initial.configRevision(),updated.configRevision());
+        assertEquals(initial.bindingRevision(),updated.bindingRevision());
+        assertEquals(updated.configRevision(),replaceTracked(tenant,id,initial.configRevision(),updated.trackedBranches(),actor,"corr-noop").configRevision());
+        assertThrows(com.livingdocs.exception.RepositoryConnectionException.class,
+                ()->replaceTracked(tenant,id,initial.configRevision(),List.of(),actor,"corr-stale"));
+        assertThrows(RuntimeException.class,()->replaceTracked(tenant,id,updated.configRevision(),List.of(),actor,"x".repeat(65)));
+        assertEquals(updated.configRevision(),trackedStore.read(tenant,id).configRevision());
+        assertEquals(updated.trackedBranches(),trackedStore.read(tenant,id).trackedBranches());
+        assertThrows(com.livingdocs.exception.RepositoryConnectionException.class,()->trackedStore.read(UUID.randomUUID(),id));
+        var empty=replaceTracked(tenant,id,updated.configRevision(),List.of(),actor,"corr-empty");
+        assertTrue(empty.trackedBranches().isEmpty());
+        try(var conn=tenantConnection(tenant)) {
+            assertEquals(2,queryLong(conn,"select count(*) from repository.repository_connection_audits where repository_connection_id=? and action='TRACKED_BRANCH_CONFIGURE'",id));
+        }
+    }
+
+    @Test
+    void concurrentReplacementsHaveOneWinnerWithoutLostUpdates() throws Exception {
+        UUID tenant=UUID.randomUUID(),workspace=UUID.randomUUID(),actor=UUID.randomUUID();
+        UUID ctx=seedAuthorizedContext(tenant,workspace,actor,"151","cfg-v1");
+        UUID id=store.persistVerifiedConnection(tenant,workspace,actor,
+                evidence(ctx,"151","cfg-v1","35001","35002","org/concurrent","main"),"corr-concurrent").getRepositoryConnectionId();
+        var before=trackedStore.read(tenant,id);
+        var start=new java.util.concurrent.CountDownLatch(1);
+        try(var executor=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            java.util.List<java.util.concurrent.Future<Boolean>> futures=new java.util.ArrayList<>();
+            for(String branch:List.of("a","b")) futures.add(executor.submit(()->{
+                start.await();
+                try { replaceTracked(tenant,id,before.configRevision(),List.of("refs/heads/"+branch),actor,"corr-race");return true; }
+                catch(com.livingdocs.exception.RepositoryConnectionException conflict) {
+                    assertEquals(com.livingdocs.model.RepositoryConnectionError.CONFIG_CHANGED,conflict.getError());return false;
+                }
+            }));
+            start.countDown();int winners=0;
+            for(var future:futures) if(future.get(5,java.util.concurrent.TimeUnit.SECONDS)) winners++;
+            assertEquals(1,winners);
+        }
+        assertEquals(1,trackedStore.read(tenant,id).trackedBranches().size());
     }
 
     private UUID seedAuthorizedContext(UUID tenant, UUID workspace, UUID actor, String appId, String cfgVersion) throws Exception {
@@ -485,6 +611,21 @@ class RepositoryConnectionPersistenceTests {
             try (var rs = ps.executeQuery()) {
                 assertTrue(rs.next());
                 return new long[]{rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4)};
+            }
+        }
+    }
+
+    private static long queryDirectoryCount(java.sql.Connection conn, String installationId, String repositoryId)
+            throws SQLException {
+        try (var ps = conn.prepareStatement("""
+                select count(*) from repository.webhook_binding_directory
+                where external_installation_ref = ? and external_repo_id = ?
+                """)) {
+            ps.setString(1, installationId);
+            ps.setString(2, repositoryId);
+            try (var rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                return rs.getLong(1);
             }
         }
     }

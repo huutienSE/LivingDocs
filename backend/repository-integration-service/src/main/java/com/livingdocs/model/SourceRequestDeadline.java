@@ -22,6 +22,10 @@ public final class SourceRequestDeadline implements AutoCloseable {
         CURRENT.set(this);
     }
 
+    public static SourceRequestDeadline current() {
+        return CURRENT.get();
+    }
+
     public long remainingNanos() {
         long remaining = budgetNanos - (ticker.getAsLong() - started);
         if (remaining <= 0 || Thread.currentThread().isInterrupted()) {

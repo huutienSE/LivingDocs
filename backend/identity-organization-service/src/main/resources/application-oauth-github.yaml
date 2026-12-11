@@ -1,0 +1,21 @@
+# Opt-in profile: SPRING_PROFILES_ACTIVE=db,oauth-github. Secrets are supplied outside Git.
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          github:
+            provider: github
+            client-id: ${S01_GITHUB_CLIENT_ID}
+            client-secret: ${S01_GITHUB_CLIENT_SECRET}
+            client-authentication-method: client_secret_post
+            authorization-grant-type: authorization_code
+            scope: [read:user, user:email]
+            redirect-uri: ${S01_OAUTH_ORIGIN}/api/v1/auth/github/callback
+livingdocs:
+  security:
+    oauth:
+      authorization-response-issuers:
+        github: https://github.com/login/oauth
+      github:
+        enabled: true

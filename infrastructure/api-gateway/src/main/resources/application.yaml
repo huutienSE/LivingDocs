@@ -27,6 +27,16 @@ spring:
         webflux:
           routes:
           #s01
+          - id: s01-get-github-login
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/auth/github/start,/api/v1/auth/github/callback
+              - Method=GET
+          - id: s01-post-oauth-completion
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/auth/oauth/complete
+              - Method=POST
           #CÁCH ĐỌC: SERVICE-HTTP_METHOD-NHOM_API-KHOANG_ID
           # ROUTE CHUYỂN ĐẾN S01, GET, api inventory, khoảng api được sử dụng, tương ứng ở phần predicate
           - id: s01-get-api-007-037
@@ -247,3 +257,8 @@ management:
       percentiles-histogram:
         http.server.requests: true
         spring.cloud.gateway.requests: true
+
+livingdocs:
+  security:
+    github-login:
+      enabled: ${GATEWAY_GITHUB_LOGIN_ENABLED:false}

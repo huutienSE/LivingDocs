@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthLayout } from "@/features/auth/AuthLayout";
+import { beginGitHubLogin, githubLoginEnabled, githubLoginError } from "./githubLogin";
 import { loginSchema, type LoginFormValues } from "@/features/auth/schemas";
 
 /**
@@ -19,6 +20,8 @@ export function LoginPage() {
   const [searchParams] = useSearchParams();
   const { signIn, clearExpiredNotice } = useAuth();
   const [submitError, setSubmitError] = React.useState<string | null>(null);
+
+  const [githubBusy, setGithubBusy] = React.useState(false);
 
   const isExpiredReason = searchParams.get("reason") === "expired";
   const isRegistered = searchParams.get("registered") === "1";
@@ -78,6 +81,13 @@ export function LoginPage() {
         </Alert>
       ) : null}
 
+      {githubLoginEnabled() && <Button type="button" variant="default" className="mb-4 w-full"
+        disabled={githubBusy || isSubmitting} onClick={async () => {
+          setGithubBusy(true); setSubmitError(null);
+          try { await beginGitHubLogin(); }
+          catch (error) { setSubmitError(githubLoginError(error)); setGithubBusy(false); }
+        }}>{githubBusy ? "Đang chuyển tới GitHub…" : "Đăng nhập bằng GitHub"}</Button>}
+
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-3.5">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="login-email">Email</Label>
@@ -113,7 +123,7 @@ export function LoginPage() {
           type="submit"
           variant="primary"
           className="mt-1 h-9 w-full"
-          disabled={isSubmitting}
+          disabled={isSubmitting || githubBusy}
         >
           {isSubmitting ? "Signing in..." : "Sign in"}
         </Button>

@@ -1,0 +1,19 @@
+# Opt-in local overlay; retain the compose files already used by your stack.
+services:
+  identity-organization-service:
+    environment:
+      SPRING_PROFILES_ACTIVE: db,oauth-github
+      S01_OAUTH_ENABLED: "true"
+      S01_OAUTH_ORIGIN: ${S01_OAUTH_ORIGIN:?S01_OAUTH_ORIGIN is required}
+      S01_OAUTH_COMPLETION_URI: ${S01_OAUTH_COMPLETION_URI:?S01_OAUTH_COMPLETION_URI is required}
+      S01_OAUTH_KEY_PATH: /run/oauth-secrets/oauth-context.key
+      S01_GITHUB_CLIENT_ID: ${S01_GITHUB_CLIENT_ID:?S01_GITHUB_CLIENT_ID is required}
+      S01_GITHUB_CLIENT_SECRET: ${S01_GITHUB_CLIENT_SECRET:?S01_GITHUB_CLIENT_SECRET is required}
+      S01_SESSION_ALLOWED_ORIGINS: ${S01_OAUTH_ORIGIN}
+      S01_SESSION_COOKIE_SECURE: "true"
+    volumes:
+      - ${S01_OAUTH_SECRETS_DIR:?S01_OAUTH_SECRETS_DIR is required for GitHub login}:/run/oauth-secrets:ro
+  api-gateway:
+    environment:
+      GATEWAY_GITHUB_LOGIN_ENABLED: "true"
+      GATEWAY_ALLOWED_ORIGINS: ${S01_OAUTH_ORIGIN}

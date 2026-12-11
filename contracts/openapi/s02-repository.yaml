@@ -3165,25 +3165,26 @@ paths:
       tags:
         - S02 Public
       operationId: api057_get
-      summary: Tracked branches
-      description: 'LD-API-001 API-057. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Read configured tracked branches
+      description: 'LIV-160. Technical Lead with a VERIFIED grant and ACTIVE binding reads the configured active refs. The GitHub default branch is separate. This operation performs no GitHub discovery or mutation.'
       x-api-id: API-057
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Current tracked branch configuration and authoritative composite config revision.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TrackedBranchView'
+                $ref: '#/components/schemas/TrackedBranchReadResponse'
         '400': *id001
         '401': *id001
         '403': *id001
         '404': *id001
+        '405': *id001
+        '406': *id001
         '409': *id001
-        '422': *id001
+        '503': *id001
       security:
         - bearerAuth: []
       parameters:
@@ -3193,30 +3194,34 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+            description: Non-nil repository connection UUID.
     put:
       tags:
         - S02 Public
       operationId: api058_put
-      summary: Chọn tracked branches
-      description: 'LD-API-001 API-058. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Replace configured tracked branches
+      description: 'LIV-161. The entire desired set replaces the active tracked refs. Exact GitHub refs are verified before a short tenant-scoped CAS transaction. An identical set is a successful no-op, even with a stale expected revision; it creates no config revision or audit entry.'
       x-api-id: API-058
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Updated or unchanged configuration with its current revision.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TrackedBranchView'
+                $ref: '#/components/schemas/TrackedBranchConfigureResponse'
         '400': *id001
         '401': *id001
         '403': *id001
         '404': *id001
+        '405': *id001
+        '406': *id001
         '409': *id001
+        '413': *id001
+        '415': *id001
         '422': *id001
+        '503': *id001
       security:
         - bearerAuth: []
       parameters:
@@ -3226,13 +3231,13 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+            description: Non-nil repository connection UUID.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              $ref: '#/components/schemas/TrackedBranchUpdateRequest'
   /api/v1/repositories/{repositoryId}/rechecks:
     post:
       tags:
@@ -4777,17 +4782,62 @@ components:
           minimum: 0
     TrackedBranchView:
       type: object
-      description: CANDIDATE; active PR source target/tracked branch semantics phải theo REQ-04.
+      additionalProperties: false
+      description: Active tracked refs in deterministic, case-sensitive order. Deleted upstream refs remain configured until a successful PUT replaces them.
+      required: [repositoryConnectionId, defaultBranch, trackedBranches, configRevision]
       properties:
         repositoryConnectionId:
           type: string
           format: uuid
-        branches:
+        trackedBranches:
           type: array
+          uniqueItems: true
           items:
             type: string
+            minLength: 12
+            maxLength: 512
+            pattern: '^refs/heads/.+$'
         defaultBranch:
           type: string
+          nullable: true
+          description: GitHub default branch name, not automatically included in trackedBranches.
+        configRevision:
+          type: string
+          pattern: '^v1:[1-9][0-9]*:[1-9][0-9]*$'
+    TrackedBranchUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedConfigRevision, trackedBranches]
+      properties:
+        expectedConfigRevision:
+          type: string
+          pattern: '^v1:[1-9][0-9]*:[1-9][0-9]*$'
+        trackedBranches:
+          type: array
+          uniqueItems: true
+          maxItems: 100
+          description: Complete desired set. Empty array disables tracking; no implicit default branch.
+          items:
+            type: string
+            minLength: 12
+            maxLength: 512
+            pattern: '^refs/heads/.+$'
+    TrackedBranchReadResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [TRACKED_BRANCHES_READ]}
+        message: {type: string, enum: [Tracked branches read]}
+        data: {$ref: '#/components/schemas/TrackedBranchView'}
+    TrackedBranchConfigureResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [TRACKED_BRANCHES_CONFIGURED]}
+        message: {type: string, enum: [Tracked branches configured]}
+        data: {$ref: '#/components/schemas/TrackedBranchView'}
     RepositoryRecheckRequest:
       type: object
       description: 'CANDIDATE: request SHA explicit, S02 phải kiểm GitHub head theo source authority.'

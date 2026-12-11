@@ -67,7 +67,7 @@ public class GitHubAuthorizationSecurityConfiguration {
                                                      RepositoryConnectionProblems problems,
                                                      GitHubAuthorizationIo io) throws Exception {
         var requestSecurityContext = new org.springframework.security.web.context.RequestAttributeSecurityContextRepository();
-        http.securityMatcher("/api/v1/workspaces/*/repository-connections")
+        http.securityMatcher("/api/v1/workspaces/*/repository-connections", "/api/v1/repositories/*/tracked-branches")
                 .csrf(c -> c.disable()).requestCache(c -> c.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .securityContext(s -> s.securityContextRepository(requestSecurityContext))
