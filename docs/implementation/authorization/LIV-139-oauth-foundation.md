@@ -1,6 +1,6 @@
 # LIV-139 — OAuth/OIDC foundation
 
-Cập nhật: 11/12/2026. Base hiện tại: develop `3424c6551c1ad5b198ea1c1f736494ea86a7cdd7`.
+Cập nhật: 11/12/2026. Base hiện tại: develop `813a8ff8120a12d3cd33e03dad7ef64da2211271`.
 Các kết quả ngày 10/12 bên dưới thuộc base cũ `4196da5`.
 Phạm vi: S01 provider-neutral foundation; không nghiệm thu live GitHub/Google hoặc mở API-005/006.
 
@@ -28,7 +28,7 @@ Chốt trong LIV-139:
 
 ## Persistence và transaction
 
-V17 thêm `identity.external_identities` và `identity.oauth_contexts`, không sửa V1–V16. V16 thuộc LIV-192 đã merge.
+V18 thêm `identity.external_identities` và `identity.oauth_contexts`, không sửa V1–V17. V17 trên develop thuộc platform administration; các ghi nhận OAuth V17 bên dưới là lịch sử trước lần đồng bộ này.
 Đây là identity-global data, không gắn tenant giả; FORCE RLS + service-role policy/grants. App role không BYPASSRLS. Context chỉ lưu state/browser/CSRF/proof digest; payload JSON mã hóa AES-GCM, AAD context UUID; provider token chỉ tồn tại trong request authentication, không persistence.
 
 Start lưu authorization request có PKCE. Callback atomic claim context trước network exchange, commit rồi mới gọi provider. Spring OAuth2 Client xử lý exchange, user-info/OIDC verification. Custom request repository không tạo HttpSession. Sau verification lưu minimal principal tạm; completion atomic find/create Identity + external link + refresh session + consume. Unique race rollback trước khi retry; không query trong transaction aborted.
@@ -97,7 +97,7 @@ Trước merge: peer review, remote CI trên commit thật và đối chiếu ru
 | Encryption/RLS | AES-GCM JSON read-back, app role/RLS | AAD khác context bị từ chối; role không BYPASSRLS | OAuthFlowIntegrationTest |
 | Provider error/limit | Token/user-info fixture qua Spring filter | Denied consent, invalid grant, Redis unavailable/limit exhaustion | OAuthFlowIntegrationTest + OAuthSecurityIntegrationTest (unit dependency mock) |
 | OIDC adapter | Map configured issuer + sub sau framework verification | OIDC principal thiếu configured issuer bị từ chối | OAuthFlowIntegrationTest |
-| Migration | Upgrade DB có data V16 → V17, rerun/validate | Giữ nguyên Identity/password cũ | OAuthMigrationIntegrationTest |
+| Migration | Upgrade DB có data V17 → V18, rerun/validate | Giữ nguyên Identity/password cũ | OAuthMigrationIntegrationTest |
 | Local regression | Register/Login/refresh/logout | Các case negative và authz/migration hiện hữu trong full S01 suite | Kết quả Maven full review |
 
 Các sửa từ review:
@@ -158,3 +158,23 @@ PR #75 LIV-193 được merge lên develop `3424c6551c1ad5b198ea1c1f736494ea86a7
 Full frontend sau tích hợp có 136/138 PASS khi chạy mặc định nhiều worker; hai lỗi tại RepositoryGrants (timeout 5000ms) và GitHubConnect (async ErrorState wait), nằm ngoài diff LIV-139. Giữ nguyên source/assertions và chạy lại full suite một worker để kiểm tra ảnh hưởng tải máy; kết quả chi tiết trong evidence JSON. Không che lượt fail hoặc sửa frontend ngoài scope 139.
 
 Kết quả chạy lại: `npm test -- --maxWorkers=1` **PASS 23 files / 138 tests**, bao gồm cả RepositoryGrants và GitHubConnect; `npm run typecheck` PASS, process exit 0. Chưa kết luận runner mặc định ổn định vì lượt song song vẫn có hai failure timing đã ghi nhận. Log: `target/liv139-final-frontend-serial.log`. S01 146/146 và Gateway 14/14 thuộc tree backend/contracts không thay đổi sau cập nhật frontend này.
+
+## Đồng bộ V18 và epoch xác thực ngày 11/12/2026
+
+Nguồn sơ cấp: `origin/develop` đã fetch trực tiếp, merge commit `813a8ff8120a12d3cd33e03dad7ef64da2211271`, PR #78. Git metadata ghi tác giả Huynh Pham Huu Tien, committer GitHub, 11/12/2026 01:31:37 +07. Migration V17 trên develop đã được dùng cho platform administration. Giữ nguyên V17 đã merge và chuyển migration OAuth chưa merge sang V18; SQL OAuth giữ nguyên checksum `-923282006`. Branch đã chia sẻ được đồng bộ bằng merge, giữ bảy commit triển khai cũ; không rebase/force-push.
+
+Ngoài giải quyết sáu conflict và CI count 18 migrations/21 bảng RLS, luồng OAuth được thích nghi với `AuthenticatedIdentity.authnVersion`, `LockedSession` và thứ tự khóa Identity → refresh session → OAuth context mới trên develop. Callback lưu snapshot Identity/epoch đã xác thực trong payload mã hóa; completion chỉ phát JWT/session cho đúng epoch đó. OAuth chain dùng chung AccessTokenLifecycleGuard. Test mới chứng minh: đăng nhập tài khoản có epoch khác 0; epoch đổi sau callback không nâng proof cũ lên epoch mới; JWT cũ bị chặn trước khi tạo password proof. Contract response không đổi.
+
+### Kiểm chứng source và migration
+
+- Full S01 verify **162/162 PASS**, 0 failure/error/skip; JAR package PASS, kết thúc 08:19:54 +07, 3:53. Trong đó 45 tests liên quan OAuth: flow 39, config 3, rate limit 2, upgrade V17→V18 1.
+- Gateway routing **15/15 PASS**. OpenAPI S01, CI YAML và static inventory PASS: 152 APIs, 123 exact Gateway method/path entries, 35 route groups, không internal exposure.
+- JAR có đúng 18 migration: V17 platform + V18 OAuth, không còn bản copy OAuth V16/V17 trong build output. Log: `target/liv139-v18-sync-verify.log`, `target/liv139-v18-gateway.log`.
+
+### DB local đã áp OAuth V17 trước đó
+
+Đây là xử lý một lần cho DB local `livingdocs` hiện có, không phải migration dành cho môi trường mới. Đã pg_dump toàn bộ ra ngoài Git, restore backup vào DB clone `livingdocs_liv139_v18_verify` và thử toàn bộ quy trình trên clone trước khi áp dụng lên DB gốc.
+
+Runner tạm chỉ chấp nhận local URL, user `ld_s01_migrator`, đúng một record V17 có script `V17__oauth_external_identities_and_contexts.sql`, checksum `-923282006`, success=true và chưa có V18. Trong transaction có advisory lock, đổi duy nhất version/script của record OAuth sang V18; giữ checksum, installed_by và lịch sử thứ tự thực thi. Sau đó áp migration V17 platform còn thiếu bằng outOfOrder trong runner một lần. Không sửa checksum, không xóa history/table hoặc chạy repair để bỏ qua lỗi. Với cấu hình Flyway mặc định sau đó: validate PASS, migrate lại 0 migration; đủ 18 record thành công và 21 bảng RLS. Không bật outOfOrder trong cấu hình ứng dụng.
+
+Digest của toàn bộ các trường dữ liệu cũ trong Identity, tenant, membership, external identity và OAuth context giống trước/sau trên cả clone và DB gốc; hai cột epoch/admin mới của V17 được loại khỏi phép so sánh dữ liệu cũ. SQL OAuth không chạy lần hai, dữ liệu cũ được giữ lại. Log clone/local: `target/liv139-v18-clone-upgrade.log`, `target/liv139-v18-local-db-upgrade.log`; evidence JSON lưu thời gian và kết quả. Backup được giữ ngoài repository để đối chiếu/khôi phục.
