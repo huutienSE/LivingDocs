@@ -13,6 +13,7 @@ Luồng: FE gọi `GET /api/v1/auth/github/start` → đọc `data.authorization
 - Email trùng account hiện có trả `OAUTH_ACCOUNT_CONFLICT`; không auto-link, không cấp role/tenant mặc định.
 - GitHub token chỉ dùng để gọi profile/email trong authentication. Không persist authorized client, provider access/refresh token; lỗi upstream không chuyển body/token về browser.
 - Scope trả về từ GitHub được chuẩn hóa cả dấu phẩy và khoảng trắng trước khi kiểm tra; thiếu `user:email` vẫn bị từ chối. Client profile yêu cầu `read:user user:email`, `client_secret_post`, callback cố định. REST client chỉ gọi `api.github.com`, không theo redirect; connect/read timeout 3 giây, tối đa 10 trang email × 100 bản ghi. Hết budget thì fail closed.
+- Profile GitHub khai báo `livingdocs.security.oauth.authorization-response-issuers.github=https://github.com/login/oauth`. Callback GitHub bắt buộc có `iss` khớp chính xác; issuer gắn trong fingerprint của context. Đây là issuer của authorization response theo RFC 9207, riêng với OIDC discovery; namespace external identity vẫn là authorization endpoint hiện hữu.
 - Callback lỗi GitHub redirect về completion cố định. Mã lỗi allowlist được mã hóa trong context, trả qua POST có Origin/CSRF và consume một lần. State/browser không hợp lệ không được ghi đè flow hợp lệ khác.
 - JWT/session gắn epoch đã xác thực ở callback. Các bảo vệ state, PKCE, RLS, replay, session và account linking kế thừa LIV-139.
 
@@ -124,7 +125,7 @@ Mở **`https://localhost:3000/login`**, kiểm tra certificate hợp lệ rồi
 
 ## 7. Kiểm thử và acceptance
 
-Kết quả tự động ngày 11/12/2026: S01 **191/191**, Gateway **43/43**, frontend **158/158** test PASS; backend JAR và frontend build với GitHub login bật đều thành công. OpenAPI schema và Gateway inventory PASS. Ma trận case và đường dẫn log nằm trong [test evidence](LIV-140-test-evidence.json). Đây là số case thực chạy, không phải số đo line/branch coverage.
+Kết quả tự động ngày 11/12/2026: S01 **197/197**, Gateway **43/43**, frontend **158/158** test PASS; backend JAR và frontend build với GitHub login bật đều thành công. OpenAPI schema và Gateway inventory PASS. Ma trận case và đường dẫn log nằm trong [test evidence](LIV-140-test-evidence.json). Đây là số case thực chạy, không phải số đo line/branch coverage.
 
 Các lệnh local:
 
@@ -149,7 +150,9 @@ Bỏ `-o` nếu máy chưa có Maven dependencies. Backend tests dùng PostgreSQ
 | GitHub lỗi hoặc scope thiếu | Lỗi an toàn, không leak upstream body/token; có đường quay lại login |
 | Hai tab hoặc mạng lỗi khi completion | Một completion thành công; không tự retry POST một lần hoặc cài token từ phiên cũ |
 
-Không sửa URL callback để chèn token. Không export HAR/Postman environment/console log có authorization code, cookie hoặc token thật. Evidence chia sẻ chỉ giữ thời gian, case, status, correlation ID và ID bản ghi đã che dữ liệu cá nhân. Đối chiếu kết quả tự động trong `LIV-140-test-evidence.json`; live acceptance vẫn cần Owner cấu hình credentials và consent thật.
+Khi app đã được Authorize, GitHub có thể tự bỏ qua màn consent. Để lặp lại case Cancel, vào GitHub Settings → Applications → Authorized OAuth Apps, thu hồi authorization của đúng **LivingDocs S01 Login — Local**, rồi bắt đầu đăng nhập lại. Client ID/Secret giữ nguyên; bản ghi Identity vẫn phải được tái sử dụng khi Authorize lại.
+
+Không sửa URL callback để chèn token. Không export HAR/Postman environment/console log có authorization code, cookie hoặc token thật. Evidence chia sẻ chỉ giữ thời gian, case, status, correlation ID và ID bản ghi đã che dữ liệu cá nhân. Đối chiếu kết quả tự động trong `LIV-140-test-evidence.json`; các case live đã thực hiện và giới hạn còn lại được ghi riêng trong `LIV-140-live-evidence.json`.
 
 Tắt thử nghiệm bằng các cờ S01/Gateway/FE về `false`, bỏ profile `oauth-github` và rebuild/restart phần bị ảnh hưởng. Giữ schema và dữ liệu Identity; không xoá V18 để rollback behavior.
 
@@ -166,6 +169,7 @@ Collection không tự động consent GitHub. Không lấy authorization URL t�
 | [Jira LIV-140](https://huutiense25.atlassian.net/browse/LIV-140) | Reporter TIỀN HUỲNH PHẠM HỮU; cập nhật 10/12/2026 22:37 +07; Jira LivingDocs | Nguồn sơ cấp AC; đã đọc trực tiếp. PR PASS không thay live FLOW PASS |
 | [LD-API-001](https://huutiense25.atlassian.net/wiki/spaces/LPKB/pages/11337744) | Confluence v3; Huỳnh Quốc Cường cập nhật 28/11/2026 | API-005/006 và hướng session exchange; trang còn ghi contract candidate, không tự coi mọi mục là Accepted ADR |
 | [GitHub authorization](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps), [đăng ký OAuth App](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app), [email API](https://docs.github.com/en/rest/users/emails) | GitHub Docs chính chủ; trang không nêu tác giả cá nhân/ngày cập nhật; đối chiếu 11/12/2026 | Nguồn sơ cấp của authorize/code exchange/PKCE, scopes, primary/verified email; không dựa vào blog bên thứ ba |
+| [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207.html), §2.4 và §4 | K. Meyer zu Selhausen, D. Fett; IETF/RFC Editor; 03/2022 | Nguồn Standards Track sơ cấp, đã đọc; issuer cấu hình tĩnh phải khớp chính xác. Giá trị `iss` của GitHub được đối chiếu trực tiếp từ callback HTTPS thật; không suy ra OIDC discovery |
 | [Spring OAuth2 Login](https://docs.spring.io/spring-security/reference/servlet/oauth2/login/core.html), [Vite HTTPS](https://vite.dev/config/server-options.html#server-https), [mkcert](https://github.com/FiloSottile/mkcert) | Tài liệu/dự án chính chủ; đối chiếu 11/12/2026; mkcert do Filippo Valsorda khởi tạo | Hướng dẫn cơ chế/config; code và phiên bản trong checkout vẫn được compile/test riêng |
 
-Credential chưa được cung cấp trong lượt triển khai; không ghi nhận live GitHub, browser live hoặc Postman live là PASS từ fixture tests.
+Live acceptance đã chạy ngày 11/12/2026 bằng credential ngoài Git: login/relogin GitHub thật, Cancel/Authorize thật, refresh/logout và API-038 qua Gateway PASS. Postman/Newman trên HTTPS thật: 6 request, 9 assertion PASS. Xem [live evidence](LIV-140-live-evidence.json) để phân biệt case live và case chỉ kiểm bằng fixture; CI và phê duyệt review được kiểm tra riêng trên PR; kết quả local/live không thay required CI. Owner giữ base PR #82 là `develop`, chấp nhận phần nền LIV-139 đến khi #77 merge.
