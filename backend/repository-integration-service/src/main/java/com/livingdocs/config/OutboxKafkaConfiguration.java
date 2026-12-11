@@ -28,16 +28,17 @@ public class OutboxKafkaConfiguration {
             @Value("${spring.kafka.bootstrap-servers:localhost:9092}") String bootstrapServers,
             OutboxRelayProperties properties) {
         int sendTimeoutMs = (int) Math.min(Integer.MAX_VALUE, Math.max(1000L, properties.getSendTimeout().toMillis()));
+        int requestTimeoutMs = Math.max(1000, sendTimeoutMs - 500);
         Map<String, Object> config = new HashMap<>();
         config.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
         config.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         config.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         config.put(ProducerConfig.ACKS_CONFIG, "all");
         config.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
-        config.put(ProducerConfig.RETRIES_CONFIG, 0);
+        config.put(ProducerConfig.RETRIES_CONFIG, 1);
         config.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, sendTimeoutMs);
-        config.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, sendTimeoutMs);
-        config.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, sendTimeoutMs + 500);
+        config.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, requestTimeoutMs);
+        config.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, sendTimeoutMs);
         return new DefaultKafkaProducerFactory<>(config);
     }
 

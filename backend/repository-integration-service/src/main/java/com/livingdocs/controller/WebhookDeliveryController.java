@@ -2,8 +2,8 @@ package com.livingdocs.controller;
 
 import com.livingdocs.dto.response.WebhookDeliveryResponse;
 import com.livingdocs.exception.RepositoryConnectionException;
-import com.livingdocs.exception.SourceCorrelationFilter;
 import com.livingdocs.model.RepositoryConnectionError;
+import com.livingdocs.security.SourceCorrelationFilter;
 import com.livingdocs.service.WebhookDeliveryService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
