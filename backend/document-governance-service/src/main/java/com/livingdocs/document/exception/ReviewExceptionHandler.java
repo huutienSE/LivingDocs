@@ -2,6 +2,9 @@ package com.livingdocs.document.exception;
 
 import lombok.RequiredArgsConstructor;
 import jakarta.servlet.http.HttpServletRequest;
+import java.net.URI;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.dao.*;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -24,11 +27,25 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RequiredArgsConstructor
 public class ReviewExceptionHandler {
     private final ApiProblems problems;
+    @ExceptionHandler(com.livingdocs.document.model.InvalidContentEncodingException.class)
+    public ProblemDetail invalidContentEncoding(HttpServletRequest request) {
+        return problems.create(request, ReviewErrorCode.INVALID_REQUEST, "Content must contain valid Unicode.");
+    }
 
     @ExceptionHandler(ReviewAuthenticationRequiredException.class)
     public ResponseEntity<ProblemDetail> authentication(ReviewAuthenticationRequiredException e, HttpServletRequest request) {
         return ResponseEntity.status(401).header("WWW-Authenticate", "Bearer")
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON).body(business(e, request));
+    }
+
+    @ExceptionHandler(RecordedPublishSourceConflict.class)
+    public ResponseEntity<ProblemDetail> publishSourceChanged(RecordedPublishSourceConflict error,
+                                                               HttpServletRequest request) {
+        var problem = business(error, request);
+        problem.setInstance(URI.create("urn:uuid:" + error.getOccurrenceId()));
+        problem.setProperty("correlationId", error.getCorrelationId());
+        return ResponseEntity.status(HttpStatus.CONFLICT).cacheControl(CacheControl.noStore())
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
     }
 
     @ExceptionHandler(ReviewException.class)

@@ -323,7 +323,7 @@ paths:
                     documentVersionId: 55555555-5555-4555-8555-555555555555
                     sourcePath: src/main/java/com/example/OrderService.java
                     symbol: OrderService
-                    sectionRef: overview
+                    sectionRef: null
         '400': *id001
         '401': *id001
         '403': *id001
@@ -345,8 +345,8 @@ paths:
       x-api-id: API-170
       x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
-      summary: Replace explicit document source links
-      description: Requires fresh DOCUMENT_AUTHOR authority; replacement and audit are atomic.
+      summary: Replace explicit source links for an exact Draft version
+      description: Requires fresh DOCUMENT_AUTHOR authority; version-scoped replacement, completeness assessment and audit are atomic. Historical version mappings remain immutable.
       security:
         - bearerAuth: []
       parameters:
@@ -360,11 +360,13 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/DocumentSourceLinksRequest'}
             example:
+              documentVersionId: 55555555-5555-4555-8555-555555555555
+              completeness: COMPLETE
               links:
                 - documentVersionId: 55555555-5555-4555-8555-555555555555
                   sourcePath: src/main/java/com/example/OrderService.java
                   symbol: OrderService
-                  sectionRef: overview
+                  sectionRef: null
       responses:
         '200':
           description: Replaced links, or existing links when the requested set is unchanged.
@@ -380,7 +382,7 @@ paths:
                     documentVersionId: 55555555-5555-4555-8555-555555555555
                     sourcePath: src/main/java/com/example/OrderService.java
                     symbol: OrderService
-                    sectionRef: overview
+                    sectionRef: null
         '400': *id001
         '401': *id001
         '403': *id001
@@ -2269,65 +2271,77 @@ paths:
               $ref: '#/components/schemas/CandidateObject'
   /api/v1/document-versions/{versionId}/publish:
     post:
-      tags:
-        - S04 Public
+      tags: [S04 Public]
       operationId: api127_post
-      summary: Publish guarded
-      description: 'LD-API-001 API-127. Trạng thái: PLANNED. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Publish an approved document version
+      description: >-
+        Requires current DOCUMENT_PUBLISH authorization, exact Final Approval and a fresh
+        S02 source validation. A confirmed stale SHA moves the version to NEEDS_REVALIDATION.
+        An exact replay returns the stored outcome after fresh authorization.
       x-api-id: API-127
-      x-contract-state: PLANNED
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
-      responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DocumentVersionView'
-          headers:
-            ETag:
-              description: Strong ETag phiên bản mới.
-              schema:
-                type: string
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '412': *id001
-        '422': *id001
-        '428': *id001
       security:
         - bearerAuth: []
       parameters:
         - name: versionId
           in: path
           required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+          schema: {type: string, format: uuid}
         - name: If-Match
           in: header
           required: true
-          schema:
-            type: string
-          description: 'Strong ETag của chính document version. Missing: 428; stale: 412.'
+          description: Strong S04 ETag embedding the version UUID and expected revision.
+          schema: {type: string}
         - name: Idempotency-Key
           in: header
           required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-          description: Đổi payload với cùng key trả 409. Scope của key phải do owner xác nhận.
+          description: Unique for the tenant, workspace, version, actor and operation.
+          schema: {type: string, pattern: '^[A-Za-z0-9._:-]{1,128}$'}
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              $ref: '#/components/schemas/PublishRequest'
+      responses:
+        '200':
+          description: Committed Publish result or its stored replay.
+          headers:
+            ETag:
+              schema: {type: string}
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
+            X-Correlation-ID:
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishApiResponse'
+        '400':
+          $ref: '#/components/responses/PublishProblem'
+        '401':
+          $ref: '#/components/responses/PublishProblem'
+        '403':
+          $ref: '#/components/responses/PublishProblem'
+        '404':
+          $ref: '#/components/responses/PublishProblem'
+        '406':
+          $ref: '#/components/responses/PublishProblem'
+        '409':
+          $ref: '#/components/responses/PublishProblem'
+        '412':
+          $ref: '#/components/responses/PublishProblem'
+        '415':
+          $ref: '#/components/responses/PublishProblem'
+        '422':
+          $ref: '#/components/responses/PublishProblem'
+        '428':
+          $ref: '#/components/responses/PublishProblem'
+        '500':
+          $ref: '#/components/responses/PublishProblem'
+        '503':
+          $ref: '#/components/responses/PublishProblem'
   /api/v1/document-versions/{versionId}/exports:
     post:
       tags:
@@ -2425,91 +2439,68 @@ paths:
           description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
   /api/v1/workspaces/{workspaceId}/collections:
     get:
-      tags:
-        - S04 Public
+      tags: [S04 Public]
       operationId: api131_get
-      summary: Danh sách Collections
-      description: 'LD-API-001 API-131. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: List active Collections in a Workspace
+      description: Uses a new S01 API-038 lookup for the caller's active membership in the requested Workspace.
       x-api-id: API-131
-      x-contract-state: CANDIDATE
+      x-contract-state: IMPLEMENTED
       x-gateway-exposure: public
+      security:
+        - bearerAuth: []
+      parameters:
+        - {name: workspaceId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Active Collections sorted by normalized name and ID.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
+              schema: {$ref: '#/components/schemas/CollectionPageResponse'}
         '400': *id001
         '401': *id001
         '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: workspaceId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
-        - name: page
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 0
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
-        - name: size
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+        '500': *id001
+        '503': *id001
     post:
-      tags:
-        - S04 Public
+      tags: [S04 Public]
       operationId: api132_post
-      summary: Tạo Collection
-      description: 'LD-API-001 API-132. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Create a Collection in a Workspace
+      description: Requires fresh S01 API-039 COLLECTION_CREATE authorization. Creation and audit commit together.
       x-api-id: API-132
-      x-contract-state: CANDIDATE
+      x-contract-state: IMPLEMENTED
       x-gateway-exposure: public
-      responses:
-        '201':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
         - bearerAuth: []
       parameters:
-        - name: workspaceId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+        - {name: workspaceId, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/CandidateObject'
+            schema: {$ref: '#/components/schemas/CollectionCreateRequest'}
+      responses:
+        '201':
+          description: Collection and audit committed.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionCreatedResponse'}
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '409':
+          description: An active Collection already has the same normalized name.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '415': *id001
+        '500': *id001
+        '503': *id001
   /api/v1/collections/{collectionId}:
     get:
       tags:
@@ -2917,7 +2908,7 @@ paths:
       x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
       summary: Reverse lookup explicit source links for S03
-      description: Scoped S01 workload token required. COMPLETE_EMPTY only follows a complete zero-match lookup.
+      description: Scoped S01 workload token required. Returns batch coverage with pagination and scope fingerprint. Only S03 can conclude whole-snapshot COMPLETE_EMPTY after source and version mapping coverage is fully verified.
       security:
         - serviceAuth: []
       requestBody:
@@ -2943,17 +2934,21 @@ paths:
                 code: DOCUMENT_SOURCE_LINKS_MATCHED
                 message: Document source links matched
                 data:
-                  status: COMPLETE_MATCHES
+                  status: COMPLETE
                   repositoryConnectionId: 33333333-3333-4333-8333-333333333333
                   page: 0
                   size: 50
+                  hasMore: false
+                  evaluatedVersionCount: 1
+                  incompleteVersionCount: 0
+                  mappingFingerprint: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                   matches:
                     - sourceLinkId: 66666666-6666-4666-8666-666666666666
                       documentId: 44444444-4444-4444-8444-444444444444
                       documentVersionId: 55555555-5555-4555-8555-555555555555
                       sourcePath: src/main/java/com/example/OrderService.java
                       symbol: OrderService
-                      sectionRef: overview
+                      sectionRef: null
                       sourceSha: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                       versionState: DRAFT
                       documentStatus: ACTIVE
@@ -2973,6 +2968,12 @@ components:
       bearerFormat: JWT
       description: Internal service identity; không public qua Gateway.
   responses:
+    PublishProblem:
+      description: RFC 9457 Publish failure with LivingDocs code and correlation ID.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/PublishProblem'
     Problem:
       description: RFC 9457 + LivingDocs code/correlationId
       content:
@@ -2980,11 +2981,48 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    CollectionCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 255, description: Name after trimming surrounding whitespace.}
+    CollectionView:
+      type: object
+      required: [collectionId, workspaceId, name, status]
+      properties:
+        collectionId: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        name: {type: string}
+        status: {type: string, enum: [ACTIVE]}
+    CollectionPageResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [COLLECTIONS_LOADED]}
+        message: {type: string}
+        data:
+          type: object
+          required: [items, page, size, totalElements]
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/CollectionView'}}
+            page: {type: integer, minimum: 0}
+            size: {type: integer, minimum: 1, maximum: 100}
+            totalElements: {type: integer, format: int64, minimum: 0}
+    CollectionCreatedResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [COLLECTION_CREATED]}
+        message: {type: string}
+        data: {$ref: '#/components/schemas/CollectionView'}
     DocumentSourceLinksRequest:
       type: object
       additionalProperties: false
-      required: [links]
+      required: [documentVersionId, completeness, links]
       properties:
+        documentVersionId: {type: string, format: uuid, description: 'Exact Draft version being assessed; every link must name this version. Other version mappings are preserved.'}
+        completeness: {type: string, enum: [COMPLETE, UNMAPPED, INCOMPLETE], description: 'COMPLETE requires links. UNMAPPED explicitly declares no links. Missing assessment is INCOMPLETE.'}
         links:
           type: array
           maxItems: 100
@@ -2996,7 +3034,7 @@ components:
               documentVersionId: {type: string, format: uuid}
               sourcePath: {type: string, minLength: 1, maxLength: 1024}
               symbol: {type: string, maxLength: 255}
-              sectionRef: {type: string, maxLength: 255}
+              sectionRef: {type: string, maxLength: 255, description: 'Optional hint. Until S04 can verify section membership for this exact version, mapping is stored and returned at document level.'}
     DocumentSourceLink:
       type: object
       additionalProperties: false
@@ -3038,7 +3076,7 @@ components:
         repositoryConnectionId: {type: string, format: uuid}
         changedPaths:
           type: array
-          minItems: 1
+          minItems: 0
           maxItems: 100
           items: {type: string, minLength: 1, maxLength: 1024}
         symbol: {type: string, maxLength: 255, description: 'Optional exact symbol for all paths in this request; file-level links also match.'}
@@ -3068,12 +3106,16 @@ components:
         data:
           type: object
           additionalProperties: false
-          required: [status, repositoryConnectionId, page, size, matches]
+          required: [status, repositoryConnectionId, page, size, hasMore, evaluatedVersionCount, incompleteVersionCount, mappingFingerprint, matches]
           properties:
-            status: {type: string, enum: [COMPLETE_MATCHES, COMPLETE_EMPTY, PARTIAL]}
+            status: {type: string, enum: [COMPLETE, PARTIAL], description: 'Coverage of all relevant versions for this path batch. Does not declare whole-snapshot impact; only S03 can conclude COMPLETE_MATCHES/COMPLETE_EMPTY after consuming all source and mapping pages.'}
             repositoryConnectionId: {type: string, format: uuid}
             page: {type: integer, minimum: 0}
             size: {type: integer, minimum: 1, maximum: 100}
+            hasMore: {type: boolean}
+            evaluatedVersionCount: {type: integer, format: int64, minimum: 0}
+            incompleteVersionCount: {type: integer, format: int64, minimum: 0}
+            mappingFingerprint: {type: string, pattern: '^[0-9a-f]{64}$', description: 'Scope fingerprint across all relevant versions, assessments and mapping rows in one repeatable database snapshot. Consumers reject differing fingerprints between pages/batches.'}
             matches:
               type: array
               items: {$ref: '#/components/schemas/SourceLinkMatch'}
@@ -3110,6 +3152,48 @@ components:
       additionalProperties: true
       description: 'CHƯA CHỐT: shape DTO dự kiến theo LD-API-001; service owner phải thay bằng properties/required
         cụ thể trước khi tuyên bố contract stable. Không dùng làm client codegen chính thức.'
+    PublishProblem:
+      type: object
+      required: [type, title, status, detail, instance, code, correlationId]
+      properties:
+        type: {type: string, format: uri}
+        title: {type: string}
+        status: {type: integer, format: int32}
+        detail: {type: string}
+        instance: {type: string, format: uri}
+        code:
+          type: string
+          enum: [UNAUTHENTICATED, PUBLISH_FORBIDDEN, DOCUMENT_VERSION_NOT_FOUND, INVALID_REQUEST,
+            INVALID_IF_MATCH, NOT_ACCEPTABLE, UNSUPPORTED_MEDIA_TYPE, STATE_TRANSITION_FORBIDDEN,
+            SOURCE_CHANGED_REVALIDATION_REQUIRED, IDEMPOTENCY_CONFLICT, REVISION_CONFLICT,
+            SOURCE_EVIDENCE_INSUFFICIENT, PRECONDITION_REQUIRED, PERSISTENCE_ERROR,
+            AUTHORIZATION_UNAVAILABLE, SOURCE_VALIDATION_UNAVAILABLE, PUBLISH_BUSY]
+        correlationId: {type: string}
+    PublishRequest:
+      type: object
+      additionalProperties: false
+      example: {}
+    PublishApiResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [DOCUMENT_PUBLISHED]}
+        message: {type: string}
+        data:
+          $ref: '#/components/schemas/PublishedDocumentVersionView'
+    PublishedDocumentVersionView:
+      type: object
+      required: [documentId, versionId, state, reviewStage, revision, sourceBinding, publishedAt]
+      properties:
+        documentId: {type: string, format: uuid}
+        versionId: {type: string, format: uuid}
+        state: {type: string, enum: [PUBLISHED]}
+        reviewStage: {type: string, nullable: true, enum: [null]}
+        revision: {type: integer, format: int64, minimum: 0}
+        sourceBinding:
+          $ref: '#/components/schemas/SourceBinding'
+        publishedAt: {type: string, format: date-time}
     DocumentVersionView:
       type: object
       required:
@@ -3598,6 +3682,9 @@ components:
           items:
             type: string
             format: uuid
+        approvedContentRevisionId: {type: string, format: uuid, nullable: true}
+        approvedContentHashAlgorithm: {type: string, nullable: true}
+        approvedContentHash: {type: string, nullable: true}
     JobAccepted:
       type: object
       description: CANDIDATE — operationId/jobId sẽ do owner S02/S03 chốt. 202 không có nghĩa job hoàn thành.
@@ -3960,6 +4047,7 @@ components:
           type: integer
           minimum: 1
           nullable: true
+        contentProvenance: {$ref: '#/components/schemas/ContentProvenanceView', nullable: true}
     SubmitApiResponse:
       type: object
       additionalProperties: false
@@ -4430,6 +4518,34 @@ components:
           type: string
           format: date-time
           nullable: true
+        versionOrigin: {type: string, enum: [UNVERIFIED, HUMAN_AUTHORED, AI_GENERATED, EXTERNAL_GIT_IMPORT, SYSTEM_GENERATED]}
+        contentProvenance: {$ref: '#/components/schemas/ContentProvenanceView', nullable: true}
+    ContentProvenanceView:
+      type: object
+      additionalProperties: false
+      description: >-
+        Immutable revision attribution. Legacy missing facts remain UNVERIFIED with no fabricated hash or identity.
+        LD-CONTENT-v1/SHA-256 hashes ASCII LD-CONTENT-v1 plus NUL, unsigned big-endian 32-bit UTF-8 format byte length,
+        exact format bytes, unsigned big-endian 64-bit UTF-8 content byte length, and exact stored content bytes.
+        Invalid Unicode is rejected; whitespace, Unicode normalization and line endings are preserved.
+        External identity is linked only with S01 verification evidence; an unlinked actor stays explicit.
+      properties:
+        revisionId: {type: string, format: uuid}
+        origin: {type: string, enum: [UNVERIFIED, HUMAN_AUTHORED, AI_GENERATED, EXTERNAL_GIT_IMPORT, SYSTEM_GENERATED]}
+        actorKind: {type: string, enum: [UNVERIFIED, IDENTITY, AI_EXECUTION, EXTERNAL_PRINCIPAL, SYSTEM_OPERATION]}
+        actorRef: {type: string, nullable: true}
+        initiatedByIdentityId: {type: string, format: uuid, nullable: true}
+        predecessorId: {type: string, format: uuid, nullable: true}
+        hashAlgorithm: {type: string, nullable: true}
+        contentHash: {type: string, nullable: true}
+        provenanceVerified: {type: boolean}
+        identityVerified: {type: boolean}
+        humanContributors:
+          type: array
+          items: {type: string, format: uuid}
+        evidence:
+          type: object
+          additionalProperties: {type: string}
     DocumentVersionDetailsViewApiResponse:
       type: object
       required:

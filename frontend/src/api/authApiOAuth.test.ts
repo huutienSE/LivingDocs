@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { completeOAuthLogin, startGitHubOAuth } from "./authApi";
+import { completeOAuthLogin, startGitHubOAuth, startGoogleOAuth } from "./authApi";
 import { requestEnvelope } from "./client/envelope";
 
 vi.mock("./client/envelope", () => ({ requestEnvelope: vi.fn() }));
@@ -18,6 +18,11 @@ describe("GitHub OAuth API transport", () => {
     vi.mocked(requestEnvelope).mockResolvedValue({ data: { accessToken: "fixture-jwt", tokenType: "Bearer", expiresIn: 900 }, code: "LOGIN_SUCCEEDED", message: "", etag: null, status: 200 });
     await completeOAuthLogin();
     expect(requestEnvelope).toHaveBeenCalledWith({ method: "POST", url: "/api/v1/auth/oauth/complete", skipAuth: true, withCredentials: true, headers: { "X-OAuth-CSRF": "context-csrf" } });
+  });
+  it("starts Google anonymously with browser binding", async () => {
+    vi.mocked(requestEnvelope).mockResolvedValue({ data: { authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth", expiresIn: 600 }, code: "OAUTH_STARTED", message: "", etag: null, status: 200 });
+    await startGoogleOAuth();
+    expect(requestEnvelope).toHaveBeenCalledWith({ method: "GET", url: "/api/v1/auth/google/start", skipAuth: true, withCredentials: true });
   });
   it("fails before sending when context CSRF cookie is missing", async () => {
     await expect(completeOAuthLogin()).rejects.toMatchObject({ code: "OAUTH_REQUEST_INVALID" });

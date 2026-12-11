@@ -11,8 +11,9 @@ export default defineConfig(({ mode, command }) => {
   if (Boolean(env.HTTPS_CERT_PATH) !== Boolean(env.HTTPS_KEY_PATH)) {
     throw new Error("HTTPS_CERT_PATH and HTTPS_KEY_PATH must be configured together.");
   }
-  if (command === "serve" && mode !== "test" && env.VITE_GITHUB_LOGIN_ENABLED === "true" && !env.HTTPS_CERT_PATH) {
-    throw new Error("GitHub login requires trusted local HTTPS certificates.");
+  if (command === "serve" && mode !== "test"
+      && (env.VITE_GITHUB_LOGIN_ENABLED === "true" || env.VITE_GOOGLE_LOGIN_ENABLED === "true") && !env.HTTPS_CERT_PATH) {
+    throw new Error("OAuth login requires trusted local HTTPS certificates.");
   }
   const https = env.HTTPS_CERT_PATH ? {
     cert: fs.readFileSync(env.HTTPS_CERT_PATH), key: fs.readFileSync(env.HTTPS_KEY_PATH),

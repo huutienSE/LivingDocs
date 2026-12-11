@@ -21,6 +21,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.HashMap;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -39,8 +44,12 @@ public class DocumentSourceLinkServiceImpl implements DocumentSourceLinkService 
 
     @Override
     public List<Link> replace(UUID documentId, DocumentSourceLinksRequest request, Jwt actor, String correlationId) {
-        if (documentId == null || request == null || request.getLinks() == null || actor == null) invalid();
+        if (documentId == null || request == null || request.getDocumentVersionId() == null
+                || request.getCompleteness() == null || request.getLinks() == null || actor == null) invalid();
         validateLinks(request.getLinks());
+        if (request.getLinks().stream().anyMatch(link -> !request.getDocumentVersionId().equals(link.getDocumentVersionId()))
+                || request.getCompleteness() == DocumentSourceLinksRequest.Completeness.UNMAPPED && !request.getLinks().isEmpty()
+                || request.getCompleteness() == DocumentSourceLinksRequest.Completeness.COMPLETE && request.getLinks().isEmpty()) invalid();
         S01AccessContext context = authorizer.resolveAccessContext(actor, correlationId);
         UUID tenant = context.tenantId();
         DocumentContext initial = readDocument(tenant, documentId);
@@ -55,23 +64,31 @@ public class DocumentSourceLinkServiceImpl implements DocumentSourceLinkService 
             links.tenant(tenant);
             DocumentContext locked = links.document(tenant, documentId, true);
             if (!Objects.equals(initial, locked) || !"ACTIVE".equals(locked.status())) notFound();
+            String versionState = links.lockVersion(tenant, documentId, request.getDocumentVersionId());
+            if (versionState == null) notFound();
+            if (!"DRAFT".equals(versionState)) throw new SourceMappingStateException();
             List<Link> desired = new ArrayList<>();
             for (var link : request.getLinks()) {
-                if (!links.ownsVersion(tenant, documentId, link.getDocumentVersionId())) notFound();
                 desired.add(new Link(UUID.randomUUID(), documentId, link.getDocumentVersionId(),
-                        link.getSourcePath(), blankToNull(link.getSymbol()), blankToNull(link.getSectionRef())));
+                        link.getSourcePath(), blankToNull(link.getSymbol()), null));
             }
-            List<Link> previous = links.byDocument(tenant, documentId);
-            if (same(previous, desired)) return previous;
-            links.replace(tenant, documentId, locked.repositoryConnectionId(), desired);
+            List<Link> previous = links.byDocument(tenant, documentId).stream()
+                    .filter(link -> request.getDocumentVersionId().equals(link.documentVersionId())).toList();
+            String completeness = request.getCompleteness().name();
+            if (same(previous, desired) && completeness.equals(links.assessment(tenant, request.getDocumentVersionId()))) return previous;
+            links.replace(tenant, documentId, request.getDocumentVersionId(), locked.repositoryConnectionId(), desired);
+            links.assess(tenant, documentId, request.getDocumentVersionId(), locked.repositoryConnectionId(), completeness,
+                    context.identityId(), decision.decisionId());
             audits.saveAndFlush(DocumentAuditEntity.builder().id(UUID.randomUUID()).tenantId(tenant)
                     .documentId(documentId).workspaceId(locked.workspaceId())
                     .repositoryConnectionId(locked.repositoryConnectionId())
                     .actorRef(context.identityId().toString()).action("SOURCE_LINKS_REPLACED")
-                    .metadataJson(json.writeValueAsString(Map.of("count", desired.size(),
+                    .metadataJson(json.writeValueAsString(Map.of("count", desired.size(), "documentVersionId", request.getDocumentVersionId(),
+                            "completeness", completeness,
                             "authzDecisionId", decision.decisionId().toString())))
                     .occurredAt(Instant.now()).build());
-            return links.byDocument(tenant, documentId);
+            return links.byDocument(tenant, documentId).stream()
+                    .filter(link -> request.getDocumentVersionId().equals(link.documentVersionId())).toList();
         });
     }
 
@@ -95,7 +112,7 @@ public class DocumentSourceLinkServiceImpl implements DocumentSourceLinkService 
     public LookupResult lookup(SourceLinkLookupRequest request) {
         if (request == null || request.getTenantId() == null || request.getWorkspaceId() == null
                 || request.getRepositoryConnectionId() == null || request.getChangedPaths() == null
-                || request.getChangedPaths().isEmpty() || request.getChangedPaths().size() > 100
+                || request.getChangedPaths().size() > 100
                 || request.getPage() < 0 || request.getSize() < 1 || request.getSize() > 100) invalid();
         request.getChangedPaths().forEach(DocumentSourceLinkServiceImpl::validatePath);
         int offset;
@@ -103,20 +120,28 @@ public class DocumentSourceLinkServiceImpl implements DocumentSourceLinkService 
         catch (ArithmeticException error) { invalid(); return null; }
         TransactionTemplate tx = new TransactionTemplate(transactions);
         tx.setReadOnly(true);
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
         return tx.execute(status -> {
             links.tenant(request.getTenantId());
-            var found = links.lookup(request.getTenantId(), request.getWorkspaceId(),
+            var facts = links.coverageFacts(request.getTenantId(), request.getWorkspaceId(), request.getRepositoryConnectionId());
+            Map<UUID, Boolean> versions = new HashMap<>();
+            for (Object fact : facts) {
+                Object[] row = (Object[]) fact;
+                boolean incomplete = "INCOMPLETE".equals(row[3]) || "COMPLETE".equals(row[3]) && row[4] == null
+                        || "UNMAPPED".equals(row[3]) && row[4] != null;
+                versions.merge((UUID) row[0], incomplete, (left, right) -> left || right);
+            }
+            long incompleteCount = versions.values().stream().filter(Boolean::booleanValue).count();
+            var found = request.getChangedPaths().isEmpty() ? List.<com.livingdocs.document.repository.DocumentSourceLinkRepository.MatchedLink>of()
+                    : links.lookup(request.getTenantId(), request.getWorkspaceId(),
                     request.getRepositoryConnectionId(), request.getChangedPaths(),
                     blankToNull(request.getSymbol()), request.getSize() + 1, offset);
             boolean more = found.size() > request.getSize();
             var page = found.subList(0, Math.min(request.getSize(), found.size()));
-            boolean incomplete = page.stream().anyMatch(link -> !"ACTIVE".equals(link.documentStatus())
-                    || link.sourceSha() == null);
-            String completeness = more || incomplete ? "PARTIAL" : page.isEmpty() && request.getPage() == 0
-                    ? "COMPLETE_EMPTY" : "COMPLETE_MATCHES";
+            String completeness = incompleteCount == 0 ? "COMPLETE" : "PARTIAL";
             return new LookupResult(completeness, request.getRepositoryConnectionId(),
-                    request.getPage(), request.getSize(), page.stream()
-                            .filter(link -> "ACTIVE".equals(link.documentStatus())).toList());
+                    request.getPage(), request.getSize(), more, versions.size(), incompleteCount,
+                    fingerprint(request, facts), List.copyOf(page));
         });
     }
 
@@ -144,8 +169,7 @@ public class DocumentSourceLinkServiceImpl implements DocumentSourceLinkService 
         for (var link : items) {
             if (link == null || link.getDocumentVersionId() == null) invalid();
             validatePath(link.getSourcePath());
-            String key = link.getSourcePath() + "\u0000" + blankToNull(link.getSymbol())
-                    + "\u0000" + blankToNull(link.getSectionRef());
+            String key = link.getSourcePath() + "\u0000" + blankToNull(link.getSymbol());
             if (!unique.add(key)) invalid();
         }
     }
@@ -159,6 +183,15 @@ public class DocumentSourceLinkServiceImpl implements DocumentSourceLinkService 
     }
 
     private static String blankToNull(String value) { return value == null || value.isBlank() ? null : value; }
+    private String fingerprint(SourceLinkLookupRequest request, List<?> facts) {
+        try {
+            byte[] snapshot = json.writeValueAsString(List.of(request.getTenantId(), request.getWorkspaceId(),
+                    request.getRepositoryConnectionId(), facts)).getBytes(StandardCharsets.UTF_8);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(snapshot));
+        } catch (NoSuchAlgorithmException unavailable) {
+            throw new IllegalStateException("SHA-256 is required", unavailable);
+        }
+    }
     private static void invalid() { throw new ReviewRequestException(ReviewErrorCode.INVALID_REQUEST, "Invalid source mapping."); }
     private static void notFound() { throw new DocumentReadException(ReviewErrorCode.DOCUMENT_NOT_FOUND, "Document or version not found."); }
 }

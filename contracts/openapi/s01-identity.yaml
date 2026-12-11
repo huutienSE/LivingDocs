@@ -487,6 +487,55 @@ paths:
         '409': *id001
         '422': *id001
       security: []
+  /api/v1/auth/google/start:
+    get:
+      tags:
+        - S01 Public
+      operationId: OAuthGoogleStart
+      summary: Google OIDC start
+      description: LIV-141 Google OIDC login; requires opt-in OAuth configuration and trusted HTTPS origin.
+      x-api-id: OAuthGoogleStart
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: feature-gated
+      responses:
+        '200':
+          description: Authorization URL and expiry; no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthStartApiResponse'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security: []
+  /api/v1/auth/google/callback:
+    get:
+      tags:
+        - S01 Public
+      operationId: OAuthGoogleCallback
+      summary: Google OIDC callback
+      description: LIV-141 Google OIDC login; requires opt-in OAuth configuration and trusted HTTPS origin.
+      x-api-id: OAuthGoogleCallback
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: feature-gated
+      responses:
+        '303':
+          description: Fixed same-origin frontend completion redirect; no tokens in URL.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security: []
   /api/v1/users/me:
     get:
       tags:
@@ -1715,6 +1764,13 @@ paths:
       x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
       summary: Issue scoped short-lived workload JWT
+      description: >-
+        Source and document-mapping tokens require a fresh ACTIVE S02 repository binding and at least one
+        ACTIVE, S02-VERIFIED RepositoryGrant for its exact binding revision, active tenant/workspace and
+        active recipient. Independent grants remain valid when another grant is revoked. Tokens bind
+        audience, operation, POST path, tenant, workspace and connection, and include binding_revision
+        and authz_revision from the authorization read. TTL is 60 seconds. Read failures deny issuance;
+        an already issued token does not prove immediate revocation at a later execution boundary.
       security: [{workloadBasic: []}]
       requestBody:
         required: true
@@ -1863,7 +1919,7 @@ paths:
       x-gateway-exposure: not-enabled
       summary: Fresh scoped human authorization
       description: >-
-        REPOSITORY_CONNECT requires workspace scope and omits repositoryConnectionId.
+        REPOSITORY_CONNECT and COLLECTION_CREATE require workspace scope and omit repositoryConnectionId. COLLECTION_CREATE is evaluated only for the S04 workload.
         TRACKED_BRANCH_READ and TRACKED_BRANCH_CONFIGURE are distinct Technical Lead
         actions. They, every S03 ANALYSIS_*/DRIFT_* action, and every DOCUMENT_* action
         require repositoryConnectionId and an active VERIFIED grant in the same workspace.
@@ -3207,7 +3263,7 @@ components:
         path: {type: string}
         tenantId: {type: string, format: uuid}
         workspaceId: {type: string, format: uuid, nullable: true}
-        repositoryConnectionId: {type: string, format: uuid, nullable: true, description: 'Required for tracked branch, S03 intelligence, DOCUMENT_* and source operations; forbidden for REPOSITORY_CONNECT.'}
+        repositoryConnectionId: {type: string, format: uuid, nullable: true, description: 'Required for tracked branch, S03 intelligence, DOCUMENT_* and source operations; forbidden for REPOSITORY_CONNECT and COLLECTION_CREATE.'}
         action: {type: string, nullable: true}
         actorTokenSha256: {type: string, pattern: '^[0-9a-f]{64}$', nullable: true}
     ServiceTokenApiResponse:
@@ -3227,10 +3283,10 @@ components:
       type: object
       required: [action, tenantId, workspaceId]
       properties:
-        action: {type: string, enum: [REPOSITORY_CONNECT, TRACKED_BRANCH_READ, TRACKED_BRANCH_CONFIGURE, ANALYSIS_READ, ANALYSIS_TRIGGER, DRIFT_READ, DRIFT_DISMISS, DRIFT_SUGGESTION_DECIDE, DRIFT_POLICY_CONFIGURE, DOCUMENT_AUTHOR, DOCUMENT_STAFF_REVIEW, DOCUMENT_FINAL_APPROVE, DOCUMENT_PUBLISH]}
+        action: {type: string, enum: [REPOSITORY_CONNECT, TRACKED_BRANCH_READ, TRACKED_BRANCH_CONFIGURE, COLLECTION_CREATE, ANALYSIS_READ, ANALYSIS_TRIGGER, DRIFT_READ, DRIFT_DISMISS, DRIFT_SUGGESTION_DECIDE, DRIFT_POLICY_CONFIGURE, DOCUMENT_AUTHOR, DOCUMENT_STAFF_REVIEW, DOCUMENT_FINAL_APPROVE, DOCUMENT_PUBLISH]}
         tenantId: {type: string, format: uuid}
         workspaceId: {type: string, format: uuid}
-        repositoryConnectionId: {type: string, format: uuid, nullable: true, description: 'Required for tracked branch, S03 intelligence and DOCUMENT_* actions; forbidden for REPOSITORY_CONNECT.'}
+        repositoryConnectionId: {type: string, format: uuid, nullable: true, description: 'Required for tracked branch, S03 intelligence and DOCUMENT_* actions; forbidden for REPOSITORY_CONNECT and COLLECTION_CREATE.'}
     AuthorizationEvaluationApiResponse:
       type: object
       required: [code, message, data]
@@ -3964,6 +4020,10 @@ components:
         workspaceGrants:
           type: array
           items: {$ref: '#/components/schemas/WorkspaceAccessGrant'}
+        activeWorkspaceIds:
+          type: array
+          description: Workspaces in which the caller has an active membership, including memberships without roles.
+          items: {type: string, format: uuid}
         platformAuthority: {$ref: '#/components/schemas/PlatformAuthority'}
     WorkspaceAccessGrant:
       type: object
@@ -3977,7 +4037,7 @@ components:
           items: {type: string, enum: [DEVELOPER, STAFF, MANAGER, TECHNICAL_LEAD]}
         permissions:
           type: array
-          items: {type: string, enum: [WORKSPACE_VIEW, REPOSITORY_CONNECT, TRACKED_BRANCH_READ, TRACKED_BRANCH_CONFIGURE, ANALYSIS_READ, ANALYSIS_TRIGGER, DRIFT_READ, DRIFT_DISMISS, DRIFT_SUGGESTION_DECIDE, DRIFT_POLICY_CONFIGURE, DOCUMENT_READ, DOCUMENT_AUTHOR, DOCUMENT_STAFF_REVIEW, DOCUMENT_FINAL_APPROVE, DOCUMENT_PUBLISH]}
+          items: {type: string, enum: [WORKSPACE_VIEW, REPOSITORY_CONNECT, TRACKED_BRANCH_READ, TRACKED_BRANCH_CONFIGURE, COLLECTION_CREATE, ANALYSIS_READ, ANALYSIS_TRIGGER, DRIFT_READ, DRIFT_DISMISS, DRIFT_SUGGESTION_DECIDE, DRIFT_POLICY_CONFIGURE, DOCUMENT_READ, DOCUMENT_AUTHOR, DOCUMENT_STAFF_REVIEW, DOCUMENT_FINAL_APPROVE, DOCUMENT_PUBLISH]}
         repositoryIds:
           type: array
           items: {type: string, format: uuid}

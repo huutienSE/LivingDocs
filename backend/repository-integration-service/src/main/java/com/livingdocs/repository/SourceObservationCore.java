@@ -9,8 +9,13 @@ import com.livingdocs.model.SourceRequestDeadline;
 import com.livingdocs.model.SourceScope;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -35,25 +40,19 @@ public class SourceObservationCore {
             insert into repository.source_target_heads
                 (tenant_id, workspace_id, repository_connection_id, target_kind, target_ref, authority_repository_id,
                  head_state, source_repository_id, head_sha, observation_version, source_revision,
-                 target_generation, base_ref, base_sha, config_revision)
+                 base_ref, base_sha, config_revision, head_ref, merge_base_sha, snapshot_fingerprint)
             values (:tenant, :workspace, :connection, :kind, :ref, :authority, :state, :source, :sha, 1, 1,
-                    1, :baseRef, :baseSha, :config)
+                    :baseRef, :baseSha, :config, :headRef, :mergeBase, :fingerprint)
             on conflict on constraint pk_source_target_heads do nothing
             """;
     private static final String UPDATE_HEAD = """
             update repository.source_target_heads set
                 source_revision = source_revision + case
-                    when head_state is distinct from :state or source_repository_id is distinct from :source
-                        or head_sha is distinct from :sha or base_ref is distinct from :baseRef
-                        or base_sha is distinct from :baseSha then 1 else 0 end,
-                target_generation = target_generation + case
-                    when head_state is distinct from :state or source_repository_id is distinct from :source
-                        or head_sha is distinct from :sha or base_ref is distinct from :baseRef
-                        or base_sha is distinct from :baseSha or config_revision is distinct from :config
-                    then 1 else 0 end,
+                    when snapshot_fingerprint is distinct from :fingerprint then 1 else 0 end,
                 observation_version = observation_version + 1,
                 head_state = :state, source_repository_id = :source, head_sha = :sha,
                 base_ref = :baseRef, base_sha = :baseSha, config_revision = :config,
+                head_ref = :headRef, merge_base_sha = :mergeBase, snapshot_fingerprint = :fingerprint,
                 observed_at = statement_timestamp()
             where authority_repository_id = :authority and observation_version = :expected and
             """ + TARGET_KEY;
@@ -65,13 +64,19 @@ public class SourceObservationCore {
     @Transactional(propagation = Propagation.MANDATORY, isolation = Isolation.READ_COMMITTED)
     public WriteResult writeObservation(SourceTargetKey target, String authorityId, String expectedConfigRevision,
                                         long expectedVersion, Observation observation, Instant identityExpiresAt) {
+        return writeObservation(target, authorityId, expectedConfigRevision, expectedVersion, observation, identityExpiresAt, null);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY, isolation = Isolation.READ_COMMITTED)
+    public WriteResult writeObservation(SourceTargetKey target, String authorityId, String expectedConfigRevision,
+                                        long expectedVersion, Observation observation, Instant identityExpiresAt, Long bindingRevision) {
         if (expectedVersion < 0) {
             throw new IllegalArgumentException("Observation version must be non-negative");
         }
         Objects.requireNonNull(observation);
         SourceScope.requireActiveIdentity(identityExpiresAt, Clock.systemUTC());
         SourceRequestDeadline.check();
-        Outcome access = lockAndCheckTarget(target, authorityId, expectedConfigRevision, observation);
+        Outcome access = lockAndCheckTarget(target, authorityId, expectedConfigRevision, observation, bindingRevision);
         SourceScope.requireActiveIdentity(identityExpiresAt, Clock.systemUTC());
         if (access != Outcome.ACCEPTED) {
             return rejected(access);
@@ -85,6 +90,9 @@ public class SourceObservationCore {
                 .setParameter("sha", observation.sha)
                 .setParameter("baseRef", observation.baseRef)
                 .setParameter("baseSha", observation.baseSha)
+                .setParameter("headRef", observation.headRef)
+                .setParameter("mergeBase", observation.mergeBaseSha)
+                .setParameter("fingerprint", fingerprint(target, authorityId, observation))
                 .setParameter("config", expectedConfigRevision);
         if (expectedVersion != 0) {
             mutation.setParameter("expected", expectedVersion);
@@ -120,7 +128,7 @@ public class SourceObservationCore {
     }
 
     private Outcome lockAndCheckTarget(SourceTargetKey target, String authorityId, String expectedConfigRevision,
-                                       Observation observation) {
+                                       Observation observation, Long bindingRevision) {
         Objects.requireNonNull(authorityId);
         Objects.requireNonNull(expectedConfigRevision);
         connections.bindTenant(target.getTenantId());
@@ -146,7 +154,7 @@ public class SourceObservationCore {
         }
 
         SourceRequestDatabase.constrain(entityManager);
-        var current = connections.findForWrite(target).orElseThrow(SourceObservationCore::unavailable);
+        var current = connections.findForWrite(target, bindingRevision).orElseThrow(SourceObservationCore::unavailable);
         if (!current.getConnection().active()) {
             return Outcome.CONNECTION_INACTIVE;
         }
@@ -164,7 +172,7 @@ public class SourceObservationCore {
                 && !connections.findForWrite(new SourceTargetKey(
                         new SourceScope(target.getTenantId(), target.getWorkspaceId()),
                         target.getRepositoryConnectionId(), com.livingdocs.model.TargetKind.BRANCH,
-                        observation.baseRef)).map(JpaConnectionLookup.TargetContext::isAllowed).orElse(false)) {
+                        observation.baseRef), bindingRevision).map(JpaConnectionLookup.TargetContext::isAllowed).orElse(false)) {
             return Outcome.UNKNOWN_REF;
         }
         return authorityId.equals(current.getExternalRepoId()) ? Outcome.ACCEPTED : Outcome.CONFIG_CHANGED;
@@ -186,6 +194,24 @@ public class SourceObservationCore {
 
     private static SourceApiException unavailable() {
         return SourceApiException.unavailable(UnavailableReason.STORED_OBSERVATION_UNVERIFIED);
+    }
+
+    private static String fingerprint(SourceTargetKey target, String authority, Observation observation) {
+        try {
+            MessageDigest hash = MessageDigest.getInstance("SHA-256");
+            // Length framing preserves exact ref identities and distinguishes a missing fact from an empty one.
+            for (String fact : new String[]{"LD-SOURCE-v1", target.getTenantId().toString(), target.getWorkspaceId().toString(),
+                    target.getRepositoryConnectionId().toString(), target.getTargetKind().name(), target.getTargetRef(),
+                    authority, observation.state.name(), observation.sourceRepositoryId, observation.sha,
+                    observation.baseRef, observation.baseSha, observation.headRef, observation.mergeBaseSha}) {
+                byte[] bytes = fact == null ? null : fact.getBytes(StandardCharsets.UTF_8);
+                hash.update(ByteBuffer.allocate(4).putInt(bytes == null ? -1 : bytes.length).array());
+                if (bytes != null) hash.update(bytes);
+            }
+            return HexFormat.of().formatHex(hash.digest());
+        } catch (NoSuchAlgorithmException unavailable) {
+            throw new IllegalStateException("SHA-256 is required", unavailable);
+        }
     }
 
 }

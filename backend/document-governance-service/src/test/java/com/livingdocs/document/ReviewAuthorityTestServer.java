@@ -120,7 +120,7 @@ final class ReviewAuthorityTestServer {
                     result.put("decision", FRESH_DECISIONS.getOrDefault(identity, "ALLOW"));
                     result.put("reasonCode", result.get("decision").equals("ALLOW") ? null : "NOT_AUTHORIZED");
                     for (String field : List.of("action", "tenantId", "workspaceId", "repositoryConnectionId"))
-                        result.put(field, request.path(field).asString());
+                        result.put(field, request.hasNonNull(field) ? request.path(field).asString() : null);
                     result.put("authzRevision", 2);
                     result.put("evaluatedAt", Instant.now().toString());
                     result.put("decisionId", UUID.randomUUID());

@@ -35,8 +35,10 @@ public class ApprovalDecisionRepository {
         return Optional.ofNullable(decisions.responseSnapshot(tenantId, decisionId));
     }
 
-    public void insert(ManagerDecision d, String responseSnapshot) {
+    public void insert(ManagerDecision d, String responseSnapshot, com.livingdocs.document.entity.DocumentContentRevisionEntity content) {
         // Persist assigned UUIDs as new rows; never merge append-only history.
-        decisions.saveAndFlush(mapper.toEntity(d, json.writeValueAsString(d.evidenceRefs()), responseSnapshot));
+        decisions.saveAndFlush(mapper.toEntity(d, json.writeValueAsString(d.evidenceRefs()), responseSnapshot,
+                content == null ? null : content.getId(), content == null ? null : content.getHashAlgorithm(),
+                content == null ? null : content.getContentHash()));
     }
 }

@@ -11,7 +11,10 @@ import lombok.Setter;
 
 @Getter @Setter @NoArgsConstructor
 public class DocumentSourceLinksRequest {
-    @NotNull @Size(max = 100) @Schema(description = "Explicit links replacing the current document mapping; an empty list removes all links.")
+    public enum Completeness { COMPLETE, UNMAPPED, INCOMPLETE }
+    @NotNull private UUID documentVersionId;
+    @NotNull private Completeness completeness;
+    @NotNull @Size(max = 100) @Schema(description = "Replace links only for the exact Draft version. UNMAPPED explicitly assesses an empty mapping; missing assessment remains INCOMPLETE.")
     private List<@Valid Link> links;
 
     @Getter @Setter @NoArgsConstructor

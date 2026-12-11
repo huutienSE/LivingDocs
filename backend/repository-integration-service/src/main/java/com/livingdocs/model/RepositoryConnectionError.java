@@ -8,6 +8,10 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum RepositoryConnectionError {
     WEBHOOK_INGRESS_DISABLED(503, "Webhook durable admission is not enabled"),
+    WEBHOOK_SIGNATURE_INVALID(401, "Webhook signature is missing or invalid"),
+    WEBHOOK_SECRET_UNAVAILABLE(503, "Webhook secret is not configured or unavailable"),
+    WEBHOOK_ADMISSION_UNAVAILABLE(503, "Webhook event cannot currently be persisted"),
+    WEBHOOK_DEADLINE_EXCEEDED(503, "Webhook processing exceeded the configured deadline"),
     REPOSITORY_NOT_FOUND(404, "Repository connection was not found"),
     CONFIG_CHANGED(409, "Configuration revision has changed"),
     BRANCH_NOT_FOUND(422, "Exact branch cannot be verified"),

@@ -18,7 +18,9 @@ import com.livingdocs.document.model.ManagerDecisionCommand;
 import com.livingdocs.document.model.ManagerDecisionPolicy;
 import com.livingdocs.document.model.ManagerDecisionResult;
 import com.livingdocs.document.model.SourceReviewValidation;
+import com.livingdocs.document.entity.DocumentContentRevisionEntity;
 import com.livingdocs.document.repository.ApprovalDecisionRepository;
+import com.livingdocs.document.repository.DocumentContentRevisionJpaRepository;
 import com.livingdocs.document.repository.DocumentAuditRepository;
 import com.livingdocs.document.repository.DocumentVersionRepository;
 import com.livingdocs.document.security.ActorContext;
@@ -44,12 +46,15 @@ public class DocumentApprovalDecisionServiceImpl implements DocumentApprovalDeci
     private final DocumentVersionRepository versions;
     private final ApprovalDecisionRepository decisions;
     private final DocumentAuditRepository audits;
+    private final DocumentContentRevisionJpaRepository contents;
     private final ManagerDecisionPolicy policy;
     private final ManagerEligibilityGuard eligibilityGuard;
     private final SourceReviewGuard sourceGuard;
     private final ApprovalSnapshotCodec snapshots;
     private final S01FreshApprovalAuthorizationClient freshAuthorization;
     private final PlatformTransactionManager transactions;
+    private final com.livingdocs.document.security.ContentProvenanceGuard provenance;
+    private final com.livingdocs.document.service.ReviewFlowMetrics flowMetrics;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -125,7 +130,7 @@ public class DocumentApprovalDecisionServiceImpl implements DocumentApprovalDeci
         if (!before.equals(prepared)) {
             throw new ReviewRevisionConflictException();
         }
-        requireNewDecision(before, command, expectedRevision, actor);
+        var approvedContent = requireNewDecision(before, command, expectedRevision, actor);
         var after = before.decided(command.decision());
         var now = Instant.now();
         var decision = new ManagerDecision(UUID.randomUUID(), actor.tenantId(), versionId, actor.identityId(),
@@ -135,12 +140,18 @@ public class DocumentApprovalDecisionServiceImpl implements DocumentApprovalDeci
         if (validation != null) {
             validation.requireMatches(before, Instant.now());
         }
+        UUID contentRevisionId = command.decision() == ManagerDecisionAction.FINAL_APPROVE
+                ? contents.findFirstByTenantIdAndVersionIdOrderByRevisionNoDesc(before.tenantId(), before.id())
+                        .filter(revision -> revision.getContent() != null && revision.getContentFormat() != null)
+                        .map(DocumentContentRevisionEntity::getId).orElse(null)
+                : null;
         versions.updateManagerDecision(before, after);
         var result = ManagerDecisionResult.recorded(decision, before);
         var snapshot = snapshots.encode(result);
-        decisions.insert(decision, snapshot);
+        decisions.insert(decision, snapshot, approvedContent);
         audits.insert(new ManagerApprovalAudit(UUID.randomUUID(), before, after, actor.identityId(),
-                decision, correlationId, now, validation, authorization));
+                decision, correlationId, now, validation, authorization, contentRevisionId));
+        flowMetrics.managerDecisionRecorded(command.decision(), before.state(), after.state()); // LIV-135: tang sau commit
         return result;
     }
 
@@ -161,7 +172,7 @@ public class DocumentApprovalDecisionServiceImpl implements DocumentApprovalDeci
         return snapshots.decode(snapshot);
     }
 
-    private void requireNewDecision(DocumentVersion before, ManagerDecisionCommand command,
+    private com.livingdocs.document.entity.DocumentContentRevisionEntity requireNewDecision(DocumentVersion before, ManagerDecisionCommand command,
                                     long expectedRevision, ActorContext actor) {
         if (before.revision() != expectedRevision) {
             throw new ReviewRevisionConflictException();
@@ -173,6 +184,8 @@ public class DocumentApprovalDecisionServiceImpl implements DocumentApprovalDeci
         if (!versions.hasEvidence(before.tenantId(), before.id(), command.evidenceRefs())) {
             throw new ReviewEvidenceInvalidException();
         }
+        return command.decision() == ManagerDecisionAction.FINAL_APPROVE
+                ? provenance.requireComplete(before.tenantId(), before.id(), true) : null;
     }
 
     private record PreparedDecision(DocumentVersion version, ManagerDecisionResult replay) {}

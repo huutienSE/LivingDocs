@@ -44,7 +44,7 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-057 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/tracked-branches` | IN_PROGRESS | Allowlist (JWT) |
 | API-058 | S02 | `PUT` | `/api/v1/repositories/{repositoryId}/tracked-branches` | IN_PROGRESS | Allowlist (JWT) |
 | API-059 | S02 | `POST` | `/api/v1/repositories/{repositoryId}/rechecks` | CANDIDATE | Allowlist (JWT) |
-| API-068 | S02 | `POST` | `/integrations/github/webhooks` | BLOCKED_SECURITY | Không public |
+| API-068 | S02 | `POST` | `/integrations/github/webhooks` | IMPLEMENTED | Allowlist (opt-in HMAC) |
 | API-069 | S02 | `POST` | `/internal/v1/source/resolve` | IN_PROGRESS | Không public |
 | API-070 | S02 | `POST` | `/internal/v1/source/validate` | IN_PROGRESS | Không public |
 | API-071 | S02 | `POST` | `/internal/v1/source/content` | IN_PROGRESS | Không public |
@@ -99,8 +99,8 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-127 | S04 | `POST` | `/api/v1/document-versions/{versionId}/publish` | PLANNED | Allowlist (JWT) |
 | API-128 | S04 | `POST` | `/api/v1/document-versions/{versionId}/exports` | PLANNED | Allowlist (JWT) |
 | API-129 | S04 | `GET` | `/api/v1/document-versions/{versionId}/exports` | CANDIDATE | Allowlist (JWT) |
-| API-131 | S04 | `GET` | `/api/v1/workspaces/{workspaceId}/collections` | CANDIDATE | Allowlist (JWT) |
-| API-132 | S04 | `POST` | `/api/v1/workspaces/{workspaceId}/collections` | CANDIDATE | Allowlist (JWT) |
+| API-131 | S04 | `GET` | `/api/v1/workspaces/{workspaceId}/collections` | IMPLEMENTED | Allowlist (JWT) |
+| API-132 | S04 | `POST` | `/api/v1/workspaces/{workspaceId}/collections` | IMPLEMENTED | Allowlist (JWT) |
 | API-133 | S04 | `GET` | `/api/v1/collections/{collectionId}` | CANDIDATE | Allowlist (JWT) |
 | API-134 | S04 | `PATCH` | `/api/v1/collections/{collectionId}` | CANDIDATE | Allowlist (JWT) |
 | API-136 | S04 | `POST` | `/api/v1/knowledge/search` | CANDIDATE | Allowlist (JWT) |
@@ -129,7 +129,7 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 4. **M04:** S04 API-120 đã có `documentId` và `sourceBinding`; không còn coi đó là thiếu DTO. FE cần xác thực evidence `ref` là `document_evidence_id` UUID, giới hạn tối đa 100 phần tử không trùng, và semantics retry nguyên `If-Match`/key.
 5. **M05:** S01/Gateway access JWT và JWKS đã có implementation LIV-137; domain service E2E và Refresh Token thuộc task sau. Không dùng mock issuer để tuyên bố FLOW PASS.
 6. **M06:** S02 LIV-122 dùng contract authoritative SHA internal; `source/resolve`, `source/validate` không được route public. Chốt `SourceValidationReceipt` cùng Tiến trước khi S04 publish.
-7. **M07:** Cookie-backed auth refresh/logout và GitHub OAuth callback chưa đạt chính sách CSRF/session. Webhook chưa có HMAC/replay evidence nên không public.
+7. **M07:** Cookie-backed auth refresh/logout và GitHub OAuth callback chưa đạt chính sách CSRF/session. Webhook `API-068` đã triển khai HMAC + replay/outbox (`IMPLEMENTED`) với Gateway opt-in (`GATEWAY_GITHUB_WEBHOOK_ENABLED=false` mặc định).
 8. **M08:** Manager approval LIVE task LIV-120 cần no-self-approval, fresh authorization; Publish LIVE task LIV-123 cần source validation; có route không thay thế business guards.
 
 ## Quy tắc đóng mismatch
@@ -188,3 +188,7 @@ Six provider-neutral helper operations remain IN_PROGRESS and disabled by defaul
 ## LIV-140 GitHub Login
 
 API-005/006 and OAuthComplete are IN_PROGRESS with exact Gateway routes. Anonymous exposure is opt-in through GATEWAY_GITHUB_LOGIN_ENABLED; S01 requires the oauth-github profile and S01_OAUTH_ENABLED. GitHub start returns OAuthStartApiResponse; callback returns 303 to the fixed completion page; completion uses context cookies and X-OAuth-CSRF. Other provider/link helpers retain their existing exposure.
+
+## LIV-141 Google OIDC Login
+
+OAuthGoogleStart (`GET /api/v1/auth/google/start`) và OAuthGoogleCallback (`GET /api/v1/auth/google/callback`) là IN_PROGRESS, feature-gated bởi `GATEWAY_GOOGLE_LOGIN_ENABLED`. S01 bật profile `oauth-google` và OAuth nền. Dùng chung OAuthComplete; chỉ yêu cầu `openid email`, callback 303, không trả token trên URL. Provider/link helper khác tiếp tục đóng ở Gateway.

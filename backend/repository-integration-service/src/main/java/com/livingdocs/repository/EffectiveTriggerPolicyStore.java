@@ -17,6 +17,17 @@ public class EffectiveTriggerPolicyStore {
     public EffectiveTriggerPolicy read(UUID tenant, UUID workspace, UUID repository) {
         em.createNativeQuery("select set_config('app.tenant_id',:tenant,true), set_config('statement_timeout','1000ms',true)")
                 .setParameter("tenant",tenant.toString()).getSingleResult();
+        return readInternal(tenant, workspace, repository);
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    public EffectiveTriggerPolicy readInTransaction(UUID tenant, UUID workspace, UUID repository) {
+        em.createNativeQuery("select set_config('app.tenant_id',:tenant,true)")
+                .setParameter("tenant",tenant.toString()).getSingleResult();
+        return readInternal(tenant, workspace, repository);
+    }
+
+    private EffectiveTriggerPolicy readInternal(UUID tenant, UUID workspace, UUID repository) {
         var rows = em.createNativeQuery("""
                 select distinct on (scope_type) scope_type, rules::text, authority_revision
                 from repository.trigger_policy_revisions
