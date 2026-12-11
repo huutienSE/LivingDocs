@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Building2, Folder, ShieldCheck, User } from "lucide-react";
+import { ArrowRight, Building2, Folder, KeyRound, ShieldCheck, User } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
   fetchUserProfile,
@@ -141,25 +141,45 @@ export function AccountOverviewPage() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card className="p-5">
-          <div className="text-xs font-semibold text-[var(--text-secondary)]">Organization</div>
-          <div className="mt-1.5 text-base font-semibold text-[var(--text-primary)]">
+          <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
+            <span>Organization</span>
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[4px] bg-[var(--accent-tint)] text-[var(--accent-hover)]">
+              <Building2 className="h-4 w-4" aria-hidden="true" />
+            </span>
+          </div>
+          <div className="mt-2 text-base font-semibold text-[var(--text-primary)]">
             {accessContext.tenantName?.trim() || (accessContext.tenantId ? "Assigned" : "Unassigned")}
           </div>
         </Card>
         <Card className="p-5">
-          <div className="text-xs font-semibold text-[var(--text-secondary)]">Workspaces</div>
-          <div className="mt-1.5 text-xl font-bold tabular-nums text-[var(--text-primary)]">
+          <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
+            <span>Workspaces</span>
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[4px] bg-[var(--accent-tint)] text-[var(--accent-hover)]">
+              <Folder className="h-4 w-4" aria-hidden="true" />
+            </span>
+          </div>
+          <div className="mt-2 text-xl font-bold tabular-nums text-[var(--text-primary)]">
             {accessContext.workspaceGrants.length}
           </div>
         </Card>
         <Card className="p-5">
-          <div className="text-xs font-semibold text-[var(--text-secondary)]">Distinct Roles</div>
-          <div className="mt-1.5 text-xl font-bold tabular-nums text-[var(--text-primary)]">
+          <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
+            <span>Distinct Roles</span>
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[4px] bg-[var(--accent-tint)] text-[var(--accent-hover)]">
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            </span>
+          </div>
+          <div className="mt-2 text-xl font-bold tabular-nums text-[var(--text-primary)]">
             {allRolesCount}
           </div>
         </Card>
         <Card className="p-5">
-          <div className="text-xs font-semibold text-[var(--text-secondary)]">Access Revision</div>
+          <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
+            <span>Access Revision</span>
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[4px] bg-[var(--accent-tint)] text-[var(--accent-hover)]">
+              <KeyRound className="h-4 w-4" aria-hidden="true" />
+            </span>
+          </div>
           <div className="font-mono-meta mt-2 text-sm font-semibold tabular-nums text-[var(--text-primary)]">
             v{accessContext.authzRevision}
           </div>

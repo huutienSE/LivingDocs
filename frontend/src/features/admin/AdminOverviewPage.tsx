@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, CheckSquare, Folder, RefreshCw, Settings, Users } from "lucide-react";
+import { ArrowRight, Building2, CheckSquare, Folder, RefreshCw, Settings, User, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { formatPermissionLabel, formatRoleLabel } from "@/api/authApi";
 import { describeError } from "@/api/client/problem";
@@ -80,26 +80,46 @@ export function AdminOverviewPage() {
 
       <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card className="p-4">
-          <div className="text-xs font-medium text-[var(--text-secondary)]">Organization</div>
-          <div className="font-mono-meta mt-1.5 break-all text-[var(--text-primary)]">
+          <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
+            <span>Organization</span>
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[4px] bg-[var(--accent-tint)] text-[var(--accent-hover)]">
+              <Building2 className="h-4 w-4" aria-hidden="true" />
+            </span>
+          </div>
+          <div className="font-mono-meta mt-2 break-all text-[var(--text-primary)]">
             {accessContext.tenantName?.trim() || "Organization"}
           </div>
         </Card>
         <Card className="p-4">
-          <div className="text-xs font-medium text-[var(--text-secondary)]">Account</div>
-          <div className="font-mono-meta mt-1.5 break-all text-[var(--text-primary)]">
+          <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
+            <span>Account</span>
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[4px] bg-[var(--accent-tint)] text-[var(--accent-hover)]">
+              <User className="h-4 w-4" aria-hidden="true" />
+            </span>
+          </div>
+          <div className="font-mono-meta mt-2 break-all text-[var(--text-primary)]">
             {accessContext.email || accessContext.identityId}
           </div>
         </Card>
         <Card className="p-4">
-          <div className="text-xs font-medium text-[var(--text-secondary)]">Workspaces</div>
-          <div className="mt-1 text-xl font-semibold tabular-nums text-[var(--text-primary)]">
+          <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
+            <span>Workspaces</span>
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[4px] bg-[var(--accent-tint)] text-[var(--accent-hover)]">
+              <Folder className="h-4 w-4" aria-hidden="true" />
+            </span>
+          </div>
+          <div className="mt-2 text-xl font-semibold tabular-nums text-[var(--text-primary)]">
             {workspacesValue}
           </div>
         </Card>
         <Card className="p-4">
-          <div className="text-xs font-medium text-[var(--text-secondary)]">Pending Grants</div>
-          <div className="mt-1 text-xl font-semibold tabular-nums text-[var(--text-primary)]">
+          <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
+            <span>Pending Grants</span>
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[4px] bg-[var(--accent-tint)] text-[var(--accent-hover)]">
+              <CheckSquare className="h-4 w-4" aria-hidden="true" />
+            </span>
+          </div>
+          <div className="mt-2 text-xl font-semibold tabular-nums text-[var(--text-primary)]">
             {pendingGrantsValue}
           </div>
         </Card>

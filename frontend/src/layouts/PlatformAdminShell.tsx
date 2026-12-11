@@ -20,7 +20,9 @@ import { readPlatformOverview } from "@/api/platformAdministrationApi";
 import { resolveTenantHomeRoute, useAuth } from "@/auth/AuthProvider";
 import { canOpenPlatformPage, platformHref, type PlatformPage } from "@/auth/platformAccess";
 import { BrandMark } from "@/components/shared/BrandMark";
+import { Lozenge } from "@/components/shared/Lozenge";
 import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 import { SignOutButton } from "@/features/auth/SignOutButton";
 import { ShellAccountLink } from "@/layouts/ShellAccountLink";
 
@@ -57,9 +59,8 @@ export function PlatformAdminShell() {
       <header className="flex min-h-[52px] flex-wrap items-center justify-between gap-3 border-b border-[var(--border-default)] bg-[var(--bg-surface)] px-5 py-2.5 sm:px-7">
         <div className="flex flex-wrap items-center gap-3">
           <BrandMark />
-          <span className="border-l border-[var(--border-default)] pl-3 text-[13px] font-medium text-[var(--text-secondary)]">
-            Platform Admin
-          </span>
+          <Separator orientation="vertical" />
+          <Lozenge tone="accent">Platform Admin</Lozenge>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2 text-[13px]">
           {accessContext ? (
@@ -77,7 +78,7 @@ export function PlatformAdminShell() {
       </header>
 
       <div className="flex flex-1 flex-col lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
-        <aside className="border-b border-[var(--border-default)] bg-[var(--bg-subtle)] lg:border-r lg:border-b-0">
+        <aside className="flex flex-col justify-between border-b border-[var(--border-default)] bg-[var(--bg-subtle)] lg:border-r lg:border-b-0">
           <Button
             size="sm"
             className="m-3 min-h-10 lg:hidden"
@@ -103,10 +104,10 @@ export function PlatformAdminShell() {
                       <NavLink
                         to={platformHref(page)}
                         onClick={() => setNavigationOpen(false)}
-                        className="flex min-h-[38px] items-center justify-between gap-2 rounded-[4px] border border-transparent px-2 text-[13px] hover:bg-[var(--bg-hover)] aria-[current=page]:border-[var(--accent-border)] aria-[current=page]:bg-[var(--bg-selected)] aria-[current=page]:font-semibold aria-[current=page]:text-[var(--accent-hover)]"
+                        className="flex min-h-[38px] items-center justify-between gap-2 rounded-[4px] border border-transparent px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] aria-[current=page]:border-[var(--accent-border)] aria-[current=page]:bg-[var(--bg-selected)] aria-[current=page]:font-semibold aria-[current=page]:text-[var(--accent-hover)]"
                       >
                         <span className="flex items-center gap-2.5">
-                          <Icon className="size-4 shrink-0 text-[var(--accent-hover)]" aria-hidden="true" />
+                          <Icon className="size-4 shrink-0" aria-hidden="true" />
                           <span>{label}</span>
                         </span>
                         {page === "queue" && pendingQueueCount > 0 ? (
@@ -139,9 +140,9 @@ export function PlatformAdminShell() {
                     <NavLink
                       to={to}
                       onClick={() => setNavigationOpen(false)}
-                      className="flex min-h-[36px] items-center gap-2.5 rounded-[4px] border border-transparent px-2 text-[13px] hover:bg-[var(--bg-hover)] aria-[current=page]:border-[var(--accent-border)] aria-[current=page]:bg-[var(--bg-selected)] aria-[current=page]:font-semibold aria-[current=page]:text-[var(--accent-hover)]"
+                      className="flex min-h-[36px] items-center gap-2.5 rounded-[4px] border border-transparent px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] aria-[current=page]:border-[var(--accent-border)] aria-[current=page]:bg-[var(--bg-selected)] aria-[current=page]:font-semibold aria-[current=page]:text-[var(--accent-hover)]"
                     >
-                      <Icon className="size-4 shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
+                      <Icon className="size-4 shrink-0" aria-hidden="true" />
                       <span>{label}</span>
                     </NavLink>
                   </li>
@@ -158,9 +159,9 @@ export function PlatformAdminShell() {
                   <NavLink
                     to="/platform/operations/jobs"
                     onClick={() => setNavigationOpen(false)}
-                    className="flex min-h-[36px] items-center gap-2.5 rounded-[4px] border border-transparent px-2 text-[13px] hover:bg-[var(--bg-hover)] aria-[current=page]:border-[var(--accent-border)] aria-[current=page]:bg-[var(--bg-selected)] aria-[current=page]:font-semibold aria-[current=page]:text-[var(--accent-hover)]"
+                    className="flex min-h-[36px] items-center gap-2.5 rounded-[4px] border border-transparent px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] aria-[current=page]:border-[var(--accent-border)] aria-[current=page]:bg-[var(--bg-selected)] aria-[current=page]:font-semibold aria-[current=page]:text-[var(--accent-hover)]"
                   >
-                    <Database className="size-4 shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
+                    <Database className="size-4 shrink-0" aria-hidden="true" />
                     <span>Processing Jobs</span>
                   </NavLink>
                 </li>
@@ -168,9 +169,9 @@ export function PlatformAdminShell() {
                   <NavLink
                     to="/platform/operations/health"
                     onClick={() => setNavigationOpen(false)}
-                    className="flex min-h-[36px] items-center gap-2.5 rounded-[4px] border border-transparent px-2 text-[13px] hover:bg-[var(--bg-hover)] aria-[current=page]:border-[var(--accent-border)] aria-[current=page]:bg-[var(--bg-selected)] aria-[current=page]:font-semibold aria-[current=page]:text-[var(--accent-hover)]"
+                    className="flex min-h-[36px] items-center gap-2.5 rounded-[4px] border border-transparent px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] aria-[current=page]:border-[var(--accent-border)] aria-[current=page]:bg-[var(--bg-selected)] aria-[current=page]:font-semibold aria-[current=page]:text-[var(--accent-hover)]"
                   >
-                    <Activity className="size-4 shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
+                    <Activity className="size-4 shrink-0" aria-hidden="true" />
                     <span>System Health</span>
                   </NavLink>
                 </li>
@@ -179,9 +180,9 @@ export function PlatformAdminShell() {
                     <NavLink
                       to={platformHref("audit")}
                       onClick={() => setNavigationOpen(false)}
-                      className="flex min-h-[38px] items-center gap-2.5 rounded-[4px] border border-transparent px-2 text-[13px] hover:bg-[var(--bg-hover)] aria-[current=page]:border-[var(--accent-border)] aria-[current=page]:bg-[var(--bg-selected)] aria-[current=page]:font-semibold aria-[current=page]:text-[var(--accent-hover)]"
+                      className="flex min-h-[38px] items-center gap-2.5 rounded-[4px] border border-transparent px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] aria-[current=page]:border-[var(--accent-border)] aria-[current=page]:bg-[var(--bg-selected)] aria-[current=page]:font-semibold aria-[current=page]:text-[var(--accent-hover)]"
                     >
-                      <History className="size-4 shrink-0 text-[var(--accent-hover)]" aria-hidden="true" />
+                      <History className="size-4 shrink-0" aria-hidden="true" />
                       <span>Audit Logs</span>
                     </NavLink>
                   </li>
@@ -189,6 +190,9 @@ export function PlatformAdminShell() {
               </ul>
             </section>
           </nav>
+          <div className="hidden border-t border-[var(--border-hairline)] px-5 py-3 text-xs text-[var(--text-muted)] lg:block">
+            Platform Governance
+          </div>
         </aside>
         <main className="mx-auto w-full max-w-[1320px] min-w-0 px-5 py-6 sm:px-8 sm:py-7">
           <Outlet />

@@ -60,7 +60,7 @@ export function PlatformOverviewPage() {
               </div>
               {canOpenPlatformPage(accessContext, page) ? (
                 <Link
-                  className="inline-flex h-7 w-fit items-center rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2.5 text-xs font-medium text-[var(--accent-hover)] no-underline hover:bg-[var(--bg-hover)]"
+                  className="inline-flex h-7 w-fit items-center rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] no-underline hover:bg-[var(--bg-hover)]"
                   to={platformHref(page)}
                 >
                   {link}

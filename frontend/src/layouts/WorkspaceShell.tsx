@@ -12,6 +12,7 @@ import {
   Shield,
 } from "lucide-react";
 import { NavLink, Outlet, useNavigate, useParams } from "react-router-dom";
+import { formatRoleLabel } from "@/api/authApi";
 import { useAuth } from "@/auth/AuthProvider";
 import { PlatformEntryLink } from "@/layouts/PlatformEntryLink";
 import { ShellAccountLink } from "@/layouts/ShellAccountLink";
@@ -40,10 +41,8 @@ export function WorkspaceShell() {
 
   const workspaceGrants = accessContext?.workspaceGrants ?? [];
   const isTenantOwner = Boolean(accessContext?.tenantRoles.includes("TENANT_OWNER"));
-  const workspaceLabel = formatWorkspaceLabel(
-    workspaceId,
-    workspaceGrants.find((grant) => grant.workspaceId === workspaceId)?.workspaceName,
-  );
+  const currentGrant = workspaceGrants.find((grant) => grant.workspaceId === workspaceId);
+  const workspaceLabel = formatWorkspaceLabel(workspaceId, currentGrant?.workspaceName);
 
   const navGroups = React.useMemo(
     () => [
@@ -83,13 +82,13 @@ export function WorkspaceShell() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--bg-surface)]">
+    <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)]">
       <header className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-default)] bg-[var(--bg-surface)] px-6 py-2.5">
         <div className="flex items-center gap-3">
           <BrandMark />
           <Separator orientation="vertical" />
           <span className="text-[13px] font-semibold text-[var(--text-primary)]">Workspace</span>
-          <span className="inline-flex h-[26px] items-center rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2 text-xs text-[var(--text-secondary)]">
+          <span className="inline-flex h-[26px] items-center rounded-[3px] border border-[var(--neutral-border)] bg-[var(--neutral-bg)] px-2 text-xs font-semibold text-[var(--neutral-text)]">
             {workspaceLabel}
           </span>
         </div>
@@ -118,7 +117,7 @@ export function WorkspaceShell() {
       </header>
 
       <div className="flex flex-1 flex-col min-h-0 lg:flex-row">
-        <aside className="flex shrink-0 flex-col justify-between border-b border-[var(--border-default)] bg-[var(--bg-canvas)] px-3.5 py-4 lg:w-60 lg:border-r lg:border-b-0">
+        <aside className="flex shrink-0 flex-col justify-between border-b border-[var(--border-default)] bg-[var(--bg-subtle)] px-3.5 py-4 lg:w-60 lg:border-r lg:border-b-0">
           <div>
             <Button
               size="sm"
@@ -170,7 +169,7 @@ export function WorkspaceShell() {
                               "flex min-h-[35px] items-center gap-2 rounded-[4px] border px-2.5 py-[7px] text-[13px] no-underline",
                               isActive
                                 ? "border-[var(--border-default)] bg-[var(--bg-surface)] font-semibold text-[var(--text-primary)]"
-                                : "border-transparent font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]",
+                                : "border-transparent font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
                             )
                           }
                         >
@@ -186,11 +185,14 @@ export function WorkspaceShell() {
           </div>
 
           <div className="hidden border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--text-muted)] lg:block">
-            {workspaceLabel}
+            <div className="font-semibold text-[var(--text-primary)]">{workspaceLabel}</div>
+            {currentGrant?.roles.length ? (
+              <div className="mt-0.5">{currentGrant.roles.map(formatRoleLabel).join(" · ")}</div>
+            ) : null}
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1 bg-[var(--bg-surface)] px-5 py-6 sm:px-8 sm:py-7">
+        <main className="min-w-0 flex-1 bg-[var(--bg-canvas)] px-5 py-6 sm:px-8 sm:py-7">
           <Outlet />
         </main>
       </div>

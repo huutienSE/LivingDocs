@@ -115,7 +115,7 @@ export function AnalysisJobsPage() {
                   <TableRow
                     key={job.jobId}
                     onClick={() => setSelectedJobId(job.jobId)}
-                    className={`cursor-pointer ${job.jobId === selectedJobId ? "bg-[var(--accent-tint)]" : ""}`}
+                    className={`cursor-pointer ${job.jobId === selectedJobId ? "bg-[var(--bg-selected)]" : ""}`}
                   >
                     <TableCell><CopyableId value={job.jobId} /></TableCell>
                     <TableCell className="font-mono-meta text-xs">

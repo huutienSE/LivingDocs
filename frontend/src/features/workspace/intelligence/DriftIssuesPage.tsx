@@ -175,7 +175,7 @@ export function DriftIssuesPage() {
                   <TableRow
                     key={issue.driftIssueId}
                     onClick={() => setSelectedId(issue.driftIssueId)}
-                    className={`cursor-pointer ${issue.driftIssueId === selectedId ? "bg-[var(--accent-tint)]" : ""}`}
+                    className={`cursor-pointer ${issue.driftIssueId === selectedId ? "bg-[var(--bg-selected)]" : ""}`}
                   >
                     <TableCell><CopyableId value={issue.driftIssueId} /></TableCell>
                     <TableCell className="font-mono-meta text-xs">

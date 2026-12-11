@@ -210,7 +210,7 @@ export function WorkspaceApprovalsPage() {
                     <TableRow
                       key={item.versionId}
                       onClick={() => setSelectedVersionId(item.versionId)}
-                      className={`cursor-pointer ${selected ? "bg-[var(--accent-tint)]" : ""}`}
+                      className={`cursor-pointer ${selected ? "bg-[var(--bg-selected)]" : ""}`}
                     >
                       <TableCell className="font-medium text-[var(--text-primary)]">
                         {item.documentTitle}

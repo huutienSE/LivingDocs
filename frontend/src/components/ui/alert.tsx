@@ -8,8 +8,8 @@ const alertVariants = cva(
   {
     variants: {
       variant: {
-        info: "border-[var(--accent-border)] bg-[var(--accent-tint)] text-[#0A3069]",
-        warning: "border-[var(--pending-border)] bg-[var(--pending-bg)] text-[#6E4A00]",
+        info: "border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--text-primary)]",
+        warning: "border-[var(--pending-border)] bg-[var(--pending-bg)] text-[var(--pending-text)]",
         danger: "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]",
         success: "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-text)]",
       },
@@ -45,7 +45,14 @@ export const Alert = React.forwardRef<HTMLDivElement, AlertProps>(
         className={cn(alertVariants({ variant: resolvedVariant }), className)}
         {...props}
       >
-        <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <Icon
+          className={
+            resolvedVariant === "info"
+              ? "mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-primary)]"
+              : "mt-0.5 h-4 w-4 shrink-0"
+          }
+          aria-hidden="true"
+        />
         <div className="min-w-0 flex-1">{children}</div>
       </div>
     );

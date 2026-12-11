@@ -185,7 +185,7 @@ export function AccountSecurityPage() {
             className={cn(
               "space-y-3 rounded-[4px] border p-4",
               !linkUnlocked
-                ? "border-[var(--accent-border)] bg-[var(--bg-selected)]"
+                ? "border-[var(--accent-border)] bg-[var(--accent-tint)]"
                 : "border-[var(--border-default)] bg-[var(--bg-canvas)]",
             )}
           >
@@ -239,7 +239,7 @@ export function AccountSecurityPage() {
             className={cn(
               "space-y-3 rounded-[4px] border p-4",
               linkUnlocked
-                ? "border-[var(--accent-border)] bg-[var(--bg-selected)]"
+                ? "border-[var(--accent-border)] bg-[var(--accent-tint)]"
                 : "border-[var(--border-default)] bg-[var(--bg-canvas)]",
             )}
           >

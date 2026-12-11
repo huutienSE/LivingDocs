@@ -66,7 +66,9 @@ export function WorkspaceOverviewPage() {
         <Card className="p-5">
           <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
             <span>Workspace Roles</span>
-            <ShieldCheck className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[4px] bg-[var(--accent-tint)] text-[var(--accent-hover)]">
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            </span>
           </div>
           <div className="mt-2 text-2xl font-bold tabular-nums text-[var(--text-primary)]">
             {grant.roles.length}
@@ -79,7 +81,9 @@ export function WorkspaceOverviewPage() {
         <Card className="p-5">
           <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
             <span>Permissions</span>
-            <FileText className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[4px] bg-[var(--accent-tint)] text-[var(--accent-hover)]">
+              <FileText className="h-4 w-4" aria-hidden="true" />
+            </span>
           </div>
           <div className="mt-2 text-2xl font-bold tabular-nums text-[var(--text-primary)]">
             {grant.permissions.length}
@@ -92,7 +96,9 @@ export function WorkspaceOverviewPage() {
         <Card className="p-5">
           <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
             <span>Linked Repositories</span>
-            <GitBranch className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[4px] bg-[var(--accent-tint)] text-[var(--accent-hover)]">
+              <GitBranch className="h-4 w-4" aria-hidden="true" />
+            </span>
           </div>
           <div className="mt-2 text-2xl font-bold tabular-nums text-[var(--text-primary)]">
             {repositories.length}
@@ -105,7 +111,9 @@ export function WorkspaceOverviewPage() {
         <Card className="p-5">
           <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
             <span>Governance Queue</span>
-            <MessageSquare className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[4px] bg-[var(--accent-tint)] text-[var(--accent-hover)]">
+              <MessageSquare className="h-4 w-4" aria-hidden="true" />
+            </span>
           </div>
           <div className="mt-2 flex flex-col gap-1.5 text-xs font-medium">
             <Link

@@ -37,9 +37,7 @@ export function AccountShell() {
           <Separator orientation="vertical" />
           <span className="text-[13px] font-semibold text-[var(--text-primary)]">Identity Hub</span>
           {accessContext?.tenantId ? (
-            <span className="inline-flex h-[26px] items-center rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2 text-xs text-[var(--text-secondary)]">
-              {accessContext.tenantName?.trim() || "Organization"}
-            </span>
+            <Lozenge tone="neutral">{accessContext.tenantName?.trim() || "Organization"}</Lozenge>
           ) : accessContext ? (
             <Lozenge tone="neutral">No Organization</Lozenge>
           ) : null}
@@ -117,8 +115,11 @@ export function AccountShell() {
             </div>
           </div>
 
-          <div className="hidden border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--text-muted)] lg:block">
-            Personal Identity &amp; Access
+          <div className="hidden space-y-1 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--text-muted)] lg:block">
+            <div>
+              Account Status: <strong className="font-semibold text-[var(--success-text)]">Active</strong>
+            </div>
+            <div className="font-mono-meta">Revision #{accessContext?.authzRevision ?? 0}</div>
           </div>
         </aside>
 

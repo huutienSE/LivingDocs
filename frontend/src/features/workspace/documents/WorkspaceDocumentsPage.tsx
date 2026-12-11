@@ -769,7 +769,7 @@ export function WorkspaceDocumentsPage() {
                         }}
                         className={`flex w-full flex-col gap-1 px-4 py-3 text-left transition-colors ${
                           selected
-                            ? "bg-[var(--accent-tint)]"
+                            ? "bg-[var(--bg-selected)]"
                             : "hover:bg-[var(--bg-subtle)]"
                         }`}
                       >

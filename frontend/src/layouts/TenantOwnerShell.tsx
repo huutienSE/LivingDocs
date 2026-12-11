@@ -33,7 +33,7 @@ export function TenantOwnerShell() {
   const tenantLabel = accessContext?.tenantName?.trim() || "Organization";
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--bg-surface)]">
+    <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)]">
       <header className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-default)] bg-[var(--bg-surface)] px-6 py-2.5">
         <div className="flex items-center gap-3">
           <BrandMark />
@@ -44,7 +44,7 @@ export function TenantOwnerShell() {
 
         <div className="flex flex-wrap items-center gap-2">
           {firstWorkspaceId ? (
-            <Button size="sm" onClick={() => navigate(`/workspaces/${firstWorkspaceId}`)}>
+            <Button variant="primary" size="sm" onClick={() => navigate(`/workspaces/${firstWorkspaceId}`)}>
               Open Workspace
               <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
@@ -56,7 +56,7 @@ export function TenantOwnerShell() {
       </header>
 
       <div className="flex flex-1 flex-col min-h-0 lg:flex-row">
-        <aside className="flex shrink-0 flex-col justify-between border-b border-[var(--border-default)] bg-[var(--bg-canvas)] px-3.5 py-4 lg:w-60 lg:border-r lg:border-b-0">
+        <aside className="flex shrink-0 flex-col justify-between border-b border-[var(--border-default)] bg-[var(--bg-subtle)] px-3.5 py-4 lg:w-60 lg:border-r lg:border-b-0">
           <div>
             <Button
               size="sm"
@@ -85,7 +85,7 @@ export function TenantOwnerShell() {
                         "flex min-h-[36px] items-center justify-between gap-2 rounded-[4px] border px-2.5 py-[7px] text-[13px] no-underline",
                         isActive
                           ? "border-[var(--border-default)] bg-[var(--bg-surface)] font-semibold text-[var(--text-primary)]"
-                          : "border-transparent font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]",
+                          : "border-transparent font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
                       )
                     }
                   >
@@ -112,7 +112,7 @@ export function TenantOwnerShell() {
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1 bg-[var(--bg-surface)] px-5 py-6 sm:px-8 sm:py-7">
+        <main className="min-w-0 flex-1 bg-[var(--bg-canvas)] px-5 py-6 sm:px-8 sm:py-7">
           <Outlet />
         </main>
       </div>
