@@ -14,6 +14,7 @@ import com.livingdocs.exception.SourceApiException.UnavailableReason;
 import com.livingdocs.entity.RepositoryConnectionEntity;
 import com.livingdocs.entity.TrackedBranchEntity;
 import com.livingdocs.model.SourceScope;
+import com.livingdocs.service.SourceResolveService;
 import com.livingdocs.security.SourceServiceAuthentication;
 import com.livingdocs.security.SourceServiceIdentityMapper;
 import com.nimbusds.jose.*;
@@ -44,6 +45,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.oauth2.core.*;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -68,6 +70,7 @@ class SourceHttpTests {
     @Autowired private JsonMapper json;
     @MockitoBean private GitHubInstallationTokenProvider tokens;
     @MockitoBean private GitHubSourceClient github;
+    @MockitoSpyBean private SourceResolveService resolver;
     @TestBean(name = "sourceServiceJwtDecoder", methodName = "testJwtDecoder") private JwtDecoder decoder;
     @TestBean(name = "sourceServiceIdentity", methodName = "testIdentities") private SourceServiceIdentityMapper identities;
     private final List<UUID> tenants = new ArrayList<>();
@@ -328,10 +331,318 @@ class SourceHttpTests {
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    @Test
+    void snapshotLifecyclePreservesDuplicateGenerationAndExposesAbsenceAndRecreation() throws Exception {
+        UUID[] f = fixture();
+        String bearer = token(f, List.of("source:resolve"));
+        var first = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        assertEquals("PRESENT", first.path("targetState").asString());
+        assertEquals(1, first.path("targetGeneration").asLong());
+        var duplicate = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        assertEquals(first.path("snapshotFingerprint"), duplicate.path("snapshotFingerprint"));
+        assertEquals("1", duplicate.path("sourceRevision").asString());
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            entities.createNativeQuery("select set_config('app.tenant_id', :tenant, true)")
+                    .setParameter("tenant", f[0].toString()).getSingleResult();
+            entities.createNativeQuery("update repository.repository_connections set default_branch='stable' where repository_connection_id=:id")
+                    .setParameter("id", f[2]).executeUpdate();
+        });
+        var configured = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        assertNotEquals(first.path("configRevision"), configured.path("configRevision"));
+        assertEquals(1, configured.path("targetGeneration").asLong());
+        when(github.readBranch(any(), eq("refs/heads/main"))).thenReturn(Optional.empty());
+        var absentResponse = send("resolve", body(f[2], null), bearer);
+        assertEquals(200, absentResponse.statusCode(), absentResponse.body());
+        var absent = json.readTree(absentResponse.body()).path("data");
+        assertEquals("ABSENT", absent.path("targetState").asString());
+        assertEquals("2", absent.path("sourceRevision").asString());
+        assertEquals(2, absent.path("targetGeneration").asLong());
+        assertTrue(absent.path("resolvedSha").isNull());
+        assertEquals(2, json.readTree(send("resolve", body(f[2], null), bearer).body()).at("/data/targetGeneration").asLong());
+        var restored = mock(CommitObservation.class);
+        when(restored.getQueriedRepositoryId()).thenReturn(100L);
+        when(restored.getSourceRepositoryId()).thenReturn(100L);
+        when(restored.getSha()).thenReturn(A);
+        when(github.readBranch(any(), eq("refs/heads/main"))).thenReturn(Optional.of(restored));
+        var recreated = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        assertEquals("3", recreated.path("sourceRevision").asString());
+        assertEquals(3, recreated.path("targetGeneration").asLong());
+        assertEquals(first.path("snapshotFingerprint"), recreated.path("snapshotFingerprint"));
+    }
+
+    @Test
+    void prSnapshotKeepsBaseHeadMergeBaseAndForkRefDistinct() throws Exception {
+        UUID[] f = fixture();
+        var pr = mock(CommitObservation.class);
+        when(pr.getQueriedRepositoryId()).thenReturn(100L);
+        when(pr.getSourceRepositoryId()).thenReturn(200L);
+        when(pr.getSha()).thenReturn(A);
+        when(pr.getBaseRef()).thenReturn("refs/heads/main");
+        when(pr.getBaseSha()).thenReturn("b".repeat(40));
+        when(pr.getMergeBaseSha()).thenReturn("c".repeat(40));
+        when(pr.getHeadRef()).thenReturn("refs/heads/topic");
+        when(github.readPullRequest(any(), eq(42))).thenReturn(Optional.of(pr));
+        String request = "{\"repositoryConnectionId\":\"" + f[2] + "\",\"targetKind\":\"PR\",\"targetRef\":\"42\"}";
+        String bearer = token(f, List.of("source:resolve"));
+        var response = send("resolve", request, bearer);
+        assertEquals(200, response.statusCode(), response.body());
+        var snapshot = json.readTree(response.body()).path("data");
+        assertEquals(A, snapshot.path("resolvedSha").asString());
+        assertEquals("b".repeat(40), snapshot.path("baseSha").asString());
+        assertEquals("c".repeat(40), snapshot.path("mergeBaseSha").asString());
+        assertEquals("100", snapshot.path("baseRepositoryId").asString());
+        assertEquals("200", snapshot.path("sourceRepositoryId").asString());
+        assertEquals("refs/heads/topic", snapshot.path("headRef").asString());
+        when(pr.getHeadRef()).thenReturn("refs/heads/renamed-topic");
+        var moved = json.readTree(send("resolve", request, bearer).body()).path("data");
+        assertEquals("2", moved.path("sourceRevision").asString());
+        assertEquals(2, moved.path("targetGeneration").asLong());
+        assertNotEquals(snapshot.path("snapshotFingerprint"), moved.path("snapshotFingerprint"));
+    }
+
     private static String body(UUID connection, String config) {
         return "{\"repositoryConnectionId\":\"" + connection + "\",\"targetKind\":\"TRACKED_BRANCH\","
                 + "\"targetRef\":\"refs/heads/main\""
                 + (config == null ? "" : ",\"boundHeadSha\":\"" + A + "\",\"configRevision\":\"" + config + "\"") + "}";
+    }
+
+    @Test
+    void manifestPagesPinTheOccurrenceAndRetainRenameDeletionAndExactBlobIdentities() throws Exception {
+        UUID[] f = fixture();
+        String bearer = token(f, List.of("source:resolve", "source:content"));
+        var snapshot = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        String base = "b".repeat(40), oldBlob = "c".repeat(40), newBlob = "d".repeat(40);
+        when(github.compare(any(), eq(base), eq(A))).thenReturn(new GitHubSourceClient.Comparison(base, A, base, true, List.of(
+                new GitHubSourceClient.ChangedFile("src/A-New.java", "src/Old.java", "renamed"),
+                new GitHubSourceClient.ChangedFile("src/Deleted.java", null, "removed"))));
+        when(github.inspectBlob(any(), eq(base), anyString())).thenReturn(new GitHubSourceClient.BlobMetadata(oldBlob, 3L, "AVAILABLE"));
+        when(github.inspectBlob(any(), eq(A), anyString())).thenReturn(new GitHubSourceClient.BlobMetadata(newBlob, 4L, "AVAILABLE"));
+        var request = json.createObjectNode().put("repositoryConnectionId", f[2].toString())
+                .put("targetKind", "TRACKED_BRANCH").put("targetRef", "refs/heads/main").put("headSha", A)
+                .put("baseSha", base).put("targetGeneration", snapshot.path("targetGeneration").asLong())
+                .put("configRevision", snapshot.path("configRevision").asString())
+                .put("snapshotFingerprint", snapshot.path("snapshotFingerprint").asString())
+                .put("mode", "MANIFEST").put("page", 0).put("size", 1);
+        var first = send("content", request.toString(), bearer);
+        assertEquals(200, first.statusCode(), first.body());
+        var page = json.readTree(first.body()).path("data");
+        assertEquals("COMPLETE", page.path("completeness").asString());
+        assertTrue(page.path("hasMore").asBoolean());
+        assertEquals(2, page.path("totalFiles").asInt());
+        assertEquals("src/Old.java", page.at("/files/0/previousPath").asString());
+        assertEquals(oldBlob, page.at("/files/0/baseBlob/blobSha").asString());
+        assertEquals(newBlob, page.at("/files/0/headBlob/blobSha").asString());
+        request.put("page", 1);
+        var second = json.readTree(send("content", request.toString(), bearer).body()).path("data");
+        assertFalse(second.path("hasMore").asBoolean());
+        assertEquals("removed", second.at("/files/0/status").asString());
+        assertEquals(oldBlob, second.at("/files/0/baseBlob/blobSha").asString());
+        assertTrue(second.at("/files/0/headBlob").isNull());
+        when(github.readBlobBySha(any(), eq(newBlob), eq("src/A-New.java")))
+                .thenReturn(new GitHubSourceClient.ExactBlob("src/A-New.java", newBlob, "text", 4, "AVAILABLE"));
+        request.put("mode", "FILE").put("page", 0).put("afterPath", "src/A-New.java").put("afterBlobSha", newBlob);
+        var blob = send("content", request.toString(), bearer);
+        assertEquals(200, blob.statusCode(), blob.body());
+        assertEquals("text", json.readTree(blob.body()).at("/data/after/content").asString());
+        request.put("afterBlobSha", oldBlob);
+        assertProblem(send("content", request.toString(), bearer), 400, "INVALID_REQUEST");
+        request.put("afterBlobSha", newBlob).put("targetGeneration", 99);
+        assertProblem(send("content", request.toString(), bearer), 409, "STALE_SHA");
+    }
+
+    @Test
+    void unresolvedManifestContentCannotBecomeComplete() throws Exception {
+        UUID[] f = fixture();
+        String bearer = token(f, List.of("source:resolve", "source:content"));
+        var snapshot = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        String base = "b".repeat(40);
+        when(github.compare(any(), eq(base), eq(A))).thenReturn(new GitHubSourceClient.Comparison(base, A, base, true,
+                List.of(new GitHubSourceClient.ChangedFile("data.bin", null, "added"))));
+        when(github.inspectBlob(any(), eq(A), eq("data.bin")))
+                .thenReturn(new GitHubSourceClient.BlobMetadata("c".repeat(40), 100L, "BINARY"));
+        String request = json.createObjectNode().put("repositoryConnectionId", f[2].toString())
+                .put("targetKind", "TRACKED_BRANCH").put("targetRef", "refs/heads/main").put("headSha", A)
+                .put("baseSha", base).put("targetGeneration", 1)
+                .put("configRevision", snapshot.path("configRevision").asString())
+                .put("snapshotFingerprint", snapshot.path("snapshotFingerprint").asString())
+                .put("mode", "MANIFEST").toString();
+        var response = send("content", request, bearer);
+        assertEquals(200, response.statusCode(), response.body());
+        assertEquals("PARTIAL", json.readTree(response.body()).at("/data/completeness").asString());
+        assertEquals("BINARY", json.readTree(response.body()).at("/data/files/0/headBlob/availability").asString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"config", "inactive", "untracked"})
+    void contentFinalFenceRejectsConfigurationOrScopeChangesAfterLastSourceResolve(String change) throws Exception {
+        UUID[] f = fixture();
+        String bearer = token(f, List.of("source:resolve", "source:content"));
+        var snapshot = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        String base = "b".repeat(40);
+        when(github.compare(any(), eq(base), eq(A))).thenReturn(new GitHubSourceClient.Comparison(base, A, base, true, List.of()));
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            if (calls.incrementAndGet() == 2) new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                entities.createNativeQuery("select set_config('app.tenant_id', :tenant, true)")
+                        .setParameter("tenant", f[0].toString()).getSingleResult();
+                String sql = switch (change) {
+                    case "config" -> "UPDATE repository.repository_connections SET default_branch='changed' WHERE repository_connection_id=:id";
+                    case "inactive" -> "UPDATE repository.repository_connections SET status='INACTIVE' WHERE repository_connection_id=:id";
+                    default -> "UPDATE repository.tracked_branches SET active=false WHERE repository_connection_id=:id";
+                };
+                entities.createNativeQuery(sql).setParameter("id", f[2]).executeUpdate();
+            });
+            return result;
+        }).when(resolver).resolve(any(), any());
+        String request = json.createObjectNode().put("repositoryConnectionId", f[2].toString())
+                .put("targetKind", "TRACKED_BRANCH").put("targetRef", "refs/heads/main").put("headSha", A)
+                .put("baseSha", base).put("targetGeneration", snapshot.path("targetGeneration").asLong())
+                .put("configRevision", snapshot.path("configRevision").asString())
+                .put("snapshotFingerprint", snapshot.path("snapshotFingerprint").asString())
+                .put("mode", "MANIFEST").toString();
+        assertProblem(send("content", request, bearer), 409, "STALE_SHA");
+        assertEquals(2, calls.get());
+    }
+
+    @Test
+    void branchManifestUsesExactBaseToHeadDiffWhenMergeBaseDiffers() throws Exception {
+        UUID[] f = fixture();
+        String bearer = token(f, List.of("source:resolve", "source:content"));
+        var snapshot = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        String base = "b".repeat(40), merge = "c".repeat(40), blob = "d".repeat(40);
+        when(github.compare(any(), eq(base), eq(A))).thenReturn(new GitHubSourceClient.Comparison(base, A, merge, true,
+                List.of(new GitHubSourceClient.ChangedFile("base-only.md", null, "removed"))));
+        when(github.inspectBlob(any(), eq(base), eq("base-only.md")))
+                .thenReturn(new GitHubSourceClient.BlobMetadata(blob, 4L, "AVAILABLE"));
+        var request = contentRequest(f[2], base, snapshot).put("mode", "MANIFEST");
+        var response = send("content", request.toString(), bearer);
+        assertEquals(200, response.statusCode(), response.body());
+        assertEquals("COMPLETE", json.readTree(response.body()).at("/data/completeness").asString());
+        assertEquals(blob, json.readTree(response.body()).at("/data/files/0/baseBlob/blobSha").asString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BINARY", "TOO_LARGE"})
+    void unavailableFileContentReturnsMetadataWithoutFetchingKnownUnreadableBlobs(String availability) throws Exception {
+        UUID[] f = fixture();
+        String bearer = token(f, List.of("source:resolve", "source:content"));
+        var snapshot = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        String base = "b".repeat(40), blob = "d".repeat(40);
+        when(github.compare(any(), eq(base), eq(A))).thenReturn(new GitHubSourceClient.Comparison(base, A, base, true,
+                List.of(new GitHubSourceClient.ChangedFile("large.bin", null, "added"))));
+        when(github.inspectBlob(any(), eq(A), eq("large.bin")))
+                .thenReturn(new GitHubSourceClient.BlobMetadata(blob, 70000L, availability));
+        var request = contentRequest(f[2], base, snapshot).put("mode", "FILE")
+                .put("afterPath", "large.bin").put("afterBlobSha", blob);
+        var response = send("content", request.toString(), bearer);
+        assertEquals(200, response.statusCode(), response.body());
+        assertEquals("PARTIAL", json.readTree(response.body()).at("/data/completeness").asString());
+        assertEquals(availability, json.readTree(response.body()).at("/data/after/availability").asString());
+        assertTrue(json.readTree(response.body()).at("/data/after/content").isNull());
+        verify(github, never()).readBlobBySha(any(), anyString(), anyString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"added", "removed", "modified", "renamed"})
+    void fileChangesRetainTheRequiredExactBeforeAndAfterContent(String status) throws Exception {
+        UUID[] f = fixture();
+        String bearer = token(f, List.of("source:resolve", "source:content"));
+        var snapshot = json.readTree(send("resolve", body(f[2], null), bearer).body()).path("data");
+        String base = "b".repeat(40), oldBlob = "c".repeat(40), newBlob = "d".repeat(40);
+        String path = "src/New.java", previous = "renamed".equals(status) ? "src/Old.java" : null;
+        when(github.compare(any(), eq(base), eq(A))).thenReturn(new GitHubSourceClient.Comparison(base, A, base, true,
+                List.of(new GitHubSourceClient.ChangedFile(path, previous, status))));
+        String beforePath = previous == null ? path : previous;
+        when(github.inspectBlob(any(), eq(base), eq(beforePath))).thenReturn(new GitHubSourceClient.BlobMetadata(oldBlob, 3L, "AVAILABLE"));
+        when(github.inspectBlob(any(), eq(A), eq(path))).thenReturn(new GitHubSourceClient.BlobMetadata(newBlob, 4L, "AVAILABLE"));
+        when(github.readBlobBySha(any(), eq(oldBlob), eq(beforePath))).thenReturn(new GitHubSourceClient.ExactBlob(beforePath, oldBlob, "old", 3, "AVAILABLE"));
+        when(github.readBlobBySha(any(), eq(newBlob), eq(path))).thenReturn(new GitHubSourceClient.ExactBlob(path, newBlob, "text", 4, "AVAILABLE"));
+        var request = contentRequest(f[2], base, snapshot).put("mode", "FILE");
+        if (!"added".equals(status)) request.put("beforePath", beforePath).put("beforeBlobSha", oldBlob);
+        if (!"removed".equals(status)) request.put("afterPath", path).put("afterBlobSha", newBlob);
+        var response = send("content", request.toString(), bearer);
+        assertEquals(200, response.statusCode(), response.body());
+        var data = json.readTree(response.body()).path("data");
+        assertEquals("COMPLETE", data.path("completeness").asString());
+        if ("added".equals(status)) assertTrue(data.path("before").isNull());
+        else {
+            assertEquals(beforePath, data.at("/before/path").asString());
+            assertEquals(oldBlob, data.at("/before/blobSha").asString());
+            assertEquals("old", data.at("/before/content").asString());
+        }
+        if ("removed".equals(status)) assertTrue(data.path("after").isNull());
+        else {
+            assertEquals(path, data.at("/after/path").asString());
+            assertEquals(newBlob, data.at("/after/blobSha").asString());
+            assertEquals("text", data.at("/after/content").asString());
+        }
+    }
+
+    @Test
+    void oldBindingTokenCannotReadAfterDisconnectAndReactivation() throws Exception {
+        UUID[] f = fixture();
+        long original = bindingRevision(f);
+        String oldToken = token(f, List.of("source:resolve"), claims -> claims.claim("test_binding_revision", original));
+        var first = send("resolve", body(f[2], null), oldToken);
+        assertEquals(200, first.statusCode(), first.body());
+        for (String state : List.of("INACTIVE", "ACTIVE")) tenantTransaction(f, () -> entities.createNativeQuery(
+                "UPDATE repository.repository_connections SET status=:state WHERE repository_connection_id=:id")
+                .setParameter("state", state).setParameter("id", f[2]).executeUpdate());
+        long current = bindingRevision(f);
+        assertTrue(current > original);
+        clearInvocations(github, tokens);
+        assertProblem(send("resolve", body(f[2], null), oldToken), 403, "FORBIDDEN_SCOPE");
+        verifyNoInteractions(github, tokens);
+        String fresh = token(f, List.of("source:resolve"), claims -> claims.claim("test_binding_revision", current));
+        var accepted = send("resolve", body(f[2], null), fresh);
+        assertEquals(200, accepted.statusCode(), accepted.body());
+        assertEquals(json.readTree(first.body()).at("/data/sourceRevision").asString(),
+                json.readTree(accepted.body()).at("/data/sourceRevision").asString());
+    }
+
+    @Test
+    void bindingRevisionChangedDuringProviderReadCannotCommitAnObservation() throws Exception {
+        UUID[] f = fixture();
+        long original = bindingRevision(f);
+        String bearer = token(f, List.of("source:resolve"), claims -> claims.claim("test_binding_revision", original));
+        var observed = mock(CommitObservation.class);
+        when(observed.getQueriedRepositoryId()).thenReturn(100L);
+        when(observed.getSourceRepositoryId()).thenReturn(100L);
+        when(observed.getSha()).thenReturn(A);
+        when(github.readBranch(any(), eq("refs/heads/main"))).thenAnswer(invocation -> {
+            tenantTransaction(f, () -> entities.createNativeQuery(
+                    "UPDATE repository.repository_connections SET binding_revision=NULL WHERE repository_connection_id=:id")
+                    .setParameter("id", f[2]).executeUpdate());
+            return Optional.of(observed);
+        });
+        assertProblem(send("resolve", body(f[2], null), bearer), 403, "FORBIDDEN_SCOPE");
+        assertTrue(bindingRevision(f) > original);
+        assertEquals(0L, tenantTransaction(f, () -> ((Number) entities.createNativeQuery(
+                "SELECT count(*) FROM repository.source_target_heads WHERE repository_connection_id=:id")
+                .setParameter("id", f[2]).getSingleResult()).longValue()));
+    }
+
+    private long bindingRevision(UUID[] fixture) {
+        return tenantTransaction(fixture, () -> ((Number) entities.createNativeQuery(
+                "SELECT binding_revision FROM repository.repository_connections WHERE repository_connection_id=:id")
+                .setParameter("id", fixture[2]).getSingleResult()).longValue());
+    }
+
+    private <T> T tenantTransaction(UUID[] fixture, java.util.function.Supplier<T> work) {
+        return new TransactionTemplate(transactions).execute(status -> {
+            entities.createNativeQuery("select set_config('app.tenant_id', :tenant, true)")
+                    .setParameter("tenant", fixture[0].toString()).getSingleResult();
+            return work.get();
+        });
+    }
+
+    private tools.jackson.databind.node.ObjectNode contentRequest(UUID connection, String base, tools.jackson.databind.JsonNode snapshot) {
+        return json.createObjectNode().put("repositoryConnectionId", connection.toString())
+                .put("targetKind", "TRACKED_BRANCH").put("targetRef", "refs/heads/main").put("headSha", A)
+                .put("baseSha", base).put("targetGeneration", snapshot.path("targetGeneration").asLong())
+                .put("configRevision", snapshot.path("configRevision").asString())
+                .put("snapshotFingerprint", snapshot.path("snapshotFingerprint").asString());
     }
 
     private UUID[] fixture() {
@@ -401,7 +712,8 @@ class SourceHttpTests {
             }
             return new SourceServiceAuthentication(jwt.getSubject(), new SourceScope(
                     UUID.fromString(jwt.getClaimAsString("test_tenant")),
-                    UUID.fromString(jwt.getClaimAsString("test_workspace"))),
+                    UUID.fromString(jwt.getClaimAsString("test_workspace")), jwt.getExpiresAt(),
+                    jwt.hasClaim("test_binding_revision") ? ((Number) jwt.getClaims().get("test_binding_revision")).longValue() : null),
                     UUID.fromString(jwt.getClaimAsString("test_repository")),
                     jwt.getClaimAsStringList("test_permissions").stream().map(SimpleGrantedAuthority::new).toList());
         };

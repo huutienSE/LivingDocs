@@ -51,11 +51,53 @@ class ReviewMigrationIntegrationTest extends PostgresTestSupport {
             UUID decision = UUID.randomUUID();
             sql.execute("INSERT INTO document.review_decisions(review_decision_id,tenant_id,document_version_id,reviewer_identity_id,decision,round_no,idempotency_key,expected_revision,resulting_revision,resulting_state,resulting_stage) VALUES ('" + decision + "','" + tenant + "','" + version + "','" + actor + "','PASS',2,'v2-key',0,1,'IN_REVIEW','MANAGER_APPROVAL')");
             sql.execute("INSERT INTO document.document_audits(tenant_id,document_id,document_version_id,workspace_id,actor_ref,action,new_state,metadata) VALUES ('" + tenant + "','" + document + "','" + version + "','" + workspace + "','legacy','STAFF_REVIEW_PASS','IN_REVIEW','{\"decisionId\":\"" + decision + "\"}')");
-            assertThat(config.target("latest").load().migrate().migrationsExecuted).isEqualTo(11);
+            assertThat(config.target("13").load().migrate().migrationsExecuted).isEqualTo(11);
+            UUID publishedVersion = UUID.randomUUID();
+            try (var insert = connection.prepareStatement("""
+                    INSERT INTO document.document_versions
+                      (document_version_id, tenant_id, document_id, version_no, state, creator_actor_ref, published_at)
+                    VALUES (?, ?, ?, 2, 'PUBLISHED', 'legacy', TIMESTAMPTZ '2026-12-11 00:00:00+00')
+                    """)) {
+                insert.setObject(1, publishedVersion);
+                insert.setObject(2, tenant);
+                insert.setObject(3, document);
+                insert.executeUpdate();
+            }
+            try (var insert = connection.prepareStatement("""
+                    INSERT INTO document.publish_receipts
+                      (tenant_id, workspace_id, document_version_id, actor_id, idempotency_key, expected_revision, result_status, response)
+                    VALUES (?, ?, ?, ?, 'v13-publish', 0, 200, '{"state":"PUBLISHED"}'::jsonb)
+                    """)) {
+                insert.setObject(1, tenant);
+                insert.setObject(2, workspace);
+                insert.setObject(3, publishedVersion);
+                insert.setObject(4, actor);
+                insert.executeUpdate();
+            }
+            assertThat(config.target("latest").load().migrate().migrationsExecuted).isEqualTo(3);
+            try (var rows = sql.executeQuery("""
+                    SELECT v.state, v.published_at IS NOT NULL, r.result_status, r.response->>'state', c.name
+                    FROM document.publish_receipts r
+                    JOIN document.document_versions v USING (tenant_id, document_version_id)
+                    JOIN document.documents d USING (tenant_id, document_id)
+                    JOIN document.document_collections c USING (tenant_id, collection_id)
+                    WHERE r.idempotency_key = 'v13-publish'
+                    """)) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getString(1)).isEqualTo("PUBLISHED");
+                assertThat(rows.getBoolean(2)).isTrue();
+                assertThat(rows.getInt(3)).isEqualTo(200);
+                assertThat(rows.getString(4)).isEqualTo("PUBLISHED");
+                assertThat(rows.getString(5)).isEqualTo("legacy");
+            }
+            try (var rows = sql.executeQuery("SELECT origin,hash_algorithm,content_hash,provenance_verified FROM document.content_revisions")) {
+                rows.next(); assertThat(rows.getString(1)).isEqualTo("UNVERIFIED");
+                assertThat(rows.getString(2)).isNull(); assertThat(rows.getString(3)).isNull(); assertThat(rows.getBoolean(4)).isFalse();
+            }
             try (var rows = sql.executeQuery("SELECT response_snapshot->>'documentId',response_snapshot->>'revision' FROM document.review_decisions WHERE idempotency_key='v2-key'")) {
                 rows.next(); assertThat(rows.getString(1)).isEqualTo(document.toString()); assertThat(rows.getString(2)).isEqualTo("1");
             }
-            try (var rows = sql.executeQuery("SELECT revision, state, review_stage FROM document.document_versions")) {
+            try (var rows = sql.executeQuery("SELECT revision, state, review_stage FROM document.document_versions WHERE version_no=1")) {
                 rows.next();
                 assertThat(rows.getLong(1)).isZero();
                 assertThat(rows.getString(2)).isEqualTo("IN_REVIEW");

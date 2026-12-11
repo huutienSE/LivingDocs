@@ -210,11 +210,9 @@ public class DocumentDraftServiceImpl implements DocumentDraftService {
 
         UUID versionId = version.getId();
         UUID contentId = UUID.randomUUID();
-        entities.persist(DocumentContentRevisionEntity.builder()
-                .id(contentId).tenantId(tenantId).versionId(versionId).revisionNo(1)
-                .contentRef("urn:livingdocs:s04:content-revision:" + contentId)
-                .content(request.getContent()).contentFormat(request.getContentFormat())
-                .editorIdentityId(actorId).createdAt(now).build());
+        entities.persist(DocumentContentRevisionEntity.attributed(contentId, tenantId, versionId, 1,
+                "urn:livingdocs:s04:content-revision:" + contentId, request.getContent(), request.getContentFormat(),
+                now, null, com.livingdocs.document.model.RevisionAttribution.human(actorId)));
         // shortcut: Commit-level context only. Add separate file/symbol refs when a detailed producer is available.
         String sourceRef = "urn:livingdocs:s04:repository-connection:" + scope.repositoryConnectionId()
                 + ":source:" + source.targetKind().name() + ":"

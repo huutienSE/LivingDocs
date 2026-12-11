@@ -6,6 +6,7 @@ import com.livingdocs.model.SourceResolveRequest;
 import com.livingdocs.model.SourceResolveResult;
 import com.livingdocs.model.SourceValidationRequest;
 import com.livingdocs.model.SourceValidationResult;
+import com.livingdocs.service.SourceContentService;
 import java.util.UUID;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -13,6 +14,9 @@ import org.mapstruct.ReportingPolicy;
 
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.ERROR)
 public interface SourceHttpMapper {
+    @Mapping(target = "targetKind", expression = "java(request.getTargetKind().toDomain())")
+    SourceContentService.Request toDomain(SourceContentHttpRequest request);
+
     default SourceResolveRequest toDomain(SourceResolveHttpRequest request) {
         return new SourceResolveRequest(UUID.fromString(request.getRepositoryConnectionId()), request.getTargetKind().toDomain(),
                 request.getTargetRef(), request.getExplicitSha());
@@ -35,6 +39,11 @@ public interface SourceHttpMapper {
     @Mapping(target = "sourceRepositoryId", expression = "java(result.sourceRepositoryId())")
     @Mapping(target = "baseRef", expression = "java(result.baseRef())")
     @Mapping(target = "baseSha", expression = "java(result.baseSha())")
+    @Mapping(target = "targetState", expression = "java(result.targetState())")
+    @Mapping(target = "baseRepositoryId", expression = "java(result.baseRepositoryId())")
+    @Mapping(target = "headRef", expression = "java(result.headRef())")
+    @Mapping(target = "mergeBaseSha", expression = "java(result.mergeBaseSha())")
+    @Mapping(target = "snapshotFingerprint", expression = "java(result.snapshotFingerprint())")
     SourceSnapshotView toSnapshot(SourceResolveResult result);
 
     @Mapping(target = "validationStatus", constant = "PASS")

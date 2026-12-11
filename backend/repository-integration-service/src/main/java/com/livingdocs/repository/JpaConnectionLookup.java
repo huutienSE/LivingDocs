@@ -51,27 +51,24 @@ public class JpaConnectionLookup implements ConnectionLookup {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ, readOnly = true)
     public Optional<TargetContext> findTarget(SourceScope scope, UUID repositoryConnectionId, TargetKind kind, String ref) {
-        return readTarget(new SourceTargetKey(scope, repositoryConnectionId, kind, ref));
-    }
-
-    private Optional<TargetContext> readTarget(SourceTargetKey target) {
-        bindTenant(target.getTenantId());
-        return read(scopeOf(target), target.getRepositoryConnectionId(), target, true);
+        bindTenant(scope.tenantId());
+        return read(scope, repositoryConnectionId, new SourceTargetKey(scope, repositoryConnectionId, kind, ref), true);
     }
 
     /** Chạy trong giao dịch ghi đã đặt tenant và khóa hai hàng kết nối. */
     Optional<TargetContext> findForWrite(SourceTargetKey target) {
-        return read(scopeOf(target), target.getRepositoryConnectionId(), target, false);
+        return findForWrite(target, null);
+    }
+
+    Optional<TargetContext> findForWrite(SourceTargetKey target, Long bindingRevision) {
+        return read(new SourceScope(target.getTenantId(), target.getWorkspaceId(), null, bindingRevision),
+                target.getRepositoryConnectionId(), target, false);
     }
 
     void bindTenant(UUID tenantId) {
         SourceRequestDatabase.constrain(entityManager);
         entityManager.createNativeQuery("select set_config('app.tenant_id', :tenant, true)")
                 .setParameter("tenant", tenantId.toString()).getSingleResult();
-    }
-
-    private static SourceScope scopeOf(SourceTargetKey target) {
-        return new SourceScope(target.getTenantId(), target.getWorkspaceId());
     }
 
     private Optional<TargetContext> read(SourceScope scope, UUID repositoryConnectionId, SourceTargetKey target,
@@ -86,6 +83,11 @@ public class JpaConnectionLookup implements ConnectionLookup {
                 scope.tenantId(), repository.getGithubConnectionId());
         boolean active = "ACTIVE".equals(repository.getStatus()) && github.isPresent()
                 && githubReadyStatuses.contains(github.get().getStatus());
+        if (scope.bindingRevision() != null) {
+            long binding = active ? repositories.findBinding(scope.tenantId(), scope.workspaceId(), repositoryConnectionId)
+                    .map(RepositoryConnectionRepository.BindingRow::getBindingRevision).orElse(0L) : 0L;
+            scope.requireBinding(binding);
+        }
         String revision = active ? revisions.findCurrent(scope, repositoryConnectionId)
                 .filter(value -> !value.isBlank() && value.length() <= 255)
                 .orElse(null) : null;

@@ -2,6 +2,8 @@ package com.livingdocs.http;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -118,6 +120,28 @@ class SourceServiceJwtHttpTests {
                 .andExpect(jsonPath("$.data.targetRef").value(REF))
                 .andExpect(jsonPath("$.data.resolvedSha").value(SHA))
                 .andExpect(jsonPath("$.data.configRevision").value("v1:1:1"));
+        verify(resolver).resolve(argThat(actual -> Long.valueOf(1).equals(actual.bindingRevision())), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "zero", "string", "fraction"})
+    void sourceOperationsRequireTheIssuedPositiveBindingRevision(String invalid) throws Exception {
+        var scope = new SourceScope(TENANT, WORKSPACE);
+        when(resolver.resolve(eq(scope), any())).thenReturn(new SourceResolveResult(
+                scope, REPOSITORY, TargetKind.BRANCH, REF, ValidationReason.CURRENT, SHA, "v1:1:1", "1",
+                1L, "123456", null, null));
+        String bearer = token("workload:s03", "source:resolve", RESOLVE, claims -> {
+            switch (invalid) {
+                case "missing" -> claims.claim("binding_revision", null);
+                case "zero" -> claims.claim("binding_revision", 0L);
+                case "string" -> claims.claim("binding_revision", "1");
+                case "fraction" -> claims.claim("binding_revision", 1.5);
+                default -> throw new IllegalArgumentException(invalid);
+            }
+        });
+        request(RESOLVE, bearer, REPOSITORY).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_SERVICE_IDENTITY"));
+        verifyNoInteractions(resolver, validator, content, bindings);
     }
 
     @Test
@@ -240,6 +264,7 @@ class SourceServiceJwtHttpTests {
                 .jwtID(UUID.randomUUID().toString()).claim("token_use", "service").claim("operation", operation)
                 .claim("http_method", "POST").claim("http_path", path).claim("tenant_id", TENANT.toString())
                 .claim("workspace_id", WORKSPACE.toString()).claim("repository_connection_id", REPOSITORY.toString());
+        if (operation.startsWith("source:")) claims.claim("binding_revision", 1L);
         customize.accept(claims);
         var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(KEY.getKeyID()).build(), claims.build());
         jwt.sign(new RSASSASigner(KEY));

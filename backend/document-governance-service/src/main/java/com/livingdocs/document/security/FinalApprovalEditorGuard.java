@@ -13,5 +13,8 @@ public class FinalApprovalEditorGuard {
     private final DocumentContentRevisionJpaRepository contents;
     public void requireNotEditor(UUID tenantId,UUID versionId,UUID identityId){
         if(contents.existsByTenantIdAndVersionIdAndEditorIdentityId(tenantId,versionId,identityId))throw StaffEditException.selfApproval();
+        if(contents.findByTenantIdAndVersionIdOrderByRevisionNoAsc(tenantId,versionId).stream().anyMatch(revision ->
+                identityId.equals(revision.getInitiatedByIdentityId()) || revision.getHumanContributors().contains(identityId)))
+            throw StaffEditException.selfApproval();
     }
 }

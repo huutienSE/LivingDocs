@@ -30,4 +30,6 @@ public class DocumentVersionDetailsView {
     @Schema(nullable = true) private Integer contentRevisionNo;
     @Schema(nullable = true) private UUID editorIdentityId;
     @Schema(nullable = true) private Instant contentCreatedAt;
+    private ContentOrigin versionOrigin;
+    @Schema(nullable = true) private ContentProvenanceView contentProvenance;
 }

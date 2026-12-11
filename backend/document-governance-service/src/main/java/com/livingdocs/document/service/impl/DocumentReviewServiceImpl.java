@@ -29,6 +29,7 @@ public class DocumentReviewServiceImpl implements DocumentReviewService {
     private final ReviewSnapshotCodec snapshots;
     private final S01FreshReviewAuthorizationClient freshAuthorization;
     private final PlatformTransactionManager transactions;
+    private final com.livingdocs.document.security.ContentProvenanceGuard provenance;
     private final com.livingdocs.document.service.ReviewFlowMetrics flowMetrics;
 
     @Override
@@ -119,6 +120,7 @@ public class DocumentReviewServiceImpl implements DocumentReviewService {
         if (!versions.hasEvidence(before.tenantId(), before.id(), request.evidenceRefs())) {
             throw new ReviewEvidenceInvalidException();
         }
+        if (request.decision() == ReviewAction.PASS) provenance.requireComplete(before.tenantId(), before.id(), false);
     }
 
     private record PreparedReview(DocumentVersion version, StaffReviewResult replay) {}

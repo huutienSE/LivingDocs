@@ -39,11 +39,11 @@ public class DocumentSourceLinkController {
 
     @PutMapping(value = "/api/v1/documents/{documentId}/source-links",
             consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(operationId = "api170_put", summary = "Replace explicit document source links",
+    @Operation(operationId = "api170_put", summary = "Replace explicit source links for an exact Draft version",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(schema = @Schema(implementation = DocumentSourceLinksRequest.class),
                             examples = @ExampleObject(value = """
-                                    {"links":[{"documentVersionId":"55555555-5555-4555-8555-555555555555","sourcePath":"src/main/java/com/example/OrderService.java","symbol":"OrderService","sectionRef":"overview"}]}
+                                    {"documentVersionId":"55555555-5555-4555-8555-555555555555","completeness":"COMPLETE","links":[{"documentVersionId":"55555555-5555-4555-8555-555555555555","sourcePath":"src/main/java/com/example/OrderService.java","symbol":"OrderService"}]}
                                     """))))
     public ResponseEntity<SuccessResponse<List<Link>>> replace(@PathVariable UUID documentId,
             @Valid @RequestBody DocumentSourceLinksRequest body, @AuthenticationPrincipal Jwt actor,
@@ -58,6 +58,7 @@ public class DocumentSourceLinkController {
     @PostMapping(value = "/internal/v1/documents/source-links/lookup",
             consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "api171_post", summary = "Reverse lookup exact source links for S03",
+            description = "Batch mapping coverage only. Enumerates every current Published and active workflow version; missing assessments are PARTIAL. S03 must exhaust hasMore, compare mappingFingerprint across all batches/pages and recheck the source generation before concluding impact. Unverified sections return document-level matches.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(schema = @Schema(implementation = SourceLinkLookupRequest.class),
                             examples = @ExampleObject(value = """

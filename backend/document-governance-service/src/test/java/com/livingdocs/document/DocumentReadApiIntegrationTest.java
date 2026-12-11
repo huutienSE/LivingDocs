@@ -220,7 +220,8 @@ class DocumentReadApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test void exactVersionKeepsPersistedProvenanceAndLegacyContentReference() throws Exception {
-        var f=readable(); var response=get(version(f),f,Map.of()); var d=data(response);
+        var f=readable(); ProvenanceTestFixtures.legacy(f.version());
+        var response=get(version(f),f,Map.of()); var d=data(response);
         assertThat(d.path("versionId").asString()).isEqualTo(f.version().toString());
         assertThat(d.path("sourceSha").asString()).isEqualTo("a".repeat(40));
         assertThat(d.path("state").asString()).isEqualTo("IN_REVIEW");

@@ -1764,6 +1764,13 @@ paths:
       x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
       summary: Issue scoped short-lived workload JWT
+      description: >-
+        Source and document-mapping tokens require a fresh ACTIVE S02 repository binding and at least one
+        ACTIVE, S02-VERIFIED RepositoryGrant for its exact binding revision, active tenant/workspace and
+        active recipient. Independent grants remain valid when another grant is revoked. Tokens bind
+        audience, operation, POST path, tenant, workspace and connection, and include binding_revision
+        and authz_revision from the authorization read. TTL is 60 seconds. Read failures deny issuance;
+        an already issued token does not prove immediate revocation at a later execution boundary.
       security: [{workloadBasic: []}]
       requestBody:
         required: true

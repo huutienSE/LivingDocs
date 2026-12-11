@@ -216,10 +216,7 @@ class DocumentPublishApiIntegrationTest extends PostgresTestSupport {
 
     private Fixture approved() throws Exception {
         var f = fixture();
-        execute("""
-            UPDATE document.content_revisions SET content_text='Reviewed content', content_format='TEXT'
-            WHERE document_version_id=?
-            """, f.version());
+        ProvenanceTestFixtures.human(f.version(), f.author());
         source.overrides.put(f.version(), version -> proof(version, "1", Instant.now()));
         var decision = json.writeValueAsString(Map.of("decision", "FINAL_APPROVE",
             "reason", "Verified source", "evidenceRefs", java.util.List.of(f.evidence())));

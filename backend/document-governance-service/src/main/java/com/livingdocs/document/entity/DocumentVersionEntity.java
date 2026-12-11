@@ -3,6 +3,7 @@ package com.livingdocs.document.entity;
 import com.livingdocs.document.client.DocumentDraftSourceResolver.Snapshot;
 import com.livingdocs.document.model.DocumentState;
 import com.livingdocs.document.model.ReviewStage;
+import com.livingdocs.document.model.ContentOrigin;
 import jakarta.persistence.*;
 import java.util.UUID;
 import java.time.Instant;
@@ -55,6 +56,9 @@ public class DocumentVersionEntity {
     private UUID initiatedByIdentityId;
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "origin", nullable = false, length = 32, updatable = false)
+    private ContentOrigin origin = ContentOrigin.UNVERIFIED;
 
     public static DocumentVersionEntity draft(UUID documentId, int versionNo, UUID templateVersionId,
             UUID authorId, Snapshot source, Instant capturedAt, Instant createdAt) {
@@ -73,6 +77,7 @@ public class DocumentVersionEntity {
         version.creatorActorRef = authorId.toString();
         version.initiatedByIdentityId = authorId;
         version.createdAt = createdAt;
+        version.origin = ContentOrigin.HUMAN_AUTHORED;
         return version;
     }
 

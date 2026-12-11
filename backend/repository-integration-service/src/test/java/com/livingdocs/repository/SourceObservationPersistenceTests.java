@@ -510,6 +510,10 @@ class SourceObservationPersistenceTests {
         assertNotEquals(old.getConnection().configRevision(), current.getConnection().configRevision());
         assertEquals(1, current.getObservationVersion());
         assertEquals(A, current.getObservedHead().getHeadSha());
+        var refreshed = write(target, current, Observation.present(AUTHORITY, A));
+        assertEquals(Outcome.ACCEPTED, refreshed.getOutcome());
+        assertEquals(1, refreshed.getHead().getSourceRevision());
+        assertEquals(1, refreshed.getHead().getTargetGeneration());
     }
 
     @Test

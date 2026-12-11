@@ -533,6 +533,7 @@ class AuthorizationEvaluationIntegrationTest {
 
     @Test void sourceResolveAndValidateTokensNeedNoHumanJwt() throws Exception {
         UUID tenant = UUID.randomUUID(), workspace = UUID.randomUUID(), repository = UUID.randomUUID();
+        sourceGrant(tenant, workspace, repository, true);
         String hash = new BCryptPasswordEncoder().encode("test-workload-secret");
         Files.writeString(REGISTRY, "[{\"id\":\"s03\",\"secretHash\":\"" + hash
                 + "\",\"audiences\":[\"livingdocs-s02-internal\"],\"operations\":[\"source:resolve\"],\"tenantIds\":[\"" + tenant + "\"]},"
@@ -668,14 +669,99 @@ class AuthorizationEvaluationIntegrationTest {
     }
 
     private ObjectNode resolveTokenRequest(UUID tenant) {
+        UUID workspace = UUID.randomUUID(), repository = UUID.randomUUID();
+        sourceGrant(tenant, workspace, repository, true);
         return json.createObjectNode()
                 .put("audience", "livingdocs-s02-internal")
                 .put("operation", "source:resolve")
                 .put("method", "POST")
                 .put("path", "/internal/v1/source/resolve")
                 .put("tenantId", tenant.toString())
-                .put("workspaceId", UUID.randomUUID().toString())
-                .put("repositoryConnectionId", UUID.randomUUID().toString());
+                .put("workspaceId", workspace.toString())
+                .put("repositoryConnectionId", repository.toString());
+    }
+
+    @Test void everyBackgroundOperationRequiresAtLeastOneCurrentVerifiedGrant() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        String hash = new BCryptPasswordEncoder().encode("test-workload-secret");
+        Files.writeString(REGISTRY, json.writeValueAsString(List.of(Map.of(
+                "id", "s03", "secretHash", hash,
+                "audiences", List.of("livingdocs-s02-internal", "livingdocs-s04-internal"),
+                "operations", List.of("source:resolve", "source:validate", "source:content", "document-mapping:lookup"),
+                "tenantIds", List.of(tenant.toString())))));
+        var request = resolveTokenRequest(tenant);
+        UUID workspace = UUID.fromString(request.path("workspaceId").asText());
+        UUID repository = UUID.fromString(request.path("repositoryConnectionId").asText());
+        JdbcTemplate admin = admin();
+        for (String operation : List.of("source:resolve", "source:validate", "source:content", "document-mapping:lookup")) {
+            boolean mapping = operation.equals("document-mapping:lookup");
+            request.put("operation", operation).put("audience", mapping ? "livingdocs-s04-internal" : "livingdocs-s02-internal")
+                    .put("path", mapping ? "/internal/v1/documents/source-links/lookup" : "/internal/v1/source/" + operation.substring(7));
+            var response = mvc.perform(requestSourceToken("s03", request)).andExpect(status().isOk()).andReturn();
+            var claims = SignedJWT.parse(json.readTree(response.getResponse().getContentAsString())
+                    .at("/data/accessToken").asText()).getJWTClaimsSet();
+            assertThat(claims.getLongClaim("binding_revision")).isEqualTo(1L);
+            assertThat(claims.getLongClaim("authz_revision")).isPositive();
+        }
+        // An independently valid grant survives another recipient's revocation.
+        sourceGrant(tenant, workspace, repository, false);
+        UUID first = admin.queryForObject("SELECT grant_id FROM identity.repository_grants WHERE tenant_id=? ORDER BY grant_id LIMIT 1", UUID.class, tenant);
+        admin.update("UPDATE identity.repository_grants SET status='REVOKED', ended_at=now() WHERE grant_id=?", first);
+        mvc.perform(requestSourceToken("s03", request)).andExpect(status().isOk());
+        admin.update("UPDATE identity.repository_grants SET status='REVOKED', ended_at=now() WHERE tenant_id=? AND status='ACTIVE'", tenant);
+        expectResolveDenied("s03", request);
+    }
+
+    @Test void bindingRevisionMismatchUnavailableOrRevocationDuringLookupNeverIssuesToken() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        writeSourceWorkloads(tenant, List.of("source:resolve"));
+        var request = resolveTokenRequest(tenant);
+        UUID workspace = UUID.fromString(request.path("workspaceId").asText());
+        UUID repository = UUID.fromString(request.path("repositoryConnectionId").asText());
+        when(binding.lookup(tenant, workspace, repository)).thenReturn(new RepositoryBindingClient.BindingEvidence(
+                tenant, workspace, repository, "ACTIVE", 2, Instant.now()));
+        expectResolveDenied("s04", request);
+        when(binding.lookup(tenant, workspace, repository)).thenThrow(new RepositoryBindingClient.Unavailable());
+        mvc.perform(requestSourceToken("s04", request)).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.data.accessToken").doesNotExist());
+        org.mockito.Mockito.doAnswer(invocation -> {
+            admin().update("UPDATE identity.repository_grants SET status='REVOKED', ended_at=now() WHERE tenant_id=?", tenant);
+            return new RepositoryBindingClient.BindingEvidence(tenant, workspace, repository, "ACTIVE", 1, Instant.now());
+        }).when(binding).lookup(tenant, workspace, repository);
+        expectResolveDenied("s04", request);
+    }
+
+    @Test void pendingGrantsAndInactiveRecipientsCannotAuthorizeBackgroundProcessing() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        writeSourceWorkloads(tenant, List.of("source:resolve"));
+        var request = resolveTokenRequest(tenant);
+        JdbcTemplate admin = admin();
+        admin.update("UPDATE identity.repository_grants SET verification_status='PENDING', verified_at=NULL, verified_binding_revision=NULL WHERE tenant_id=?", tenant);
+        expectResolveDenied("s04", request);
+        admin.update("UPDATE identity.repository_grants SET verification_status='VERIFIED', verified_at=now(), verified_binding_revision=1 WHERE tenant_id=?", tenant);
+        admin.update("UPDATE identity.workspace_memberships SET status='REVOKED', ended_at=now() WHERE tenant_id=?", tenant);
+        expectResolveDenied("s04", request);
+    }
+
+    private JdbcTemplate admin() {
+        return new JdbcTemplate(new DriverManagerDataSource(DB.getJdbcUrl(), "postgres", "postgres"));
+    }
+
+    private void sourceGrant(UUID tenant, UUID workspace, UUID repository, boolean createScope) {
+        UUID actor = registration.registerLocal("source-" + UUID.randomUUID() + "@example.com", "A-secure-password-123");
+        UUID tm = UUID.randomUUID(), wm = UUID.randomUUID();
+        JdbcTemplate admin = admin();
+        if (createScope) {
+            admin.update("INSERT INTO identity.tenants(tenant_id,name) VALUES (?,'C2 source')", tenant);
+            admin.update("INSERT INTO identity.workspaces(workspace_id,tenant_id,name) VALUES (?,?,'C2 source')", workspace, tenant);
+        }
+        admin.update("INSERT INTO identity.tenant_memberships(membership_id,tenant_id,identity_id) VALUES (?,?,?)", tm, tenant, actor);
+        admin.update("INSERT INTO identity.workspace_memberships(workspace_membership_id,tenant_id,workspace_id,tenant_membership_id,identity_id) VALUES (?,?,?,?,?)", wm, tenant, workspace, tm, actor);
+        admin.update("INSERT INTO identity.repository_grants(tenant_id,workspace_id,workspace_membership_id,repository_connection_id,provenance,operator_identity_id) VALUES (?,?,?,?,?,?)",
+                tenant, workspace, wm, repository, "C2 scoped background processing fixture", actor);
+        admin.update("UPDATE identity.repository_grants SET verification_status='VERIFIED', verification_source='S02', verified_at=now(), verified_binding_revision=1 WHERE tenant_id=? AND workspace_membership_id=?", tenant, wm);
+        when(binding.lookup(tenant, workspace, repository)).thenAnswer(invocation -> new RepositoryBindingClient.BindingEvidence(
+                tenant, workspace, repository, "ACTIVE", 1, Instant.now()));
     }
 
     private MockHttpServletRequestBuilder requestSourceToken(String workload, ObjectNode request) {
