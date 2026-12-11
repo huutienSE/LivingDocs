@@ -7,11 +7,21 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface DriftIssueRepository extends JpaRepository<DriftIssueEntity, UUID> {
+public interface DriftIssueRepository
+		extends JpaRepository<DriftIssueEntity, UUID>, JpaSpecificationExecutor<DriftIssueEntity> {
+
+	@Query("""
+			SELECT i FROM DriftIssueEntity i
+			WHERE i.tenantId = :tenantId AND i.driftIssueId = :driftIssueId
+			""")
+	Optional<DriftIssueEntity> findScopedByIssueId(
+			@Param("tenantId") UUID tenantId,
+			@Param("driftIssueId") UUID driftIssueId);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("""

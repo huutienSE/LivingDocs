@@ -13,6 +13,11 @@ public interface C2RequestMapper {
     @Mapping(target = "explicitSha", source = "expectedHeadSha")
     ResolveRequest resolve(Target target);
 
+    @Mapping(target = "repositoryConnectionId", source = "target.repositoryConnectionId")
+    @Mapping(target = "targetKind", source = "target.targetKind")
+    @Mapping(target = "targetRef", source = "target.targetRef")
+    ValidateRequest validate(Target target, String boundHeadSha, String configRevision);
+
     @Mapping(target = "baseSha", expression = "java(\"PR\".equals(target.getTargetKind()) ? snapshot.getBaseSha() : target.getBranchBaseSha())")
     @Mapping(target = "headSha", source = "snapshot.resolvedSha")
     @Mapping(target = "repositoryConnectionId", source = "target.repositoryConnectionId")

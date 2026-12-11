@@ -30,7 +30,20 @@ public final class C2Models {
 
     public static final class DependencyFailure extends RuntimeException {
         private final Outcome outcome;
-        public DependencyFailure(Outcome outcome) { super("C2 authority could not verify the requested evidence"); this.outcome=outcome; }
+        private final String reasonCode;
+
+        public DependencyFailure(Outcome outcome) {
+            this(outcome, null);
+        }
+
+        public DependencyFailure(Outcome outcome, String reasonCode) {
+            super("C2 authority could not verify the requested evidence");
+            this.outcome = outcome;
+            this.reasonCode = reasonCode;
+        }
+
         public Outcome getOutcome() { return outcome; }
+
+        public String getReasonCode() { return reasonCode; }
     }
 }
