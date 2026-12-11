@@ -60,7 +60,7 @@ class RepositoryBindingIntegrationTests {
         }
         long githubCommitted=read();assertTrue(githubCommitted>original);
         update("update repository.repository_connections set default_branch='different' where repository_connection_id=?",repository);
-        assertTrue(read()>githubCommitted);
+        assertEquals(githubCommitted,read(),"Configuration-only changes must preserve the VERIFIED binding grant");
     }
     @Test void aChildOutsideARepeatableReadSnapshotCannotKeepAnOldPositiveBindingProof() throws Exception {
         UUID inserted=UUID.randomUUID();
@@ -78,6 +78,11 @@ class RepositoryBindingIntegrationTests {
             olderSnapshot.commit();
             assertEquals("CONFIG_CHANGED",assertThrows(SourceApiException.class,()->bindings.verify(new SourceScope(tenant,workspace),inserted)).getError().name());
             update("update repository.repository_connections set default_branch='reconnected' where repository_connection_id=?",inserted);
+            assertEquals("CONFIG_CHANGED",assertThrows(SourceApiException.class,
+                    ()->bindings.verify(new SourceScope(tenant,workspace),inserted)).getError().name(),
+                    "Config-only edits cannot repair stale security evidence");
+            update("update repository.repository_connections set status='DISCONNECTED' where repository_connection_id=?",inserted);
+            update("update repository.repository_connections set status='ACTIVE' where repository_connection_id=?",inserted);
             assertTrue(bindings.verify(new SourceScope(tenant,workspace),inserted).getBindingRevision()>previous);
         }
     }

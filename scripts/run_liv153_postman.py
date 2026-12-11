@@ -27,13 +27,16 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 import zipfile
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 S01 = ROOT / "backend/identity-organization-service"
 S02 = ROOT / "backend/repository-integration-service"
 GATEWAY = ROOT / "infrastructure/api-gateway"
 COLLECTION = ROOT / "tests/postman/liv153-repository-connection-list.postman_collection.json"
+TRACKED_COLLECTION = ROOT / "tests/postman/liv160-161-tracked-branches.postman_collection.json"
 CONVENIENCE_DIR = S02 / "target/liv153-postman"
+TRACKED_DIR = S02 / "target/liv160-161-postman"
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 APP_ID = 153
@@ -153,14 +156,25 @@ def summarize_newman(report_path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    description = "Real GitHub API-057/058 acceptance on isolated S01/S02/Gateway" if "--tracked-live" in sys.argv else __doc__
+    parser = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--newman", action="store_true", help="Run Newman against the isolated stack and exit")
     parser.add_argument("--output-dir", type=Path, default=CONVENIENCE_DIR, help="Directory for PRIVATE.postman_environment.json & logs")
+    parser.add_argument("--tracked-live", action="store_true", help="Run API-057/058 against a real GitHub App and an isolated stack")
+    parser.add_argument("--source-container", default="livingdocs-postgres-1", help="Container holding the read-only live test binding")
     args = parser.parse_args()
+    if args.tracked_live and args.output_dir == CONVENIENCE_DIR:
+        args.output_dir = TRACKED_DIR
 
-    s01_jar = find_jar(S01, "identity-organization-service-0.0.1-SNAPSHOT.jar")
-    s02_jar = find_jar(S02, "repository-integration-service-0.0.1-SNAPSHOT.jar")
-    gw_jar = find_jar(GATEWAY, "api-gateway-0.0.1-SNAPSHOT.jar")
+    collection = TRACKED_COLLECTION if args.tracked_live else COLLECTION
+    live_values = live_binding = None
+    source_proxy = None
+
+    s01_jar = (S01 / "target/identity-organization-service-0.0.1-SNAPSHOT.jar") if args.tracked_live else find_jar(S01, "identity-organization-service-0.0.1-SNAPSHOT.jar")
+    s02_jar = (S02 / "target/liv160-acceptance/repository-integration-service-0.0.1-SNAPSHOT.jar") if args.tracked_live else find_jar(S02, "repository-integration-service-0.0.1-SNAPSHOT.jar")
+    gw_jar = (GATEWAY / "target/api-gateway-0.0.1-SNAPSHOT.jar") if args.tracked_live else find_jar(GATEWAY, "api-gateway-0.0.1-SNAPSHOT.jar")
+    if not all(path.is_file() for path in (s01_jar, s02_jar, gw_jar)):
+        raise RuntimeError("Build current S01, S02 and Gateway JARs before the tracked live run")
     java = java_executable()
 
     run_id = uuid4().hex[:10]
@@ -183,6 +197,36 @@ def main():
         )
 
     try:
+        if args.tracked_live:
+            from run_s02_live_tests import settings, source_server, psql
+            live_values = settings()
+            source_container, source_proxy = source_server(args.source_container, run_id)
+            source_database = urlsplit(live_values["DB_URL"].removeprefix("jdbc:")).path.lstrip("/")
+            raw_binding = psql(source_container, source_database, """
+                SELECT json_build_object('installation',g.external_installation_ref,
+                    'external',r.external_repo_id,'credential',g.credential_ref,
+                    'fullName',r.repository_full_name,'defaultBranch',r.default_branch,
+                    'githubStatus',g.status)
+                FROM repository.repository_connections r JOIN repository.github_connections g
+                  ON g.tenant_id=r.tenant_id AND g.github_connection_id=r.github_connection_id
+                WHERE r.tenant_id=:'tenant'::uuid AND r.workspace_id=:'workspace'::uuid
+                  AND r.repository_connection_id=:'connection'::uuid AND r.status='ACTIVE';
+                """, {"tenant": live_values["LIV122_TEST_TENANT_ID"],
+                      "workspace": live_values["LIV122_TEST_WORKSPACE_ID"],
+                      "connection": live_values["LIV122_TEST_CONNECTION_ID"]})
+            if not raw_binding:
+                raise RuntimeError("The selected real GitHub test binding is missing or inactive")
+            live_binding = json.loads(raw_binding)
+            if live_binding["githubStatus"] not in ("CONNECTED", "ACTIVE"):
+                raise RuntimeError("The selected real GitHub installation is not connected")
+            key_file = Path(live_values["LIVINGDOCS_SOURCE_GITHUB_KEYDIRECTORY"]) / live_binding["credential"]
+            if not key_file.is_file():
+                raise RuntimeError("The selected real GitHub App key is unavailable")
+            if not live_binding["external"]:
+                raise RuntimeError("The selected real GitHub repository ID is missing")
+            if not live_values["LIV122_TEST_REF"].startswith("refs/heads/"):
+                raise RuntimeError("LIV122_TEST_REF must be an exact branch ref")
+
         # 1. Start disposable PostgreSQL 17 & Redis 8.2
         pg_name = f"ld-liv153-{run_id}-pg"
         redis_name = f"ld-liv153-{run_id}-redis"
@@ -349,10 +393,7 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
         )
         wait_health(s01_base, s01_proc, "S01")
 
-        s02_proc = launch(
-            "s02",
-            s02_jar,
-            base_common | {
+        s02_env = base_common | {
                 "DB_SCHEMA": "repository",
                 "DB_USERNAME": "ld_s02_app",
                 "DB_PASSWORD": "test-only",
@@ -360,10 +401,10 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
                 "FLYWAY_PASSWORD": "test-only",
                 "SERVER_PORT": str(s02_port),
                 "LIVINGDOCS_SOURCE_LOOKUP_GITHUBREADYSTATUSES": "CONNECTED",
-                "LIVINGDOCS_SOURCE_GITHUB_CLIENTID": CLIENT_ID,
-                "LIVINGDOCS_SOURCE_GITHUB_KEYDIRECTORY": str(app_key_dir).replace("\\", "/"),
-            },
-            {
+                "LIVINGDOCS_SOURCE_GITHUB_CLIENTID": live_values["LIVINGDOCS_SOURCE_GITHUB_CLIENTID"] if args.tracked_live else CLIENT_ID,
+                "LIVINGDOCS_SOURCE_GITHUB_KEYDIRECTORY": live_values["LIVINGDOCS_SOURCE_GITHUB_KEYDIRECTORY"] if args.tracked_live else str(app_key_dir).replace("\\", "/"),
+            }
+        s02_props = {
                 "livingdocs.source.security.service-issuer": "urn:livingdocs:s01",
                 "livingdocs.source.security.service-jwks-uri": s01_base + "/.well-known/jwks.json",
                 "livingdocs.source.http.allow-insecure-transport": "true",
@@ -389,8 +430,8 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
                 "livingdocs.repository.connection.s01-workload-secret-path": str(s02_secret_file),
                 "livingdocs.repository.connection.list.s01-connect-timeout": "1500ms",
                 "livingdocs.repository.connection.list.s01-call-timeout": "3000ms",
-            },
-        )
+            }
+        s02_proc = launch("s02", s02_jar, s02_env, s02_props)
         wait_health(s02_base, s02_proc, "S02")
 
         gw_proc = launch(
@@ -457,17 +498,25 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
         repo_foreign = str(uuid4())
 
         # 5. Seed S02 repository connections (primary tenant + foreign tenant) and S01 org/role structure
+        def quoted(value):
+            return str(value).replace("'", "''")
+
+        alpha_installation = quoted(live_binding["installation"]) if args.tracked_live else "153999"
+        alpha_credential = quoted(live_binding["credential"]) if args.tracked_live else "fixture.pem"
+        alpha_external = quoted(live_binding["external"]) if args.tracked_live else "15301"
+        alpha_name = quoted(live_binding["fullName"] or "live-test/repository") if args.tracked_live else "livingdocs-org/01-alpha-active"
+        alpha_default = quoted(live_binding["defaultBranch"] or live_values["LIV122_TEST_REF"].removeprefix("refs/heads/")) if args.tracked_live else "main"
         sql(f"""
         BEGIN;
         SELECT set_config('app.tenant_id', '{tenant}', true);
         INSERT INTO repository.github_connections
           (github_connection_id, tenant_id, external_installation_ref, credential_ref, status)
-        VALUES ('{gh_conn_id}', '{tenant}', '153999', 'fixture.pem', 'CONNECTED');
+        VALUES ('{gh_conn_id}', '{tenant}', '{alpha_installation}', '{alpha_credential}', 'CONNECTED');
         INSERT INTO repository.repository_connections
           (repository_connection_id, tenant_id, workspace_id, github_connection_id,
            external_repo_id, repository_full_name, default_branch, status)
         VALUES
-          ('{repo_alpha}', '{tenant}', '{workspace}', '{gh_conn_id}', '15301', 'livingdocs-org/01-alpha-active', 'main', 'ACTIVE'),
+          ('{repo_alpha}', '{tenant}', '{workspace}', '{gh_conn_id}', '{alpha_external}', '{alpha_name}', '{alpha_default}', 'ACTIVE'),
           ('{repo_beta}', '{tenant}', '{workspace}', '{gh_conn_id}', '15302', 'livingdocs-org/02-beta-ungranted-active', 'main', 'ACTIVE'),
           ('{repo_gamma}', '{tenant}', '{workspace}', '{gh_conn_id}', '15303', 'livingdocs-org/03-gamma-inactive', 'main', 'INACTIVE'),
           ('{repo_delta}', '{tenant}', '{workspace}', '{gh_conn_id}', '15304', 'livingdocs-org/04-delta-reauth', 'main', 'REAUTHORIZATION_REQUIRED'),
@@ -604,6 +653,7 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
             ("dynamicConsumerWorkspaceMembershipId", wm_dyn, "default"),
             ("repoAlphaId", repo_alpha, "default"),
             ("repoBetaId", repo_beta, "default"),
+            ("repoGammaId", repo_gamma, "default"),
             ("repoNullableId", repo_nullable, "default"),
             ("runNonce", "", "default"),
             ("missing404Type", "", "default"),
@@ -612,9 +662,14 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
             ("dynamicGrantIdempotencyKey", "", "default"),
             ("dynamicGrantId", "", "default"),
         ]
+        if args.tracked_live:
+            values.extend([
+                ("trackedRef", live_values["LIV122_TEST_REF"], "default"),
+                ("missingRef", "refs/heads/liv160-absent-" + run_id, "default"),
+            ])
         env_doc = {
             "id": str(uuid4()),
-            "name": "LIV-153 S02 API-048 Repository Connections List (Isolated Real Stack)",
+            "name": "LIV-160/161 API-057/058 real GitHub acceptance" if args.tracked_live else "LIV-153 S02 API-048 Repository Connections List (Isolated Real Stack)",
             "values": [
                 {"key": k, "value": v, "type": t, "enabled": True}
                 for k, v, t in values
@@ -633,7 +688,7 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
             report_path = out_dir / "newman-report.json"
             proc = subprocess.run(
                 [
-                    npx_bin, "--yes", "newman@6.2.3", "run", str(COLLECTION),
+                    npx_bin, "--yes", "newman@6.2.3", "run", str(collection),
                     "-e", str(session_env),
                     "--reporters", "cli,json",
                     "--reporter-json-export", str(report_path),
@@ -642,9 +697,23 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
                 creationflags=HIDDEN,
             )
             summary = summarize_newman(report_path) if report_path.is_file() else {}
+            if args.tracked_live and proc.returncode == 0:
+                audits = sql(f"SELECT count(*) FROM repository.repository_connection_audits WHERE repository_connection_id='{repo_alpha}' AND action='TRACKED_BRANCH_CONFIGURE';")
+                if audits != "2":
+                    raise RuntimeError(f"Expected 2 committed tracked configuration audits, found {audits}")
+                read_st, _, read_body = http_call(gw_base, f"/api/v1/repositories/{repo_alpha}/tracked-branches", token=lead_jwt)
+                if read_st != 200 or read_body["data"]["trackedBranches"]:
+                    raise RuntimeError("Final tracked configuration was not persisted as empty")
+                s02_proc.terminate()
+                s02_proc.wait(timeout=15)
+                s02_proc = launch("s02-restart", s02_jar, s02_env, s02_props)
+                wait_health(s02_base, s02_proc, "S02 after restart")
+                read_st, _, read_body = http_call(gw_base, f"/api/v1/repositories/{repo_alpha}/tracked-branches", token=lead_jwt)
+                if read_st != 200 or read_body["data"]["trackedBranches"]:
+                    raise RuntimeError("Tracked configuration changed across S02 restart")
             result_doc = {
                 "mode": "newman",
-                "collection": str(COLLECTION),
+                "collection": str(collection),
                 "newmanReport": str(report_path),
                 "exitCode": proc.returncode,
                 "summary": summary,
@@ -661,12 +730,12 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
             "gateway": gw_base,
             "directS02": s02_base,
             "s01": s01_base,
-            "collectionPath": str(COLLECTION),
+            "collectionPath": str(collection),
             "environmentPath": str(convenience_env),
             "stopPath": str(stop_path),
             "notes": [
-                "Import liv153-repository-connection-list.postman_collection.json and PRIVATE.postman_environment.json into Postman Desktop.",
-                "Click Run Collection directly; all 00-05 folders execute sequentially with zero manual config.",
+                f"Import {collection.name} and PRIVATE.postman_environment.json into Postman Desktop.",
+                "Click Run Collection once; requests execute sequentially with no token copying.",
                 "Create STOP file (or press Ctrl+C) to shut down all services and disposable Docker containers cleanly.",
             ],
         }
@@ -690,6 +759,8 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
             s.close()
         for cname in reversed(containers):
             subprocess.run(["docker", "stop", cname], capture_output=True, creationflags=HIDDEN)
+        if source_proxy:
+            subprocess.run(["docker", "stop", source_proxy], capture_output=True, creationflags=HIDDEN)
         temporary.cleanup()
 
 

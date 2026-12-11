@@ -143,6 +143,24 @@ class S01RepositoryConnectAuthorityTests {
         properties.setS01WorkloadSecretPath(SECRET_FILE.toString());
     }
 
+    @Autowired private S01RepositoryConnectAuthorityClient scopedAuthority;
+    @Test void trackedBranchAssertionsBindActionAndRepository() {
+        UUID repo=UUID.randomUUID();
+        for(String action:java.util.List.of("TRACKED_BRANCH_READ","TRACKED_BRANCH_CONFIGURE")) {
+            EVALUATE_BODY.set("""
+                {"code":"AUTHORIZATION_EVALUATED","data":{"decision":"ALLOW","action":"%s",
+                 "tenantId":"%s","workspaceId":"%s","repositoryConnectionId":"%s",
+                 "authzRevision":12,"evaluatedAt":"%s","decisionId":"%s"}}
+                """.formatted(action,TENANT,WORKSPACE,repo,Instant.now(),DECISION_ID));
+            scopedAuthority.authorizeRepository(new GitHubAuthorizationUser(ACTOR,RAW_USER_JWT),TENANT,WORKSPACE,repo,action,"corr-tracked");
+            assertEquals(action,CAPTURED_TOKEN_REQUEST.get().path("action").asString());
+            assertEquals(repo.toString(),CAPTURED_TOKEN_REQUEST.get().path("repositoryConnectionId").asString());
+            assertEquals(repo.toString(),CAPTURED_EVAL_REQUEST.get().path("repositoryConnectionId").asString());
+        }
+        assertThrows(RepositoryConnectionException.class,()->scopedAuthority.authorizeRepository(
+                new GitHubAuthorizationUser(ACTOR,RAW_USER_JWT),TENANT,WORKSPACE,UUID.randomUUID(),"TRACKED_BRANCH_READ","corr-mismatch"));
+    }
+
     @Test
     void authorizesRepositoryConnectWithoutPreExistingVerifiedRepositoryGrant() throws Exception {
         var user = new GitHubAuthorizationUser(ACTOR, RAW_USER_JWT);

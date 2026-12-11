@@ -95,8 +95,26 @@ public class S01RepositoryConnectAuthorityClient implements S01RepositoryConnect
 
         String workloadSecret = readWorkloadSecret();
         String actorTokenSha256 = sha256Hex(actor.getBearerToken());
-        String serviceJwt = issueServiceToken(tokenEndpoint, workloadSecret, tenantId, workspaceId, actorTokenSha256, correlationId);
-        return evaluateRepositoryConnect(evaluateEndpoint, actor, serviceJwt, tenantId, workspaceId, correlationId);
+        String serviceJwt = issueServiceToken(tokenEndpoint, workloadSecret, tenantId, workspaceId, actorTokenSha256, correlationId, ACTION, null);
+        return evaluateRepositoryConnect(evaluateEndpoint, actor, serviceJwt, tenantId, workspaceId, correlationId, ACTION, null);
+    }
+
+    public UUID tenant(GitHubAuthorizationUser actor, String correlationId) {
+        return readAccessContext(actor, correlationId).getTenantId();
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void authorizeRepository(GitHubAuthorizationUser actor, UUID tenant, UUID workspace, UUID repository,
+                                    String action, String correlation) {
+        if (!Set.of("TRACKED_BRANCH_READ", "TRACKED_BRANCH_CONFIGURE").contains(action)
+                || !tenant.equals(tenant(actor, correlation))) throw unavailable();
+        URI token = resolveEndpoint(repoProps.getS01ServiceTokenUri(), "/internal/v1/auth/service-tokens");
+        URI evaluate = resolveEndpoint(repoProps.getS01EvaluateUri(), EVALUATE_PATH);
+        if (!token.getScheme().equals(evaluate.getScheme()) || !token.getAuthority().equals(evaluate.getAuthority()))
+            throw unavailable();
+        String assertion = issueServiceToken(token, readWorkloadSecret(), tenant, workspace,
+                sha256Hex(actor.getBearerToken()), correlation, action, repository);
+        evaluateRepositoryConnect(evaluate, actor, assertion, tenant, workspace, correlation, action, repository);
     }
 
     private S01AccessSnapshot readAccessContext(GitHubAuthorizationUser actor, String correlationId) {
@@ -114,21 +132,23 @@ public class S01RepositoryConnectAuthorityClient implements S01RepositoryConnect
     }
 
     private String issueServiceToken(URI endpoint, String secret, UUID tenantId, UUID workspaceId,
-                                     String actorTokenSha256, String correlationId) {
+                                     String actorTokenSha256, String correlationId, String action, UUID repositoryId) {
         String workloadId = repoProps.getS01WorkloadId();
         if (workloadId == null || workloadId.isBlank()) {
             throw unavailable();
         }
         String basic = Base64.getEncoder().encodeToString((workloadId + ":" + secret).getBytes(StandardCharsets.UTF_8));
-        String body = writeJson(Map.of(
+        var request = new java.util.HashMap<String, Object>(Map.of(
                 "audience", "livingdocs-s01-internal",
                 "operation", "authorization:evaluate",
                 "method", "POST",
                 "path", EVALUATE_PATH,
                 "tenantId", tenantId.toString(),
                 "workspaceId", workspaceId.toString(),
-                "action", ACTION,
+                "action", action,
                 "actorTokenSha256", actorTokenSha256));
+        if (repositoryId != null) request.put("repositoryConnectionId", repositoryId.toString());
+        String body = writeJson(request);
 
         return withTransientRetry(() -> {
             HttpResponse<byte[]> response = sendPost(endpoint, "Basic " + basic, null, body, correlationId);
@@ -151,11 +171,13 @@ public class S01RepositoryConnectAuthorityClient implements S01RepositoryConnect
 
     private S01RepositoryConnectAuthorization evaluateRepositoryConnect(URI endpoint, GitHubAuthorizationUser actor,
                                                                        String serviceJwt, UUID tenantId, UUID workspaceId,
-                                                                       String correlationId) {
-        String body = writeJson(Map.of(
-                "action", ACTION,
+                                                                       String correlationId, String action, UUID repositoryId) {
+        var request = new java.util.HashMap<String, Object>(Map.of(
+                "action", action,
                 "tenantId", tenantId.toString(),
                 "workspaceId", workspaceId.toString()));
+        if (repositoryId != null) request.put("repositoryConnectionId", repositoryId.toString());
+        String body = writeJson(request);
 
         return withTransientRetry(() -> {
             Instant started = Instant.now();
@@ -177,13 +199,14 @@ public class S01RepositoryConnectAuthorityClient implements S01RepositoryConnect
             }
 
             JsonNode data = parseEnvelope(response, "AUTHORIZATION_EVALUATED");
-            if (!ACTION.equals(requiredText(data.path("action")))
+            if (!action.equals(requiredText(data.path("action")))
                     || !tenantId.equals(parseUuid(data.path("tenantId")))
                     || !workspaceId.equals(parseUuid(data.path("workspaceId")))) {
                 throw unavailable();
             }
             JsonNode repoNode = data.path("repositoryConnectionId");
-            if (!repoNode.isMissingNode() && !repoNode.isNull()) {
+            if (repositoryId == null ? (!repoNode.isMissingNode() && !repoNode.isNull())
+                    : !repositoryId.equals(parseUuid(repoNode))) {
                 throw unavailable();
             }
             UUID decisionId = parseUuid(data.path("decisionId"));
