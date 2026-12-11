@@ -54,6 +54,7 @@ public class DocumentApprovalDecisionServiceImpl implements DocumentApprovalDeci
     private final S01FreshApprovalAuthorizationClient freshAuthorization;
     private final PlatformTransactionManager transactions;
     private final com.livingdocs.document.security.ContentProvenanceGuard provenance;
+    private final com.livingdocs.document.service.ReviewFlowMetrics flowMetrics;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -150,6 +151,7 @@ public class DocumentApprovalDecisionServiceImpl implements DocumentApprovalDeci
         decisions.insert(decision, snapshot, approvedContent);
         audits.insert(new ManagerApprovalAudit(UUID.randomUUID(), before, after, actor.identityId(),
                 decision, correlationId, now, validation, authorization, contentRevisionId));
+        flowMetrics.managerDecisionRecorded(command.decision(), before.state(), after.state()); // LIV-135: tang sau commit
         return result;
     }
 

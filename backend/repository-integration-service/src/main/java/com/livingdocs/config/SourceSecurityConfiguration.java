@@ -25,12 +25,14 @@ public class SourceSecurityConfiguration {
                                                 @Qualifier("sourceServiceJwtDecoder") JwtDecoder decoder,
                                                 @Qualifier("sourceServiceIdentity") SourceServiceIdentityMapper identities,
                                                 SourceProblems problems,
-                                                @Value("${livingdocs.source.http.allow-insecure-transport:false}") boolean allowInsecure) throws Exception {
+                                                @Value("${livingdocs.source.http.allow-insecure-transport:false}") boolean allowInsecure,
+                                                org.springframework.core.env.Environment environment) throws Exception {
         http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable())
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers(new ManagementScrapeRequestMatcher(environment)).permitAll() // LIV-135
                         .requestMatchers("/internal/v1/source/resolve").hasAuthority("source:resolve")
                         .requestMatchers("/internal/v1/source/validate").hasAuthority("source:validate")
                         .requestMatchers("/internal/v1/source/content").hasAuthority("source:content")
