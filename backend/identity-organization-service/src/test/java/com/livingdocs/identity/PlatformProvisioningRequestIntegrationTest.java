@@ -360,7 +360,7 @@ class PlatformProvisioningRequestIntegrationTest {
         var fresh = new JdbcTemplate(new DriverManagerDataSource(url, DB.getUsername(), DB.getPassword()));
         fresh.execute("CREATE SCHEMA identity AUTHORIZATION ld_s01_migrator");
         fresh.execute("GRANT USAGE ON SCHEMA identity TO ld_s01_app");
-        assertThat(migration(url).load().migrate().migrationsExecuted).isEqualTo(17);
+        assertThat(migration(url).load().migrate().migrationsExecuted).isEqualTo(18);
         assertThat(fresh.queryForObject("""
                 SELECT count(*) FROM pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid
                 WHERE n.nspname='identity' AND c.relname IN

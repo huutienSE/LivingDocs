@@ -178,8 +178,12 @@ class AccessContextIntegrationTest {
                 "$.data.workspaceGrants[?(@.workspaceId=='" + first + "')].permissions").toString();
         String secondPermissions = com.jayway.jsonpath.JsonPath.read(body,
                 "$.data.workspaceGrants[?(@.workspaceId=='" + second + "')].permissions").toString();
-        assertThat(firstPermissions).doesNotContain("DOCUMENT_STAFF_REVIEW", "DOCUMENT_FINAL_APPROVE", "DOCUMENT_AUTHOR");
-        assertThat(secondPermissions).doesNotContain("DOCUMENT_AUTHOR", "DOCUMENT_FINAL_APPROVE", "DOCUMENT_STAFF_REVIEW");
+        assertThat(firstPermissions).doesNotContain("DOCUMENT_STAFF_REVIEW", "DOCUMENT_FINAL_APPROVE",
+                "DOCUMENT_AUTHOR", "ANALYSIS_READ", "ANALYSIS_TRIGGER", "DRIFT_READ", "DRIFT_DISMISS",
+                "DRIFT_SUGGESTION_DECIDE", "DRIFT_POLICY_CONFIGURE");
+        assertThat(secondPermissions).doesNotContain("DOCUMENT_AUTHOR", "DOCUMENT_FINAL_APPROVE",
+                "DOCUMENT_STAFF_REVIEW", "ANALYSIS_READ", "ANALYSIS_TRIGGER", "DRIFT_READ", "DRIFT_DISMISS",
+                "DRIFT_SUGGESTION_DECIDE", "DRIFT_POLICY_CONFIGURE");
         long before = admin.queryForObject("SELECT authz_revision FROM identity.tenants WHERE tenant_id = ?", Long.class, tenant);
         admin.update("UPDATE identity.tenant_memberships SET status = 'REVOKED', ended_at = now() WHERE membership_id = ?", tenantMember);
         long after = admin.queryForObject("SELECT authz_revision FROM identity.tenants WHERE tenant_id = ?", Long.class, tenant);
