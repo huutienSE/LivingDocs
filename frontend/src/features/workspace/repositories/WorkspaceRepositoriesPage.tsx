@@ -139,6 +139,7 @@ export function WorkspaceRepositoriesPage() {
   const isTechnicalLead = Boolean(workspaceGrant?.roles.includes("TECHNICAL_LEAD"));
   const canConnectGitHub = Boolean(workspaceGrant?.permissions.includes("REPOSITORY_CONNECT"));
   const canReadAnalysis = Boolean(workspaceGrant?.permissions.includes("ANALYSIS_READ"));
+  const canReadDrift = Boolean(workspaceGrant?.permissions.includes("DRIFT_READ"));
   const canRequestGrant = isTenantOwner || isTechnicalLead;
   const githubContextId = searchParams.get("githubContextId");
   const showUpdatedColumn = connectedRepositories.some((item) => Boolean(item.updatedAt));
@@ -236,7 +237,7 @@ export function WorkspaceRepositoriesPage() {
                 <TableHead>Repository</TableHead>
                 <TableHead>Default Branch</TableHead>
                 <TableHead>Status</TableHead>
-                {canReadAnalysis ? <TableHead>Analysis</TableHead> : null}
+                {canReadAnalysis || canReadDrift ? <TableHead>Analysis</TableHead> : null}
                 {showUpdatedColumn ? <TableHead>Updated</TableHead> : null}
                 {canRequestGrant ? <TableHead className="text-right">Actions</TableHead> : null}
               </TableRow>
@@ -260,14 +261,26 @@ export function WorkspaceRepositoriesPage() {
                       {formatWorkflowLabel(conn.status)}
                     </Lozenge>
                   </TableCell>
-                  {canReadAnalysis ? (
+                  {canReadAnalysis || canReadDrift ? (
                     <TableCell>
-                      <Link
-                        to={`/workspaces/${workspaceId}/repositories/${conn.repositoryConnectionId}/analysis-jobs`}
-                        className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
-                      >
-                        Analysis jobs
-                      </Link>
+                      <div className="flex flex-col gap-0.5">
+                        {canReadAnalysis ? (
+                          <Link
+                            to={`/workspaces/${workspaceId}/repositories/${conn.repositoryConnectionId}/analysis-jobs`}
+                            className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
+                          >
+                            Analysis jobs
+                          </Link>
+                        ) : null}
+                        {canReadDrift ? (
+                          <Link
+                            to={`/workspaces/${workspaceId}/repositories/${conn.repositoryConnectionId}/drift-issues`}
+                            className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
+                          >
+                            Drift issues
+                          </Link>
+                        ) : null}
+                      </div>
                     </TableCell>
                   ) : null}
                   {showUpdatedColumn ? (

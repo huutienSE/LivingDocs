@@ -33,6 +33,12 @@ export const queryKeys = {
     params
       ? (["repositories", repositoryId, "analysis-jobs", params] as const)
       : (["repositories", repositoryId, "analysis-jobs"] as const),
+  driftIssues: (repositoryId: string, params?: Record<string, unknown>) =>
+    params
+      ? (["repositories", repositoryId, "drift-issues", params] as const)
+      : (["repositories", repositoryId, "drift-issues"] as const),
+  driftIssue: (driftIssueId: string) => ["drift-issues", driftIssueId] as const,
+  driftEvidence: (driftIssueId: string) => ["drift-issues", driftIssueId, "evidence"] as const,
   analysisJob: (jobId: string) => ["analysis-jobs", jobId] as const,
   analysisJobEvidence: (jobId: string) => ["analysis-jobs", jobId, "evidence"] as const,
   reviewQueue: (filters?: Record<string, unknown>) =>

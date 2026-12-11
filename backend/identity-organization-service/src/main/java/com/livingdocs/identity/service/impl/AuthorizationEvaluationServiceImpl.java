@@ -16,8 +16,10 @@ import org.springframework.stereotype.Service;
 @Service @RequiredArgsConstructor
 public class AuthorizationEvaluationServiceImpl implements AuthorizationEvaluationService {
     private static final Set<String> ACTIONS = Set.of("REPOSITORY_CONNECT",
-            "TRACKED_BRANCH_READ", "TRACKED_BRANCH_CONFIGURE", "DOCUMENT_AUTHOR",
-            "DOCUMENT_STAFF_REVIEW", "DOCUMENT_FINAL_APPROVE", "DOCUMENT_PUBLISH");
+            "TRACKED_BRANCH_READ", "TRACKED_BRANCH_CONFIGURE",
+            "ANALYSIS_READ", "ANALYSIS_TRIGGER", "DRIFT_READ",
+            "DRIFT_DISMISS", "DRIFT_SUGGESTION_DECIDE", "DRIFT_POLICY_CONFIGURE",
+            "DOCUMENT_AUTHOR", "DOCUMENT_STAFF_REVIEW", "DOCUMENT_FINAL_APPROVE", "DOCUMENT_PUBLISH");
     private final TenantContext context;
     private final IdentityRepository identities;
     private final TenantRepository tenants;
