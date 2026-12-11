@@ -24,10 +24,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.*;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.*;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.oauth2.client.endpoint.*;
-import org.springframework.security.oauth2.client.registration.*;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.core.*;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AccessTokenResponse;
 import org.springframework.test.context.*;
@@ -50,7 +51,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("db")
+@ActiveProfiles({"db", "oauth-github", "oauth-google"})
 @Import(GoogleOidcIntegrationTest.ProviderFixture.class)
 @Testcontainers
 class GoogleOidcIntegrationTest {
@@ -86,8 +87,14 @@ class GoogleOidcIntegrationTest {
         p.add("spring.data.redis.host", REDIS::getHost);
         p.add("spring.data.redis.port", REDIS::getFirstMappedPort);
         p.add("livingdocs.security.oauth.enabled", () -> "true");
-        p.add("livingdocs.security.oauth.google.enabled", () -> "true");
-        p.add("livingdocs.security.oauth.authorization-response-issuers.google", () -> ISSUER);
+        p.add("S01_OAUTH_ORIGIN", () -> ORIGIN);
+        p.add("S01_GOOGLE_CLIENT_ID", () -> CLIENT);
+        p.add("S01_GOOGLE_CLIENT_SECRET", () -> "test-only-google-secret");
+        p.add("S01_GITHUB_CLIENT_ID", () -> "test-github-client");
+        p.add("S01_GITHUB_CLIENT_SECRET", () -> "test-only-github-secret");
+        p.add(
+                "spring.security.oauth2.client.provider.google.jwk-set-uri",
+                () -> "http://127.0.0.1:" + JWKS.getAddress().getPort() + "/jwks");
         p.add("livingdocs.security.oauth.origin", () -> ORIGIN);
         p.add("livingdocs.security.oauth.completion-uri", () -> ORIGIN + "/auth/oauth/complete");
         p.add("livingdocs.security.oauth.key-path", () -> KEYS.resolve("context.key").toString());
@@ -116,26 +123,6 @@ class GoogleOidcIntegrationTest {
         @Bean
         Fixture fixture() {
             return new Fixture();
-        }
-
-        @Bean
-        ClientRegistrationRepository registrations() {
-            return new InMemoryClientRegistrationRepository(
-                    ClientRegistration.withRegistrationId("google")
-                            .clientId(CLIENT)
-                            .clientSecret("test-only-secret")
-                            .clientAuthenticationMethod(
-                                    ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
-                            .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-                            .redirectUri(ORIGIN + "/api/v1/auth/google/callback")
-                            .scope("openid", "email")
-                            .authorizationUri(ISSUER + "/o/oauth2/v2/auth")
-                            .tokenUri("https://oauth2.googleapis.com/token")
-                            .userInfoUri("https://openidconnect.googleapis.com/v1/userinfo")
-                            .userNameAttributeName("sub")
-                            .issuerUri(ISSUER)
-                            .jwkSetUri("http://127.0.0.1:" + JWKS.getAddress().getPort() + "/jwks")
-                            .build());
         }
 
         @Bean
@@ -222,6 +209,8 @@ class GoogleOidcIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired RegistrationService registration;
     @Autowired ExternalIdentityService external;
+    @Autowired ClientRegistrationRepository clientRegistrations;
+    @Autowired Environment environment;
     private final ObjectMapper json = new ObjectMapper();
 
     record Attempt(Cookie browser, Cookie csrf, String state) {}
@@ -661,6 +650,37 @@ class GoogleOidcIntegrationTest {
     }
 
     @Test
+    void googleProfileUsesFixedEndpointsAndRetainsIssuerValidationAlongsideGithub() {
+        assertThat(environment.getProperty("spring.security.oauth2.client.provider.google.issuer-uri"))
+                .isNull();
+        var google = clientRegistrations.findByRegistrationId("google");
+        assertThat(google).isNotNull();
+        assertThat(google.getProviderDetails().getIssuerUri()).isEqualTo(ISSUER);
+        assertThat(google.getProviderDetails().getAuthorizationUri())
+                .isEqualTo(ISSUER + "/o/oauth2/v2/auth");
+        assertThat(google.getProviderDetails().getTokenUri())
+                .isEqualTo("https://oauth2.googleapis.com/token");
+        assertThat(clientRegistrations.findByRegistrationId("github")).isNotNull();
+    }
+
+    @Test
+    void passwordLoginWorksAfterGoogleTokenExchangeFails() throws Exception {
+        String password = "StrongPassword123!";
+        registration.registerLocal(fixture.email, password);
+        var attempt = start();
+        callback(attempt, "reject");
+        complete(attempt).andExpect(status().isBadRequest());
+
+        mvc.perform(
+                        post("/api/v1/auth/login")
+                                .contentType("application/json")
+                                .content(json.writeValueAsString(
+                                        Map.of("email", fixture.email, "password", password))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accessToken").isString());
+    }
+
+    @Test
     void runtimeContractPublishesGoogleOperations() throws Exception {
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
@@ -668,8 +688,13 @@ class GoogleOidcIntegrationTest {
                         jsonPath("$.paths['/api/v1/auth/google/start'].get.operationId")
                                 .value("OAuthGoogleStart"))
                 .andExpect(
-                        jsonPath("$.paths['/api/v1/auth/google/callback'].get.responses['303']")
-                                .exists());
+                        jsonPath("$.paths['/api/v1/auth/google/start'].get.responses['403']"
+                                        + ".content['application/problem+json'].schema['\u0024ref']")
+                                .value("#/components/schemas/Problem"))
+                .andExpect(
+                        jsonPath("$.paths['/api/v1/auth/google/callback'].get.responses['303']"
+                                        + ".headers.Location.schema.format")
+                                .value("uri"));
     }
 
     @AfterAll

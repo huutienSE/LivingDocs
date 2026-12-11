@@ -14,7 +14,11 @@ spring:
             redirect-uri: ${S01_OAUTH_ORIGIN}/api/v1/auth/google/callback
         provider:
           google:
-            issuer-uri: https://accounts.google.com
+            authorization-uri: https://accounts.google.com/o/oauth2/v2/auth
+            token-uri: https://oauth2.googleapis.com/token
+            jwk-set-uri: https://www.googleapis.com/oauth2/v3/certs
+            user-info-uri: https://openidconnect.googleapis.com/v1/userinfo
+            user-name-attribute: sub
 livingdocs:
   security:
     oauth:
