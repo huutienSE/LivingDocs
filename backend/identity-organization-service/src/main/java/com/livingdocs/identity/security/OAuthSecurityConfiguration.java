@@ -16,6 +16,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.*;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.user.OAuth2User;
@@ -33,7 +34,8 @@ public class OAuthSecurityConfiguration {
             OAuthFlowService flow,
             OAuthProperties props,
             JdbcTemplate jdbc,
-            ObjectProvider<GitHubOAuthUserService> githubUsers)
+            ObjectProvider<GitHubOAuthUserService> githubUsers,
+            ObjectProvider<OidcUserService> oidcUsers)
             throws Exception {
         var transientClients =
                 new OAuth2AuthorizedClientRepository() {
@@ -99,7 +101,10 @@ public class OAuthSecurityConfiguration {
                         c ->
                                 c.authorizedClientRepository(transientClients)
                                         .userInfoEndpoint(
-                                                info -> githubUsers.ifAvailable(info::userService))
+                                                info -> {
+                                                    githubUsers.ifAvailable(info::userService);
+                                                    oidcUsers.ifAvailable(info::oidcUserService);
+                                                })
                                         .authorizationEndpoint(
                                                 a ->
                                                         a.baseUri("/disabled-oauth-redirect")
@@ -115,7 +120,7 @@ public class OAuthSecurityConfiguration {
                                                                 req,
                                                                 (OAuth2User) auth.getPrincipal());
                                                     } catch (RuntimeException rejected) {
-                                                        if (githubCallback(req)) {
+                                                        if (browserLoginCallback(req)) {
                                                             String code = rejectionCode(rejected);
                                                             flow.failed(req, code);
                                                             redirect(res, props);
@@ -134,7 +139,7 @@ public class OAuthSecurityConfiguration {
                                                 })
                                         .failureHandler(
                                                 (req, res, error) -> {
-                                                    if (githubCallback(req)) {
+                                                    if (browserLoginCallback(req)) {
                                                         String upstream = rejectionCode(error);
                                                         String code =
                                                                 "access_denied".equals(upstream)
@@ -158,8 +163,9 @@ public class OAuthSecurityConfiguration {
         return "OAUTH_REQUEST_INVALID";
     }
 
-    private static boolean githubCallback(HttpServletRequest request) {
-        return "/api/v1/auth/github/callback".equals(request.getRequestURI());
+    private static boolean browserLoginCallback(HttpServletRequest request) {
+        return "/api/v1/auth/github/callback".equals(request.getRequestURI())
+                || "/api/v1/auth/google/callback".equals(request.getRequestURI());
     }
 
     private static void redirect(HttpServletResponse response, OAuthProperties props) {

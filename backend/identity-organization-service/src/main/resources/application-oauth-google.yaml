@@ -1,0 +1,28 @@
+# Opt-in Google OIDC login. Use with db and optionally oauth-github.
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            provider: google
+            client-id: ${S01_GOOGLE_CLIENT_ID}
+            client-secret: ${S01_GOOGLE_CLIENT_SECRET}
+            client-authentication-method: client_secret_basic
+            authorization-grant-type: authorization_code
+            scope: [openid, email]
+            redirect-uri: ${S01_OAUTH_ORIGIN}/api/v1/auth/google/callback
+        provider:
+          google:
+            authorization-uri: https://accounts.google.com/o/oauth2/v2/auth
+            token-uri: https://oauth2.googleapis.com/token
+            jwk-set-uri: https://www.googleapis.com/oauth2/v3/certs
+            user-info-uri: https://openidconnect.googleapis.com/v1/userinfo
+            user-name-attribute: sub
+livingdocs:
+  security:
+    oauth:
+      authorization-response-issuers:
+        google: https://accounts.google.com
+      google:
+        enabled: true
