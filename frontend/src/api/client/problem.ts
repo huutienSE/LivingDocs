@@ -218,6 +218,14 @@ const USER_ERROR_MESSAGES: Record<string, string> = {
   AUTHORIZATION_SERVICE_UNAVAILABLE: "Access verification is temporarily unavailable. Please try again shortly.",
   GITHUB_VERIFICATION_UNAVAILABLE: "Unable to verify repository access with GitHub right now. Please try again shortly.",
   REPOSITORY_PERSISTENCE_UNAVAILABLE: "Repository connection service is temporarily unavailable. Please try again shortly.",
+  OAUTH_PROVIDER_UNAVAILABLE: "Unable to verify your account with the sign-in provider right now. Please try again shortly.",
+  OAUTH_CONSENT_DENIED: "You cancelled sign-in with your provider.",
+  OAUTH_ACCOUNT_CONFLICT: "An account with this email already exists. Sign in with your existing method first.",
+  OAUTH_EMAIL_UNVERIFIED: "Your provider account requires a verified primary email address.",
+  OAUTH_PROVIDER_SCOPE_MISSING: "Required profile and email permissions were not granted. Please try again.",
+  OAUTH_REQUEST_INVALID: "Unable to complete sign-in. The link may have expired or already been used.",
+  OAUTH_REAUTH_REQUIRED: "Verify your identity again before linking another sign-in provider.",
+  OAUTH_REAUTH_EXPIRED: "Your verification window expired. Re-authenticate to continue.",
   PAYLOAD_TOO_LARGE: "The request is too large to process.",
   RATE_LIMITED: "Too many attempts. Please wait a moment and try again.",
   INVALID_REQUEST: "Please check your input and try again.",
@@ -236,6 +244,14 @@ const GRANT_CONFLICT_DETAIL_MESSAGES: Record<string, string> = {
   "Grant cannot be verified":
     "This request can no longer be verified in its current state.",
 };
+
+/**
+ * Returns true when an API failure indicates a Candidate or Planned endpoint is not yet active.
+ */
+export function isEndpointNotImplemented(error: unknown): boolean {
+  const status = toApiProblem(error).status;
+  return status === 404 || status === 405 || status === 501;
+}
 
 /**
  * Translates backend problem payloads into concise, jargon-free product English for UI display.

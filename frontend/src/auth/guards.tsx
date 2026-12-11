@@ -71,14 +71,14 @@ export function RequirePlatformAdminRoute() {
 export function RequirePlatformPage({ page }: { page: PlatformPage }) {
   const { accessContext } = useAuth();
   if (!canOpenPlatformPage(accessContext, page)) {
-    return <Navigate to={resolvePlatformHome(accessContext) ?? "/onboarding"} replace />;
+    return <Navigate to={resolvePlatformHome(accessContext) ?? "/account/requests"} replace />;
   }
   return <Outlet />;
 }
 
 export function PlatformIndex() {
   const { accessContext } = useAuth();
-  return <Navigate to={resolvePlatformHome(accessContext) ?? "/onboarding"} replace />;
+  return <Navigate to={resolvePlatformHome(accessContext) ?? "/account/requests"} replace />;
 }
 
 /**

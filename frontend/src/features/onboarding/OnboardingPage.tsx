@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Check } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
 import { createIdempotencyKey } from "@/api/client/axiosInstance";
 import { ApiProblemError, describeError } from "@/api/client/problem";
 import { queryKeys } from "@/api/queryKeys";
@@ -44,8 +44,7 @@ const provisioningRequestsKey = (identityId: string) => ["tenantProvisioningRequ
 export function OnboardingPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { accessContext, refreshAccessContext, isRefreshingContext } = useAuth();
-  const [refreshError, setRefreshError] = React.useState<string | null>(null);
+  const { accessContext, refreshAccessContext } = useAuth();
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [acceptedNotice, setAcceptedNotice] = React.useState<string | null>(null);
   const [acceptingId, setAcceptingId] = React.useState<string | null>(null);
@@ -98,26 +97,6 @@ export function OnboardingPage() {
     return null;
   }
 
-  const handleRefresh = async () => {
-    setRefreshError(null);
-    setActionError(null);
-    try {
-      const [updated] = await Promise.all([
-        refreshAccessContext(),
-        !hasTenant ? invitationsQuery.refetch() : Promise.resolve(null),
-        queryClient.invalidateQueries({ queryKey: requestsKey }),
-      ]);
-      if (updated) {
-        const nextRoute = resolveHomeRoute(updated);
-        if (nextRoute !== "/onboarding") {
-          navigate(nextRoute, { replace: true });
-        }
-      }
-    } catch (error) {
-      setRefreshError(describeError(error));
-    }
-  };
-
   const invitations: TenantInvitation[] = invitationsQuery.data ?? [];
   const hasApprovedRequest = requests.data?.items.some(({ status }) => status === "APPROVED");
   const organizationStatus = hasTenant
@@ -139,30 +118,7 @@ export function OnboardingPage() {
                 : "Your account is active. Accept a pending invitation below or ask an organization owner to invite your email."}
             </p>
           </div>
-
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => void handleRefresh()}
-            disabled={isRefreshingContext || invitationsQuery.isFetching}
-          >
-            <RefreshCw
-              className={
-                isRefreshingContext || invitationsQuery.isFetching
-                  ? "h-3.5 w-3.5 animate-spin"
-                  : "h-3.5 w-3.5"
-              }
-              aria-hidden="true"
-            />
-            {isRefreshingContext ? "Refreshing..." : "Refresh"}
-          </Button>
         </div>
-
-        {refreshError ? (
-          <Alert variant="danger" className="mt-4">
-            {refreshError}
-          </Alert>
-        ) : null}
 
         {acceptedNotice ? (
           <Alert variant="success" className="mt-4">
@@ -170,7 +126,32 @@ export function OnboardingPage() {
           </Alert>
         ) : null}
 
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div className="flex items-center gap-2 rounded-[4px] border border-[var(--success-border)] bg-[var(--success-bg)] px-3 py-2 text-xs font-medium text-[var(--success-text)]">
+            <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>1. Account active</span>
+          </div>
+          <div
+            className={
+              hasTenant
+                ? "flex items-center gap-2 rounded-[4px] border border-[var(--success-border)] bg-[var(--success-bg)] px-3 py-2 text-xs font-medium text-[var(--success-text)]"
+                : "flex items-center gap-2 rounded-[4px] border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 py-2 text-xs font-semibold text-[var(--accent-hover)]"
+            }
+          >
+            <span>2. Organization access</span>
+          </div>
+          <div
+            className={
+              hasTenant
+                ? "flex items-center gap-2 rounded-[4px] border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 py-2 text-xs font-semibold text-[var(--accent-hover)]"
+                : "flex items-center gap-2 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-secondary)]"
+            }
+          >
+            <span>3. Workspace assigned</span>
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3.5 py-3">
             <div className="mb-1 text-[11px] font-semibold uppercase text-[var(--text-muted)]">
               Account ID
@@ -181,12 +162,36 @@ export function OnboardingPage() {
           </div>
           <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3.5 py-3">
             <div className="mb-1 text-[11px] font-semibold uppercase text-[var(--text-muted)]">
+              Signed-in Email
+            </div>
+            <div className="font-mono-meta break-all text-[var(--text-primary)]">
+              {accessContext.email ?? "Verified account"}
+            </div>
+          </div>
+          <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3.5 py-3">
+            <div className="mb-1 text-[11px] font-semibold uppercase text-[var(--text-muted)]">
               Organization Status
             </div>
             <div className="text-[13px] font-medium text-[var(--text-primary)]">
               {organizationStatus}
             </div>
           </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--border-hairline)] pt-3">
+          <Link
+            to="/account/security"
+            className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
+          >
+            Manage sign-in providers
+          </Link>
+          <span aria-hidden="true" className="text-xs text-[var(--text-muted)]">&middot;</span>
+          <Link
+            to="/account/requests"
+            className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
+          >
+            Open Identity Hub requests
+          </Link>
         </div>
       </Card>
 

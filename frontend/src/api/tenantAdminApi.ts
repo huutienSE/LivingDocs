@@ -102,3 +102,39 @@ export async function revokeTenantMember(tenantId: string, membershipId: string)
     url: `/api/v1/tenants/${tenantId}/memberships/${membershipId}`,
   });
 }
+
+export interface TenantDetailsView {
+  tenantId: string;
+  displayName: string;
+  status: string;
+}
+
+/**
+ * Loads organization settings details (Candidate endpoint; degrades gracefully when inactive).
+ */
+export async function fetchTenantDetails(
+  tenantId: string,
+  signal?: AbortSignal,
+): Promise<TenantDetailsView> {
+  const envelope = await requestEnvelope<TenantDetailsView>({
+    method: "GET",
+    url: `/api/v1/tenants/${encodeURIComponent(tenantId)}`,
+    signal,
+  });
+  return envelope.data;
+}
+
+/**
+ * Updates organization display name (Candidate endpoint).
+ */
+export async function updateTenantDetails(
+  tenantId: string,
+  displayName: string,
+): Promise<TenantDetailsView> {
+  const envelope = await requestEnvelope<TenantDetailsView>({
+    method: "PATCH",
+    url: `/api/v1/tenants/${encodeURIComponent(tenantId)}`,
+    data: { displayName },
+  });
+  return envelope.data;
+}

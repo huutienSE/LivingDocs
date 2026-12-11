@@ -1,7 +1,7 @@
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FilePlus2, FolderOpen, RefreshCw, Save, Send } from "lucide-react";
+import { FilePlus2, FolderOpen, Save, Send } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -13,7 +13,13 @@ import {
   submitForReview,
 } from "@/api/authoringApi";
 import { createIdempotencyKey } from "@/api/client/axiosInstance";
-import { ApiProblemError, describeError } from "@/api/client/problem";
+import {
+  createWorkspaceCollection,
+  createWorkspaceTemplate,
+  listWorkspaceCollections,
+  listWorkspaceTemplates,
+} from "@/api/workspaceExtendedApi";
+import { ApiProblemError, describeError, isEndpointNotImplemented } from "@/api/client/problem";
 import {
   getSessionDocuments,
   rememberSessionDocument,
@@ -55,6 +61,7 @@ import {
 import { formatDateTime, formatWorkflowLabel, shortId, statusTone, utf8ByteLength } from "@/lib/format";
 
 type DetailTab = "content" | "evidence";
+type DocSection = "documents" | "collections" | "templates";
 
 /**
  * Developer Authoring workspace page for creating documents, editing draft Markdown with optimistic
@@ -101,6 +108,15 @@ export function WorkspaceDocumentsPage() {
   const [selectedDocumentId, setSelectedDocumentId] = React.useState<string>("");
   const [selectedVersionId, setSelectedVersionId] = React.useState<string>("");
   const [activeTab, setActiveTab] = React.useState<DetailTab>("content");
+  const [docSection, setDocSection] = React.useState<DocSection>("documents");
+  const [newCollectionName, setNewCollectionName] = React.useState("");
+  const [newCollectionDesc, setNewCollectionDesc] = React.useState("");
+  const [newTemplateName, setNewTemplateName] = React.useState("");
+  const [newTemplateBody, setNewTemplateBody] = React.useState("## Overview\n\n## Details\n");
+  const [sectionNotice, setSectionNotice] = React.useState<{
+    variant: "success" | "info" | "danger";
+    text: string;
+  } | null>(null);
   const [createDocOpen, setCreateDocOpen] = React.useState(false);
   const [createDraftOpen, setCreateDraftOpen] = React.useState(false);
   const [submitDialogOpen, setSubmitDialogOpen] = React.useState(false);
@@ -401,6 +417,63 @@ export function WorkspaceDocumentsPage() {
 
   const activeVersion = versionQuery.data?.data;
   const isDraftEditable = activeVersion?.state === "DRAFT";
+  const collectionsQuery = useQuery({
+    queryKey: queryKeys.workspaceCollections(workspaceId),
+    queryFn: ({ signal }) => listWorkspaceCollections(workspaceId, signal),
+    enabled: Boolean(workspaceId && docSection === "collections"),
+    retry: false,
+  });
+
+  const templatesQuery = useQuery({
+    queryKey: queryKeys.workspaceTemplates(workspaceId),
+    queryFn: ({ signal }) => listWorkspaceTemplates(workspaceId, signal),
+    enabled: Boolean(workspaceId && docSection === "templates"),
+    retry: false,
+  });
+
+  const createCollectionMutation = useMutation({
+    mutationFn: () =>
+      createWorkspaceCollection(workspaceId, {
+        name: newCollectionName.trim(),
+        description: newCollectionDesc.trim() || undefined,
+      }),
+    onSuccess: async () => {
+      setNewCollectionName("");
+      setNewCollectionDesc("");
+      setSectionNotice({ variant: "success", text: "Collection created." });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.workspaceCollections(workspaceId) });
+    },
+    onError: (err) => {
+      setSectionNotice({
+        variant: isEndpointNotImplemented(err) ? "info" : "danger",
+        text: isEndpointNotImplemented(err)
+          ? "Collection creation is not enabled in this environment yet."
+          : describeError(err),
+      });
+    },
+  });
+
+  const createTemplateMutation = useMutation({
+    mutationFn: () =>
+      createWorkspaceTemplate(workspaceId, {
+        name: newTemplateName.trim(),
+        content: newTemplateBody,
+      }),
+    onSuccess: async () => {
+      setNewTemplateName("");
+      setSectionNotice({ variant: "success", text: "Template created." });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.workspaceTemplates(workspaceId) });
+    },
+    onError: (err) => {
+      setSectionNotice({
+        variant: isEndpointNotImplemented(err) ? "info" : "danger",
+        text: isEndpointNotImplemented(err)
+          ? "Template creation is not enabled in this environment yet."
+          : describeError(err),
+      });
+    },
+  });
+
   const contentBytes = utf8ByteLength(editorText);
   const contentTooLarge = contentBytes > MAX_DRAFT_CONTENT_BYTES;
   const contentBlank = editorText.trim().length === 0;
@@ -447,6 +520,215 @@ export function WorkspaceDocumentsPage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-1 border-b border-[var(--border-hairline)]">
+        {([
+          { id: "documents", label: "Documents" },
+          { id: "collections", label: "Collections" },
+          { id: "templates", label: "Templates" },
+        ] as const).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => {
+              setDocSection(tab.id);
+              setSectionNotice(null);
+            }}
+            className={`border-b-2 px-3 py-2 text-[13px] font-medium ${
+              docSection === tab.id
+                ? "border-[var(--accent-primary)] font-semibold text-[var(--accent-hover)]"
+                : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {sectionNotice ? <Alert variant={sectionNotice.variant}>{sectionNotice.text}</Alert> : null}
+
+      {docSection === "collections" ? (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+          <Card>
+            <CardHeader>
+              <CardTitle>Workspace Collections</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {collectionsQuery.isLoading ? (
+                <LoadingState label="Loading collections..." />
+              ) : collectionsQuery.isError && isEndpointNotImplemented(collectionsQuery.error) ? (
+                <Alert variant="info">
+                  Workspace collections management is read-only until enabled in this environment.
+                </Alert>
+              ) : collectionsQuery.isError ? (
+                <ErrorState
+                  message={describeError(collectionsQuery.error)}
+                  onRetry={() => void collectionsQuery.refetch()}
+                />
+              ) : !(collectionsQuery.data?.length) ? (
+                <EmptyState
+                  title="No collections yet"
+                  description="Create a collection to organize related documents."
+                />
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Collection</TableHead>
+                      <TableHead>Documents</TableHead>
+                      <TableHead>ID</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {collectionsQuery.data.map((col) => (
+                      <TableRow key={col.collectionId}>
+                        <TableCell>
+                          <div className="font-medium text-[var(--text-primary)]">{col.name}</div>
+                          {col.description ? (
+                            <div className="text-xs text-[var(--text-secondary)]">{col.description}</div>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="tabular-nums">{col.documentCount ?? "—"}</TableCell>
+                        <TableCell><CopyableId value={col.collectionId} /></TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="h-fit p-5">
+            <h2 className="mb-3 text-sm font-semibold text-[var(--text-primary)]">Create Collection</h2>
+            <form
+              className="space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (newCollectionName.trim()) {
+                  createCollectionMutation.mutate();
+                }
+              }}
+            >
+              <div className="space-y-1">
+                <Label htmlFor="ws-collection-name">Collection Name</Label>
+                <Input
+                  id="ws-collection-name"
+                  value={newCollectionName}
+                  onChange={(event) => setNewCollectionName(event.target.value)}
+                  placeholder="e.g. API Reference"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="ws-collection-desc">Description</Label>
+                <Textarea
+                  id="ws-collection-desc"
+                  rows={3}
+                  value={newCollectionDesc}
+                  onChange={(event) => setNewCollectionDesc(event.target.value)}
+                  placeholder="Scope of documents grouped in this collection..."
+                />
+              </div>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={!newCollectionName.trim() || createCollectionMutation.isPending}
+              >
+                {createCollectionMutation.isPending ? "Creating..." : "Create Collection"}
+              </Button>
+            </form>
+          </Card>
+        </div>
+      ) : docSection === "templates" ? (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+          <Card>
+            <CardHeader>
+              <CardTitle>Document Templates</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {templatesQuery.isLoading ? (
+                <LoadingState label="Loading templates..." />
+              ) : templatesQuery.isError && isEndpointNotImplemented(templatesQuery.error) ? (
+                <Alert variant="info">
+                  Workspace templates are read-only until enabled in this environment.
+                </Alert>
+              ) : templatesQuery.isError ? (
+                <ErrorState
+                  message={describeError(templatesQuery.error)}
+                  onRetry={() => void templatesQuery.refetch()}
+                />
+              ) : !(templatesQuery.data?.length) ? (
+                <EmptyState
+                  title="No templates yet"
+                  description="Create a starter template to standardize draft authoring."
+                />
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Template Name</TableHead>
+                      <TableHead>Category</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {templatesQuery.data.map((tpl) => (
+                      <TableRow key={tpl.templateId}>
+                        <TableCell className="font-medium">{tpl.name}</TableCell>
+                        <TableCell>{tpl.category ?? "General"}</TableCell>
+                        <TableCell>
+                          <Lozenge tone="success">{tpl.status ?? "Active"}</Lozenge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="h-fit p-5">
+            <h2 className="mb-3 text-sm font-semibold text-[var(--text-primary)]">Create Template</h2>
+            <form
+              className="space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (newTemplateName.trim()) {
+                  createTemplateMutation.mutate();
+                }
+              }}
+            >
+              <div className="space-y-1">
+                <Label htmlFor="ws-template-name">Template Title</Label>
+                <Input
+                  id="ws-template-name"
+                  value={newTemplateName}
+                  onChange={(event) => setNewTemplateName(event.target.value)}
+                  placeholder="e.g. REST Endpoint Reference"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="ws-template-body">Starter Markdown Structure</Label>
+                <Textarea
+                  id="ws-template-body"
+                  rows={5}
+                  className="font-mono text-xs"
+                  value={newTemplateBody}
+                  onChange={(event) => setNewTemplateBody(event.target.value)}
+                />
+              </div>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={!newTemplateName.trim() || createTemplateMutation.isPending}
+              >
+                {createTemplateMutation.isPending ? "Saving..." : "Save Template"}
+              </Button>
+            </form>
+          </Card>
+        </div>
+      ) : (
+      <>
       {!canAuthor ? (
         <Alert variant="info">
           You have read-only access in this workspace. Creating, editing, and submitting drafts require author permissions.
@@ -466,7 +748,7 @@ export function WorkspaceDocumentsPage() {
           </CardHeader>
           <CardContent className="p-0">
             {sessionDocs.length === 0 ? (
-              <div className="p-4">
+              <div className="p-5">
                 <EmptyState
                   title="No documents loaded"
                   description="Create a new document or paste a Document ID above."
@@ -487,7 +769,7 @@ export function WorkspaceDocumentsPage() {
                         }}
                         className={`flex w-full flex-col gap-1 px-4 py-3 text-left transition-colors ${
                           selected
-                            ? "bg-[var(--accent-tint)]"
+                            ? "bg-[var(--bg-selected)]"
                             : "hover:bg-[var(--bg-subtle)]"
                         }`}
                       >
@@ -574,18 +856,6 @@ export function WorkspaceDocumentsPage() {
 
                   <div className="flex items-center gap-2">
                     <Button
-                      onClick={() => {
-                        void docQuery.refetch();
-                        void versionsQuery.refetch();
-                        if (selectedVersionId) {
-                          void versionQuery.refetch();
-                        }
-                      }}
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                      Refresh
-                    </Button>
-                    <Button
                       variant="primary"
                       onClick={() => setCreateDraftOpen(true)}
                       disabled={!canAuthor}
@@ -598,7 +868,7 @@ export function WorkspaceDocumentsPage() {
               </Card>
 
               <Card>
-                <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+                <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-3">
                     <div className="flex items-center gap-2">
                       <Label htmlFor="version-selector" className="text-xs">
@@ -893,6 +1163,8 @@ export function WorkspaceDocumentsPage() {
           ) : null}
         </div>
       </div>
+      </>
+      )}
 
       <CreateDocumentDialog
         open={createDocOpen}

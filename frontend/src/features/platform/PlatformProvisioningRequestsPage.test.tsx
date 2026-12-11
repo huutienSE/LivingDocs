@@ -125,7 +125,6 @@ describe("Platform provisioning queue", () => {
     const decide = vi.spyOn(platformApi, "decidePlatformProvisioningRequest");
     const { user } = renderQueue();
     await screen.findByText(/View-only access/);
-    await user.click(screen.getByRole("button", { name: "Refresh" }));
     await user.selectOptions(screen.getByLabelText("Status"), "APPROVED");
     await user.selectOptions(screen.getByLabelText("Status"), "PENDING");
     await user.click(await screen.findByRole("button", { name: "View Engineering" }));
@@ -197,7 +196,6 @@ describe("Platform provisioning queue", () => {
     await act(async () => { fail(new Error("Connection interrupted")); });
     await screen.findByRole("button", { name: "Retry same decision" });
     expect(screen.getByLabelText("Status")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
   });
 
   it("refreshes authority once on queue 403 without repeatedly fetching", async () => {

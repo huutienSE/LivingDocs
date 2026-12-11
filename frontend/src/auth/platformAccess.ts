@@ -27,3 +27,6 @@ export function resolvePlatformHome(context: AccessContext | null) {
   const page = (Object.keys(platformPages) as PlatformPage[]).find((key) => canOpenPlatformPage(context, key));
   return page ? platformHref(page) : null;
 }
+
+export const platformPlannedSections = ["auth", "triggers", "ai", "retention"] as const;
+export type PlatformConfigurationSection = typeof platformPlannedSections[number];

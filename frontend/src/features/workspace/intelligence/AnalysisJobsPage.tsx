@@ -1,6 +1,5 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { describeError } from "@/api/client/problem";
 import { IN_FLIGHT_JOB_STATUSES, listAnalysisJobs } from "@/api/intelligenceApi";
@@ -11,7 +10,6 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { Lozenge } from "@/components/shared/Lozenge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -71,17 +69,11 @@ export function AnalysisJobsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-[var(--text-primary)]">Analysis Jobs</h1>
-          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            Tiến độ phân tích từ GitHub cho repository <span className="font-mono-meta">{repositoryId.slice(0, 8)}</span>.
-          </p>
-        </div>
-        <Button size="sm" onClick={() => void jobsQuery.refetch()}>
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-          Refresh
-        </Button>
+      <div>
+        <h1 className="text-xl font-semibold text-[var(--text-primary)]">Analysis Jobs</h1>
+        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+          Tiến độ phân tích từ GitHub cho repository <span className="font-mono-meta">{repositoryId.slice(0, 8)}</span>.
+        </p>
       </div>
 
       <Card>
@@ -115,7 +107,7 @@ export function AnalysisJobsPage() {
                   <TableRow
                     key={job.jobId}
                     onClick={() => setSelectedJobId(job.jobId)}
-                    className={`cursor-pointer ${job.jobId === selectedJobId ? "bg-[var(--accent-tint)]" : ""}`}
+                    className={`cursor-pointer ${job.jobId === selectedJobId ? "bg-[var(--bg-selected)]" : ""}`}
                   >
                     <TableCell><CopyableId value={job.jobId} /></TableCell>
                     <TableCell className="font-mono-meta text-xs">

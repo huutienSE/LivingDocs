@@ -23,25 +23,46 @@ export function PlatformOverviewPage() {
     { title: "Platform administrators", icon: ShieldCheck, page: "administrators", link: "Manage access",
       counts: [["With effective access", stats.effectivePlatformAdmins]] },
   ] as const : [];
-  return <div className="space-y-5">
-    <PlatformPageHeading title="Overview" description="Organization, account, and provisioning activity." />
-    <PlatformReadState query={query}>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {cards.map(({ title, icon: Icon, page, link, counts }) => <Card key={page} className="p-4">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <span className="grid size-7 shrink-0 place-items-center rounded-[4px] bg-[var(--accent-tint)] text-[var(--accent-hover)]">
-              <Icon className="size-4" aria-hidden="true" />
-            </span>{title}
-          </h2>
-          <dl className="my-3 space-y-2 text-[13px]">
-            {counts.map(([label, value]) => <div key={label} className="flex items-baseline justify-between gap-2">
-              <dt>{label}</dt><dd className="text-lg font-semibold tabular-nums">{value.toLocaleString()}</dd>
-            </div>)}
-          </dl>
-          {canOpenPlatformPage(accessContext, page) && <Link className="text-[var(--accent-hover)] underline" to={platformHref(page)}>{link}</Link>}
-        </Card>)}
+
+  return (
+    <div className="space-y-5">
+      <div className="border-b border-[var(--border-hairline)] pb-3.5">
+        <PlatformPageHeading title="Overview" description="Organization, account, and provisioning activity." />
       </div>
-      <p className="mt-3 text-xs text-[var(--text-secondary)]">As of {formatDateTime(stats?.asOf)}</p>
-    </PlatformReadState>
-  </div>;
+
+      <PlatformReadState query={query}>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {cards.map(({ title, icon: Icon, page, link, counts }) => (
+            <Card key={page} className="flex flex-col justify-between p-5">
+              <div>
+                <h2 className="flex items-center gap-2 text-sm font-semibold">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-[4px] bg-[var(--accent-tint)] text-[var(--accent-hover)]">
+                    <Icon className="size-4" aria-hidden="true" />
+                  </span>
+                  {title}
+                </h2>
+                <dl className="my-3 space-y-2 text-[13px]">
+                  {counts.map(([label, value]) => (
+                    <div key={label} className="flex items-baseline justify-between gap-2">
+                      <dt className="text-[var(--text-secondary)]">{label}</dt>
+                      <dd className="text-lg font-semibold tabular-nums">{value.toLocaleString()}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+              {canOpenPlatformPage(accessContext, page) ? (
+                <Link
+                  className="inline-flex h-7 w-fit items-center rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] no-underline hover:bg-[var(--bg-hover)]"
+                  to={platformHref(page)}
+                >
+                  {link}
+                </Link>
+              ) : null}
+            </Card>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-[var(--text-secondary)]">As of {formatDateTime(stats?.asOf)}</p>
+      </PlatformReadState>
+    </div>
+  );
 }

@@ -136,3 +136,41 @@ export async function replaceWorkspaceRoles(
   });
   return envelope.data;
 }
+
+export interface WorkspaceDetailsView {
+  workspaceId: string;
+  tenantId: string;
+  name: string;
+  status: "ACTIVE" | "ARCHIVED";
+  createdAt: string;
+}
+
+/**
+ * Reads workspace settings details (Candidate endpoint; degrades gracefully when inactive).
+ */
+export async function fetchWorkspaceDetails(
+  workspaceId: string,
+  signal?: AbortSignal,
+): Promise<WorkspaceDetailsView> {
+  const envelope = await requestEnvelope<WorkspaceDetailsView>({
+    method: "GET",
+    url: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}`,
+    signal,
+  });
+  return envelope.data;
+}
+
+/**
+ * Updates workspace name or status (Candidate endpoint).
+ */
+export async function updateWorkspaceDetails(
+  workspaceId: string,
+  patch: { name?: string; status?: "ACTIVE" | "ARCHIVED" },
+): Promise<WorkspaceDetailsView> {
+  const envelope = await requestEnvelope<WorkspaceDetailsView>({
+    method: "PATCH",
+    url: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}`,
+    data: patch,
+  });
+  return envelope.data;
+}

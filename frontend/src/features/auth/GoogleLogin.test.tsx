@@ -10,13 +10,14 @@ import { clearSession, getAccessToken } from "@/auth/session";
 import { LoginPage } from "./LoginPage";
 import { OAuthCompletePage } from "./OAuthCompletePage";
 import * as google from "./googleLogin";
+import * as oauth from "./githubLogin";
 
 function show(path: string) {
   window.history.replaceState({}, "", path);
   return render(<React.StrictMode><AppProviders><MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/login" element={<LoginPage />} />
     <Route path="/auth/oauth/complete" element={<OAuthCompletePage />} />
-    <Route path="/onboarding" element={<p>Google onboarding</p>} />
+    <Route path="/account/requests" element={<p>Google onboarding</p>} />
     <Route path="/admin" element={<p>Google tenant home</p>} />
     <Route path="/platform/overview" element={<p>Google platform home</p>} />
   </Routes></MemoryRouter></AppProviders></React.StrictMode>);
@@ -54,11 +55,11 @@ describe("LIV-141 Google login", () => {
   });
 
   it("offers Google independently and recovers password login on a safe start error", async () => {
-    const start = vi.spyOn(google, "beginGoogleLogin").mockRejectedValue(new Error("sensitive-provider-detail"));
+    const start = vi.spyOn(oauth, "beginOAuthLogin").mockRejectedValue(new Error("sensitive-provider-detail"));
     show("/login");
-    expect(screen.queryByRole("button", { name: "Đăng nhập bằng GitHub" })).not.toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole("button", { name: "Đăng nhập bằng Google" }));
-    expect(await screen.findByText(/Không thể hoàn tất đăng nhập/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Continue with GitHub" })).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Continue with Google" }));
+    expect(await screen.findByText(/Unable to complete sign-in/)).toBeInTheDocument();
     expect(start).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
     expect(screen.queryByText(/sensitive-provider-detail/)).not.toBeInTheDocument();
@@ -79,7 +80,7 @@ describe("LIV-141 Google login", () => {
     const complete = vi.spyOn(authApi, "completeOAuthLogin").mockRejectedValue(new ApiProblemError({ status: 400, code }));
     const access = vi.spyOn(authApi, "fetchAccessContext");
     show("/auth/oauth/complete");
-    expect(await screen.findByRole("link", { name: "Quay lại đăng nhập" })).toHaveAttribute("href", "/login");
+    expect(await screen.findByRole("link", { name: "Back to sign in" })).toHaveAttribute("href", "/login");
     expect(complete).toHaveBeenCalledTimes(1);
     expect(access).not.toHaveBeenCalled();
     expect(getAccessToken()).toBeNull();
@@ -87,11 +88,11 @@ describe("LIV-141 Google login", () => {
 
   it("disables both provider buttons and password submit while redirect is pending", async () => {
     vi.stubEnv("VITE_GITHUB_LOGIN_ENABLED", "true");
-    vi.spyOn(google, "beginGoogleLogin").mockImplementation(() => new Promise(() => {}));
+    vi.spyOn(oauth, "beginOAuthLogin").mockImplementation(() => new Promise(() => {}));
     show("/login");
-    await userEvent.setup().click(screen.getByRole("button", { name: "Đăng nhập bằng Google" }));
-    expect(screen.getByRole("button", { name: "Đang chuyển tới Google…" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Đăng nhập bằng GitHub" })).toBeDisabled();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Continue with Google" }));
+    expect(screen.getByRole("button", { name: "Redirecting to Google..." })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continue with GitHub" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeDisabled();
   });
 
