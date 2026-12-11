@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as authApi from "@/api/authApi";
 import type { AccessContext } from "@/api/authApi";
 import { ApiProblemError } from "@/api/client/problem";
+import * as repositoryGrantApi from "@/api/repositoryGrantApi";
 import * as tenantAdminApi from "@/api/tenantAdminApi";
 import * as provisioningApi from "@/api/tenantProvisioningApi";
 import type { TenantProvisioningRequest } from "@/api/tenantProvisioningApi";
@@ -123,6 +124,18 @@ describe("OnboardingPage", () => {
 
   it("uses the existing session to enter Tenant Owner administration after provisioning", async () => {
     vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
+    vi.spyOn(workspaceAdminApi, "listWorkspaces").mockResolvedValue({
+      items: [],
+      page: 0,
+      size: 100,
+      totalElements: 0,
+    });
+    vi.spyOn(repositoryGrantApi, "listOwnerRepositoryGrants").mockResolvedValue({
+      items: [],
+      page: 0,
+      size: 100,
+      totalCount: 0,
+    });
     const { user, fetchCtxSpy } = await signInAsUnassigned();
     await screen.findByText("Pending Invitations");
     fetchCtxSpy.mockResolvedValue({
