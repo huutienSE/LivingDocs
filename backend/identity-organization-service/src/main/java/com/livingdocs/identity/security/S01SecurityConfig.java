@@ -85,6 +85,7 @@ public class S01SecurityConfig {
                                 "/swagger-ui.html", "/swagger-ui/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/me",
                                 "/api/v1/users/me/access-context",
+                                "/api/v1/users/me/notification-preferences",
                                 "/api/v1/tenant-provisioning-requests/me",
                                 "/api/v1/platform/tenant-provisioning-requests", "/api/v1/platform/overview",
                                 "/api/v1/platform/tenants", "/api/v1/platform/tenants/*",
@@ -109,6 +110,7 @@ public class S01SecurityConfig {
                                 "/api/v1/tenants/*/workspaces",
                                 "/api/v1/tenants/*/workspaces/*/memberships").authenticated()
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/users/me").authenticated()
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/users/me/notification-preferences").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/tenants/*/memberships/*",
                                 "/api/v1/tenants/*/workspaces/*/memberships/*").authenticated()
                         .requestMatchers(HttpMethod.PUT,
