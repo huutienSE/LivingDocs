@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.kafka.clients.admin.AdminClient;
+import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -193,6 +195,13 @@ class OutboxKafkaRelayIntegrationTests {
         var report = relay.drainOnce();
         assertTrue(report.publishedCount() >= 1);
 
+        try (var admin = AdminClient.create(Map.of(
+                AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
+            var topicDesc = admin.describeTopics(List.of("livingdocs.repository.events.v1"))
+                    .topicNameValues().get("livingdocs.repository.events.v1").get();
+            assertEquals(3, topicDesc.partitions().size(), "Q2 requires 3 partitions on livingdocs.repository.events.v1");
+        }
+
         Object[] outboxRow = new TransactionTemplate(txManager).execute(tx -> {
             em.createNativeQuery("SELECT set_config('app.tenant_id', :tenant, true)")
                     .setParameter("tenant", tenant.toString()).getSingleResult();
@@ -259,12 +268,16 @@ class OutboxKafkaRelayIntegrationTests {
         var outageRelay = new com.livingdocs.service.impl.OutboxRelayServiceImpl(
                 outboxRepository, outagePublisher, outageProps);
 
-        String originalEventId = new TransactionTemplate(txManager).execute(tx -> {
+        Object[] originalRow = new TransactionTemplate(txManager).execute(tx -> {
             em.createNativeQuery("SELECT set_config('app.tenant_id', :tenant, true)")
                     .setParameter("tenant", tenant.toString()).getSingleResult();
-            return em.createNativeQuery("SELECT event_id FROM repository.repository_event_outbox WHERE tenant_id = :t")
-                    .setParameter("t", tenant).getSingleResult().toString();
+            return (Object[]) em.createNativeQuery(
+                    "SELECT event_id, partition_key, payload::text FROM repository.repository_event_outbox WHERE tenant_id = :t")
+                    .setParameter("t", tenant).getSingleResult();
         });
+        String originalEventId = originalRow[0].toString();
+        String originalPartitionKey = (String) originalRow[1];
+        String originalPayloadJson = (String) originalRow[2];
 
         try {
             var outageReport = outageRelay.drainOnce();
@@ -291,6 +304,13 @@ class OutboxKafkaRelayIntegrationTests {
         var report = relay.drainOnce();
         assertTrue(report.publishedCount() >= 1);
 
+        try (var admin = AdminClient.create(Map.of(
+                AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
+            var topicDesc = admin.describeTopics(List.of("livingdocs.repository.events.v1"))
+                    .topicNameValues().get("livingdocs.repository.events.v1").get();
+            assertEquals(3, topicDesc.partitions().size(), "Q2 requires 3 partitions on livingdocs.repository.events.v1");
+        }
+
         Object[] publishedRow = new TransactionTemplate(txManager).execute(tx -> {
             em.createNativeQuery("SELECT set_config('app.tenant_id', :tenant, true)")
                     .setParameter("tenant", tenant.toString()).getSingleResult();
@@ -302,15 +322,72 @@ class OutboxKafkaRelayIntegrationTests {
         assertEquals("PUBLISHED", publishedRow[1]);
         assertEquals(2, ((Number) publishedRow[2]).intValue());
 
-        // Exhaustion transitions to DEAD
-        UUID deadTenant = seedAndAdmitPush();
-        for (int attempt = 1; attempt <= 3; attempt++) {
-            var claimed = outboxRepository.claim("dead-worker", 10, 30);
-            var rec = claimed.stream().filter(r -> r.tenantId().equals(deadTenant)).findFirst().orElseThrow();
-            String res = outboxRepository.fail(rec.outboxId(), rec.leaseToken(), true, Instant.now().minusSeconds(1),
-                    "BROKER_TIMEOUT", "Still unreachable");
-            assertEquals(attempt < 3 ? "PENDING" : "DEAD", res);
+        // Consume recovered message from Kafka and verify exact immutable payload & eventId
+        try (var consumer = new KafkaConsumer<String, String>(Map.of(
+                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers(),
+                ConsumerConfig.GROUP_ID_CONFIG, "test-s02-recovery-" + UUID.randomUUID(),
+                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest",
+                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName(),
+                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName()))) {
+            consumer.subscribe(List.of("livingdocs.repository.events.v1"));
+            ConsumerRecord<String, String> recovered = null;
+            Instant stop = Instant.now().plusSeconds(10);
+            while (recovered == null && Instant.now().isBefore(stop)) {
+                for (var rec : consumer.poll(Duration.ofMillis(300))) {
+                    if (originalPartitionKey.equals(rec.key())
+                            && originalEventId.equals(json.readTree(rec.value()).get("eventId").asString())) {
+                        recovered = rec;
+                        break;
+                    }
+                }
+            }
+            assertNotNull(recovered, "Expected recovered C1 event on Kafka topic");
+            assertEquals(json.readTree(originalPayloadJson), json.readTree(recovered.value()));
         }
+
+        // Exhaustion through OutboxRelayServiceImpl.drainOnce() transitions to DEAD with dead_lettered_at
+        UUID deadTenant = seedAndAdmitPush();
+        var deadOutageFactory = new org.springframework.kafka.core.DefaultKafkaProducerFactory<String, String>(Map.of(
+                org.apache.kafka.clients.producer.ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "127.0.0.1:19999",
+                org.apache.kafka.clients.producer.ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG,
+                        org.apache.kafka.common.serialization.StringSerializer.class,
+                org.apache.kafka.clients.producer.ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG,
+                        org.apache.kafka.common.serialization.StringSerializer.class,
+                org.apache.kafka.clients.producer.ProducerConfig.MAX_BLOCK_MS_CONFIG, 500,
+                org.apache.kafka.clients.producer.ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 500,
+                org.apache.kafka.clients.producer.ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 700));
+        var deadRelayProps = new com.livingdocs.config.OutboxRelayProperties(
+                true, "livingdocs.repository.events.v1", 3, (short) 1, false,
+                25, Duration.ofSeconds(60), Duration.ofSeconds(30), Duration.ofSeconds(1),
+                Duration.ofMillis(10), Duration.ofMillis(10), 3, "dead-relay-worker");
+        var deadRelay = new com.livingdocs.service.impl.OutboxRelayServiceImpl(
+                outboxRepository,
+                new KafkaOutboxPublisher(new org.springframework.kafka.core.KafkaTemplate<>(deadOutageFactory), deadRelayProps),
+                deadRelayProps);
+        try {
+            for (int attempt = 1; attempt <= 3; attempt++) {
+                var r = deadRelay.drainOnce();
+                if (attempt < 3) {
+                    assertTrue(r.retriedCount() >= 1);
+                    Thread.sleep(25);
+                } else {
+                    assertTrue(r.deadLetteredCount() >= 1);
+                }
+            }
+        } finally {
+            deadOutageFactory.destroy();
+        }
+        Object[] deadRow = new TransactionTemplate(txManager).execute(tx -> {
+            em.createNativeQuery("SELECT set_config('app.tenant_id', :tenant, true)")
+                    .setParameter("tenant", deadTenant.toString()).getSingleResult();
+            return (Object[]) em.createNativeQuery("""
+                    SELECT status, attempt_count, dead_lettered_at
+                    FROM repository.repository_event_outbox WHERE tenant_id = :t
+                    """).setParameter("t", deadTenant).getSingleResult();
+        });
+        assertEquals("DEAD", deadRow[0]);
+        assertEquals(3, ((Number) deadRow[1]).intValue());
+        assertNotNull(deadRow[2]);
         assertTrue(outboxRepository.claim("dead-worker", 10, 30).stream()
                 .noneMatch(r -> r.tenantId().equals(deadTenant)));
     }

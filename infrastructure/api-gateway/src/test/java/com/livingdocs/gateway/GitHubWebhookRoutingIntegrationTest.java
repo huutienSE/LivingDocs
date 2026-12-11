@@ -92,6 +92,14 @@ class GitHubWebhookRoutingIntegrationTest {
                     .expectBody(String.class)
                     .isEqualTo("POST|/integrations/github/webhooks|sha256=abc|push|11111111-1111-4111-8111-111111111111|null|" + rawBody);
         }
+
+        @Test
+        void rejectsGetOnWebhookPathWhenEnabled() {
+            client.get()
+                    .uri("/integrations/github/webhooks")
+                    .exchange()
+                    .expectStatus().isUnauthorized();
+        }
     }
 
     @Nested

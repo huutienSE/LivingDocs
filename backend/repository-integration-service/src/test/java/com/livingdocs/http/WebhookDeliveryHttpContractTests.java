@@ -3,9 +3,11 @@ package com.livingdocs.http;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -14,9 +16,7 @@ import com.livingdocs.client.GitHubInstallationTokenProvider;
 import com.livingdocs.client.GitHubInstallationTokenProvider.RepositoryAccess;
 import com.livingdocs.client.GitHubSourceClient;
 import com.livingdocs.client.GitHubSourceClient.CommitObservation;
-import com.livingdocs.entity.GithubConnectionEntity;
-import com.livingdocs.entity.RepositoryConnectionEntity;
-import com.livingdocs.entity.TrackedBranchEntity;
+import com.livingdocs.repository.WebhookAdmissionStore;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.io.IOException;
@@ -41,7 +41,9 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -107,6 +109,7 @@ class WebhookDeliveryHttpContractTests {
     @Autowired private PlatformTransactionManager txManager;
     @MockitoBean private GitHubInstallationTokenProvider tokens;
     @MockitoBean private GitHubSourceClient github;
+    @MockitoSpyBean private WebhookAdmissionStore admissionStore;
 
     private record BindingFixture(UUID tenant, UUID workspace, UUID repoId, String installId, String externalRepoId) {}
 
@@ -221,59 +224,176 @@ class WebhookDeliveryHttpContractTests {
                     .setParameter("t", f.tenant()).getSingleResult();
             assertEquals(1L, count.longValue());
         });
+
+        // Signed fork PR -> 202 ACCEPTED + PR_VERIFICATION outbox event with fork headRepository
+        long forkRepoId = 99999L;
+        var prCommit = Mockito.mock(CommitObservation.class);
+        when(prCommit.getQueriedRepositoryId()).thenReturn(Long.parseLong(externalRepoId));
+        when(prCommit.getSourceRepositoryId()).thenReturn(forkRepoId);
+        when(prCommit.getSha()).thenReturn(SHA_B);
+        when(prCommit.getBaseRef()).thenReturn("refs/heads/main");
+        when(prCommit.getBaseSha()).thenReturn(SHA_A);
+        when(prCommit.getHeadRepositoryFullName()).thenReturn("fork-user/livingdocs-core");
+        when(github.readOpenPullRequest(access, 42)).thenReturn(Optional.of(prCommit));
+        byte[] prBody = ("""
+                {"installation":{"id":%s},"repository":{"id":%s},"action":"opened","number":42,
+                 "pull_request":{"number":42,"state":"open",
+                   "base":{"repo":{"id":%s},"ref":"main","sha":"%s"},
+                   "head":{"repo":{"id":%d},"sha":"%s"}}}
+                """).formatted(installId, externalRepoId, externalRepoId, SHA_A, forkRepoId, SHA_B)
+                .getBytes(StandardCharsets.UTF_8);
+
+        mvc.perform(post("/integrations/github/webhooks")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Hub-Signature-256", sign(prBody))
+                        .header("X-GitHub-Event", "pull_request")
+                        .header("X-GitHub-Delivery", UUID.randomUUID().toString())
+                        .content(prBody))
+                .andExpect(status().isAccepted())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.outcome").value("ACCEPTED"))
+                .andExpect(jsonPath("$.acceptedCount").value(1));
+
+        new TransactionTemplate(txManager).executeWithoutResult(tx -> {
+            em.createNativeQuery("SELECT set_config('app.tenant_id', :tenant, true)")
+                    .setParameter("tenant", f.tenant().toString()).getSingleResult();
+            String prPayload = (String) em.createNativeQuery("""
+                    SELECT payload::text FROM repository.repository_event_outbox
+                    WHERE tenant_id = :t ORDER BY created_at DESC LIMIT 1
+                    """).setParameter("t", f.tenant()).getSingleResult();
+            assertTrue(prPayload.contains("\"PR_VERIFICATION\""));
+            assertTrue(prPayload.contains("\"fork-user\""));
+        });
+    }
+
+    private static ResultActions expectProblem(ResultActions actions, int status, String code) throws Exception {
+        return actions.andExpect(status().is(status))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.type").isString())
+                .andExpect(jsonPath("$.title").isString())
+                .andExpect(jsonPath("$.status").value(status))
+                .andExpect(jsonPath("$.detail").isString())
+                .andExpect(jsonPath("$.code").value(code))
+                .andExpect(jsonPath("$.correlationId").isString());
     }
 
     @Test
     void rejectsForgedSignatureMalformedPayloadOversizedBodyAndWrongMethod() throws Exception {
-        byte[] body = "{\"installation\":{\"id\":42},\"repository\":{\"id\":51}}".getBytes(StandardCharsets.UTF_8);
+        String installId = Integer.toString(EXT_SEQ.incrementAndGet());
+        String externalRepoId = Integer.toString(EXT_SEQ.incrementAndGet());
+        BindingFixture isolated = seedBinding(installId, externalRepoId);
+
+        byte[] body = ("""
+                {"installation":{"id":%s},"repository":{"id":%s},
+                 "ref":"refs/heads/main","before":"%s","after":"%s","created":false,"deleted":false,"forced":false}
+                """).formatted(installId, externalRepoId, SHA_A, SHA_B).getBytes(StandardCharsets.UTF_8);
+
+        // Missing signature -> 401 RFC 9457 without Bearer challenge
+        expectProblem(mvc.perform(post("/integrations/github/webhooks")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-GitHub-Event", "push")
+                        .header("X-GitHub-Delivery", UUID.randomUUID().toString())
+                        .content(body)), 401, "WEBHOOK_SIGNATURE_INVALID")
+                .andExpect(header().doesNotExist("WWW-Authenticate"));
 
         // Forged HMAC -> 401 RFC 9457 without Bearer challenge
-        mvc.perform(post("/integrations/github/webhooks")
+        expectProblem(mvc.perform(post("/integrations/github/webhooks")
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Hub-Signature-256", "sha256=" + "0".repeat(64))
                         .header("X-GitHub-Event", "push")
                         .header("X-GitHub-Delivery", UUID.randomUUID().toString())
-                        .content(body))
-                .andExpect(status().isUnauthorized())
-                .andExpect(header().doesNotExist("WWW-Authenticate"))
-                .andExpect(jsonPath("$.code").value("WEBHOOK_SIGNATURE_INVALID"));
+                        .content(body)), 401, "WEBHOOK_SIGNATURE_INVALID")
+                .andExpect(header().doesNotExist("WWW-Authenticate"));
 
         // 1-byte mutation -> 401
-        byte[] mutated = "{\"installation\":{\"id\":42},\"repository\":{\"id\":51}} ".getBytes(StandardCharsets.UTF_8);
-        mvc.perform(post("/integrations/github/webhooks")
+        byte[] mutated = (new String(body, StandardCharsets.UTF_8) + " ").getBytes(StandardCharsets.UTF_8);
+        expectProblem(mvc.perform(post("/integrations/github/webhooks")
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Hub-Signature-256", sign(body))
                         .header("X-GitHub-Event", "push")
                         .header("X-GitHub-Delivery", UUID.randomUUID().toString())
-                        .content(mutated))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("WEBHOOK_SIGNATURE_INVALID"));
+                        .content(mutated)), 401, "WEBHOOK_SIGNATURE_INVALID");
 
         // Oversized body (>4096) -> 413
         byte[] oversized = ("{\"pad\":\"" + "x".repeat(4200) + "\"}").getBytes(StandardCharsets.UTF_8);
-        mvc.perform(post("/integrations/github/webhooks")
+        expectProblem(mvc.perform(post("/integrations/github/webhooks")
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Hub-Signature-256", sign(oversized))
                         .header("X-GitHub-Event", "push")
                         .header("X-GitHub-Delivery", UUID.randomUUID().toString())
-                        .content(oversized))
-                .andExpect(status().isPayloadTooLarge())
-                .andExpect(jsonPath("$.code").value("PAYLOAD_TOO_LARGE"));
+                        .content(oversized)), 413, "PAYLOAD_TOO_LARGE");
+
+        // Oversized headers (>16 KiB) -> 413
+        expectProblem(mvc.perform(post("/integrations/github/webhooks")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Hub-Signature-256", sign(body))
+                        .header("X-GitHub-Event", "push")
+                        .header("X-GitHub-Delivery", UUID.randomUUID().toString())
+                        .header("X-Extra-Oversized", "x".repeat(17000))
+                        .content(body)), 413, "PAYLOAD_TOO_LARGE");
+
+        // Unsupported / wildcard Content-Type -> 415
+        expectProblem(mvc.perform(post("/integrations/github/webhooks")
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .header("X-Hub-Signature-256", sign(body))
+                        .header("X-GitHub-Event", "push")
+                        .header("X-GitHub-Delivery", UUID.randomUUID().toString())
+                        .content(body)), 415, "UNSUPPORTED_MEDIA_TYPE");
+        expectProblem(mvc.perform(post("/integrations/github/webhooks")
+                        .contentType(MediaType.ALL)
+                        .header("X-Hub-Signature-256", sign(body))
+                        .header("X-GitHub-Event", "push")
+                        .header("X-GitHub-Delivery", UUID.randomUUID().toString())
+                        .content(body)), 415, "UNSUPPORTED_MEDIA_TYPE");
 
         // Invalid delivery header -> 400
-        mvc.perform(post("/integrations/github/webhooks")
+        expectProblem(mvc.perform(post("/integrations/github/webhooks")
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Hub-Signature-256", sign(body))
                         .header("X-GitHub-Event", "push")
                         .header("X-GitHub-Delivery", "not-a-uuid")
-                        .content(body))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                        .content(body)), 400, "INVALID_REQUEST");
+
+        // Missing secret file -> 503 WEBHOOK_SECRET_UNAVAILABLE
+        Path backup = SECRET_FILE.resolveSibling(SECRET_FILE.getFileName() + ".bak");
+        Files.move(SECRET_FILE, backup);
+        try {
+            expectProblem(mvc.perform(post("/integrations/github/webhooks")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .header("X-Hub-Signature-256", sign(body))
+                            .header("X-GitHub-Event", "push")
+                            .header("X-GitHub-Delivery", UUID.randomUUID().toString())
+                            .content(body)), 503, "WEBHOOK_SECRET_UNAVAILABLE");
+        } finally {
+            Files.move(backup, SECRET_FILE);
+        }
 
         // Wrong HTTP method -> 405 Allow: POST
-        mvc.perform(get("/integrations/github/webhooks"))
-                .andExpect(status().isMethodNotAllowed())
+        expectProblem(mvc.perform(get("/integrations/github/webhooks")), 405, "METHOD_NOT_ALLOWED")
                 .andExpect(header().string("Allow", "POST"));
+
+        // Non-existent subpath must NOT return 405 with Allow: GET, POST
+        mvc.perform(post("/integrations/github/webhooks/extra")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().doesNotExist("Allow"));
+
+        // Zero DB side effects for rejected requests
+        new TransactionTemplate(txManager).executeWithoutResult(tx -> {
+            em.createNativeQuery("SELECT set_config('app.tenant_id', :tenant, true)")
+                    .setParameter("tenant", isolated.tenant().toString()).getSingleResult();
+            assertEquals(0L, ((Number) em.createNativeQuery(
+                    "SELECT count(*) FROM repository.webhook_deliveries WHERE tenant_id = :t")
+                    .setParameter("t", isolated.tenant()).getSingleResult()).longValue());
+            assertEquals(0L, ((Number) em.createNativeQuery(
+                    "SELECT count(*) FROM repository.webhook_occurrences WHERE tenant_id = :t")
+                    .setParameter("t", isolated.tenant()).getSingleResult()).longValue());
+            assertEquals(0L, ((Number) em.createNativeQuery(
+                    "SELECT count(*) FROM repository.repository_event_outbox WHERE tenant_id = :t")
+                    .setParameter("t", isolated.tenant()).getSingleResult()).longValue());
+        });
     }
 
     @Test
@@ -282,18 +402,20 @@ class WebhookDeliveryHttpContractTests {
         String externalRepoId = Integer.toString(EXT_SEQ.incrementAndGet());
         BindingFixture f1 = seedBinding(installId, externalRepoId);
         BindingFixture f2 = seedBinding(installId, externalRepoId);
+        BindingFixture firstTenant = f1.tenant().compareTo(f2.tenant()) <= 0 ? f1 : f2;
+        BindingFixture secondTenant = f1.tenant().compareTo(f2.tenant()) <= 0 ? f2 : f1;
 
         var access = Mockito.mock(RepositoryAccess.class);
         when(access.getFullName()).thenReturn("livingdocs-org/livingdocs-core");
         when(access.getRepositoryId()).thenReturn(Long.parseLong(externalRepoId));
-        when(tokens.openRepository(any(), eq(installId), eq(externalRepoId), any(), any()))
-                .thenReturn(access)
-                .thenThrow(new IllegalStateException("Transient GitHub failure"))
-                .thenReturn(access)
-                .thenReturn(access);
+        when(tokens.openRepository(any(), eq(installId), eq(externalRepoId), any(), any())).thenReturn(access);
         when(github.readBranch(access, "refs/heads/main"))
                 .thenReturn(Optional.of(new CommitObservation(Long.parseLong(externalRepoId),
                         Long.parseLong(externalRepoId), SHA_B, null, null)));
+
+        // Post-commit partial failure: first tenant commits, second tenant fails inside admitTenant
+        doThrow(new IllegalStateException("Transient second-tenant DB failure"))
+                .when(admissionStore).admitTenant(eq(secondTenant.tenant()), any(), any(), any(), any());
 
         String deliveryId = UUID.randomUUID().toString();
         byte[] pushBody = ("""
@@ -301,16 +423,19 @@ class WebhookDeliveryHttpContractTests {
                  "ref":"refs/heads/main","before":"%s","after":"%s","created":false,"deleted":false,"forced":false}
                 """).formatted(installId, externalRepoId, SHA_A, SHA_B).getBytes(StandardCharsets.UTF_8);
 
-        mvc.perform(post("/integrations/github/webhooks")
+        expectProblem(mvc.perform(post("/integrations/github/webhooks")
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Hub-Signature-256", sign(pushBody))
                         .header("X-GitHub-Event", "push")
                         .header("X-GitHub-Delivery", deliveryId)
-                        .content(pushBody))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.code").value("WEBHOOK_ADMISSION_UNAVAILABLE"));
+                        .content(pushBody)), 503, "WEBHOOK_ADMISSION_UNAVAILABLE");
 
-        // Retry with same deliveryId succeeds when transient error resolves
+        // First tenant committed; second tenant has 0 rows
+        assertEquals(1L, countOutboxRows(firstTenant.tenant()));
+        assertEquals(0L, countOutboxRows(secondTenant.tenant()));
+
+        // Restore real admissionStore for second tenant and retry with identical deliveryId
+        Mockito.reset(admissionStore);
         mvc.perform(post("/integrations/github/webhooks")
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Hub-Signature-256", sign(pushBody))
@@ -319,6 +444,19 @@ class WebhookDeliveryHttpContractTests {
                         .content(pushBody))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.outcome").value("ACCEPTED"))
-                .andExpect(jsonPath("$.acceptedCount").value(2));
+                .andExpect(jsonPath("$.acceptedCount").value(1));
+
+        assertEquals(1L, countOutboxRows(firstTenant.tenant()));
+        assertEquals(1L, countOutboxRows(secondTenant.tenant()));
+    }
+
+    private long countOutboxRows(UUID tenant) {
+        return new TransactionTemplate(txManager).execute(tx -> {
+            em.createNativeQuery("SELECT set_config('app.tenant_id', :tenant, true)")
+                    .setParameter("tenant", tenant.toString()).getSingleResult();
+            return ((Number) em.createNativeQuery(
+                    "SELECT count(*) FROM repository.repository_event_outbox WHERE tenant_id = :t")
+                    .setParameter("t", tenant).getSingleResult()).longValue();
+        });
     }
 }

@@ -292,7 +292,7 @@ class WebhookAdmissionPersistenceTests {
         new TransactionTemplate(txManager).executeWithoutResult(tx -> {
             bindTenant(f.tenant());
             Number occurrences = (Number) em.createNativeQuery(
-                    "SELECT count(*) FROM repository.webhook_occurrences WHERE tenant_id = :t AND disposition = 'LIFECYCLE_INVALIDATED'")
+                    "SELECT count(*) FROM repository.webhook_occurrences WHERE tenant_id = :t AND disposition = 'LIFECYCLE_INVALIDATED' AND target_kind = 'TRACKED_BRANCH'")
                     .setParameter("t", f.tenant()).getSingleResult();
             Number outboxRows = (Number) em.createNativeQuery(
                     "SELECT count(*) FROM repository.repository_event_outbox WHERE tenant_id = :t")
@@ -318,13 +318,18 @@ class WebhookAdmissionPersistenceTests {
                         UUID.randomUUID().toString(), "push"),
                 UUID.randomUUID());
 
-        // Cross-tenant RLS isolation for ld_s02_app
+        // Cross-tenant RLS isolation for ld_s02_app across deliveries, occurrences, and outbox
         new TransactionTemplate(txManager).executeWithoutResult(tx -> {
             bindTenant(f1.tenant());
-            Number visibleF2 = (Number) em.createNativeQuery(
+            assertEquals(0L, ((Number) em.createNativeQuery(
+                    "SELECT count(*) FROM repository.webhook_deliveries WHERE tenant_id = :t")
+                    .setParameter("t", f2.tenant()).getSingleResult()).longValue());
+            assertEquals(0L, ((Number) em.createNativeQuery(
+                    "SELECT count(*) FROM repository.webhook_occurrences WHERE tenant_id = :t")
+                    .setParameter("t", f2.tenant()).getSingleResult()).longValue());
+            assertEquals(0L, ((Number) em.createNativeQuery(
                     "SELECT count(*) FROM repository.repository_event_outbox WHERE tenant_id = :t")
-                    .setParameter("t", f2.tenant()).getSingleResult();
-            assertEquals(0L, visibleF2.longValue());
+                    .setParameter("t", f2.tenant()).getSingleResult()).longValue());
         });
 
         // No direct UPDATE privilege for ld_s02_app (isolated rollback transaction)
@@ -334,6 +339,22 @@ class WebhookAdmissionPersistenceTests {
                     "UPDATE repository.repository_event_outbox SET status = 'PUBLISHED' WHERE tenant_id = :t")
                     .setParameter("t", f1.tenant()).executeUpdate();
         }));
+
+        // Immutability trigger rejects payload/event_id mutation even by table owner ld_s02_migrator
+        String jdbcUrl = DATABASE != null ? DATABASE.getJdbcUrl() : System.getenv("DB_URL");
+        String migratorUser = DATABASE != null ? "ld_s02_migrator" : System.getenv("FLYWAY_USERNAME");
+        String migratorPass = DATABASE != null ? "test-only" : System.getenv("FLYWAY_PASSWORD");
+        try (var migratorConn = DriverManager.getConnection(jdbcUrl, migratorUser, migratorPass)) {
+            SQLException immutableEx = assertThrows(SQLException.class, () -> {
+                try (var stmt = migratorConn.prepareStatement(
+                        "UPDATE repository.repository_event_outbox SET payload = '{}'::jsonb WHERE tenant_id = ?")) {
+                    stmt.setObject(1, f1.tenant());
+                    stmt.executeUpdate();
+                }
+            });
+            assertTrue(immutableEx.getMessage().contains("immutable fields cannot be modified"),
+                    "Unexpected trigger message: " + immutableEx.getMessage());
+        }
 
         // Concurrent SKIP LOCKED claim returns disjoint batches across workers
         var pool = Executors.newFixedThreadPool(2);
@@ -360,5 +381,43 @@ class WebhookAdmissionPersistenceTests {
         } finally {
             pool.shutdownNow();
         }
+
+        // Expired IN_PROGRESS lease recovery & max_attempts exhaustion guard
+        Fixture f3 = createFixture();
+        admission.admit(
+                new PreparedWebhook(List.of(pushProposal(f3, SHA_A, SHA_B, 0L, f3.policyRev())),
+                        new com.livingdocs.model.SourceRequestDeadline(java.time.Duration.ofSeconds(8), System::nanoTime),
+                        UUID.randomUUID().toString(), "push"),
+                UUID.randomUUID());
+        var leaseClaimed = outboxRepository.claim("crash-worker-1", 10, 1).stream()
+                .filter(r -> r.tenantId().equals(f3.tenant())).findFirst().orElseThrow();
+        Thread.sleep(1100);
+        var reclaimed = outboxRepository.claim("recovery-worker-2", 10, 30).stream()
+                .filter(r -> r.tenantId().equals(f3.tenant())).findFirst().orElseThrow();
+        assertNotEquals(leaseClaimed.leaseToken(), reclaimed.leaseToken());
+        assertEquals(2, reclaimed.attemptCount());
+
+        // Simulate expired lease when attempt_count already reached max_attempts -> dead-lettered, never reclaimed
+        try (var migratorConn = DriverManager.getConnection(jdbcUrl, migratorUser, migratorPass);
+             var stmt = migratorConn.prepareStatement("""
+                     UPDATE repository.repository_event_outbox
+                     SET attempt_count = max_attempts, lease_expires_at = now() - interval '5 seconds'
+                     WHERE outbox_id = ?
+                     """)) {
+            stmt.setObject(1, reclaimed.outboxId());
+            stmt.executeUpdate();
+        }
+        assertTrue(outboxRepository.claim("recovery-worker-3", 10, 30).stream()
+                .noneMatch(r -> r.tenantId().equals(f3.tenant())));
+        new TransactionTemplate(txManager).executeWithoutResult(tx -> {
+            bindTenant(f3.tenant());
+            Object[] row = (Object[]) em.createNativeQuery("""
+                    SELECT status, last_error_code, dead_lettered_at
+                    FROM repository.repository_event_outbox WHERE outbox_id = :id
+                    """).setParameter("id", reclaimed.outboxId()).getSingleResult();
+            assertEquals("DEAD", row[0]);
+            assertEquals("LEASE_EXHAUSTED", row[1]);
+            assertNotNull(row[2]);
+        });
     }
 }
