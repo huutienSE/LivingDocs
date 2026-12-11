@@ -245,15 +245,51 @@ class OutboxKafkaRelayIntegrationTests {
     void retainsRetriableOutboxRowOnBrokerOutageAndRepublishesSameEventIdOnRecovery() throws Exception {
         UUID tenant = seedAndAdmitPush();
 
-        // Simulate broker outage by claiming and failing via retryable OutboxPublishException semantics
-        var claimed1 = outboxRepository.claim("outage-worker", 10, 30);
-        var target = claimed1.stream().filter(r -> r.tenantId().equals(tenant)).findFirst().orElseThrow();
-        String originalEventId = target.eventId().toString();
+        // Simulate real Kafka broker outage through OutboxRelayServiceImpl + KafkaOutboxPublisher pointed at closed port
+        var outageProps = new com.livingdocs.config.OutboxRelayProperties(
+                true, "livingdocs.repository.events.v1", 3, (short) 1, false,
+                25, Duration.ofSeconds(60), Duration.ofSeconds(30), Duration.ofSeconds(1),
+                Duration.ofMillis(30), Duration.ofMillis(200), 3, "outage-worker");
+        var outageFactory = new org.springframework.kafka.core.DefaultKafkaProducerFactory<String, String>(Map.of(
+                org.apache.kafka.clients.producer.ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "127.0.0.1:19999",
+                org.apache.kafka.clients.producer.ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG,
+                        org.apache.kafka.common.serialization.StringSerializer.class,
+                org.apache.kafka.clients.producer.ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG,
+                        org.apache.kafka.common.serialization.StringSerializer.class,
+                org.apache.kafka.clients.producer.ProducerConfig.MAX_BLOCK_MS_CONFIG, 1000,
+                org.apache.kafka.clients.producer.ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 1000,
+                org.apache.kafka.clients.producer.ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 1200));
+        var outagePublisher = new KafkaOutboxPublisher(
+                new org.springframework.kafka.core.KafkaTemplate<>(outageFactory), outageProps);
+        var outageRelay = new com.livingdocs.service.impl.OutboxRelayServiceImpl(
+                outboxRepository, outagePublisher, outageProps);
 
-        String statusAfterFail = outboxRepository.fail(
-                target.outboxId(), target.leaseToken(), true, Instant.now().plusMillis(30),
-                "BROKER_UNAVAILABLE", "Simulated broker outage");
-        assertEquals("PENDING", statusAfterFail);
+        String originalEventId = new TransactionTemplate(txManager).execute(tx -> {
+            em.createNativeQuery("SELECT set_config('app.tenant_id', :tenant, true)")
+                    .setParameter("tenant", tenant.toString()).getSingleResult();
+            return em.createNativeQuery("SELECT event_id FROM repository.repository_event_outbox WHERE tenant_id = :t")
+                    .setParameter("t", tenant).getSingleResult().toString();
+        });
+
+        try {
+            var outageReport = outageRelay.drainOnce();
+            assertTrue(outageReport.retriedCount() >= 1);
+        } finally {
+            outageFactory.destroy();
+        }
+
+        Object[] pendingRow = new TransactionTemplate(txManager).execute(tx -> {
+            em.createNativeQuery("SELECT set_config('app.tenant_id', :tenant, true)")
+                    .setParameter("tenant", tenant.toString()).getSingleResult();
+            return (Object[]) em.createNativeQuery("""
+                    SELECT event_id, status, attempt_count, last_error_code
+                    FROM repository.repository_event_outbox WHERE tenant_id = :t
+                    """).setParameter("t", tenant).getSingleResult();
+        });
+        assertEquals(originalEventId, pendingRow[0].toString());
+        assertEquals("PENDING", pendingRow[1]);
+        assertEquals(1, ((Number) pendingRow[2]).intValue());
+        assertNotNull(pendingRow[3]);
 
         // Wait briefly for next_attempt_at to become due, then drainOnce() against real Kafka
         Thread.sleep(60);

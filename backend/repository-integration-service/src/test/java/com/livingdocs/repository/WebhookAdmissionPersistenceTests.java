@@ -85,6 +85,7 @@ class WebhookAdmissionPersistenceTests {
     @Autowired private WebhookAdmissionService admission;
     @Autowired private OutboxRepository outboxRepository;
     @Autowired private PlatformTransactionManager txManager;
+    @Autowired private org.flywaydb.core.Flyway flyway;
 
     private record Fixture(UUID tenant, UUID workspace, UUID githubId, UUID repoId, String externalRepoId, String configRev,
                            long bindingRev, long policyRev) {}
@@ -178,12 +179,13 @@ class WebhookAdmissionPersistenceTests {
 
     @Test
     void verifiesFlywayAndRlsCountsMatchCiExpectations() {
-        Number migrations = (Number) em.createNativeQuery(
-                "SELECT count(*) FROM repository.flyway_schema_history WHERE success").getSingleResult();
+        long migrations = java.util.Arrays.stream(flyway.info().applied())
+                .filter(m -> m.getState().isApplied())
+                .count();
         Number rlsTables = (Number) em.createNativeQuery(
                 "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
                         + "WHERE n.nspname = 'repository' AND c.relkind = 'r' AND c.relrowsecurity").getSingleResult();
-        assertEquals(11L, migrations.longValue());
+        assertEquals(11L, migrations);
         assertEquals(15L, rlsTables.longValue());
     }
 

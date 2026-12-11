@@ -48,7 +48,8 @@ class GitHubWebhookRoutingIntegrationTest {
                                                 + "|" + request.requestHeaders().get("X-GitHub-Event")
                                                 + "|" + request.requestHeaders().get("X-GitHub-Delivery")
                                                 + "|" + request.requestHeaders().get("X-Tenant-Id")
-                                                + "|" + body))))
+                                                + "|" + body))
+                                .then()))
                 .bindNow();
 
         @DynamicPropertySource
