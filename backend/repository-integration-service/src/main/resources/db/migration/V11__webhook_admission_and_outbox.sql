@@ -187,11 +187,12 @@ WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::UUID
 
 GRANT SELECT, INSERT ON repository.repository_event_outbox TO ld_s02_app;
 
--- Narrow policies for migrator role used by SECURITY DEFINER relay functions under FORCE RLS
+-- Narrow policies for migrator role used by SECURITY DEFINER relay functions under FORCE RLS.
+-- PostgreSQL also applies SELECT policies to the post-UPDATE row, so SELECT must admit terminal states.
 CREATE POLICY repo_event_outbox_relay_select
 ON repository.repository_event_outbox
 FOR SELECT TO ld_s02_migrator
-USING (status IN ('PENDING', 'IN_PROGRESS'));
+USING (status IN ('PENDING', 'IN_PROGRESS', 'PUBLISHED', 'DEAD'));
 
 CREATE POLICY repo_event_outbox_relay_update
 ON repository.repository_event_outbox
