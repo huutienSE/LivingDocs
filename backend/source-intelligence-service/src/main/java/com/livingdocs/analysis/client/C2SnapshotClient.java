@@ -22,11 +22,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Fresh workload token for every authority request; no user JWT or cached authorization fallback. */
 @Component @ConditionalOnProperty(name="livingdocs.c2.enabled",havingValue="true")
 @EnableConfigurationProperties(C2Properties.class)
 public class C2SnapshotClient {
+    private static final JsonMapper PROBLEM_JSON = new JsonMapper();
     private final C2Properties properties;
     private final RestClient http;
     private final C2RequestMapper mapper;
@@ -50,10 +53,33 @@ public class C2SnapshotClient {
 
     public int maxPages() { return properties.getMaxPages(); }
 
+    public C2Properties properties() { return properties; }
+
+    public String readWorkloadSecret() {
+        try {
+            if (Files.size(properties.getSecretPath()) > 4096) {
+                throw new DependencyFailure(Outcome.UNAVAILABLE);
+            }
+            String secret = Files.readString(properties.getSecretPath(), StandardCharsets.UTF_8).strip();
+            if (secret.isEmpty()) {
+                throw new DependencyFailure(Outcome.UNAVAILABLE);
+            }
+            return secret;
+        } catch (java.io.IOException unavailable) {
+            throw new DependencyFailure(Outcome.UNAVAILABLE);
+        }
+    }
+
     public Snapshot resolve(Target target) {
         return authorized(target,"source:resolve","/internal/v1/source/resolve",properties.getRepositoryBaseUrl(),
                 mapper.resolve(target),
                 Snapshot.class,"SOURCE_RESOLVED");
+    }
+
+    public ValidationReceiptDto validate(Target target, String boundHeadSha, String configRevision) {
+        return authorized(target, "source:validate", "/internal/v1/source/validate", properties.getRepositoryBaseUrl(),
+                mapper.validate(target, boundHeadSha, configRevision),
+                ValidationReceiptDto.class, "SOURCE_VALIDATED");
     }
 
     public ContentPage manifest(Target target,Snapshot snapshot,int page) {
@@ -86,12 +112,7 @@ public class C2SnapshotClient {
     }
 
     private <T> T authorized(Target target,String operation,String path,URI base,Object body,Class<T> type,String code) {
-        String secret;
-        try {
-            if(Files.size(properties.getSecretPath())>4096) throw new DependencyFailure(Outcome.UNAVAILABLE);
-            secret=Files.readString(properties.getSecretPath()).strip();
-            if(secret.isEmpty()) throw new DependencyFailure(Outcome.UNAVAILABLE);
-        } catch(java.io.IOException unavailable) {throw new DependencyFailure(Outcome.UNAVAILABLE);}
+        String secret=readWorkloadSecret();
         String basic=Base64.getEncoder().encodeToString(("s03:"+secret).getBytes(StandardCharsets.UTF_8));
         String audience=operation.equals("document-mapping:lookup")?"livingdocs-s04-internal":"livingdocs-s02-internal";
         String correlation=MDC.get("correlationId");
@@ -115,8 +136,22 @@ public class C2SnapshotClient {
             return response.getData();
         } catch(RestClientResponseException failure) {
             int status=failure.getStatusCode().value();
+            String errorCode=extractProblemCode(failure.getResponseBodyAsString());
             throw new DependencyFailure(status==401||status==403?Outcome.DENIED:status==404||status==409?Outcome.STALE:
-                    status>=500?Outcome.UNAVAILABLE:Outcome.INCONCLUSIVE);
+                    status>=500?Outcome.UNAVAILABLE:Outcome.INCONCLUSIVE, errorCode);
         } catch(RestClientException failure) {throw new DependencyFailure(Outcome.UNAVAILABLE);}
+    }
+
+    private static String extractProblemCode(String body) {
+        if (body == null || body.isBlank() || body.length() > 16384) {
+            return null;
+        }
+        try {
+            JsonNode tree = PROBLEM_JSON.readTree(body);
+            JsonNode codeNode = tree.path("code");
+            return codeNode.isString() && !codeNode.asString().isBlank() ? codeNode.asString() : null;
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 }
