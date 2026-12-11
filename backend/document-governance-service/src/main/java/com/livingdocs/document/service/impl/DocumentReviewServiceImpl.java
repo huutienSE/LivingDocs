@@ -29,6 +29,7 @@ public class DocumentReviewServiceImpl implements DocumentReviewService {
     private final ReviewSnapshotCodec snapshots;
     private final S01FreshReviewAuthorizationClient freshAuthorization;
     private final PlatformTransactionManager transactions;
+    private final com.livingdocs.document.service.ReviewFlowMetrics flowMetrics;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -92,6 +93,7 @@ public class DocumentReviewServiceImpl implements DocumentReviewService {
         var snapshot = snapshots.encode(result);
         decisions.insert(decision, snapshot);
         audits.insert(new DocumentAudit(UUID.randomUUID(), before, after, actor.identityId(), decision, correlationId, now, validation, authorization));
+        flowMetrics.staffDecisionRecorded(request.decision(), before.state(), after.state()); // LIV-135: tang sau commit
         return result;
     }
 

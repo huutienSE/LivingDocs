@@ -31,6 +31,8 @@ def main() -> int:
             errors.append(f"{path.name}: missing or duplicate uid {uid!r}")
         uids.add(uid)
         for panel in dash.get("panels", []):
+            if panel.get("type") in ("text", "row"):
+                continue
             if panel.get("datasource", {}).get("uid") != "prometheus":
                 errors.append(f"{path.name}: panel {panel.get('title')!r} datasource is not 'prometheus'")
             for target in panel.get("targets", []):
