@@ -11,6 +11,11 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    admin:
+      auto-create: false
+      fail-fast: false
 
 server:
   port: ${SERVER_PORT:0}
@@ -21,6 +26,22 @@ livingdocs:
     max-header-count: ${LIVINGDOCS_WEBHOOK_MAX_HEADER_COUNT:64}
     max-header-bytes: ${LIVINGDOCS_WEBHOOK_MAX_HEADER_BYTES:16384}
     request-timeout: "${LIVINGDOCS_WEBHOOK_REQUEST_TIMEOUT_SECONDS:8}s"
+    admission:
+      enabled: ${LIVINGDOCS_WEBHOOK_ADMISSION_ENABLED:false}
+      secret-path: ${LIVINGDOCS_WEBHOOK_ADMISSION_SECRET_PATH:}
+  outbox:
+    enabled: ${LIVINGDOCS_OUTBOX_ENABLED:false}
+    topic: ${LIVINGDOCS_OUTBOX_TOPIC:livingdocs.repository.events.v1}
+    partitions: ${LIVINGDOCS_OUTBOX_PARTITIONS:3}
+    replication-factor: ${LIVINGDOCS_OUTBOX_REPLICATION_FACTOR:1}
+    auto-create-topic: ${LIVINGDOCS_OUTBOX_AUTO_CREATE_TOPIC:true}
+    batch-size: ${LIVINGDOCS_OUTBOX_BATCH_SIZE:25}
+    poll-delay: "${LIVINGDOCS_OUTBOX_POLL_DELAY_MS:1000}ms"
+    lease-duration: "${LIVINGDOCS_OUTBOX_LEASE_SECONDS:30}s"
+    send-timeout: "${LIVINGDOCS_OUTBOX_SEND_TIMEOUT_SECONDS:5}s"
+    base-retry-delay: "${LIVINGDOCS_OUTBOX_BASE_RETRY_DELAY_MS:1000}ms"
+    max-retry-delay: "${LIVINGDOCS_OUTBOX_MAX_RETRY_DELAY_MS:60000}ms"
+    max-attempts: ${LIVINGDOCS_OUTBOX_MAX_ATTEMPTS:20}
   github:
     authorization:
       jwk-set-uri: ${LIVINGDOCS_GITHUB_AUTHORIZATION_JWK_SET_URI:}

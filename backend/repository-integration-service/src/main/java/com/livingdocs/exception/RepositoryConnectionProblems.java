@@ -29,7 +29,11 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import tools.jackson.databind.json.JsonMapper;
 
 /** RFC 9457 application/problem+json writer and MVC advice for API-047 (D09). */
-@RestControllerAdvice(assignableTypes = {RepositoryConnectionController.class, com.livingdocs.controller.TrackedBranchController.class})
+@RestControllerAdvice(assignableTypes = {
+        RepositoryConnectionController.class,
+        com.livingdocs.controller.TrackedBranchController.class,
+        com.livingdocs.controller.WebhookDeliveryController.class
+})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RequiredArgsConstructor
 public class RepositoryConnectionProblems {
@@ -54,7 +58,7 @@ public class RepositoryConnectionProblems {
             response.setHeader("WWW-Authenticate", "Bearer");
         }
         if (error == RepositoryConnectionError.METHOD_NOT_ALLOWED) {
-            response.setHeader("Allow", request.getRequestURI().endsWith("/tracked-branches") ? "GET, PUT" : "GET, POST");
+            response.setHeader("Allow", allowHeader(request));
         }
         json.writeValue(response.getOutputStream(), body(error, request));
     }
@@ -107,8 +111,16 @@ public class RepositoryConnectionProblems {
             builder.header("WWW-Authenticate", "Bearer");
         }
         if (error == RepositoryConnectionError.METHOD_NOT_ALLOWED) {
-            builder.header("Allow", request.getRequestURI().endsWith("/tracked-branches") ? "GET, PUT" : "GET, POST");
+            builder.header("Allow", allowHeader(request));
         }
         return builder.body(body(error, request));
+    }
+
+    private static String allowHeader(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        if (uri.endsWith("/integrations/github/webhooks")) {
+            return "POST";
+        }
+        return uri.endsWith("/tracked-branches") ? "GET, PUT" : "GET, POST";
     }
 }
