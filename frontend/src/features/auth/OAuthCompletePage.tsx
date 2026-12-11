@@ -20,7 +20,7 @@ import {
 export function OAuthCompletePage() {
   const { status, completeOAuthSignIn } = useAuth();
   const navigate = useNavigate();
-  const completion = React.useRef<Promise<unknown> | null>(null);
+  const completion = React.useRef<Promise<string> | null>(null);
   const statusRef = React.useRef(status);
   statusRef.current = status;
   const [error, setError] = React.useState<string | null>(null);
@@ -29,29 +29,23 @@ export function OAuthCompletePage() {
   React.useEffect(() => {
     if (!enabled) return;
     let active = true;
-    // Reuse the same promise during StrictMode's effect replay. Never retry a spent POST.
-    if (!completion.current) {
-      completion.current =
-        statusRef.current === "authenticated"
-          ? completeOAuthFlow().then((outcome) => {
-              if (!active) return;
-              if (outcome.kind === "OAUTH_LINKED") {
-                navigate("/account/security?linked=1", { replace: true });
-                return;
-              }
-              if (outcome.kind === "OAUTH_REAUTHENTICATED") {
-                navigate("/account/security?reauthenticated=1", { replace: true });
-                return;
-              }
-              navigate("/", { replace: true });
-            })
-          : completeOAuthSignIn().then((context) => {
-              if (active) navigate(resolveHomeRoute(context), { replace: true });
-            });
-    }
-    completion.current.catch((failure) => {
-      if (active) setError(githubLoginError(failure));
-    });
+    // Reuse the same promise during StrictMode's effect replay; never retry a spent POST.
+    completion.current ??=
+      statusRef.current === "authenticated"
+        ? completeOAuthFlow().then((outcome) => {
+            if (outcome.kind === "OAUTH_LINKED") return "/account/security?linked=1";
+            if (outcome.kind === "OAUTH_REAUTHENTICATED") return "/account/security?reauthenticated=1";
+            return "/";
+          })
+        : completeOAuthSignIn().then((context) => resolveHomeRoute(context));
+    completion.current.then(
+      (targetPath) => {
+        if (active) navigate(targetPath, { replace: true });
+      },
+      (failure) => {
+        if (active) setError(githubLoginError(failure));
+      },
+    );
     return () => {
       active = false;
     };
