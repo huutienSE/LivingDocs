@@ -227,7 +227,7 @@ DECLARE
     v_lease_secs INTEGER := GREATEST(1, COALESCE(p_lease_seconds, 30));
     v_worker_id VARCHAR(128) := LEFT(COALESCE(NULLIF(BTRIM(p_worker_id), ''), 'unknown-worker'), 128);
 BEGIN
-    UPDATE repository.repository_event_outbox
+    UPDATE repository.repository_event_outbox o
     SET status = 'DEAD',
         dead_lettered_at = statement_timestamp(),
         lease_owner = NULL,
@@ -236,9 +236,9 @@ BEGIN
         last_error_code = 'LEASE_EXHAUSTED',
         last_error_message = 'Outbox lease expired after reaching max attempts',
         updated_at = statement_timestamp()
-    WHERE status = 'IN_PROGRESS'
-      AND lease_expires_at <= statement_timestamp()
-      AND attempt_count >= max_attempts;
+    WHERE o.status = 'IN_PROGRESS'
+      AND o.lease_expires_at <= statement_timestamp()
+      AND o.attempt_count >= o.max_attempts;
 
     RETURN QUERY
     WITH candidates AS (

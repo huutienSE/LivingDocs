@@ -3,7 +3,7 @@ package com.livingdocs.http;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -16,7 +16,8 @@ import com.livingdocs.client.GitHubInstallationTokenProvider;
 import com.livingdocs.client.GitHubInstallationTokenProvider.RepositoryAccess;
 import com.livingdocs.client.GitHubSourceClient;
 import com.livingdocs.client.GitHubSourceClient.CommitObservation;
-import com.livingdocs.repository.WebhookAdmissionStore;
+import com.livingdocs.repository.EffectiveTriggerPolicyStore;
+import com.livingdocs.webhook.EffectiveTriggerPolicy;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.io.IOException;
@@ -28,6 +29,7 @@ import java.sql.SQLException;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -45,6 +47,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -109,7 +112,7 @@ class WebhookDeliveryHttpContractTests {
     @Autowired private PlatformTransactionManager txManager;
     @MockitoBean private GitHubInstallationTokenProvider tokens;
     @MockitoBean private GitHubSourceClient github;
-    @MockitoSpyBean private WebhookAdmissionStore admissionStore;
+    @MockitoSpyBean private EffectiveTriggerPolicyStore policyStore;
 
     private record BindingFixture(UUID tenant, UUID workspace, UUID repoId, String installId, String externalRepoId) {}
 
@@ -413,9 +416,24 @@ class WebhookDeliveryHttpContractTests {
                 .thenReturn(Optional.of(new CommitObservation(Long.parseLong(externalRepoId),
                         Long.parseLong(externalRepoId), SHA_B, null, null)));
 
-        // Post-commit partial failure: first tenant commits, second tenant fails inside admitTenant
-        doThrow(new IllegalStateException("Transient second-tenant DB failure"))
-                .when(admissionStore).admitTenant(eq(secondTenant.tenant()), any(), any(), any(), any());
+        // Post-commit partial failure: firstTenant commits in admitTenant(), secondTenant trips policy fence -> 503
+        AtomicBoolean bumpPolicy = new AtomicBoolean(true);
+        doAnswer(inv -> {
+            EffectiveTriggerPolicy policy = (EffectiveTriggerPolicy) inv.callRealMethod();
+            if (bumpPolicy.compareAndSet(true, false)) {
+                var rwTx = new TransactionTemplate(txManager);
+                rwTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                rwTx.executeWithoutResult(tx -> {
+                    em.createNativeQuery("SELECT set_config('app.tenant_id', :tenant, true)")
+                            .setParameter("tenant", secondTenant.tenant().toString()).getSingleResult();
+                    em.createNativeQuery("""
+                            INSERT INTO repository.trigger_policy_revisions (tenant_id, scope_type, scope_ref, revision, rules)
+                            VALUES (:t, 'REPOSITORY', :r, 2, CAST('{"prVerification":"MANDATORY","commitAutomation":true,"mergeAutomation":true}' AS jsonb))
+                            """).setParameter("t", secondTenant.tenant()).setParameter("r", secondTenant.repoId()).executeUpdate();
+                });
+            }
+            return policy;
+        }).when(policyStore).read(eq(secondTenant.tenant()), any(), any());
 
         String deliveryId = UUID.randomUUID().toString();
         byte[] pushBody = ("""
@@ -434,8 +452,7 @@ class WebhookDeliveryHttpContractTests {
         assertEquals(1L, countOutboxRows(firstTenant.tenant()));
         assertEquals(0L, countOutboxRows(secondTenant.tenant()));
 
-        // Restore real admissionStore for second tenant and retry with identical deliveryId
-        Mockito.reset(admissionStore);
+        // Retry with identical deliveryId: first tenant is deduplicated (still 1 row), second tenant now admits
         mvc.perform(post("/integrations/github/webhooks")
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Hub-Signature-256", sign(pushBody))
