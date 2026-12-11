@@ -3,6 +3,7 @@ package com.livingdocs.analysis.port;
 import com.livingdocs.analysis.diff.StructuralDiffInput.Intent;
 import com.livingdocs.analysis.diff.StructuralDiffInput.Side;
 import com.livingdocs.analysis.diff.StructuralDiffInput.SnapshotRef;
+import com.livingdocs.analysis.model.RepositoryEventAuthority;
 import com.livingdocs.analysis.evidence.SourceEvidenceMapper.SnapshotProof;
 import com.livingdocs.analysis.impact.ImpactClassifier.ControlledExportUnit;
 import com.livingdocs.analysis.impact.ImpactClassifier.ScopeManifestRef;
@@ -75,9 +76,15 @@ public interface SourceAuthorityPort {
 			TargetKind targetKind,
 			String targetRef,
 			String targetSha,
-			String configRevision) {
+			String configRevision,
+            RepositoryEventAuthority eventAuthority) {
 
-		public CurrentnessCheckRequest {
+        public CurrentnessCheckRequest(UUID tenantId, UUID workspaceId, UUID repositoryConnectionId,
+                                       TargetKind targetKind, String targetRef, String targetSha, String configRevision) {
+            this(tenantId, workspaceId, repositoryConnectionId, targetKind, targetRef, targetSha, configRevision, null);
+        }
+
+        public CurrentnessCheckRequest {
 			Objects.requireNonNull(tenantId, "tenantId");
 			Objects.requireNonNull(workspaceId, "workspaceId");
 			Objects.requireNonNull(repositoryConnectionId, "repositoryConnectionId");
@@ -135,9 +142,18 @@ public interface SourceAuthorityPort {
 			Intent intent,
 			Optional<String> comparisonBeforeSha,
 			String authoritativeTargetSha,
-			String configRevision) {
+			String configRevision,
+            RepositoryEventAuthority eventAuthority) {
 
-		public SnapshotResolutionRequest {
+        public SnapshotResolutionRequest(UUID tenantId, UUID workspaceId, UUID repositoryConnectionId,
+                                         TargetKind targetKind, String targetRef, Intent intent,
+                                         Optional<String> comparisonBeforeSha, String authoritativeTargetSha,
+                                         String configRevision) {
+            this(tenantId, workspaceId, repositoryConnectionId, targetKind, targetRef, intent,
+                    comparisonBeforeSha, authoritativeTargetSha, configRevision, null);
+        }
+
+        public SnapshotResolutionRequest {
 			Objects.requireNonNull(tenantId, "tenantId");
 			Objects.requireNonNull(workspaceId, "workspaceId");
 			Objects.requireNonNull(repositoryConnectionId, "repositoryConnectionId");

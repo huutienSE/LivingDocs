@@ -75,7 +75,13 @@ public final class AnalysisPersistenceModels {
 			UUID jobId,
 			Instant leaseExpiresAt,
 			AssessmentContext assessmentContext,
-			boolean authorized) {
+			boolean authorized,
+            RepositoryEventAuthority eventAuthority) {
+
+        public AuthorizedJobWriteContext(UUID jobId, Instant leaseExpiresAt, AssessmentContext assessmentContext,
+                                         boolean authorized) {
+            this(jobId, leaseExpiresAt, assessmentContext, authorized, null);
+        }
 
 		public AuthorizedJobWriteContext {
 			Objects.requireNonNull(jobId, "jobId");
