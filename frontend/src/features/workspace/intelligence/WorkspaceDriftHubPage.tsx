@@ -1,6 +1,5 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { describeError, isEndpointNotImplemented } from "@/api/client/problem";
 import { listAllWorkspaceRepositoryConnections } from "@/api/githubIntegrationApi";
@@ -211,19 +210,13 @@ export function WorkspaceDriftHubPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-hairline)] pb-3.5">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
-            Drift Issues &amp; Code Intelligence
-          </h1>
-          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            Triage documentation drift, configure drift policies, and explore code dependency impact.
-          </p>
-        </div>
-        <Button size="sm" onClick={() => void issuesQuery.refetch()} disabled={!activeRepoId}>
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-          Refresh
-        </Button>
+      <div className="border-b border-[var(--border-hairline)] pb-3.5">
+        <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
+          Drift Issues &amp; Code Intelligence
+        </h1>
+        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+          Triage documentation drift, configure drift policies, and explore code dependency impact.
+        </p>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)]">

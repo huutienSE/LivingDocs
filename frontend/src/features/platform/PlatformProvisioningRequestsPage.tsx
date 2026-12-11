@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { ApiProblemError, describeError } from "@/api/client/problem";
 import { listPlatformProvisioningRequests, type DecisionView, type ProvisioningStatus } from "@/api/platformProvisioningApi";
 import { queryKeys } from "@/api/queryKeys";
@@ -138,10 +138,6 @@ export function PlatformProvisioningRequestsPage() {
             setStatus(event.target.value as ProvisioningStatus); setPage(0); setSelectedId(null); setNotice("");
           }}>{STATUSES.map(value => <option key={value} value={value}>{formatStatusLabel(value)}</option>)}</Select>
         </label>
-        <Button className="min-h-11 sm:min-h-8" disabled={locked || queue.isFetching || !canRead} onClick={() => void reload()}>
-          <RefreshCw className={`h-3.5 w-3.5 ${queue.isFetching ? "animate-spin" : ""}`} aria-hidden="true" />
-          {queue.isFetching ? "Refreshing..." : "Refresh"}
-        </Button>
       </div>
       <p className="text-xs text-[var(--text-secondary)]">Newest first{data && !queue.isError ? ` · ${data.totalElements} ${formatStatusLabel(status).toLowerCase()} request${data.totalElements === 1 ? "" : "s"}` : ""}</p>
     </div>

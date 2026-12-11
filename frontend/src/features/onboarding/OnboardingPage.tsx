@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { Check, RefreshCw } from "lucide-react";
+import { Check } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { createIdempotencyKey } from "@/api/client/axiosInstance";
 import { ApiProblemError, describeError } from "@/api/client/problem";
@@ -44,8 +44,7 @@ const provisioningRequestsKey = (identityId: string) => ["tenantProvisioningRequ
 export function OnboardingPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { accessContext, refreshAccessContext, isRefreshingContext } = useAuth();
-  const [refreshError, setRefreshError] = React.useState<string | null>(null);
+  const { accessContext, refreshAccessContext } = useAuth();
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [acceptedNotice, setAcceptedNotice] = React.useState<string | null>(null);
   const [acceptingId, setAcceptingId] = React.useState<string | null>(null);
@@ -98,26 +97,6 @@ export function OnboardingPage() {
     return null;
   }
 
-  const handleRefresh = async () => {
-    setRefreshError(null);
-    setActionError(null);
-    try {
-      const [updated] = await Promise.all([
-        refreshAccessContext(),
-        !hasTenant ? invitationsQuery.refetch() : Promise.resolve(null),
-        queryClient.invalidateQueries({ queryKey: requestsKey }),
-      ]);
-      if (updated) {
-        const nextRoute = resolveHomeRoute(updated);
-        if (nextRoute !== "/onboarding") {
-          navigate(nextRoute, { replace: true });
-        }
-      }
-    } catch (error) {
-      setRefreshError(describeError(error));
-    }
-  };
-
   const invitations: TenantInvitation[] = invitationsQuery.data ?? [];
   const hasApprovedRequest = requests.data?.items.some(({ status }) => status === "APPROVED");
   const organizationStatus = hasTenant
@@ -139,30 +118,7 @@ export function OnboardingPage() {
                 : "Your account is active. Accept a pending invitation below or ask an organization owner to invite your email."}
             </p>
           </div>
-
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => void handleRefresh()}
-            disabled={isRefreshingContext || invitationsQuery.isFetching}
-          >
-            <RefreshCw
-              className={
-                isRefreshingContext || invitationsQuery.isFetching
-                  ? "h-3.5 w-3.5 animate-spin"
-                  : "h-3.5 w-3.5"
-              }
-              aria-hidden="true"
-            />
-            {isRefreshingContext ? "Refreshing..." : "Refresh"}
-          </Button>
         </div>
-
-        {refreshError ? (
-          <Alert variant="danger" className="mt-4">
-            {refreshError}
-          </Alert>
-        ) : null}
 
         {acceptedNotice ? (
           <Alert variant="success" className="mt-4">

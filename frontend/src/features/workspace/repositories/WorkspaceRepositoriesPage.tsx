@@ -229,26 +229,6 @@ export function WorkspaceRepositoriesPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            onClick={() => {
-              void grantsQuery.refetch();
-              if (hasWorkspaceView) {
-                void connectionsQuery.refetch();
-              }
-            }}
-            disabled={grantsQuery.isFetching || connectionsQuery.isFetching}
-          >
-            <RefreshCw
-              className={
-                grantsQuery.isFetching || connectionsQuery.isFetching
-                  ? "h-3.5 w-3.5 animate-spin"
-                  : "h-3.5 w-3.5"
-              }
-              aria-hidden="true"
-            />
-            Refresh
-          </Button>
           {canRequestGrant ? (
             <Button
               variant="primary"

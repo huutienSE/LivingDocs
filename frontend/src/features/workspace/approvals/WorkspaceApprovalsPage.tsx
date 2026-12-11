@@ -1,7 +1,7 @@
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
-import { FolderOpen, RefreshCw } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Link, useParams } from "react-router-dom";
 import { listApprovalQueue } from "@/api/approvalApi";
@@ -171,11 +171,6 @@ export function WorkspaceApprovalsPage() {
               />
               Current workspace only
             </label>
-
-            <Button size="sm" onClick={() => void queueQuery.refetch()}>
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Refresh Queue
-            </Button>
           </div>
         </CardHeader>
 

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FilePlus2, FolderOpen, RefreshCw, Save, Send } from "lucide-react";
+import { FilePlus2, FolderOpen, Save, Send } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -855,18 +855,6 @@ export function WorkspaceDocumentsPage() {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <Button
-                      onClick={() => {
-                        void docQuery.refetch();
-                        void versionsQuery.refetch();
-                        if (selectedVersionId) {
-                          void versionQuery.refetch();
-                        }
-                      }}
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                      Refresh
-                    </Button>
                     <Button
                       variant="primary"
                       onClick={() => setCreateDraftOpen(true)}

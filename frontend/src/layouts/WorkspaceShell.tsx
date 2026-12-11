@@ -7,20 +7,17 @@ import {
   Menu,
   MessageSquare,
   Play,
-  RefreshCw,
   Search,
   Shield,
 } from "lucide-react";
 import { NavLink, Outlet, useNavigate, useParams } from "react-router-dom";
-import { formatRoleLabel } from "@/api/authApi";
 import { useAuth } from "@/auth/AuthProvider";
 import { PlatformEntryLink } from "@/layouts/PlatformEntryLink";
-import { ShellAccountLink } from "@/layouts/ShellAccountLink";
+import { SidebarAccountMenu } from "@/layouts/SidebarAccountMenu";
 import { BrandMark } from "@/components/shared/BrandMark";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { SignOutButton } from "@/features/auth/SignOutButton";
 import { cn } from "@/lib/utils";
 
 /**
@@ -36,7 +33,7 @@ export function formatWorkspaceLabel(workspaceId: string, workspaceName?: string
 export function WorkspaceShell() {
   const navigate = useNavigate();
   const { workspaceId = "" } = useParams<{ workspaceId: string }>();
-  const { accessContext, refreshAccessContext, isRefreshingContext } = useAuth();
+  const { accessContext } = useAuth();
   const [navOpen, setNavOpen] = React.useState(false);
 
   const workspaceGrants = accessContext?.workspaceGrants ?? [];
@@ -99,20 +96,7 @@ export function WorkspaceShell() {
               Admin Console
             </Button>
           ) : null}
-          <Button
-            size="sm"
-            onClick={() => void refreshAccessContext()}
-            disabled={isRefreshingContext}
-          >
-            <RefreshCw
-              className={isRefreshingContext ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
-              aria-hidden="true"
-            />
-            {isRefreshingContext ? "Refreshing..." : "Refresh"}
-          </Button>
           <PlatformEntryLink />
-          <ShellAccountLink />
-          <SignOutButton />
         </div>
       </header>
 
@@ -184,11 +168,8 @@ export function WorkspaceShell() {
             </div>
           </div>
 
-          <div className="hidden border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--text-muted)] lg:block">
-            <div className="font-semibold text-[var(--text-primary)]">{workspaceLabel}</div>
-            {currentGrant?.roles.length ? (
-              <div className="mt-0.5">{currentGrant.roles.map(formatRoleLabel).join(" · ")}</div>
-            ) : null}
+          <div className={cn("mt-3 border-t border-[var(--border-hairline)] pt-3 lg:mt-auto", navOpen ? "block" : "hidden lg:block")}>
+            <SidebarAccountMenu onNavigate={() => setNavOpen(false)} />
           </div>
         </aside>
 

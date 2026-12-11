@@ -1,7 +1,7 @@
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, RefreshCw, Shield, UserPlus } from "lucide-react";
+import { ArrowLeft, Shield, UserPlus } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Link, useParams } from "react-router-dom";
 import { formatRoleLabel } from "@/api/authApi";
@@ -345,20 +345,6 @@ export function AdminWorkspaceDetailPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            onClick={() => {
-              void membersQuery.refetch();
-              void tenantMembersQuery.refetch();
-            }}
-            disabled={membersQuery.isFetching}
-          >
-            <RefreshCw
-              className={membersQuery.isFetching ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
-              aria-hidden="true"
-            />
-            Refresh
-          </Button>
           <Button variant="primary" size="sm" onClick={openAddDialog}>
             <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
             Add Member

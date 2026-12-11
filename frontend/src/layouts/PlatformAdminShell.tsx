@@ -23,8 +23,8 @@ import { BrandMark } from "@/components/shared/BrandMark";
 import { Lozenge } from "@/components/shared/Lozenge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { SignOutButton } from "@/features/auth/SignOutButton";
-import { ShellAccountLink } from "@/layouts/ShellAccountLink";
+import { SidebarAccountMenu } from "@/layouts/SidebarAccountMenu";
+import { cn } from "@/lib/utils";
 
 const adminNav = [
   { page: "overview", label: "Overview", icon: LayoutGrid },
@@ -72,8 +72,6 @@ export function PlatformAdminShell() {
               <span>{accessContext.tenantId ? "Organization" : "Account & Requests"}</span>
             </Link>
           ) : null}
-          <ShellAccountLink />
-          <SignOutButton />
         </div>
       </header>
 
@@ -190,8 +188,8 @@ export function PlatformAdminShell() {
               </ul>
             </section>
           </nav>
-          <div className="hidden border-t border-[var(--border-hairline)] px-5 py-3 text-xs text-[var(--text-muted)] lg:block">
-            Platform Governance
+          <div className={cn("border-t border-[var(--border-hairline)] px-3 py-3 lg:mt-auto", navigationOpen ? "block" : "hidden lg:block")}>
+            <SidebarAccountMenu onNavigate={() => setNavigationOpen(false)} />
           </div>
         </aside>
         <main className="mx-auto w-full max-w-[1320px] min-w-0 px-5 py-6 sm:px-8 sm:py-7">

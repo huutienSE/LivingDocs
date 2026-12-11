@@ -71,6 +71,8 @@ describe("3-Shell routing from AccessContext", () => {
       tenantRoles: ["TENANT_OWNER"], tenantPermissions: ["TENANT_ADMIN"], workspaceGrants: [],
       platformAuthority: { roles: ["PLATFORM_ADMIN"], permissions: ["PLATFORM_PROVISIONING_REQUEST_READ"], authzRevision: 2 },
     });
+    vi.spyOn(workspaceAdminApi, "listWorkspaces")
+      .mockResolvedValue({ items: [], page: 0, size: 100, totalElements: 0 });
     vi.spyOn(repositoryGrantApi, "listOwnerRepositoryGrants")
       .mockResolvedValue({ items: [], page: 0, size: 20, totalCount: 0 });
     renderApp();
@@ -240,11 +242,12 @@ describe("3-Shell routing from AccessContext", () => {
       .mockResolvedValueOnce(undefined);
     const broadcast = vi.spyOn(BroadcastChannel.prototype, "postMessage");
 
-    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    await user.click(screen.getByRole("button", { name: "Account menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Session service is temporarily unavailable");
     expect(getAccessToken()).toBe("jwt-unassigned");
     expect(broadcast).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in to LivingDocs" })).toBeInTheDocument();
     expect(getAccessToken()).toBeNull();
     expect(logout).toHaveBeenCalledTimes(2);
@@ -322,7 +325,7 @@ describe("3-Shell routing from AccessContext", () => {
     const user = await submitLoginForm("owner@livingdocs.io");
 
     expect(await screen.findByRole("heading", { name: "Organization Overview" })).toBeInTheDocument();
-    expect(screen.getByText("owner@livingdocs.io")).toBeInTheDocument();
+    expect(screen.getAllByText("owner@livingdocs.io").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("LivingDocs Engineering")).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: /Open Workspace/ }));
 
@@ -331,7 +334,8 @@ describe("3-Shell routing from AccessContext", () => {
     expect(screen.getByText("rc-frontend")).toBeInTheDocument();
     expect(screen.getByText("Ready for authoring and review")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    await user.click(screen.getByRole("button", { name: "Account menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
     expect(getAccessToken()).toBeNull();
     expect(await screen.findByRole("heading", { name: "Sign in to LivingDocs" })).toBeInTheDocument();
   });

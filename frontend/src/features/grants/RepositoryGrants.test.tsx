@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -202,9 +202,10 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
     });
 
     workspaceList.mockResolvedValue(workspacePage);
-    const refreshButton = screen.getByRole("button", { name: "Refresh" });
-    await waitFor(() => expect(refreshButton).toBeEnabled());
-    await user.click(refreshButton);
+    await user.click(within(nav).getByRole("link", { name: /^Overview/ }));
+    await screen.findByRole("heading", { name: "Organization Overview" });
+    await user.click(within(nav).getByRole("link", { name: /^Access Queue/ }));
+    await screen.findByRole("heading", { name: "Repository Access Queue" });
     expect((await screen.findAllByRole("cell", { name: "core-platform-docs" })).length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "New Request" }));
     await user.type(

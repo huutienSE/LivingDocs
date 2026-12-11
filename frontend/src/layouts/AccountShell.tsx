@@ -1,14 +1,13 @@
 import * as React from "react";
-import { Building2, ChevronRight, KeyRound, Lock, Mail, Menu, RefreshCw, User } from "lucide-react";
+import { Building2, ChevronRight, KeyRound, Lock, Mail, Menu, User } from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { BrandMark } from "@/components/shared/BrandMark";
 import { Lozenge } from "@/components/shared/Lozenge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { SignOutButton } from "@/features/auth/SignOutButton";
 import { PlatformEntryLink } from "@/layouts/PlatformEntryLink";
-import { ShellAccountLink } from "@/layouts/ShellAccountLink";
+import { SidebarAccountMenu } from "@/layouts/SidebarAccountMenu";
 import { cn } from "@/lib/utils";
 
 const ACCOUNT_NAV_ITEMS = [
@@ -23,7 +22,7 @@ const ACCOUNT_NAV_ITEMS = [
  */
 export function AccountShell() {
   const navigate = useNavigate();
-  const { accessContext, refreshAccessContext, isRefreshingContext } = useAuth();
+  const { accessContext } = useAuth();
   const [navOpen, setNavOpen] = React.useState(false);
 
   const isTenantOwner = Boolean(accessContext?.tenantRoles.includes("TENANT_OWNER"));
@@ -56,20 +55,7 @@ export function AccountShell() {
               <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           ) : null}
-          <Button
-            size="sm"
-            onClick={() => void refreshAccessContext()}
-            disabled={isRefreshingContext}
-          >
-            <RefreshCw
-              className={isRefreshingContext ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
-              aria-hidden="true"
-            />
-            {isRefreshingContext ? "Refreshing..." : "Refresh"}
-          </Button>
           <PlatformEntryLink />
-          <ShellAccountLink />
-          <SignOutButton />
         </div>
       </header>
 
@@ -115,11 +101,8 @@ export function AccountShell() {
             </div>
           </div>
 
-          <div className="hidden space-y-1 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--text-muted)] lg:block">
-            <div>
-              Account Status: <strong className="font-semibold text-[var(--success-text)]">Active</strong>
-            </div>
-            <div className="font-mono-meta">Revision #{accessContext?.authzRevision ?? 0}</div>
+          <div className={cn("mt-3 border-t border-[var(--border-hairline)] pt-3 lg:mt-auto", navOpen ? "block" : "hidden lg:block")}>
+            <SidebarAccountMenu onNavigate={() => setNavOpen(false)} />
           </div>
         </aside>
 

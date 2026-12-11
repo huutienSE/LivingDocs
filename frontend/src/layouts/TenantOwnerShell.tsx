@@ -3,13 +3,12 @@ import { CheckSquare, ChevronRight, Folder, LayoutGrid, Menu, Settings, Users } 
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { PlatformEntryLink } from "@/layouts/PlatformEntryLink";
-import { ShellAccountLink } from "@/layouts/ShellAccountLink";
+import { SidebarAccountMenu } from "@/layouts/SidebarAccountMenu";
 import { BrandMark } from "@/components/shared/BrandMark";
 import { Lozenge } from "@/components/shared/Lozenge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useOrganizationGrants } from "@/features/admin/grants/useOrganizationGrants";
-import { SignOutButton } from "@/features/auth/SignOutButton";
 import { cn } from "@/lib/utils";
 
 const ADMIN_NAV_ITEMS = [
@@ -50,8 +49,6 @@ export function TenantOwnerShell() {
             </Button>
           ) : null}
           <PlatformEntryLink />
-          <ShellAccountLink />
-          <SignOutButton />
         </div>
       </header>
 
@@ -107,8 +104,8 @@ export function TenantOwnerShell() {
             </div>
           </div>
 
-          <div className="hidden border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--text-muted)] lg:block">
-            Organization Admin
+          <div className={cn("mt-3 border-t border-[var(--border-hairline)] pt-3 lg:mt-auto", navOpen ? "block" : "hidden lg:block")}>
+            <SidebarAccountMenu onNavigate={() => setNavOpen(false)} />
           </div>
         </aside>
 

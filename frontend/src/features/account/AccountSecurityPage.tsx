@@ -39,7 +39,7 @@ function validateProviderRedirectUrl(provider: OAuthProvider, rawUrl: string): s
  * Identity Security view managing session refresh, re-authentication proof, and OAuth linking.
  */
 export function AccountSecurityPage() {
-  const { accessContext, refreshAccessContext, isRefreshingContext, signOut, isSigningOut } = useAuth();
+  const { accessContext, signOut, isSigningOut } = useAuth();
   const [searchParams] = useSearchParams();
 
   const [password, setPassword] = React.useState("");
@@ -146,13 +146,6 @@ export function AccountSecurityPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              onClick={() => void refreshAccessContext()}
-              disabled={isRefreshingContext}
-            >
-              {isRefreshingContext ? "Refreshing..." : "Refresh Access Context"}
-            </Button>
             <Button
               size="sm"
               variant="dangerOutline"

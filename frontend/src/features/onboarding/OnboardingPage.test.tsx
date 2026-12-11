@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -60,6 +60,8 @@ describe("OnboardingPage", () => {
   });
   afterEach(() => {
     clearSession();
+    document.cookie = "ld_csrf=; Max-Age=0; Path=/";
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -70,7 +72,7 @@ describe("OnboardingPage", () => {
     expect(screen.queryByLabelText("Organization name")).not.toBeInTheDocument();
   });
 
-  it("updates the organization status when Refresh finds an approved request", async () => {
+  it("updates the organization status when reloading finds an approved request", async () => {
     vi.spyOn(tenantAdminApi, "listOwnInvitations").mockResolvedValue([]);
     const pending: TenantProvisioningRequest = {
       requestId: "engineering-request", organizationName: "Engineering", purpose: null,
@@ -86,7 +88,10 @@ describe("OnboardingPage", () => {
     list.mockResolvedValue({
       ...emptyRequests, totalElements: 1, items: [{ ...pending, status: "APPROVED" }],
     });
-    await user.click(screen.getByRole("button", { name: "Refresh status" }));
+    const nav = screen.getByRole("navigation", { name: "Account navigation" });
+    await user.click(within(nav).getByRole("link", { name: /Access & Permissions/ }));
+    await screen.findByRole("heading", { name: "Access, Roles & Repository Grants" });
+    await user.click(within(nav).getByRole("link", { name: /Invitations & Requests/ }));
 
     expect(await screen.findByText("Organization setup is pending", { exact: true })).toBeInTheDocument();
     expect(screen.queryByText("Waiting for invitation")).not.toBeInTheDocument();
@@ -117,8 +122,12 @@ describe("OnboardingPage", () => {
     expect(await screen.findByText("You already have an open request.")).toBeInTheDocument();
     expect(submit.mock.calls[0][1]).toEqual(submit.mock.calls[1][1]);
     list.mockResolvedValue({ ...emptyRequests, items: [{ ...pending, status: "REJECTED" }], totalElements: 1 });
-    await user.click(screen.getByRole("button", { name: "Refresh status" }));
-    await user.click(await screen.findByRole("button", { name: "Request an organization" }));
+    const nav = screen.getByRole("navigation", { name: "Account navigation" });
+    await user.click(within(nav).getByRole("link", { name: /Access & Permissions/ }));
+    await screen.findByRole("heading", { name: "Access, Roles & Repository Grants" });
+    await user.click(within(nav).getByRole("link", { name: /Invitations & Requests/ }));
+    await user.type(await screen.findByLabelText("Organization name"), "Test Org");
+    await user.click(screen.getByRole("button", { name: "Request an organization" }));
     expect(submit.mock.calls[2][1]).not.toEqual(submit.mock.calls[1][1]);
   });
 
@@ -136,7 +145,7 @@ describe("OnboardingPage", () => {
       size: 100,
       totalCount: 0,
     });
-    const { user, fetchCtxSpy } = await signInAsUnassigned();
+    const { fetchCtxSpy } = await signInAsUnassigned();
     await screen.findByText("Pending Invitations");
     fetchCtxSpy.mockResolvedValue({
       identityId: "11111111-1111-4111-8111-111111111111",
@@ -148,7 +157,11 @@ describe("OnboardingPage", () => {
       tenantPermissions: ["TENANT_ADMIN"],
       workspaceGrants: [],
     });
-    await user.click(screen.getByRole("button", { name: "Refresh status" }));
+    document.cookie = "ld_csrf=test-csrf; Path=/";
+    vi.stubGlobal("navigator", { locks: { request: (_name: string, run: () => Promise<unknown>) => run() } });
+    vi.spyOn(authApi, "refreshBrowserSession").mockResolvedValue("jwt-user");
+    cleanup();
+    renderApp("/login");
     expect(await screen.findByRole("navigation", { name: "Organization navigation" })).toBeInTheDocument();
     expect(authApi.loginWithPassword).toHaveBeenCalledTimes(1);
   });

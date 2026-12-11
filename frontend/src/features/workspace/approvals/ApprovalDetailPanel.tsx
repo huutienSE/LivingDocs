@@ -1,7 +1,7 @@
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, History, RefreshCw, RotateCcw, XCircle } from "lucide-react";
+import { CheckCircle2, History, RotateCcw, XCircle } from "lucide-react";
 import { useForm } from "react-hook-form";
 import {
   getApprovalContext,
@@ -246,11 +246,6 @@ export function ApprovalDetailPanel({ versionId, canDecide = true }: ApprovalDet
               ) : null}
             </div>
           </div>
-
-          <Button onClick={() => void refreshAll()}>
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Refresh
-          </Button>
         </CardHeader>
 
         <CardContent className="space-y-4">

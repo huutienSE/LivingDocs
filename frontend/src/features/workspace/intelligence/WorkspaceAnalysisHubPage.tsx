@@ -176,10 +176,6 @@ export function WorkspaceAnalysisHubPage() {
               Trigger Analysis
             </Button>
           ) : null}
-          <Button size="sm" onClick={() => void jobsQuery.refetch()} disabled={!activeRepoId}>
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Refresh
-          </Button>
         </div>
       </div>
 

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, RefreshCw } from "lucide-react";
+import { Plus } from "lucide-react";
 import { formatGrantReason } from "@/api/authApi";
 import { ApiProblemError, describeError } from "@/api/client/problem";
 import {
@@ -75,7 +75,7 @@ export function AdminGrantsPage() {
   const [, forceSelfSync] = React.useReducer((count: number) => count + 1, 0);
   React.useEffect(() => subscribeSelfRequestedGrants(forceSelfSync), []);
 
-  const { workspaces, grants, incomplete, isLoading, isFetching, error, refetchAll } =
+  const { workspaces, grants, incomplete, isLoading, error, refetchAll } =
     useOrganizationGrants(tenantId);
 
   const checkSelfRequested = React.useCallback(
@@ -230,13 +230,6 @@ export function AdminGrantsPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button size="sm" onClick={() => void refetchAll()} disabled={isFetching}>
-            <RefreshCw
-              className={isFetching ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
-              aria-hidden="true"
-            />
-            Refresh
-          </Button>
           <Button
             variant="primary"
             size="sm"

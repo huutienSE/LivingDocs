@@ -1,15 +1,11 @@
-import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Building2, CheckSquare, Folder, RefreshCw, Settings, User, Users } from "lucide-react";
+import { ArrowRight, Building2, CheckSquare, Folder, Settings, User, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { formatPermissionLabel, formatRoleLabel } from "@/api/authApi";
-import { describeError } from "@/api/client/problem";
 import { queryKeys } from "@/api/queryKeys";
 import { listWorkspaces } from "@/api/workspaceAdminApi";
 import { useAuth } from "@/auth/AuthProvider";
 import { Lozenge } from "@/components/shared/Lozenge";
-import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useOrganizationGrants } from "@/features/admin/grants/useOrganizationGrants";
 
@@ -18,8 +14,7 @@ import { useOrganizationGrants } from "@/features/admin/grants/useOrganizationGr
  * and pending grant queue metrics.
  */
 export function AdminOverviewPage() {
-  const { accessContext, refreshAccessContext, isRefreshingContext } = useAuth();
-  const [refreshError, setRefreshError] = React.useState<string | null>(null);
+  const { accessContext } = useAuth();
   const tenantId = accessContext?.tenantId ?? "";
 
   const workspacesQuery = useQuery({
@@ -36,15 +31,6 @@ export function AdminOverviewPage() {
     return null;
   }
 
-  const handleRefresh = async () => {
-    setRefreshError(null);
-    try {
-      await refreshAccessContext();
-    } catch (error) {
-      setRefreshError(describeError(error));
-    }
-  };
-
   const workspacesValue = workspacesQuery.isSuccess
     ? String(workspacesQuery.data.totalElements)
     : "—";
@@ -54,29 +40,14 @@ export function AdminOverviewPage() {
 
   return (
     <div>
-      <div className="mb-4 flex flex-col justify-between gap-3 border-b border-[var(--border-hairline)] pb-3.5 sm:flex-row sm:items-start">
-        <div>
-          <h1 className="text-lg font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
-            Organization Overview
-          </h1>
-          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            Manage organization access, workspaces, settings, and repository approvals from this console.
-          </p>
-        </div>
-        <Button size="sm" onClick={handleRefresh} disabled={isRefreshingContext}>
-          <RefreshCw
-            className={isRefreshingContext ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
-            aria-hidden="true"
-          />
-          {isRefreshingContext ? "Refreshing..." : "Refresh"}
-        </Button>
+      <div className="mb-4 border-b border-[var(--border-hairline)] pb-3.5">
+        <h1 className="text-lg font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+          Organization Overview
+        </h1>
+        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+          Manage organization access, workspaces, settings, and repository approvals from this console.
+        </p>
       </div>
-
-      {refreshError ? (
-        <Alert variant="danger" className="mb-4">
-          {refreshError}
-        </Alert>
-      ) : null}
 
       <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card className="p-4">

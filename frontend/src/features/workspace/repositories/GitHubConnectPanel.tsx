@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, GitBranch, RefreshCw } from "lucide-react";
+import { ExternalLink, GitBranch } from "lucide-react";
 import { ApiProblemError, describeError } from "@/api/client/problem";
 import {
   getLatestPendingGitHubContext,
@@ -250,18 +250,6 @@ export function GitHubConnectPanel({
             </Lozenge>
           ) : null}
         </div>
-
-        <Button
-          size="sm"
-          onClick={() => void authQuery.refetch()}
-          disabled={authQuery.isFetching}
-        >
-          <RefreshCw
-            className={authQuery.isFetching ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
-            aria-hidden="true"
-          />
-          Refresh
-        </Button>
       </CardHeader>
 
       <CardContent className="space-y-4">

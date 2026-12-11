@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Check, Mail, RefreshCw } from "lucide-react";
+import { Building2, Check, Mail } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { createIdempotencyKey } from "@/api/client/axiosInstance";
 import { ApiProblemError, describeError } from "@/api/client/problem";
@@ -48,7 +48,7 @@ const provisioningRequestsKey = (identityId: string) =>
 export function AccountRequestsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { accessContext, refreshAccessContext, isRefreshingContext } = useAuth();
+  const { accessContext, refreshAccessContext } = useAuth();
   const hasTenant = Boolean(accessContext?.tenantId);
   const identityId = accessContext?.identityId ?? "";
   const isTenantOwner = Boolean(accessContext?.tenantRoles.includes("TENANT_OWNER"));
@@ -58,7 +58,6 @@ export function AccountRequestsPage() {
     !hasTenant && !accessContext?.platformAuthority?.roles.includes("PLATFORM_ADMIN");
   const requestsKey = provisioningRequestsKey(identityId);
 
-  const [refreshError, setRefreshError] = React.useState<string | null>(null);
   const [inviteError, setInviteError] = React.useState<string | null>(null);
   const [inviteNotice, setInviteNotice] = React.useState<string | null>(null);
   const [acceptingId, setAcceptingId] = React.useState<string | null>(null);
@@ -148,26 +147,6 @@ export function AccountRequestsPage() {
     return null;
   }
 
-  const handleRefresh = async () => {
-    setRefreshError(null);
-    setInviteError(null);
-    try {
-      const [updated] = await Promise.all([
-        refreshAccessContext(),
-        !hasTenant ? invitationsQuery.refetch() : Promise.resolve(null),
-        queryClient.invalidateQueries({ queryKey: requestsKey }),
-      ]);
-      if (updated) {
-        const nextRoute = resolveHomeRoute(updated);
-        if (nextRoute !== "/account/requests") {
-          navigate(nextRoute, { replace: true });
-        }
-      }
-    } catch (error) {
-      setRefreshError(describeError(error));
-    }
-  };
-
   const invitations = invitationsQuery.data ?? [];
   const requests = requestsQuery.data?.items ?? [];
   const hasApprovedRequest = requests.some(({ status }) => status === "APPROVED");
@@ -188,38 +167,19 @@ export function AccountRequestsPage() {
     trimmedName.length <= 255 &&
     trimmedPurpose.length <= 500;
 
-  const isRefreshingAll =
-    isRefreshingContext || invitationsQuery.isFetching || requestsQuery.isFetching;
-
   const showRequestsCard = canRequest || !requestsQuery.isSuccess || requests.length > 0;
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-3 border-b border-[var(--border-hairline)] pb-4 sm:flex-row sm:items-start">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
-            Invitations &amp; Requests
-          </h1>
-          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            Accept organization invitations, check setup progress, or request a new organization.
-          </p>
-        </div>
-
-        <Button
-          size="sm"
-          variant={needsSetup ? "primary" : "default"}
-          onClick={() => void handleRefresh()}
-          disabled={isRefreshingAll}
-        >
-          <RefreshCw
-            className={isRefreshingAll ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
-            aria-hidden="true"
-          />
-          {isRefreshingContext ? "Refreshing..." : "Refresh status"}
-        </Button>
+      <div className="border-b border-[var(--border-hairline)] pb-4">
+        <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
+          Invitations &amp; Requests
+        </h1>
+        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+          Accept organization invitations, check setup progress, or request a new organization.
+        </p>
       </div>
 
-      {refreshError ? <Alert variant="danger">{refreshError}</Alert> : null}
       {inviteNotice ? <Alert variant="success">{inviteNotice}</Alert> : null}
 
       {needsSetup ? (
@@ -365,7 +325,7 @@ export function AccountRequestsPage() {
             ) : invitations.length === 0 ? (
               <EmptyState
                 title="No pending invitations"
-                description={`Ask an organization owner to invite ${accessContext.email ?? "your registered email"}, then click Refresh status.`}
+                description={`Ask an organization owner to invite ${accessContext.email ?? "your registered email"}, then reload this page to check your updated access.`}
               />
             ) : (
               <Table>
