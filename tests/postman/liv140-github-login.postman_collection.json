@@ -37,9 +37,9 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"Start succeeds\", () => pm.response.to.have.status(200));",
-              "const data = pm.response.json().data;",
-              "pm.test(\"Only GitHub authorization URL and S256\", () => { pm.expect(data.authorizationUrl).to.match(/^https:\\/\\/github\\.com\\/login\\/oauth\\/authorize\\?/); pm.expect(data.authorizationUrl).to.match(/[?&]state=[^&]+/); pm.expect(data.authorizationUrl).to.include(\"code_challenge_method=S256\"); });",
-              "pm.test(\"No session/provider token in start response\", () => { pm.expect(data).not.to.have.property(\"accessToken\"); pm.expect(data).not.to.have.property(\"refreshToken\"); });"
+              "const oauthStartData = pm.response.json().data;",
+              "pm.test(\"Only GitHub authorization URL and S256\", () => { pm.expect(oauthStartData.authorizationUrl).to.match(/^https:\\/\\/github\\.com\\/login\\/oauth\\/authorize\\?/); pm.expect(oauthStartData.authorizationUrl).to.match(/[?&]state=[^&]+/); pm.expect(oauthStartData.authorizationUrl).to.include(\"code_challenge_method=S256\"); });",
+              "pm.test(\"No session/provider token in start response\", () => { pm.expect(oauthStartData).not.to.have.property(\"accessToken\"); pm.expect(oauthStartData).not.to.have.property(\"refreshToken\"); });"
             ]
           }
         }
