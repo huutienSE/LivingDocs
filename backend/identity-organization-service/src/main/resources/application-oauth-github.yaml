@@ -15,5 +15,7 @@ spring:
 livingdocs:
   security:
     oauth:
+      authorization-response-issuers:
+        github: https://github.com/login/oauth
       github:
         enabled: true

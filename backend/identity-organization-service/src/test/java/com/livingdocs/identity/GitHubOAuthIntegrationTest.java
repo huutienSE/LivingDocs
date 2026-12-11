@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.livingdocs.identity.config.OAuthProperties;
 import com.livingdocs.identity.service.RegistrationService;
 
 import jakarta.servlet.http.Cookie;
@@ -186,6 +187,7 @@ class GitHubOAuthIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired RegistrationService registration;
     @Autowired ClientRegistrationRepository registrations;
+    @Autowired OAuthProperties oauthProperties;
     private final ObjectMapper json = new ObjectMapper();
 
     @BeforeEach
@@ -252,6 +254,7 @@ class GitHubOAuthIntegrationTest {
                                 .secure(true)
                                 .param("state", a.state())
                                 .param("code", code)
+                                .param("iss", "https://github.com/login/oauth")
                                 .cookie(a.browser()))
                 .andExpect(status().isSeeOther())
                 .andExpect(header().string("Location", ORIGIN + "/auth/oauth/complete"))
@@ -373,6 +376,7 @@ class GitHubOAuthIntegrationTest {
                                 .secure(true)
                                 .param("state", a.state())
                                 .param("error", "access_denied")
+                                .param("iss", "https://github.com/login/oauth")
                                 .cookie(a.browser()))
                 .andExpect(status().isSeeOther())
                 .andExpect(header().string("Location", ORIGIN + "/auth/oauth/complete"));
@@ -467,6 +471,46 @@ class GitHubOAuthIntegrationTest {
                                 .header("X-OAuth-CSRF", a.csrf().getValue())
                                 .cookie(a.browser(), a.csrf()))
                 .andExpect(status().isForbidden());
+        complete(a).andExpect(status().isOk());
+    }
+
+    @Test
+    void missingWrongOrDuplicateIssuerCannotAdvanceValidBrowserFlow() throws Exception {
+        var a = start();
+        long before = identities();
+        for (String issuer : List.of("", "https://attacker.invalid", "https://github.com/login/oauth/")) {
+            var request = get("/api/v1/auth/github/callback")
+                    .secure(true).param("state", a.state()).param("code", "good")
+                    .cookie(a.browser());
+            if (!issuer.isEmpty()) request.param("iss", issuer);
+            mvc.perform(request).andExpect(status().isSeeOther());
+        }
+        mvc.perform(get("/api/v1/auth/github/callback").secure(true)
+                        .param("state", a.state()).param("code", "good")
+                        .param("iss", "https://github.com/login/oauth", "https://attacker.invalid")
+                        .cookie(a.browser()))
+                .andExpect(status().isSeeOther());
+        assertThat(fixture.calls).isZero();
+        assertThat(identities()).isEqualTo(before);
+        callback(a, "good");
+        complete(a).andExpect(status().isOk());
+    }
+
+    @Test
+    void issuerConfigurationChangeInvalidatesPendingFlow() throws Exception {
+        var a = start();
+        var issuers = oauthProperties.getAuthorizationResponseIssuers();
+        String original = issuers.put("github", "https://github.com/changed");
+        try {
+            mvc.perform(get("/api/v1/auth/github/callback").secure(true)
+                            .param("state", a.state()).param("code", "good")
+                            .param("iss", "https://github.com/changed").cookie(a.browser()))
+                    .andExpect(status().isSeeOther());
+            assertThat(fixture.calls).isZero();
+        } finally {
+            issuers.put("github", original);
+        }
+        callback(a, "good");
         complete(a).andExpect(status().isOk());
     }
 

@@ -144,6 +144,15 @@ public class OAuthClientConfiguration {
                 || origin.getRawFragment() != null
                 || !p.getCompletionUri().equals(p.getOrigin() + "/auth/oauth/complete"))
             throw new IllegalStateException("OAuth requires fixed HTTPS same-origin completion");
+        for (String value : p.getAuthorizationResponseIssuers().values()) {
+            URI issuer = URI.create(value);
+            if (!"https".equals(issuer.getScheme())
+                    || issuer.getHost() == null
+                    || issuer.getUserInfo() != null
+                    || issuer.getRawQuery() != null
+                    || issuer.getRawFragment() != null)
+                throw new IllegalStateException("OAuth authorization response issuer requires fixed HTTPS");
+        }
         return new OAuthContextCodec(p);
     }
 

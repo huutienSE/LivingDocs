@@ -1,5 +1,6 @@
 package com.livingdocs.identity.service.impl;
 
+import com.livingdocs.identity.config.OAuthProperties;
 import com.livingdocs.identity.dto.response.*;
 import com.livingdocs.identity.entity.*;
 import com.livingdocs.identity.exception.OAuthException;
@@ -39,6 +40,7 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
     private final OAuthContextCodec codec;
     private final TransactionTemplate tx;
     private final ClientRegistrationRepository registrations;
+    private final OAuthProperties properties;
 
     public OAuthFlowServiceImpl(
             OAuthContextRepository contexts,
@@ -50,7 +52,8 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
             SessionRequestGuard guard,
             OAuthContextCodec codec,
             TransactionTemplate tx,
-            ClientRegistrationRepository registrations) {
+            ClientRegistrationRepository registrations,
+            OAuthProperties properties) {
         this.contexts = contexts;
         this.identities = identities;
         this.external = external;
@@ -61,6 +64,7 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
         this.codec = codec;
         this.tx = tx;
         this.registrations = registrations;
+        this.properties = properties;
     }
 
     private String configuration(ClientRegistration r) {
@@ -77,7 +81,14 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
                         + "|"
                         + r.getProviderDetails().getIssuerUri()
                         + "|"
+                        + authorizationResponseIssuer(r)
+                        + "|"
                         + new TreeSet<>(r.getScopes()));
+    }
+
+    private String authorizationResponseIssuer(ClientRegistration registration) {
+        return properties.getAuthorizationResponseIssuers().getOrDefault(
+                registration.getRegistrationId(), registration.getProviderDetails().getIssuerUri());
     }
 
     private UUID active(UUID actor, HttpServletRequest r) {
@@ -213,7 +224,10 @@ public class OAuthFlowServiceImpl implements OAuthFlowService {
                             || !reg.getRedirectUri().equals(p.get("redirect")))
                         throw OAuthException.invalid();
                     String iss = r.getParameter("iss");
-                    if (iss != null && !iss.equals(reg.getProviderDetails().getIssuerUri()))
+                    boolean issuerRequired = properties.getAuthorizationResponseIssuers()
+                            .containsKey(c.getProvider());
+                    if ((issuerRequired && iss == null)
+                            || (iss != null && !iss.equals(authorizationResponseIssuer(reg))))
                         throw OAuthException.invalid();
                     c.transition("EXCHANGING", "");
                     r.setAttribute("oauth.context", c.getId());
