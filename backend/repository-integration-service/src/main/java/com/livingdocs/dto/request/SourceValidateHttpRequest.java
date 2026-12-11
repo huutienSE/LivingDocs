@@ -23,4 +23,22 @@ public class SourceValidateHttpRequest {
     private String boundHeadSha;
     @NotBlank @Size(max = 255)
     private String configRevision;
+
+    @jakarta.validation.Valid
+    private EventAuthority eventAuthority;
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
+    public static class EventAuthority {
+        @NotNull @Positive private Long bindingRevision;
+        @NotNull @Positive private Long policyRevision;
+        @NotNull @Positive private Long targetGeneration;
+        @NotNull @Size(max = 32) @Pattern(regexp = "[1-9][0-9]*") private String providerRepositoryId;
+        @NotNull @Size(max = 32) @Pattern(regexp = "[1-9][0-9]*") private String sourceRepositoryId;
+        @Size(max = 512) private String prBaseRef;
+        @Pattern(regexp = "(?!0{40}$)[0-9a-f]{40}") private String prBaseSha;
+        @Pattern(regexp = "(?!0{40}$)[0-9a-f]{40}") private String prMergeBaseSha;
+    }
 }

@@ -16,6 +16,7 @@ public interface C2RequestMapper {
     @Mapping(target = "repositoryConnectionId", source = "target.repositoryConnectionId")
     @Mapping(target = "targetKind", source = "target.targetKind")
     @Mapping(target = "targetRef", source = "target.targetRef")
+    @Mapping(target = "eventAuthority", ignore = true)
     ValidateRequest validate(Target target, String boundHeadSha, String configRevision);
 
     @Mapping(target = "baseSha", expression = "java(\"PR\".equals(target.getTargetKind()) ? snapshot.getBaseSha() : target.getBranchBaseSha())")

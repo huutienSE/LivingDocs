@@ -165,6 +165,42 @@ class SourceObservationPersistenceTests {
     @MockitoBean private GitHubInstallationTokenProvider tokens;
     @MockitoBean private GitHubSourceClient github;
 
+    @Autowired private EffectiveTriggerPolicyStore effectivePolicies;
+    @Autowired private RepositoryConnectionRepository connections;
+
+    @Test
+    void validatesEventGenerationPolicyAndBindingWithoutChangingLegacyReceipt() {
+        SourceTargetKey target = fixture(TargetKind.BRANCH);
+        var input = validationRequest(target, A);
+        var access = githubAccess(target, input);
+        var observed = Optional.of(commit(A));
+        when(github.readBranch(access, REF)).thenReturn(observed);
+        long binding = new TransactionTemplate(transactions).execute(tx -> {
+            tenant(target.getTenantId());
+            return connections.findBinding(target.getTenantId(), target.getWorkspaceId(),
+                    target.getRepositoryConnectionId()).orElseThrow().getBindingRevision();
+        });
+        var scoped = new SourceScope(target.getTenantId(), target.getWorkspaceId(), null, binding);
+        var baseline = validation.validate(scoped, input);
+        assertEquals(ValidationReason.CURRENT, baseline.reason());
+        long revision = effectivePolicies.read(target.getTenantId(), target.getWorkspaceId(),
+                target.getRepositoryConnectionId()).revision();
+        long generation = Long.parseLong(baseline.sourceRevision());
+        assertEquals(ValidationReason.CURRENT, validateEvent(target, input, scoped, binding, revision, generation));
+        assertEquals(ValidationReason.CONFIG_CHANGED, validateEvent(target, input, scoped, binding, revision + 1, generation));
+        assertEquals(ValidationReason.CONFIG_CHANGED, validateEvent(target, input, scoped, binding, revision, generation + 1));
+        assertEquals(ValidationReason.CONFIG_CHANGED, validateEvent(target, input, scoped, binding + 1, revision, generation));
+        assertEquals(ValidationReason.CURRENT, validation.validate(scoped, input).reason());
+    }
+
+    private ValidationReason validateEvent(SourceTargetKey target, SourceValidationRequest input, SourceScope scoped,
+                                           long binding, long policy, long generation) {
+        var event = new SourceValidationRequest.EventAuthority(binding, policy, generation, AUTHORITY, AUTHORITY,
+                null, null, null);
+        return validation.validate(scoped, new SourceValidationRequest(target.getRepositoryConnectionId(),
+                target.getTargetKind(), target.getTargetRef(), A, input.expectedConfigRevision(), event)).reason();
+    }
+
     @Test
     void callerRollbackAlsoRollsBackCoreObservationAndGeneration() {
         SourceTargetKey target = fixture(TargetKind.BRANCH);
@@ -438,6 +474,33 @@ class SourceObservationPersistenceTests {
             assertEquals(winner, read(target).getObservedHead().getHeadSha());
             assertEquals(1, read(target).getObservationVersion());
         }
+    }
+
+    @Test
+    void verifiedPrWebhookAndC2ResolveShareGenerationWhenBaseTipDiffersFromMergeBase() {
+        SourceTargetKey target = fixture(TargetKind.PR);
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            tenant(target.getTenantId());
+            entityManager.persist(new TrackedBranchEntity(target.getTenantId(), target.getRepositoryConnectionId(), REF));
+        });
+        var before = read(target);
+        String headRef = "refs/heads/topic";
+        String mergeBase = "c".repeat(40);
+        var binding = new WebhookBindingDirectory.Binding(target.getTenantId(), target.getWorkspaceId(),
+                target.getRepositoryConnectionId());
+        var proposal = new com.livingdocs.webhook.WebhookFoundation.Proposal(binding, TargetKind.PR, target.getTargetRef(),
+                new com.livingdocs.webhook.WebhookClassifier.Intent("PR_VERIFICATION", "PULL_REQUEST", "PR_BASE_HEAD"),
+                B, A, REF, FORK, false, false, before.getConnection().configRevision(),
+                1, 1, 0, java.time.Instant.now().plusSeconds(5), null, null, null, headRef, mergeBase);
+        var admitted = new TransactionTemplate(transactions).execute(tx -> core.writeVerifiedWebhook(proposal));
+        assertEquals(Outcome.ACCEPTED, admitted.getOutcome());
+        assertEquals(mergeBase, admitted.getHead().getMergeBaseSha());
+        assertEquals(headRef, admitted.getHead().getHeadRef());
+
+        var observed = write(target, read(target), Observation.present(FORK, A, REF, B, headRef, mergeBase));
+        assertEquals(Outcome.ACCEPTED, observed.getOutcome());
+        assertEquals(admitted.getHead().getSourceRevision(), observed.getHead().getSourceRevision());
+        assertEquals(admitted.getHead().getSnapshotFingerprint(), observed.getHead().getSnapshotFingerprint());
     }
 
     @Test

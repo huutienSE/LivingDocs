@@ -4612,6 +4612,10 @@ components:
           type: string
           pattern: ^[1-9][0-9]{0,18}$
           description: Positive BIGINT as a decimal string; maximum 9223372036854775807.
+        eventAuthorityVerified:
+          type: boolean
+          enum: [true]
+          description: Present only for a verified S03 event authority request.
         checkedAt:
           type: string
           format: date-time
@@ -4949,6 +4953,22 @@ components:
           minLength: 1
           maxLength: 255
           pattern: \S
+        eventAuthority:
+          $ref: '#/components/schemas/SourceEventAuthority'
+    SourceEventAuthority:
+      type: object
+      additionalProperties: false
+      description: S03 event processing only. PR requests require all three PR fields, omitted for tracked branches.
+      required: [bindingRevision, policyRevision, targetGeneration, providerRepositoryId, sourceRepositoryId]
+      properties:
+        bindingRevision: {type: integer, format: int64, minimum: 1}
+        policyRevision: {type: integer, format: int64, minimum: 1}
+        targetGeneration: {type: integer, format: int64, minimum: 1}
+        providerRepositoryId: {type: string, maxLength: 32, pattern: '^[1-9][0-9]*$'}
+        sourceRepositoryId: {type: string, maxLength: 32, pattern: '^[1-9][0-9]*$'}
+        prBaseRef: {type: string, maxLength: 512}
+        prBaseSha: {type: string, pattern: '^(?!0{40}$)[0-9a-f]{40}$'}
+        prMergeBaseSha: {type: string, pattern: '^(?!0{40}$)[0-9a-f]{40}$'}
     GitHubAppView:
       type: object
       properties:

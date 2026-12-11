@@ -172,8 +172,8 @@ class S01ScopeAuthorizationAdapterIntegrationTest {
 	@Test
 	void validatesWorkerScopeFailClosed() {
 		AuthorizationDecision valid = adapter.verifyWorkerScope(new WorkerScopeRequest(
-				"workload:s03", tenantId, workspaceId, repoId, "job-1", "attempt-1", Set.of("s03:analysis:execute")));
-		assertThat(valid.isAuthorized()).isTrue();
+				"workload:s03", tenantId, workspaceId, repoId, "job-1", "attempt-1", Set.of("s03:analysis:execute"), UUID.randomUUID()));
+		assertThat(valid.status()).isEqualTo(DecisionStatus.UNAVAILABLE);
 
 		AuthorizationDecision invalidPrincipal = adapter.verifyWorkerScope(new WorkerScopeRequest(
 				"anonymous", tenantId, workspaceId, repoId, "job-1", "attempt-1", Set.of("s03:analysis:execute")));

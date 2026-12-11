@@ -56,7 +56,7 @@ public class AnalysisReadServiceImpl implements AnalysisReadService {
 	private static final String ACTION_ANALYSIS_READ = "ANALYSIS_READ";
 	private static final String ACTION_DRIFT_READ = "DRIFT_READ";
 	private static final Set<String> VALID_JOB_STATUSES = Set.of(
-			"CLAIMED", "COMPLETED", "SUPPRESSED", "FAILED", "RETRY_PENDING");
+			"QUEUED", "CLAIMED", "COMPLETED", "SUPPRESSED", "FAILED", "RETRY_PENDING");
 	private static final Set<String> VALID_ISSUE_STATES = Set.of(
 			"DETECTED", "ANALYZED", "SUGGESTED", "RESOLVED", "DISMISSED");
 	private static final Set<String> VALID_SEVERITIES = Set.of(

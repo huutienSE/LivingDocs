@@ -3,6 +3,16 @@ spring:
     name: source-intelligence-service
   config:
     import: "optional:file:./.env[.properties]"
+  kafka:
+    consumer:
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      max-poll-records: 1
+      key-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+    listener:
+      ack-mode: manual_immediate
+      missing-topics-fatal: true
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:}
 

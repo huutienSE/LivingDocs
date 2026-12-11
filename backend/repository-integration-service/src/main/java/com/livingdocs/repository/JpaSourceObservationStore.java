@@ -2,6 +2,8 @@ package com.livingdocs.repository;
 
 import com.livingdocs.entity.SourceTargetHeadEntity;
 import com.livingdocs.entity.SourceTargetKey;
+import com.livingdocs.model.SourceValidationRequest.EventAuthority;
+import com.livingdocs.model.TargetKind;
 import java.time.Instant;
 import java.util.Objects;
 import lombok.AccessLevel;
@@ -15,6 +17,33 @@ import org.springframework.transaction.annotation.*;
 @RequiredArgsConstructor
 public class JpaSourceObservationStore {
     private final SourceObservationCore core;
+    private final EffectiveTriggerPolicyStore policies;
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
+    public WriteResult writeEventObservation(SourceTargetKey target, String authorityId, String configRevision,
+                                             long expectedVersion, Observation observation, Instant identityExpiresAt,
+                                             Long bindingRevision, EventAuthority event) {
+        if (!Objects.equals(bindingRevision, event.bindingRevision())
+                || !Objects.equals(authorityId, event.providerRepositoryId())) {
+            return new WriteResult(Outcome.CONFIG_CHANGED, null);
+        }
+        WriteResult result = core.writeObservation(target, authorityId, configRevision, expectedVersion,
+                observation, identityExpiresAt, bindingRevision);
+        if (result.getOutcome() != Outcome.ACCEPTED) return result;
+        var head = result.getHead();
+        if (head.getHeadState() == SourceTargetHeadEntity.HeadState.ABSENT) return result;
+
+        var policy = policies.readInTransaction(target.getTenantId(), target.getWorkspaceId(), target.getRepositoryConnectionId());
+        if (policy.revision() != event.policyRevision()
+                || head.getSourceRevision() != event.targetGeneration()
+                || !Objects.equals(observation.sourceRepositoryId, event.sourceRepositoryId())
+                || (target.getTargetKind() == TargetKind.PR && (!Objects.equals(observation.baseRef, event.prBaseRef())
+                    || !Objects.equals(observation.baseSha, event.prBaseSha())
+                    || !Objects.equals(observation.mergeBaseSha, event.prMergeBaseSha())))) {
+            return new WriteResult(Outcome.CONFIG_CHANGED, null);
+        }
+        return result;
+    }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
     public WriteResult writeObservation(SourceTargetKey target, String authorityId, String expectedConfigRevision,

@@ -3,6 +3,7 @@ package com.livingdocs.analysis.client;
 import com.livingdocs.analysis.client.C2HttpModels.*;
 import com.livingdocs.analysis.config.C2Properties;
 import com.livingdocs.analysis.model.C2Models.*;
+import com.livingdocs.analysis.model.RepositoryEventAuthority;
 import com.livingdocs.analysis.mapper.C2RequestMapper;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -81,8 +82,15 @@ public class C2SnapshotClient {
     }
 
     public ValidationReceiptDto validate(Target target, String boundHeadSha, String configRevision) {
+        return validate(target, boundHeadSha, configRevision, null);
+    }
+
+    public ValidationReceiptDto validate(Target target, String boundHeadSha, String configRevision,
+                                         RepositoryEventAuthority authority) {
+        var body = mapper.validate(target, boundHeadSha, configRevision);
+        body.setEventAuthority(authority);
         return authorized(target, "source:validate", "/internal/v1/source/validate", properties.getRepositoryBaseUrl(),
-                mapper.validate(target, boundHeadSha, configRevision),
+                body,
                 ValidationReceiptDto.class, "SOURCE_VALIDATED");
     }
 
@@ -141,6 +149,10 @@ public class C2SnapshotClient {
         } catch(RestClientResponseException failure) {
             int status=failure.getStatusCode().value();
             String errorCode=extractProblemCode(failure.getResponseBodyAsString());
+            if (status == 409 && ("SOURCE_OBSERVATION_CONFLICT".equals(errorCode)
+                    || "VALIDATION_EXPIRED".equals(errorCode))) {
+                throw new DependencyFailure(Outcome.UNAVAILABLE, errorCode);
+            }
             throw new DependencyFailure(status==401||status==403?Outcome.DENIED:status==404||status==409?Outcome.STALE:
                     status>=500?Outcome.UNAVAILABLE:Outcome.INCONCLUSIVE, errorCode);
         } catch(RestClientException failure) {throw new DependencyFailure(Outcome.UNAVAILABLE);}
