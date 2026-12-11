@@ -20,4 +20,40 @@ public class SourceResolveResult {
     private final String sourceRepositoryId;
     private final String baseRef;
     private final String baseSha;
+    private final String targetState;
+    private final String baseRepositoryId;
+    private final String headRef;
+    private final String mergeBaseSha;
+    private final String snapshotFingerprint;
+
+    public SourceResolveResult(SourceScope scope, UUID repositoryConnectionId, TargetKind targetKind, String targetRef,
+            ValidationReason reason, String resolvedSha, String configRevision, String sourceRevision, Long targetGeneration,
+            String sourceRepositoryId, String baseRef, String baseSha) {
+        this(scope, repositoryConnectionId, targetKind, targetRef, reason, resolvedSha, configRevision, sourceRevision,
+                targetGeneration, sourceRepositoryId, baseRef, baseSha, resolvedSha == null ? null : "PRESENT",
+                null, null, null, null);
+    }
+
+    public SourceResolveResult(SourceScope scope, UUID repositoryConnectionId, TargetKind targetKind, String targetRef,
+            ValidationReason reason, String resolvedSha, String configRevision, String sourceRevision, Long targetGeneration,
+            String sourceRepositoryId, String baseRef, String baseSha, String targetState, String baseRepositoryId,
+            String headRef, String mergeBaseSha, String snapshotFingerprint) {
+        this.scope = scope;
+        this.repositoryConnectionId = repositoryConnectionId;
+        this.targetKind = targetKind;
+        this.targetRef = targetRef;
+        this.reason = reason;
+        this.resolvedSha = resolvedSha;
+        this.configRevision = configRevision;
+        this.sourceRevision = sourceRevision;
+        this.targetGeneration = targetGeneration;
+        this.sourceRepositoryId = sourceRepositoryId;
+        this.baseRef = baseRef;
+        this.baseSha = baseSha;
+        this.targetState = targetState;
+        this.baseRepositoryId = baseRepositoryId;
+        this.headRef = headRef;
+        this.mergeBaseSha = mergeBaseSha;
+        this.snapshotFingerprint = snapshotFingerprint;
+    }
 }

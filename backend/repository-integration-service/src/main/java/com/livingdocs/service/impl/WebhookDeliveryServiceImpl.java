@@ -73,7 +73,7 @@ public class WebhookDeliveryServiceImpl implements WebhookDeliveryService {
             return new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
         }
         if (failure instanceof SourceApiException sae) {
-            UnavailableReason reason = sae.getReason();
+            UnavailableReason reason = sae.getUnavailableReason();
             if (reason == UnavailableReason.REQUEST_DEADLINE_EXCEEDED
                     || reason == UnavailableReason.REQUEST_BUDGET_UNAVAILABLE) {
                 return new RepositoryConnectionException(RepositoryConnectionError.WEBHOOK_DEADLINE_EXCEEDED);

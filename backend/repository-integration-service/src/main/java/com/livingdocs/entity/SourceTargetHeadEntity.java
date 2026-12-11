@@ -44,8 +44,17 @@ public class SourceTargetHeadEntity {
     @Column(name = "source_revision", nullable = false)
     private long sourceRevision;
 
-    @Column(name = "target_generation", nullable = false)
+    @Column(name = "target_generation", nullable = false, insertable = false, updatable = false)
     private long targetGeneration;
+
+    @Column(name = "head_ref", length = 512)
+    private String headRef;
+
+    @Column(name = "merge_base_sha", length = 40)
+    private String mergeBaseSha;
+
+    @Column(name = "snapshot_fingerprint", length = 64)
+    private String snapshotFingerprint;
 
     @Column(name = "base_ref", length = 512)
     private String baseRef;

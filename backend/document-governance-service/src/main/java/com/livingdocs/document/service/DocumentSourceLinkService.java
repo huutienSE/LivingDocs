@@ -13,6 +13,7 @@ public interface DocumentSourceLinkService {
     List<Link> list(UUID documentId, Jwt actor, String correlationId);
     LookupResult lookup(SourceLinkLookupRequest request);
 
-    record LookupResult(String status, UUID repositoryConnectionId, int page, int size,
+    record LookupResult(String status, UUID repositoryConnectionId, int page, int size, boolean hasMore,
+                        long evaluatedVersionCount, long incompleteVersionCount, String mappingFingerprint,
                         List<MatchedLink> matches) {}
 }

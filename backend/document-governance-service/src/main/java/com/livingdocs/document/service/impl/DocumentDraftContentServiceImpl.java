@@ -129,11 +129,10 @@ public class DocumentDraftContentServiceImpl implements DocumentDraftContentServ
 
         UUID contentId = UUID.randomUUID();
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        var next = contents.saveAndFlush(DocumentContentRevisionEntity.builder()
-                .id(contentId).tenantId(actor.tenantId()).versionId(versionId).revisionNo(current.getRevisionNo() + 1)
-                .contentRef("urn:livingdocs:s04:content-revision:" + contentId)
-                .content(replacement).contentFormat(current.getContentFormat())
-                .editorIdentityId(actor.identityId()).createdAt(now).build());
+        var next = contents.saveAndFlush(DocumentContentRevisionEntity.attributed(contentId, actor.tenantId(), versionId,
+                current.getRevisionNo() + 1, "urn:livingdocs:s04:content-revision:" + contentId,
+                replacement, current.getContentFormat(), now, current.getId(),
+                com.livingdocs.document.model.RevisionAttribution.human(actor.identityId())));
         var after = scopes.draftContentEdited(before);
         appendAudit(before, after, current, next, actor.identityId(), decision, correlationId);
         return new EditResult(mapper.version(after, versionRow), true);

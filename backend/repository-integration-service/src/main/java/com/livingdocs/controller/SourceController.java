@@ -61,7 +61,7 @@ public class SourceController {
         checkTarget(body.getTargetKind(), body.getTargetRef());
         var request = mapper.toDomain(body);
         var result = resolver.resolve(identity.authorize(request.repositoryConnectionId()), request);
-        requireCurrent(result.reason());
+        if (!"ABSENT".equals(result.targetState())) requireCurrent(result.reason());
         log.atInfo().addKeyValue("operation", "resolve").addKeyValue("outcome", "CURRENT").log("Source request completed");
         return ResponseEntity.ok(SuccessResponse.of(SuccessCode.SOURCE_RESOLVED, mapper.toSnapshot(result)));
     }
@@ -98,14 +98,12 @@ public class SourceController {
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(schema = @Schema(implementation = SourceContentHttpRequest.class),
                             examples = @ExampleObject(value = """
-                                    {"repositoryConnectionId":"33333333-3333-4333-8333-333333333333","targetKind":"TRACKED_BRANCH","targetRef":"refs/heads/main","headSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","baseSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","mode":"MANIFEST","page":0,"size":50}
+                                    {"repositoryConnectionId":"33333333-3333-4333-8333-333333333333","targetKind":"TRACKED_BRANCH","targetRef":"refs/heads/main","headSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","baseSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","targetGeneration":1,"configRevision":"v1:1:1","snapshotFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","mode":"MANIFEST","page":0,"size":50}
                                     """))))
     public ResponseEntity<SuccessResponse<SourceContentService.Result>> content(
             @Valid @RequestBody SourceContentHttpRequest body, SourceServiceAuthentication identity) {
         checkTarget(body.getTargetKind(), body.getTargetRef());
-        var request = new SourceContentService.Request(body.getRepositoryConnectionId(),
-                body.getTargetKind().toDomain(), body.getTargetRef(), body.getHeadSha(), body.getBaseSha(),
-                body.getMode(), body.getPage(), body.getSize(), body.getBeforePath(), body.getAfterPath());
+        var request = mapper.toDomain(body);
         var result = content.read(identity.authorize(request.repositoryConnectionId()), request);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(SuccessResponse.of(SuccessCode.SOURCE_CONTENT_READ, result));

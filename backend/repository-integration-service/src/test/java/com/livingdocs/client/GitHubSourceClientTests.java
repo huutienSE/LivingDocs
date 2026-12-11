@@ -1,5 +1,8 @@
 package com.livingdocs.client;
 
+import java.util.List;
+import com.livingdocs.config.SourceContentProperties;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -126,9 +129,13 @@ class GitHubSourceClientTests {
 
     @Test
     void readsForkHeadShaForTheExactPullRequest() {
+        when(access.getFullName()).thenReturn("example/repo");
         graphql().andExpect(jsonPath("$.variables.prNumber").value(42))
                 .andRespond(withSuccess(response("\"pullRequest\":" + pullRequest(42, REPO, FORK, FORK, SHA,
                         commit(SHA))), MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.github.com/repos/example/repo/compare/" + MERGE_SHA + "..." + SHA))
+                .andRespond(withSuccess("{\"base_commit\":{\"sha\":\"" + MERGE_SHA
+                        + "\"},\"merge_base_commit\":{\"sha\":\"" + "c".repeat(40) + "\"},\"files\":[]}", MediaType.APPLICATION_JSON));
 
         var result = github.readPullRequest(access, 42).orElseThrow();
         assertEquals(REPO, result.getQueriedRepositoryId());
@@ -136,18 +143,83 @@ class GitHubSourceClientTests {
         assertEquals(SHA, result.getSha());
         assertEquals("refs/heads/main", result.getBaseRef());
         assertEquals(MERGE_SHA, result.getBaseSha());
+        assertEquals("c".repeat(40), result.getMergeBaseSha());
+        assertEquals("refs/heads/topic", result.getHeadRef());
     }
 
     @Test
-    void exactBlobReadUsesPinnedShaAndRejectsUnavailableBinaryContent() {
+    void largePrComparisonMetadataStillPinsDistinctBaseHeadAndMergeBase() {
+        expectPullRequestComparison(prComparison(MERGE_SHA, "c".repeat(40), 300000));
+        var result = github.readPullRequest(access, 42).orElseThrow();
+        assertEquals(REPO, result.getQueriedRepositoryId());
+        assertEquals(FORK, result.getSourceRepositoryId());
+        assertEquals(MERGE_SHA, result.getBaseSha());
+        assertEquals(SHA, result.getSha());
+        assertEquals("c".repeat(40), result.getMergeBaseSha());
+    }
+
+    @Test
+    void resolvingPrFactsDoesNotCertifyOrRequireTheSeparateManifest() {
+        expectPullRequestComparison("{\"base_commit\":{\"sha\":\"" + MERGE_SHA
+                + "\"},\"merge_base_commit\":{\"sha\":\"" + "c".repeat(40) + "\"}}");
+        var result = github.readPullRequest(access, 42).orElseThrow();
+        assertEquals(MERGE_SHA, result.getBaseSha());
+        assertEquals("c".repeat(40), result.getMergeBaseSha());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"wrong-base", "missing-merge-base", "oversized"})
+    void largePrMetadataMustRemainVerifiedAndBounded(String scenario) {
+        expectPullRequestComparison(prComparison(scenario.equals("wrong-base") ? SHA : MERGE_SHA,
+                scenario.equals("missing-merge-base") ? "0".repeat(40) : "c".repeat(40),
+                scenario.equals("oversized") ? 7000000 : 300000));
+        var failure = assertThrows(SourceApiException.class, () -> github.readPullRequest(access, 42));
+        assertTrue(failure.isSourceUnavailable());
+        assertEquals(scenario.equals("oversized") ? SourceApiException.UnavailableReason.GITHUB_RESPONSE_TOO_LARGE
+                : SourceApiException.UnavailableReason.GITHUB_SOURCE_UNVERIFIED, failure.getUnavailableReason());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1024, 400000})
+    void configuredPrMetadataLimitControlsTheActualProviderRead(int maximum) {
+        var limits = new SourceContentProperties();
+        limits.setMaxPrMetadataResponseBytes(maximum);
+        RestClient.Builder builder = RestClient.builder();
+        server = MockRestServiceServer.bindTo(builder).build();
+        github = new GitHubSourceClient(tokens, JsonMapper.builder().build(), builder, limits);
+        expectPullRequestComparison(prComparison(MERGE_SHA, "c".repeat(40), 300000));
+        if (maximum == 1024) {
+            var failure = assertThrows(SourceApiException.class, () -> github.readPullRequest(access, 42));
+            assertEquals(SourceApiException.UnavailableReason.GITHUB_RESPONSE_TOO_LARGE, failure.getUnavailableReason());
+        } else assertEquals("c".repeat(40), github.readPullRequest(access, 42).orElseThrow().getMergeBaseSha());
+    }
+
+    private void expectPullRequestComparison(String comparison) {
+        when(access.getFullName()).thenReturn("example/repo");
+        graphql().andExpect(jsonPath("$.variables.prNumber").value(42))
+                .andRespond(withSuccess(response("\"pullRequest\":" + pullRequest(42, REPO, FORK, FORK, SHA,
+                        commit(SHA))), MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.github.com/repos/example/repo/compare/" + MERGE_SHA + "..." + SHA))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + SECRET))
+                .andRespond(withSuccess(comparison, MediaType.APPLICATION_JSON));
+    }
+
+    private static String prComparison(String base, String mergeBase, int patchBytes) {
+        return "{\"base_commit\":{\"sha\":\"" + base + "\"},\"merge_base_commit\":{\"sha\":\"" + mergeBase
+                + "\"},\"files\":[{\"filename\":\"docs/large.md\",\"status\":\"modified\",\"patch\":\""
+                + "x".repeat(patchBytes) + "\"}]}";
+    }
+
+    @Test
+    void pinnedPathInspectionReturnsTheBlobIdentityWithoutReadingLatest() {
         graphql().andExpect(jsonPath("$.variables.expression").value(SHA + ":src/A.java"))
                 .andRespond(withSuccess(response("\"object\":{\"__typename\":\"Blob\",\"oid\":\""
                         + MERGE_SHA + "\",\"byteSize\":5,\"isBinary\":false,\"text\":\"hello\"}"),
                         MediaType.APPLICATION_JSON));
-        var blob = github.readBlob(access, SHA, "src/A.java").orElseThrow();
-        assertEquals("hello", blob.content());
-        assertEquals(MERGE_SHA, blob.blobSha());
-        assertThrows(SourceApiException.class, () -> github.readBlob(access, SHA, "../private"));
+        var blob = github.inspectBlob(access, SHA, "src/A.java");
+        assertEquals("AVAILABLE", blob.getAvailability());
+        assertEquals(MERGE_SHA, blob.getBlobSha());
+        assertThrows(SourceApiException.class, () -> github.inspectBlob(access, SHA, "../private"));
     }
 
     @Test
@@ -162,6 +234,193 @@ class GitHubSourceClientTests {
         var comparison = github.compare(access, SHA, MERGE_SHA);
         assertTrue(comparison.complete());
         assertEquals("src/Old.java", comparison.files().getFirst().previousPath());
+    }
+
+    @Test
+    void divergentComparisonUsesBothPinnedTreesIncludingBaseOnlyChanges() {
+        expectComparison("c".repeat(40), "[]");
+        expectCommitTree(SHA, "d".repeat(40));
+        expectCommitTree(MERGE_SHA, "e".repeat(40));
+        expectTree("d".repeat(40), false,
+                treeEntry("base-only.md", "blob", "100644", "1".repeat(40)),
+                treeEntry("changed.md", "blob", "100644", "2".repeat(40)),
+                treeEntry("unchanged.md", "blob", "100644", "3".repeat(40)));
+        expectTree("e".repeat(40), false,
+                treeEntry("head-only.md", "blob", "100644", "4".repeat(40)),
+                treeEntry("changed.md", "blob", "100755", "2".repeat(40)),
+                treeEntry("unchanged.md", "blob", "100644", "3".repeat(40)));
+        var result = github.compare(access, SHA, MERGE_SHA);
+        assertFalse(result.complete(), "All paths are known, but the unrelated added/removed objects cannot prove rename metadata");
+        assertEquals("c".repeat(40), result.mergeBaseSha());
+        assertEquals(List.of("base-only.md:removed", "changed.md:modified", "head-only.md:added"),
+                result.files().stream().map(file -> file.path() + ":" + file.status()).toList());
+    }
+
+    @Test
+    void comparisonBeyondTheProviderFileCapIncludesEveryPinnedTreeChange() {
+        String capped = java.util.stream.IntStream.range(0, 300)
+                .mapToObj(i -> "{\"filename\":\"F" + i + "\",\"status\":\"added\"}")
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+        expectComparison(SHA, capped);
+        expectCommitTree(SHA, "d".repeat(40));
+        expectCommitTree(MERGE_SHA, "e".repeat(40));
+        expectTree("d".repeat(40), false);
+        expectTree("e".repeat(40), false, java.util.stream.IntStream.range(0, 301)
+                .mapToObj(i -> treeEntry("F" + i, "blob", "100644", "1".repeat(40))).toArray(String[]::new));
+        var result = github.compare(access, SHA, MERGE_SHA);
+        assertTrue(result.complete());
+        assertEquals(301, result.files().size());
+        assertTrue(result.files().stream().anyMatch(file -> file.path().equals("F300")));
+    }
+
+    @Test
+    void exactTreeWalkSkipsUnchangedSubtreesAndRetainsRenamePaths() {
+        expectComparison("c".repeat(40), "[]");
+        expectCommitTree(SHA, "d".repeat(40));
+        expectCommitTree(MERGE_SHA, "e".repeat(40));
+        expectTree("d".repeat(40), false,
+                treeEntry("unchanged", "tree", "040000", "1".repeat(40)),
+                treeEntry("docs", "tree", "040000", "2".repeat(40)));
+        expectTree("e".repeat(40), false,
+                treeEntry("unchanged", "tree", "040000", "1".repeat(40)),
+                treeEntry("docs", "tree", "040000", "3".repeat(40)));
+        expectTree("2".repeat(40), false, treeEntry("old.md", "blob", "100644", "4".repeat(40)));
+        expectTree("3".repeat(40), false, treeEntry("new.md", "blob", "100644", "4".repeat(40)));
+        var result = github.compare(access, SHA, MERGE_SHA);
+        assertTrue(result.complete());
+        assertEquals(1, result.files().size());
+        assertEquals("renamed", result.files().getFirst().status());
+        assertEquals("docs/old.md", result.files().getFirst().previousPath());
+        assertEquals("docs/new.md", result.files().getFirst().path());
+    }
+
+    @Test
+    void exactTreeRenameAllowsExecutableModeToChangeWithoutLosingObjectIdentity() {
+        expectComparison("c".repeat(40), "[]");
+        expectCommitTree(SHA, "d".repeat(40));
+        expectCommitTree(MERGE_SHA, "e".repeat(40));
+        expectTree("d".repeat(40), false, treeEntry("old.sh", "blob", "100644", "1".repeat(40)));
+        expectTree("e".repeat(40), false, treeEntry("new.sh", "blob", "100755", "1".repeat(40)));
+        var result = github.compare(access, SHA, MERGE_SHA);
+        assertTrue(result.complete());
+        assertEquals(1, result.files().size());
+        assertEquals("renamed", result.files().getFirst().status());
+        assertEquals("old.sh", result.files().getFirst().previousPath());
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"100644,120000", "100755,120000", "120000,100644", "120000,100755"})
+    void equalBlobBytesDoNotInventARenameBetweenRegularFilesAndSymlinks(String oldMode, String newMode) {
+        expectComparison("c".repeat(40), "[]");
+        expectCommitTree(SHA, "d".repeat(40));
+        expectCommitTree(MERGE_SHA, "e".repeat(40));
+        expectTree("d".repeat(40), false, treeEntry("old", "blob", oldMode, "1".repeat(40)));
+        expectTree("e".repeat(40), false, treeEntry("new", "blob", newMode, "1".repeat(40)));
+        var result = github.compare(access, SHA, MERGE_SHA);
+        assertFalse(result.complete());
+        assertEquals(List.of("new:added", "old:removed"),
+                result.files().stream().map(file -> file.path() + ":" + file.status()).toList());
+    }
+
+    @Test
+    void unverifiedRenameWithChangedContentRemainsPartialWithBothPaths() {
+        expectComparison("c".repeat(40), "[]");
+        expectCommitTree(SHA, "d".repeat(40));
+        expectCommitTree(MERGE_SHA, "e".repeat(40));
+        expectTree("d".repeat(40), false, treeEntry("old.md", "blob", "100644", "1".repeat(40)));
+        expectTree("e".repeat(40), false, treeEntry("new.md", "blob", "100644", "2".repeat(40)));
+        var result = github.compare(access, SHA, MERGE_SHA);
+        assertFalse(result.complete());
+        assertEquals(List.of("new.md:added", "old.md:removed"),
+                result.files().stream().map(file -> file.path() + ":" + file.status()).toList());
+    }
+
+    @Test
+    void oversizedCompareBodyDoesNotPreventAnExactTreeManifest() {
+        when(access.getFullName()).thenReturn("example/repo");
+        server.expect(requestTo("https://api.github.com/repos/example/repo/compare/" + SHA + "..." + MERGE_SHA))
+                .andRespond(withSuccess("{\"patchPayload\":\"" + "x".repeat(300000) + "\"}", MediaType.APPLICATION_JSON));
+        expectCommitTree(SHA, "d".repeat(40));
+        expectCommitTree(MERGE_SHA, "e".repeat(40));
+        expectTree("d".repeat(40), false);
+        expectTree("e".repeat(40), false, treeEntry("new.md", "blob", "100644", "1".repeat(40)));
+        var result = github.compare(access, SHA, MERGE_SHA);
+        assertTrue(result.complete());
+        assertEquals("new.md", result.files().getFirst().path());
+        assertNull(result.mergeBaseSha(), "Tree comparison must not invent unavailable merge-base metadata");
+    }
+
+    @Test
+    void divergentTreeDiffWithOnlyADeletionCanBeComplete() {
+        expectComparison("c".repeat(40), "[]");
+        expectCommitTree(SHA, "d".repeat(40));
+        expectCommitTree(MERGE_SHA, "e".repeat(40));
+        expectTree("d".repeat(40), false, treeEntry("base-only.md", "blob", "100644", "1".repeat(40)));
+        expectTree("e".repeat(40), false);
+        var result = github.compare(access, SHA, MERGE_SHA);
+        assertTrue(result.complete());
+        assertEquals("removed", result.files().getFirst().status());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"truncated", "wrong-tree", "duplicate-path", "wrong-mode", "unsafe-path"})
+    void incompleteOrUnverifiedTreesCannotProveACompleteManifest(String scenario) {
+        expectComparison("c".repeat(40), "[]");
+        expectCommitTree(SHA, "d".repeat(40));
+        expectCommitTree(MERGE_SHA, "e".repeat(40));
+        String entry = treeEntry(scenario.equals("unsafe-path") ? "../secret" : "doc.md", "blob",
+                scenario.equals("wrong-mode") ? "040000" : "100644", "1".repeat(40));
+        String entries = scenario.equals("duplicate-path") ? entry + "," + entry : entry;
+        server.expect(requestTo("https://api.github.com/repos/example/repo/git/trees/" + "d".repeat(40)))
+                .andRespond(withSuccess("{\"sha\":\"" + (scenario.equals("wrong-tree") ? "f" : "d").repeat(40)
+                        + "\",\"truncated\":" + scenario.equals("truncated") + ",\"tree\":[" + entries + "]}", MediaType.APPLICATION_JSON));
+        assertThrows(SourceApiException.class, () -> github.compare(access, SHA, MERGE_SHA));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BINARY", "TOO_LARGE", "MISSING"})
+    void exactBlobHasExplicitUnavailableContentOutcomes(String outcome) {
+        String blob = outcome.equals("MISSING") ? "null" : "{\"__typename\":\"Blob\",\"oid\":\"" + SHA
+                + "\",\"byteSize\":" + (outcome.equals("TOO_LARGE") ? 70000 : 8)
+                + ",\"isBinary\":" + outcome.equals("BINARY") + ",\"text\":null}";
+        graphql().andRespond(withSuccess(response("\"object\":" + blob), MediaType.APPLICATION_JSON));
+        var result = github.readBlobBySha(access, SHA, "docs/a.md");
+        assertEquals(outcome, result.getAvailability());
+        assertNull(result.getContent());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {401, 403, 404, 429, 500})
+    void inaccessibleExactBlobIsUnavailableWithoutLeakingProviderResponse(int status) {
+        graphql().andRespond(withStatus(HttpStatus.valueOf(status)).body(SECRET));
+        var failure = assertThrows(SourceApiException.class, () -> github.readBlobBySha(access, SHA, "docs/a.md"));
+        assertTrue(failure.isSourceUnavailable());
+        assertFalse(failure.getMessage().contains(SECRET));
+        assertNull(failure.getCause());
+    }
+
+    private void expectComparison(String mergeBase, String files) {
+        when(access.getFullName()).thenReturn("example/repo");
+        server.expect(requestTo("https://api.github.com/repos/example/repo/compare/" + SHA + "..." + MERGE_SHA))
+                .andRespond(withSuccess("{\"base_commit\":{\"sha\":\"" + SHA
+                        + "\"},\"merge_base_commit\":{\"sha\":\"" + mergeBase + "\"},\"files\":" + files + "}", MediaType.APPLICATION_JSON));
+    }
+
+    private void expectCommitTree(String commit, String tree) {
+        graphql().andExpect(jsonPath("$.variables.commitOid").value(commit))
+                .andRespond(withSuccess(response("\"object\":{\"__typename\":\"Commit\",\"oid\":\"" + commit
+                        + "\",\"tree\":{\"oid\":\"" + tree + "\"}}"), MediaType.APPLICATION_JSON));
+    }
+
+    private void expectTree(String tree, boolean truncated, String... entries) {
+        server.expect(requestTo("https://api.github.com/repos/example/repo/git/trees/" + tree))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + SECRET))
+                .andRespond(withSuccess("{\"sha\":\"" + tree + "\",\"truncated\":" + truncated
+                        + ",\"tree\":[" + String.join(",", entries) + "]}", MediaType.APPLICATION_JSON));
+    }
+
+    private static String treeEntry(String path, String type, String mode, String sha) {
+        return "{\"path\":\"" + path + "\",\"type\":\"" + type + "\",\"mode\":\"" + mode + "\",\"sha\":\"" + sha + "\"}";
     }
 
     @Test
@@ -252,6 +511,23 @@ class GitHubSourceClientTests {
                 .andExpect(jsonPath("$.variables.repoNodeId").value(NODE_ID));
     }
 
+    @Test
+    void exactBlobOidMustMatchAndTruncatedTextIsExplicit() {
+        graphql().andExpect(jsonPath("$.variables.blobOid").value(SHA))
+                .andRespond(withSuccess(response("\"object\":{\"__typename\":\"Blob\",\"oid\":\"" + SHA
+                        + "\",\"byteSize\":8,\"isBinary\":false,\"text\":\"short\"}"), MediaType.APPLICATION_JSON));
+        var blob = github.readBlobBySha(access, SHA, "src/A.java");
+        assertEquals("TRUNCATED", blob.getAvailability());
+        assertNull(blob.getContent());
+    }
+
+    @Test
+    void exactBlobDoesNotAcceptAnotherOid() {
+        graphql().andRespond(withSuccess(response("\"object\":{\"__typename\":\"Blob\",\"oid\":\"" + MERGE_SHA
+                + "\",\"byteSize\":5,\"isBinary\":false,\"text\":\"hello\"}"), MediaType.APPLICATION_JSON));
+        assertThrows(SourceApiException.class, () -> github.readBlobBySha(access, SHA, "src/A.java"));
+    }
+
     private static String response(String field) {
         return """
                 {"data":{"node":{"__typename":"Repository","fullDatabaseId":"%d",%s}}}
@@ -282,7 +558,7 @@ class GitHubSourceClientTests {
         return """
                 {"state":"OPEN","number":%d,"baseRepository":{"fullDatabaseId":%d},
                  "baseRefName":"main","baseRefOid":"%s","headRepository":{"fullDatabaseId":%d},
-                 "headRefOid":"%s","headRef":{"repository":{"fullDatabaseId":%d},"target":%s},
+                 "headRefName":"topic","headRefOid":"%s","headRef":{"repository":{"fullDatabaseId":%d},"target":%s},
                  "mergeCommit":{"oid":"%s"}}
                 """.formatted(number, base, MERGE_SHA, head, headSha, headRef, target, MERGE_SHA);
     }

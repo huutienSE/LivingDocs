@@ -53,6 +53,7 @@ public class DocumentSubmitServiceImpl implements DocumentSubmitService {
     private final JsonMapper json;
     private final S01FreshSubmitAuthorizationClient freshAuthorization;
     private final PlatformTransactionManager transactions;
+    private final com.livingdocs.document.security.ContentProvenanceGuard provenance;
 
     /**
      * Kiểm tra quyền, xử lý retry, xác nhận điều kiện Draft rồi ghi nhận lần gửi review mới.
@@ -104,6 +105,7 @@ public class DocumentSubmitServiceImpl implements DocumentSubmitService {
         }
 
         requireSubmittableDraft(before, expectedRevision);
+        provenance.requireComplete(actor.tenantId(), versionId, false);
         var evidence = requireEvidence(before);
         var binding = resolveSourceBinding(before);
         var after = new DocumentVersion(

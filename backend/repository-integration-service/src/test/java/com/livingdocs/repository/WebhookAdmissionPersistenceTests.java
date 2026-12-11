@@ -180,7 +180,7 @@ class WebhookAdmissionPersistenceTests {
         Number rlsTables = (Number) em.createNativeQuery(
                 "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
                         + "WHERE n.nspname = 'repository' AND c.relkind = 'r' AND c.relrowsecurity").getSingleResult();
-        assertEquals(11L, migrations);
+        assertEquals(12L, migrations);
         assertEquals(15L, rlsTables.longValue());
     }
 

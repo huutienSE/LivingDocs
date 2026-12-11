@@ -27,6 +27,10 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RequiredArgsConstructor
 public class ReviewExceptionHandler {
     private final ApiProblems problems;
+    @ExceptionHandler(com.livingdocs.document.model.InvalidContentEncodingException.class)
+    public ProblemDetail invalidContentEncoding(HttpServletRequest request) {
+        return problems.create(request, ReviewErrorCode.INVALID_REQUEST, "Content must contain valid Unicode.");
+    }
 
     @ExceptionHandler(ReviewAuthenticationRequiredException.class)
     public ResponseEntity<ProblemDetail> authentication(ReviewAuthenticationRequiredException e, HttpServletRequest request) {
