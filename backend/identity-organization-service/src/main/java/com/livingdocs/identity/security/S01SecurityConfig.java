@@ -70,11 +70,13 @@ public class S01SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, JdbcTemplate jdbc) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JdbcTemplate jdbc,
+            org.springframework.core.env.Environment environment) throws Exception {
         ObjectMapper json = new ObjectMapper();
         return http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(routes -> routes
+                        .requestMatchers(new ManagementScrapeRequestMatcher(environment)).permitAll() // LIV-135: chi tren management port
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/internal/v1/auth/service-tokens").permitAll() // Service Token API: không yêu cầu User JWT tại Spring Security; Controller/Service sẽ xác thực Basic workload credential riêng.
                         .requestMatchers(HttpMethod.POST, "/internal/v1/authorization/evaluate").authenticated() //API-039: bắt buộc User JWT hợp lệ trước khi vào Controller.

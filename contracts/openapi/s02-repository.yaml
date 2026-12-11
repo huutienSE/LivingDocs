@@ -3292,31 +3292,53 @@ paths:
         - S02 Public
       operationId: api068_post
       summary: Nhận GitHub HMAC webhook
-      description: 'LD-API-001 API-068. Trạng thái: BLOCKED_SECURITY. Không coi đây là endpoint hoạt động khi chưa
-        có controller/CI và xác nhận owner. Webhook chưa bật vì HMAC raw body + replay guard chưa được kiểm chứng.'
+      description: 'LD-API-001 API-068. Verifies raw-body HMAC-SHA256 signature, bounded headers/body,
+        and per-tenant active binding/policy/source evidence before atomically persisting observation,
+        delivery receipt, occurrence, and immutable C1 outbox event.'
       x-api-id: API-068
-      x-contract-state: BLOCKED_SECURITY
-      x-gateway-exposure: not-enabled
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: enabled-opt-in
+      parameters:
+        - name: X-Hub-Signature-256
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 256
+        - name: X-GitHub-Event
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+        - name: X-GitHub-Delivery
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+            maxLength: 64
       responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+        '202':
+          description: Webhook verified and durably admitted or safely ignored/deduped.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CandidateObject'
+                $ref: '#/components/schemas/WebhookDeliveryResponse'
         '400': *id001
         '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
+        '405': *id001
+        '413': *id001
+        '415': *id001
+        '503': *id001
       security: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              type: object
+              additionalProperties: true
   /internal/v1/source/resolve:
     post:
       tags:
@@ -5514,3 +5536,23 @@ components:
           - GitHub repositories listed
         data:
           $ref: '#/components/schemas/GitHubAuthorizationRepositoryListView'
+    WebhookDeliveryResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - deliveryId
+        - outcome
+        - acceptedCount
+      properties:
+        deliveryId:
+          type: string
+          format: uuid
+        outcome:
+          type: string
+          enum:
+            - ACCEPTED
+            - DUPLICATE
+            - IGNORED
+        acceptedCount:
+          type: integer
+          minimum: 0

@@ -455,8 +455,8 @@
     "method": "POST",
     "path": "/integrations/github/webhooks",
     "business": "Nhận GitHub HMAC webhook",
-    "state": "BLOCKED_SECURITY",
-    "gatewayEnabled": false
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
   },
   {
     "apiId": "API-069",

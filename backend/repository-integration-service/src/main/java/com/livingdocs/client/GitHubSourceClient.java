@@ -79,7 +79,7 @@ public final class GitHubSourceClient {
                     baseRepository { fullDatabaseId }
                     baseRefName
                     baseRefOid
-                    headRepository { fullDatabaseId }
+                    headRepository { fullDatabaseId nameWithOwner }
                     headRefName
                     headRefOid
                     headRef {
@@ -228,6 +228,7 @@ public final class GitHubSourceClient {
             throw unavailable();
         }
         String baseSha = normalizeSha(text(pullRequest.path("baseRefOid")));
+        String headFullName = text(pullRequest.path("headRepository").path("nameWithOwner"));
         CommitObservation commit = readCommit(head.path("target"), access.getRepositoryId(), sourceId);
         if (!commit.getSha().equals(normalizeSha(text(pullRequest.path("headRefOid"))))) {
             throw unavailable();
@@ -236,7 +237,7 @@ public final class GitHubSourceClient {
         if (!TargetKind.BRANCH.isValidRef(headRef)) throw unavailable();
         String mergeBase = readMergeBase(access, baseSha, commit.getSha());
         return Optional.of(new CommitObservation(commit.getQueriedRepositoryId(), sourceId, commit.getSha(),
-                baseRef, baseSha, headRef, mergeBase));
+                baseRef, baseSha, headRef, mergeBase, headFullName.isBlank() ? null : headFullName));
     }
 
     public BlobMetadata inspectBlob(RepositoryAccess access, String commitSha, String path) {
@@ -559,7 +560,7 @@ public final class GitHubSourceClient {
             throw unavailable();
         }
         String sha = normalizeSha(text(object.path("oid")));
-        return new CommitObservation(queriedRepositoryId, sourceRepositoryId, sha, null, null, null, null);
+        return new CommitObservation(queriedRepositoryId, sourceRepositoryId, sha, null, null, null, null, null);
     }
 
     private static String text(JsonNode node) {
@@ -588,6 +589,12 @@ public final class GitHubSourceClient {
         private final String baseSha;
         private final String headRef;
         private final String mergeBaseSha;
+        private final String headRepositoryFullName;
+
+        public CommitObservation(long queriedRepositoryId, long sourceRepositoryId, String sha,
+                                 String baseRef, String baseSha) {
+            this(queriedRepositoryId, sourceRepositoryId, sha, baseRef, baseSha, null, null, null);
+        }
     }
 
     @lombok.Value
