@@ -55,6 +55,7 @@ public final class OutboxRelayProperties {
 
         if (this.partitions <= 0 || this.replicationFactor <= 0 || this.batchSize <= 0 || this.batchSize > 100
                 || this.maxAttempts <= 0
+                || this.topic.length() > 255 || this.workerId.length() > 128
                 || this.pollDelay.isZero() || this.pollDelay.isNegative()
                 || this.leaseDuration.isZero() || this.leaseDuration.isNegative()
                 || this.sendTimeout.isZero() || this.sendTimeout.isNegative()

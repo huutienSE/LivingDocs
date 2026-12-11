@@ -21,7 +21,7 @@ public class WebhookSecurityConfiguration {
     @Order(-2)
     SecurityFilterChain webhookSecurityFilterChain(HttpSecurity http, RepositoryConnectionProblems problems)
             throws Exception {
-        return http.securityMatcher("/integrations/github/webhooks", "/integrations/github/webhooks/**")
+        return http.securityMatcher("/integrations/github/webhooks")
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable())

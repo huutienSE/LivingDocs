@@ -3,6 +3,8 @@ package com.livingdocs.service.impl;
 import com.livingdocs.dto.response.WebhookDeliveryResponse;
 import com.livingdocs.exception.RepositoryConnectionException;
 import com.livingdocs.exception.SourceApiException;
+import com.livingdocs.exception.SourceApiException.UnavailableReason;
+import com.livingdocs.exception.WebhookIngressException;
 import com.livingdocs.model.RepositoryConnectionError;
 import com.livingdocs.service.WebhookAdmissionService;
 import com.livingdocs.service.WebhookAdmissionService.AdmissionResult;
@@ -17,6 +19,8 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -31,6 +35,8 @@ import tools.jackson.core.JacksonException;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 public class WebhookDeliveryServiceImpl implements WebhookDeliveryService {
+    private static final Logger LOG = LoggerFactory.getLogger(WebhookDeliveryServiceImpl.class);
+
     private final WebhookSecretProvider secrets;
     private final WebhookIngressService ingress;
     private final WebhookAdmissionService admission;
@@ -50,38 +56,34 @@ public class WebhookDeliveryServiceImpl implements WebhookDeliveryService {
         } catch (RepositoryConnectionException ex) {
             throw ex;
         } catch (CompletionException ex) {
-            throw mapFailure(ex.getCause() != null ? ex.getCause() : ex);
+            throw mapFailure(ex.getCause() != null ? ex.getCause() : ex, correlationId);
         } catch (RuntimeException ex) {
-            throw mapFailure(ex);
+            throw mapFailure(ex, correlationId);
         }
     }
 
-    private static RepositoryConnectionException mapFailure(Throwable failure) {
+    private static RepositoryConnectionException mapFailure(Throwable failure, UUID correlationId) {
         if (failure instanceof RepositoryConnectionException rce) {
             return rce;
         }
-        if (failure instanceof JacksonException) {
+        if (failure instanceof WebhookIngressException wie) {
+            return new RepositoryConnectionException(wie.getError());
+        }
+        if (failure instanceof JacksonException || failure instanceof IllegalArgumentException) {
             return new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
         }
-        if (failure instanceof IllegalArgumentException iae) {
-            String msg = iae.getMessage() == null ? "" : iae.getMessage();
-            if (msg.contains("Invalid webhook signature")) {
-                return new RepositoryConnectionException(RepositoryConnectionError.WEBHOOK_SIGNATURE_INVALID);
-            }
-            if (msg.contains("exceeds configured limit") || msg.contains("Too many webhook headers")
-                    || msg.contains("too large")) {
-                return new RepositoryConnectionException(RepositoryConnectionError.PAYLOAD_TOO_LARGE);
-            }
-            return new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
-        }
-        if (failure instanceof SourceApiException || failure instanceof DataAccessException
-                || failure instanceof IllegalStateException) {
-            String msg = failure.getMessage() == null ? "" : failure.getMessage();
-            if (msg.contains("deadline") || msg.contains("timed out") || msg.contains("Deadline")) {
+        if (failure instanceof SourceApiException sae) {
+            UnavailableReason reason = sae.getReason();
+            if (reason == UnavailableReason.REQUEST_DEADLINE_EXCEEDED
+                    || reason == UnavailableReason.REQUEST_BUDGET_UNAVAILABLE) {
                 return new RepositoryConnectionException(RepositoryConnectionError.WEBHOOK_DEADLINE_EXCEEDED);
             }
             return new RepositoryConnectionException(RepositoryConnectionError.WEBHOOK_ADMISSION_UNAVAILABLE);
         }
-        return new RepositoryConnectionException(RepositoryConnectionError.WEBHOOK_ADMISSION_UNAVAILABLE);
+        if (failure instanceof DataAccessException || failure instanceof IllegalStateException) {
+            return new RepositoryConnectionException(RepositoryConnectionError.WEBHOOK_ADMISSION_UNAVAILABLE);
+        }
+        LOG.error("Unexpected error handling webhook delivery (correlationId={})", correlationId, failure);
+        return new RepositoryConnectionException(RepositoryConnectionError.INTERNAL_ERROR);
     }
 }

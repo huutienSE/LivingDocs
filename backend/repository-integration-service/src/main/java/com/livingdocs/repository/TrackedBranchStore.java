@@ -29,7 +29,8 @@ public class TrackedBranchStore {
         var rows = em.createNativeQuery("""
                 select r.workspace_id, r.default_branch, concat('v1:',r.config_revision,':',g.config_revision),
                        r.external_repo_id, g.external_installation_ref, g.credential_ref,
-                       case when r.binding_parent_revision = g.config_revision then r.binding_revision else 0 end
+                       case when r.binding_parent_revision = g.config_revision then r.binding_revision else 0 end,
+                       r.github_connection_id
                 from repository.repository_connections r join repository.github_connections g
                   on g.tenant_id=r.tenant_id and g.github_connection_id=r.github_connection_id
                 where r.tenant_id=:tenant and r.repository_connection_id=:id
@@ -43,7 +44,7 @@ public class TrackedBranchStore {
                 and repository_connection_id=:id and active=true order by ref_name collate "C"
                 """, String.class).setParameter("tenant", tenant).setParameter("id", id).getResultList();
         return new Snapshot(tenant, (UUID)r[0], id, (String)r[1], List.copyOf(refs), (String)r[2],
-                (String)r[3], (String)r[4], (String)r[5], ((Number)r[6]).longValue());
+                (String)r[3], (String)r[4], (String)r[5], ((Number)r[6]).longValue(), (UUID)r[7]);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -91,7 +92,15 @@ public class TrackedBranchStore {
 
     public record Snapshot(UUID tenantId, UUID workspaceId, UUID repositoryConnectionId, String defaultBranch,
                            List<String> trackedBranches, String configRevision, String externalRepoId,
-                           String installationRef, String credentialRef, long bindingRevision) {
+                           String installationRef, String credentialRef, long bindingRevision,
+                           UUID githubConnectionId) {
+        public Snapshot(UUID tenantId, UUID workspaceId, UUID repositoryConnectionId, String defaultBranch,
+                        List<String> trackedBranches, String configRevision, String externalRepoId,
+                        String installationRef, String credentialRef, long bindingRevision) {
+            this(tenantId, workspaceId, repositoryConnectionId, defaultBranch, trackedBranches, configRevision,
+                    externalRepoId, installationRef, credentialRef, bindingRevision, null);
+        }
+
         @Override public String toString() { return "TrackedBranchSnapshot["+repositoryConnectionId+"]"; }
     }
 }

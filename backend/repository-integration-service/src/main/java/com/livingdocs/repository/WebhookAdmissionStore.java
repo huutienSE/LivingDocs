@@ -42,7 +42,7 @@ public class WebhookAdmissionStore {
     private final OutboxRelayProperties outboxProperties;
     private final JsonMapper json;
 
-    public record TenantAdmissionResult(int acceptedCount, boolean sawDuplicate, boolean sawLifecycleOnly) {}
+    public record TenantAdmissionResult(int acceptedCount, boolean sawDuplicate) {}
 
     @Transactional(propagation = Propagation.MANDATORY)
     public TenantAdmissionResult admitTenant(
@@ -57,7 +57,7 @@ public class WebhookAdmissionStore {
             throw new IllegalArgumentException("deliveryId is required");
         }
         if (proposals == null || proposals.isEmpty()) {
-            return new TenantAdmissionResult(0, false, false);
+            return new TenantAdmissionResult(0, false);
         }
 
         em.createNativeQuery("SELECT set_config('app.tenant_id', :tenant, true)")
@@ -105,7 +105,7 @@ public class WebhookAdmissionStore {
         }
         for (UUID repoId : sortedRepoIds) {
             var locked = em.createNativeQuery("""
-                    SELECT repository_connection_id FROM repository.repository_connections
+                    SELECT github_connection_id FROM repository.repository_connections
                     WHERE tenant_id = :tenant AND repository_connection_id = :repo FOR NO KEY UPDATE
                     """)
                     .setParameter("tenant", tenantId)
@@ -113,6 +113,9 @@ public class WebhookAdmissionStore {
                     .getResultList();
             if (locked.isEmpty()) {
                 throw new IllegalStateException("Repository connection unavailable during admission");
+            }
+            if (!Objects.equals(repoToGithub.get(repoId), locked.getFirst())) {
+                throw new IllegalStateException("Binding changed during lock");
             }
         }
 
@@ -139,11 +142,10 @@ public class WebhookAdmissionStore {
         }
 
         if (deliveryIdsByGithub.isEmpty()) {
-            return new TenantAdmissionResult(0, true, false);
+            return new TenantAdmissionResult(0, true);
         }
 
         int acceptedCount = 0;
-        boolean sawLifecycleOnly = false;
         Map<UUID, String> deliveryClassifications = new HashMap<>();
 
         List<Proposal> orderedProposals = proposals.stream()
@@ -169,6 +171,7 @@ public class WebhookAdmissionStore {
 
             if (proposal.deleted() || proposal.intent() == null) {
                 String lifecycleKey = lifecycleKey(proposal, targetGeneration);
+                String canonicalTargetKind = proposal.kind() == TargetKind.PR ? "PULL_REQUEST" : "TRACKED_BRANCH";
                 var occRows = em.createNativeQuery("""
                         INSERT INTO repository.webhook_occurrences
                             (tenant_id, workspace_id, repository_connection_id, delivery_id,
@@ -181,13 +184,12 @@ public class WebhookAdmissionStore {
                         .setParameter("workspace", proposal.binding().workspace())
                         .setParameter("repo", repoId)
                         .setParameter("delivery", deliveryId)
-                        .setParameter("kind", proposal.kind().name())
+                        .setParameter("kind", canonicalTargetKind)
                         .setParameter("ref", proposal.canonicalRef())
                         .setParameter("gen", targetGeneration)
                         .setParameter("occKey", lifecycleKey)
                         .getResultList();
                 if (!occRows.isEmpty()) {
-                    sawLifecycleOnly = true;
                     deliveryClassifications.putIfAbsent(deliveryId, "LIFECYCLE_ONLY");
                 }
                 continue;
@@ -275,7 +277,7 @@ public class WebhookAdmissionStore {
                     .executeUpdate();
         }
 
-        return new TenantAdmissionResult(acceptedCount, sawDuplicate, sawLifecycleOnly);
+        return new TenantAdmissionResult(acceptedCount, sawDuplicate);
     }
 
     private void verifyFencesInTransaction(UUID tenantId, Proposal proposal) {

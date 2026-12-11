@@ -74,45 +74,78 @@ public class OutboxRelayServiceImpl implements OutboxRelayService {
         int dead = 0;
 
         for (OutboxRecord record : claimed) {
+            final OutboxEventPublisher.PublishReceipt receipt;
             try {
-                var receipt = publisher.publish(record);
-                outboxRepository.complete(
+                receipt = publisher.publish(record);
+            } catch (OutboxPublishException ex) {
+                String outcome = handlePublishFailure(record, ex.isRetryable(), ex.getErrorCode(), ex.getMessage());
+                if ("DEAD".equals(outcome)) {
+                    dead++;
+                } else if ("PENDING".equals(outcome)) {
+                    retried++;
+                }
+                continue;
+            } catch (RuntimeException ex) {
+                String outcome = handlePublishFailure(record, true, "OUTBOX_UNEXPECTED_ERROR", ex.getMessage());
+                if ("DEAD".equals(outcome)) {
+                    dead++;
+                } else if ("PENDING".equals(outcome)) {
+                    retried++;
+                }
+                continue;
+            }
+
+            try {
+                boolean completed = outboxRepository.complete(
                         record.outboxId(),
                         record.leaseToken(),
                         receipt.partition(),
                         receipt.offset());
-                published++;
-            } catch (OutboxPublishException ex) {
-                Instant nextAttempt = Instant.now(clock).plus(computeBackoff(record.attemptCount()));
-                String status = outboxRepository.fail(
-                        record.outboxId(),
-                        record.leaseToken(),
-                        ex.isRetryable(),
-                        nextAttempt,
-                        ex.getErrorCode(),
-                        ex.getMessage());
-                if ("DEAD".equals(status)) {
-                    dead++;
+                if (completed) {
+                    published++;
                 } else {
-                    retried++;
+                    LOG.warn("Outbox lease lost before completion for outboxId={}, eventId={}",
+                            record.outboxId(), record.eventId());
                 }
-            } catch (RuntimeException ex) {
-                Instant nextAttempt = Instant.now(clock).plus(computeBackoff(record.attemptCount()));
-                String status = outboxRepository.fail(
-                        record.outboxId(),
-                        record.leaseToken(),
-                        true,
-                        nextAttempt,
-                        "OUTBOX_UNEXPECTED_ERROR",
-                        ex.getMessage());
-                if ("DEAD".equals(status)) {
-                    dead++;
-                } else {
-                    retried++;
-                }
+            } catch (RuntimeException dbEx) {
+                // Never call fail() after Kafka ACK; lease expiry will safely recover or re-publish idempotently
+                LOG.warn("Failed to mark outboxId={}, eventId={} PUBLISHED after Kafka ACK (partition={}, offset={}): {}",
+                        record.outboxId(), record.eventId(), receipt.partition(), receipt.offset(), dbEx.getMessage());
             }
         }
         return new RelayReport(claimed.size(), published, retried, dead);
+    }
+
+    private String handlePublishFailure(
+            OutboxRecord record,
+            boolean retryable,
+            String errorCode,
+            String errorMessage) {
+        Instant nextAttempt = Instant.now(clock).plus(computeBackoff(record.attemptCount()));
+        try {
+            String status = outboxRepository.fail(
+                    record.outboxId(),
+                    record.leaseToken(),
+                    retryable,
+                    nextAttempt,
+                    errorCode,
+                    errorMessage);
+            if ("DEAD".equals(status)) {
+                LOG.error("Outbox event moved to DEAD: outboxId={}, eventId={}, attemptCount={}, errorCode={}",
+                        record.outboxId(), record.eventId(), record.attemptCount(), errorCode);
+            } else if ("PENDING".equals(status)) {
+                LOG.warn("Outbox event scheduled for retry: outboxId={}, eventId={}, attemptCount={}, errorCode={}",
+                        record.outboxId(), record.eventId(), record.attemptCount(), errorCode);
+            } else {
+                LOG.warn("Outbox lease lost before failure update for outboxId={}, eventId={}",
+                        record.outboxId(), record.eventId());
+            }
+            return status;
+        } catch (RuntimeException dbEx) {
+            LOG.warn("Failed to record outbox failure for outboxId={}, eventId={}: {}",
+                    record.outboxId(), record.eventId(), dbEx.getMessage());
+            return null;
+        }
     }
 
     private Duration computeBackoff(int attemptCount) {

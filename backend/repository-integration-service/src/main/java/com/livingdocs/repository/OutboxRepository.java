@@ -8,7 +8,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -20,16 +19,19 @@ import org.springframework.transaction.support.TransactionTemplate;
  * while preserving FORCE RLS on repository.repository_event_outbox.
  */
 @Repository
-@RequiredArgsConstructor
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 public class OutboxRepository {
     private final EntityManager em;
-    private final PlatformTransactionManager transactionManager;
+    private final TransactionTemplate txTemplate;
+
+    public OutboxRepository(EntityManager em, PlatformTransactionManager transactionManager) {
+        this.em = Objects.requireNonNull(em, "em required");
+        this.txTemplate = new TransactionTemplate(Objects.requireNonNull(transactionManager, "transactionManager required"));
+    }
 
     public List<OutboxRecord> claim(String workerId, int batchSize, int leaseSeconds) {
         Objects.requireNonNull(workerId, "workerId required");
-        var tx = new TransactionTemplate(transactionManager);
-        return tx.execute(status -> {
+        return txTemplate.execute(status -> {
             constrainOutboxTx();
             @SuppressWarnings("unchecked")
             List<Object[]> rows = em.createNativeQuery("""
@@ -61,8 +63,7 @@ public class OutboxRepository {
     public boolean complete(UUID outboxId, UUID leaseToken, int kafkaPartition, long kafkaOffset) {
         Objects.requireNonNull(outboxId, "outboxId required");
         Objects.requireNonNull(leaseToken, "leaseToken required");
-        var tx = new TransactionTemplate(transactionManager);
-        Boolean completed = tx.execute(status -> {
+        Boolean completed = txTemplate.execute(status -> {
             constrainOutboxTx();
             Object result = em.createNativeQuery("""
                     SELECT repository.complete_repository_event_outbox(:outboxId, :leaseToken, :partition, :offset)
@@ -89,8 +90,7 @@ public class OutboxRepository {
         OffsetDateTime nextAttempt = nextAttemptAt == null
                 ? null
                 : OffsetDateTime.ofInstant(nextAttemptAt, ZoneOffset.UTC);
-        var tx = new TransactionTemplate(transactionManager);
-        return tx.execute(status -> {
+        return txTemplate.execute(status -> {
             constrainOutboxTx();
             Object result = em.createNativeQuery("""
                     SELECT repository.fail_repository_event_outbox(

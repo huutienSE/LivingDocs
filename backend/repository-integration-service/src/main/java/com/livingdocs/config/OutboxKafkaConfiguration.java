@@ -5,13 +5,14 @@ import java.util.Map;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringSerializer;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
+import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -20,17 +21,24 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
 @ConditionalOnProperty(name = "livingdocs.outbox.enabled", havingValue = "true")
-@EnableConfigurationProperties(OutboxRelayProperties.class)
+@EnableConfigurationProperties({OutboxRelayProperties.class, KafkaProperties.class})
 public class OutboxKafkaConfiguration {
 
     @Bean
+    KafkaAdmin kafkaAdmin(KafkaProperties kafkaProperties, OutboxRelayProperties properties) {
+        KafkaAdmin admin = new KafkaAdmin(kafkaProperties.buildAdminProperties());
+        admin.setAutoCreate(properties.isAutoCreateTopic());
+        admin.setFatalIfBrokerNotAvailable(false);
+        return admin;
+    }
+
+    @Bean
     ProducerFactory<String, String> outboxProducerFactory(
-            @Value("${spring.kafka.bootstrap-servers:localhost:9092}") String bootstrapServers,
+            KafkaProperties kafkaProperties,
             OutboxRelayProperties properties) {
         int sendTimeoutMs = (int) Math.min(Integer.MAX_VALUE, Math.max(1000L, properties.getSendTimeout().toMillis()));
         int requestTimeoutMs = Math.max(1000, sendTimeoutMs - 500);
-        Map<String, Object> config = new HashMap<>();
-        config.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
+        Map<String, Object> config = new HashMap<>(kafkaProperties.buildProducerProperties());
         config.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         config.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         config.put(ProducerConfig.ACKS_CONFIG, "all");

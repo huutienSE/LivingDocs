@@ -14,7 +14,7 @@ import org.springframework.security.web.server.util.matcher.ServerWebExchangeMat
 @ConditionalOnProperty(name = "livingdocs.security.github-webhook.enabled", havingValue = "true")
 public class GitHubWebhookSecurityConfig {
     @Bean
-    @Order(-1)
+    @Order(-2)
     SecurityWebFilterChain githubWebhookChain(ServerHttpSecurity http) {
         return http.securityMatcher(
                         ServerWebExchangeMatchers.pathMatchers(

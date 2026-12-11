@@ -3,6 +3,8 @@ import com.livingdocs.webhook.*;
 import com.livingdocs.webhook.WebhookFoundation.Proposal;
 
 import com.livingdocs.client.*;
+import com.livingdocs.exception.SourceApiException;
+import com.livingdocs.exception.SourceApiException.UnavailableReason;
 import com.livingdocs.repository.*;
 import com.livingdocs.model.*;
 import java.time.*;
@@ -37,10 +39,6 @@ public class WebhookFoundationImpl implements WebhookFoundation {
         return requests.execute(payload.deadline(),operation);
     }
 
-    @Override
-    public ListWrapperResult prepareResult(VerifiedWebhookParser.VerifiedPayload payload) {
-        return new ListWrapperResult(prepare(payload));
-    }
     private List<Proposal> prepareBounded(VerifiedWebhookParser.VerifiedPayload payload) {
         JsonNode body=payload.body();
         boolean push=payload.event().equals("push");
@@ -100,9 +98,6 @@ public class WebhookFoundationImpl implements WebhookFoundation {
                 baseRef="refs/heads/"+pr.path("base").path("ref").asString("");
                 sourceRepository=VerifiedWebhookParser.id(pr.path("head").path("repo").path("id"));
                 headFullName=observed.getHeadRepositoryFullName();
-                if (headFullName==null || headFullName.isBlank()) {
-                    headFullName=pr.path("head").path("repo").path("full_name").asString("");
-                }
                 if (!head.equals(observed.getSha()) || !base.equals(observed.getBaseSha()) || !baseRef.equals(observed.getBaseRef())
                         || !sourceRepository.equals(Long.toString(observed.getSourceRepositoryId()))) continue;
                 if (!connection.trackedBranches().contains(baseRef)) {
@@ -117,15 +112,20 @@ public class WebhookFoundationImpl implements WebhookFoundation {
             var target=lookup.findTarget(scope,binding.repository(),kind,ref).orElseThrow(()->new IllegalStateException("Binding unavailable"));
             if (!target.isAllowed() || !connection.configRevision().equals(target.getConnection().configRevision()))
                 throw new IllegalStateException("Configuration changed");
-            String repoFullName=access!=null && access.getFullName()!=null ? access.getFullName()
-                    : body.path("repository").path("full_name").asString("");
-            RepositoryIdentity repoIdentity=repoFullName!=null && !repoFullName.isBlank()
-                    ? RepositoryIdentity.fromFullName(connection.externalRepoId(),repoFullName) : null;
-            RepositoryIdentity headRepoIdentity=(!invalidate && kind==TargetKind.PR && headFullName!=null && !headFullName.isBlank())
-                    ? RepositoryIdentity.fromFullName(sourceRepository,headFullName) : null;
+            String repoFullName = access != null ? access.getFullName() : null;
+            if (access != null && !invalidate && (repoFullName == null || repoFullName.isBlank())) {
+                throw SourceApiException.unavailable(UnavailableReason.GITHUB_ACCESS_UNVERIFIED);
+            }
+            if (access != null && !invalidate && kind == TargetKind.PR && (headFullName == null || headFullName.isBlank())) {
+                throw SourceApiException.unavailable(UnavailableReason.GITHUB_SOURCE_UNVERIFIED);
+            }
+            RepositoryIdentity repoIdentity = repoFullName != null && !repoFullName.isBlank()
+                    ? RepositoryIdentity.fromFullName(connection.externalRepoId(), repoFullName) : null;
+            RepositoryIdentity headRepoIdentity = (!invalidate && kind == TargetKind.PR && headFullName != null && !headFullName.isBlank())
+                    ? RepositoryIdentity.fromFullName(sourceRepository, headFullName) : null;
             result.add(new Proposal(binding,kind,ref,invalidate?null:intent,base,head,baseRef,sourceRepository,force,invalidate,
                     connection.configRevision(),connection.bindingRevision(),policy.revision(),expectedVersion,Instant.now().plusSeconds(5),
-                    null,repoIdentity,headRepoIdentity));
+                    connection.githubConnectionId(),repoIdentity,headRepoIdentity));
         }
         return List.copyOf(result);
     }

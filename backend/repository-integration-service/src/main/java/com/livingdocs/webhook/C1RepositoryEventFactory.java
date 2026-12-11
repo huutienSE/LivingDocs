@@ -49,6 +49,9 @@ public class C1RepositoryEventFactory {
         if (targetGeneration <= 0) {
             throw new IllegalArgumentException("Authoritative targetGeneration must be positive");
         }
+        if (proposal.bindingRevision() < 1 || proposal.policyRevision() < 1) {
+            throw new IllegalArgumentException("bindingRevision and policyRevision must be >= 1");
+        }
         if (proposal.repository() == null) {
             throw new IllegalArgumentException("Verified repository identity is required for C1 event");
         }
@@ -82,6 +85,7 @@ public class C1RepositoryEventFactory {
         } else if ("OFFICIAL_PROCESSING".equals(intent.processingMode())) {
             if (proposal.kind() != TargetKind.BRANCH
                     || !"TRACKED_BRANCH".equals(intent.targetKind())
+                    || "PR_BASE_HEAD".equals(comparisonKind)
                     || !TargetKind.BRANCH.isValidRef(canonicalRef)) {
                 throw new IllegalArgumentException("Invalid OFFICIAL_PROCESSING C1 proposal");
             }

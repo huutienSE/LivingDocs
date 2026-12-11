@@ -35,7 +35,8 @@ public class WebhookDeliveryController {
         }
         try {
             MediaType parsed = MediaType.parseMediaType(contentType);
-            if (!MediaType.APPLICATION_JSON.isCompatibleWith(parsed)) {
+            if (parsed.isWildcardType() || parsed.isWildcardSubtype()
+                    || !MediaType.APPLICATION_JSON.isCompatibleWith(parsed)) {
                 throw new RepositoryConnectionException(RepositoryConnectionError.UNSUPPORTED_MEDIA_TYPE);
             }
         } catch (IllegalArgumentException invalid) {
@@ -55,6 +56,7 @@ public class WebhookDeliveryController {
         WebhookDeliveryResponse response = webhookDeliveryService.handle(request.getInputStream(), headers, correlationId);
         return ResponseEntity.accepted()
                 .cacheControl(CacheControl.noStore())
+                .header("X-Correlation-ID", correlationId.toString())
                 .body(response);
     }
 
@@ -67,6 +69,8 @@ public class WebhookDeliveryController {
                 // Fall through to generated UUID
             }
         }
-        return UUID.randomUUID();
+        UUID generated = UUID.randomUUID();
+        request.setAttribute(SourceCorrelationFilter.ATTRIBUTE, generated.toString());
+        return generated;
     }
 }

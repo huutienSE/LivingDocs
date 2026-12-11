@@ -30,6 +30,9 @@ CREATE TABLE repository.webhook_occurrences (
     CONSTRAINT ck_webhook_occurrences_disposition
         CHECK (disposition IN ('OUTBOX_ENQUEUED', 'LIFECYCLE_INVALIDATED')),
 
+    CONSTRAINT ck_webhook_occurrences_target_kind
+        CHECK (target_kind IN ('TRACKED_BRANCH', 'PULL_REQUEST')),
+
     CONSTRAINT ck_webhook_occurrences_non_empty
         CHECK (BTRIM(target_ref) <> '' AND BTRIM(logical_occurrence_key) <> ''),
 
@@ -147,7 +150,7 @@ CREATE INDEX ix_repo_event_outbox_lease
 
 -- Immutable event envelope/payload guard: retries must reuse exact eventId and payload
 CREATE FUNCTION repository.enforce_repository_event_outbox_immutability()
-RETURNS trigger LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
 BEGIN
     IF NEW.outbox_id IS DISTINCT FROM OLD.outbox_id
        OR NEW.event_id IS DISTINCT FROM OLD.event_id
@@ -222,13 +225,28 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE
     v_limit INTEGER := GREATEST(1, LEAST(COALESCE(p_batch_size, 25), 100));
     v_lease_secs INTEGER := GREATEST(1, COALESCE(p_lease_seconds, 30));
+    v_worker_id VARCHAR(128) := LEFT(COALESCE(NULLIF(BTRIM(p_worker_id), ''), 'unknown-worker'), 128);
 BEGIN
+    UPDATE repository.repository_event_outbox
+    SET status = 'DEAD',
+        dead_lettered_at = statement_timestamp(),
+        lease_owner = NULL,
+        lease_token = NULL,
+        lease_expires_at = NULL,
+        last_error_code = 'LEASE_EXHAUSTED',
+        last_error_message = 'Outbox lease expired after reaching max attempts',
+        updated_at = statement_timestamp()
+    WHERE status = 'IN_PROGRESS'
+      AND lease_expires_at <= statement_timestamp()
+      AND attempt_count >= max_attempts;
+
     RETURN QUERY
     WITH candidates AS (
         SELECT o.outbox_id
         FROM repository.repository_event_outbox o
-        WHERE (o.status = 'PENDING' AND o.next_attempt_at <= statement_timestamp())
-           OR (o.status = 'IN_PROGRESS' AND o.lease_expires_at <= statement_timestamp())
+        WHERE ((o.status = 'PENDING' AND o.next_attempt_at <= statement_timestamp())
+            OR (o.status = 'IN_PROGRESS' AND o.lease_expires_at <= statement_timestamp()))
+          AND o.attempt_count < o.max_attempts
         ORDER BY o.next_attempt_at, o.created_at, o.outbox_id
         LIMIT v_limit
         FOR UPDATE SKIP LOCKED
@@ -237,7 +255,7 @@ BEGIN
         UPDATE repository.repository_event_outbox o
         SET status = 'IN_PROGRESS',
             attempt_count = o.attempt_count + 1,
-            lease_owner = p_worker_id,
+            lease_owner = v_worker_id,
             lease_token = gen_random_uuid(),
             lease_expires_at = statement_timestamp() + make_interval(secs => v_lease_secs),
             updated_at = statement_timestamp()

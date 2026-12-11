@@ -6,13 +6,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 public interface WebhookFoundation {
-    ListWrapperResult prepareResult(VerifiedWebhookParser.VerifiedPayload payload);
-
-    default java.util.List<Proposal> prepare(VerifiedWebhookParser.VerifiedPayload payload) {
-        return prepareResult(payload).proposals();
-    }
-
-    record ListWrapperResult(java.util.List<Proposal> proposals) {}
+    java.util.List<Proposal> prepare(VerifiedWebhookParser.VerifiedPayload payload);
 
     /** PR4 must recheck all fences and currentness before core+receipt+occurrence+outbox in one transaction. */
     record Proposal(

@@ -8,13 +8,11 @@ import com.livingdocs.service.WebhookAdmissionService;
 import com.livingdocs.webhook.PreparedWebhook;
 import com.livingdocs.webhook.WebhookFoundation.Proposal;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -26,12 +24,20 @@ import org.springframework.transaction.support.TransactionTemplate;
  * request deadline without holding DB locks across GitHub network calls.
  */
 @Service
-@RequiredArgsConstructor
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 public class WebhookAdmissionServiceImpl implements WebhookAdmissionService {
     private final WebhookAdmissionStore store;
-    private final PlatformTransactionManager transactionManager;
+    private final TransactionTemplate txTemplate;
     private final SourceRequestExecutor requests;
+
+    public WebhookAdmissionServiceImpl(
+            WebhookAdmissionStore store,
+            PlatformTransactionManager transactionManager,
+            SourceRequestExecutor requests) {
+        this.store = Objects.requireNonNull(store, "store required");
+        this.txTemplate = new TransactionTemplate(Objects.requireNonNull(transactionManager, "transactionManager required"));
+        this.requests = Objects.requireNonNull(requests, "requests required");
+    }
 
     @Override
     public AdmissionResult admit(PreparedWebhook prepared, UUID correlationId) {
@@ -62,11 +68,9 @@ public class WebhookAdmissionServiceImpl implements WebhookAdmissionService {
             PreparedWebhook prepared,
             UUID correlationId,
             Map<UUID, List<Proposal>> byTenant) {
-        TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
         int totalAccepted = 0;
         boolean sawDuplicate = false;
 
-        Map<UUID, WebhookAdmissionStore.TenantAdmissionResult> results = new LinkedHashMap<>();
         for (var entry : byTenant.entrySet()) {
             SourceRequestDeadline.check();
             UUID tenantId = entry.getKey();
@@ -85,7 +89,6 @@ public class WebhookAdmissionServiceImpl implements WebhookAdmissionService {
             if (tenantResult == null) {
                 throw new RepositoryConnectionException(RepositoryConnectionError.WEBHOOK_ADMISSION_UNAVAILABLE);
             }
-            results.put(tenantId, tenantResult);
             totalAccepted += tenantResult.acceptedCount();
             sawDuplicate |= tenantResult.sawDuplicate();
         }
