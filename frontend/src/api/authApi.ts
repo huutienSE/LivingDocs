@@ -1,4 +1,6 @@
 import { requestEnvelope } from "@/api/client/envelope";
+import { ApiProblemError } from "@/api/client/problem";
+import { readSessionCsrf } from "@/auth/session";
 
 export interface RegisterPayload {
   email: string;
@@ -31,6 +33,8 @@ export interface RepositoryGrantStatus {
 
 export interface WorkspaceGrant {
   workspaceId: string;
+  workspaceName?: string;
+  workspaceMembershipId?: string;
   roles: string[];
   permissions: string[];
   repositoryIds: string[];
@@ -39,12 +43,15 @@ export interface WorkspaceGrant {
 
 export interface AccessContext {
   identityId: string;
+  email?: string;
   tenantId: string | null;
+  tenantName?: string | null;
   authzRevision: number;
   evaluatedAt: string;
   tenantRoles: string[];
   tenantPermissions: string[];
   workspaceGrants: WorkspaceGrant[];
+  platformAuthority?: { roles: string[]; permissions: string[]; authzRevision: number } | null;
 }
 
 /**
@@ -69,17 +76,39 @@ export async function loginWithPassword(payload: LoginPayload): Promise<LoginRes
     url: "/api/v1/auth/login",
     data: payload,
     skipAuth: true,
+    withCredentials: true,
   });
   return envelope.data;
+}
+
+async function requestBrowserSession<T>(action: "refresh" | "logout") {
+  const csrf = readSessionCsrf();
+  if (!csrf) throw new ApiProblemError({ status: 401, code: "SESSION_INVALID" });
+  return requestEnvelope<T>({
+    method: "POST",
+    url: `/api/v1/auth/${action}`,
+    headers: { "X-CSRF-Token": csrf },
+    withCredentials: true,
+    skipAuth: true,
+  });
+}
+
+export async function refreshBrowserSession(): Promise<string> {
+  return (await requestBrowserSession<LoginResult>("refresh")).data.accessToken;
+}
+
+export async function logoutBrowserSession(): Promise<void> {
+  await requestBrowserSession<void>("logout");
 }
 
 /**
  * Loads the current identity's tenant, roles, and workspace grant snapshot.
  */
-export async function fetchAccessContext(): Promise<AccessContext> {
+export async function fetchAccessContext(alreadyRefreshed = false): Promise<AccessContext> {
   const envelope = await requestEnvelope<AccessContext>({
     method: "GET",
     url: "/api/v1/users/me/access-context",
+    ...(alreadyRefreshed ? { _retriedAfterRefresh: true } : {}),
   });
   return envelope.data;
 }
@@ -139,4 +168,27 @@ export function formatGrantReason(
     return "Linked repository is inactive";
   }
   return "Repository access is currently inactive";
+}
+
+export async function startGitHubOAuth(): Promise<{ authorizationUrl: string; expiresIn: number }> {
+  return (await requestEnvelope<{ authorizationUrl: string; expiresIn: number }>({
+    method: "GET", url: "/api/v1/auth/github/start", skipAuth: true, withCredentials: true,
+  })).data;
+}
+
+export async function completeOAuthLogin(): Promise<LoginResult> {
+  const csrf = document.cookie.split(";").map(value => value.trim())
+    .find(value => value.startsWith("ld_oauth_csrf="))?.slice("ld_oauth_csrf=".length);
+  if (!csrf) throw new ApiProblemError({ status: 400, code: "OAUTH_REQUEST_INVALID" });
+  const envelope = await requestEnvelope<LoginResult>({
+    method: "POST", url: "/api/v1/auth/oauth/complete", skipAuth: true,
+    withCredentials: true, headers: { "X-OAuth-CSRF": csrf },
+  });
+  const result = envelope.data;
+  if (envelope.code !== "LOGIN_SUCCEEDED" || typeof result?.accessToken !== "string"
+      || !result.accessToken || result.tokenType !== "Bearer"
+      || !Number.isInteger(result.expiresIn) || result.expiresIn <= 0) {
+    throw new ApiProblemError({ status: 502, code: "OAUTH_RESPONSE_INVALID" });
+  }
+  return result;
 }

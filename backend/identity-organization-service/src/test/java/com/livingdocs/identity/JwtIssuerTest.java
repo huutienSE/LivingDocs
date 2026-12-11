@@ -2,12 +2,15 @@ package com.livingdocs.identity;
 
 import com.livingdocs.identity.security.JwtKeyManager;
 import com.livingdocs.identity.security.JwtTokenIssuer;
+import com.livingdocs.identity.security.SessionCookieFactory;
+import com.livingdocs.identity.security.SessionRequestGuard;
 import com.livingdocs.identity.controller.AuthController;
 import com.livingdocs.identity.exception.GlobalExceptionHandler;
 import com.livingdocs.identity.exception.InvalidCredentialsException;
 import com.livingdocs.identity.security.RedisLoginRateLimiter.LoginSecurityUnavailableException;
 import com.livingdocs.identity.service.LoginService;
 import com.livingdocs.identity.service.RegistrationService;
+import com.livingdocs.identity.service.SessionLifecycleService;
 import com.nimbusds.jose.jwk.JWKSet;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -91,7 +94,7 @@ class JwtIssuerTest {
         LoginService login = mock(LoginService.class);
         UUID id = UUID.randomUUID();
         when(login.verifyCredentials("person@example.com", "correct-password"))
-                .thenReturn(id);
+                .thenReturn(new LoginService.AuthenticatedIdentity(id, 7));
         when(login.verifyCredentials("person@example.com", "wrong-password"))
                 .thenThrow(new InvalidCredentialsException());
         when(login.verifyCredentials("person@example.com", "security-down"))
@@ -101,18 +104,22 @@ class JwtIssuerTest {
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new AuthController(
-                        mock(RegistrationService.class), login, issuer))
+                        mock(RegistrationService.class), login, issuer,
+                        mock(SessionLifecycleService.class), mock(SessionCookieFactory.class),
+                        new SessionRequestGuard("http://localhost:3000")))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setValidator(validator).build();
 
-        mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+        var response = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"person@example.com\",\"password\":\"correct-password\"}"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.code").value("LOGIN_SUCCEEDED"))
                 .andExpect(jsonPath("$.data.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.data.expiresIn").value(900))
-                .andExpect(jsonPath("$.data.refreshToken").doesNotExist());
+                .andExpect(jsonPath("$.data.refreshToken").doesNotExist()).andReturn().getResponse();
+        String issued = com.jayway.jsonpath.JsonPath.read(response.getContentAsString(), "$.data.accessToken");
+        assertThat(com.nimbusds.jwt.SignedJWT.parse(issued).getJWTClaimsSet().getLongClaim("authnVersion")).isEqualTo(7);
         mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"person@example.com\",\"password\":\"wrong-password\"}"))
                 .andExpect(status().isUnauthorized())

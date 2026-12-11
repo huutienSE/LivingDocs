@@ -2136,26 +2136,15 @@ paths:
       tags:
         - S02 Public
       operationId: api047_post
-      summary: Kết nối repository
-      description: 'LD-API-001 API-047. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Connect a verified GitHub repository to a Workspace
+      description: >-
+        Verifies Workspace-level S01 REPOSITORY_CONNECT permission, revalidates the actor's
+        GitHub authorization context and discovery pages, proves scoped installation access
+        against the immutable GitHub repository ID, and atomically persists the repository
+        connection and append-only business audit. Does not auto-configure tracked branches.
       x-api-id: API-047
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
-      responses:
-        '201':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RepositoryConnectionView'
-        '400': &id001
-          $ref: '#/components/responses/Problem'
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
         - bearerAuth: []
       parameters:
@@ -2165,60 +2154,679 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
+          description: LivingDocs Workspace UUID (non-nil).
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/RepositoryConnectRequest'
+            example:
+              authorizationContextId: 11111111-1111-4111-8111-111111111111
+              installationId: '183597993'
+              installationPage: 1
+              githubRepositoryId: '1463763176'
+              repositoryPage: 1
+      responses:
+        '201':
+          description: New repository connection verified, created, and audited.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepositoryConnectionApiResponse'
+              example:
+                code: REPOSITORY_CONNECTION_CREATED
+                message: Repository connection created
+                data:
+                  repositoryConnectionId: 33333333-3333-4333-8333-333333333333
+                  workspaceId: 22222222-2222-4222-8222-222222222222
+                  githubConnectionId: 44444444-4444-4444-8444-444444444444
+                  externalRepoId: '1463763176'
+                  repositoryFullName: livingdocs-org/livingdocs-core
+                  defaultBranch: main
+                  status: ACTIVE
+                  createdAt: '2026-12-07T10:00:00Z'
+                  updatedAt: '2026-12-07T10:00:00Z'
+        '200':
+          description: Exact canonical ACTIVE repository connection already exists; returned idempotently.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepositoryConnectionApiResponse'
+              example:
+                code: REPOSITORY_CONNECTION_REUSED
+                message: Repository connection already active
+                data:
+                  repositoryConnectionId: 33333333-3333-4333-8333-333333333333
+                  workspaceId: 22222222-2222-4222-8222-222222222222
+                  githubConnectionId: 44444444-4444-4444-8444-444444444444
+                  externalRepoId: '1463763176'
+                  repositoryFullName: livingdocs-org/livingdocs-core
+                  defaultBranch: main
+                  status: ACTIVE
+                  createdAt: '2026-12-07T10:00:00Z'
+                  updatedAt: '2026-12-07T10:00:00Z'
+        '400':
+          description: Malformed request, invalid UUID/decimal ID/page format, or unknown field.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/GitHubAuthorizationProblem'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - INVALID_REQUEST
+          x-error-codes:
+          - INVALID_REQUEST
+        '401':
+          description: Missing or invalid LivingDocs User JWT.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+            WWW-Authenticate:
+              required: true
+              schema:
+                type: string
+                enum:
+                - Bearer
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/GitHubAuthorizationProblem'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - UNAUTHENTICATED
+          x-error-codes:
+          - UNAUTHENTICATED
+        '403':
+          description: S01 denies REPOSITORY_CONNECT, actor lacks Workspace permission, or installation lacks required GitHub permissions.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/GitHubAuthorizationProblem'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - FORBIDDEN_SCOPE
+                      - GITHUB_INSUFFICIENT_PERMISSIONS
+          x-error-codes:
+          - FORBIDDEN_SCOPE
+          - GITHUB_INSUFFICIENT_PERMISSIONS
+        '404':
+          description: Workspace or GitHub authorization context not found in the authorized scope.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/GitHubAuthorizationProblem'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - WORKSPACE_NOT_FOUND
+                      - AUTHORIZATION_CONTEXT_NOT_FOUND
+          x-error-codes:
+          - WORKSPACE_NOT_FOUND
+          - AUTHORIZATION_CONTEXT_NOT_FOUND
+        '405':
+          description: HTTP method is not supported on this endpoint.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+            Allow:
+              required: true
+              schema:
+                type: string
+                enum:
+                - GET, POST
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/GitHubAuthorizationProblem'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - METHOD_NOT_ALLOWED
+          x-error-codes:
+          - METHOD_NOT_ALLOWED
+        '406':
+          description: Requested response media type is unsupported.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/GitHubAuthorizationProblem'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - NOT_ACCEPTABLE
+          x-error-codes:
+          - NOT_ACCEPTABLE
+        '409':
+          description: Context invalid/stale, discovery selection changed, installation suspended, repository ID mismatch, or conflicting existing connection.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/GitHubAuthorizationProblem'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - AUTHORIZATION_CONTEXT_EXPIRED
+                      - AUTHORIZATION_CONTEXT_CONSUMED
+                      - AUTHORIZATION_CONTEXT_NOT_READY
+                      - AUTHORIZATION_CONFIGURATION_CHANGED
+                      - GITHUB_REAUTHORIZATION_REQUIRED
+                      - INSTALLATION_SELECTION_CHANGED
+                      - REPOSITORY_SELECTION_CHANGED
+                      - GITHUB_INSTALLATION_SUSPENDED
+                      - REPOSITORY_IDENTITY_MISMATCH
+                      - REPOSITORY_CONNECTION_CONFLICT
+          x-error-codes:
+          - AUTHORIZATION_CONTEXT_EXPIRED
+          - AUTHORIZATION_CONTEXT_CONSUMED
+          - AUTHORIZATION_CONTEXT_NOT_READY
+          - AUTHORIZATION_CONFIGURATION_CHANGED
+          - GITHUB_REAUTHORIZATION_REQUIRED
+          - INSTALLATION_SELECTION_CHANGED
+          - REPOSITORY_SELECTION_CHANGED
+          - GITHUB_INSTALLATION_SUSPENDED
+          - REPOSITORY_IDENTITY_MISMATCH
+          - REPOSITORY_CONNECTION_CONFLICT
+        '413':
+          description: Request body exceeds maximum allowed size.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/GitHubAuthorizationProblem'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - PAYLOAD_TOO_LARGE
+          x-error-codes:
+          - PAYLOAD_TOO_LARGE
+        '415':
+          description: Request Content-Type must be application/json.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/GitHubAuthorizationProblem'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - UNSUPPORTED_MEDIA_TYPE
+          x-error-codes:
+          - UNSUPPORTED_MEDIA_TYPE
+        '500':
+          description: Unexpected internal failure; no raw upstream details.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/GitHubAuthorizationProblem'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - INTERNAL_ERROR
+          x-error-codes:
+          - INTERNAL_ERROR
+        '503':
+          description: User token trust, S01 authorization, GitHub verification, secret store, or S02 persistence unavailable within deadline.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/GitHubAuthorizationProblem'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - USER_TOKEN_TRUST_UNAVAILABLE
+                      - AUTHORIZATION_SERVICE_UNAVAILABLE
+                      - GITHUB_VERIFICATION_UNAVAILABLE
+                      - REPOSITORY_PERSISTENCE_UNAVAILABLE
+          x-error-codes:
+          - USER_TOKEN_TRUST_UNAVAILABLE
+          - AUTHORIZATION_SERVICE_UNAVAILABLE
+          - GITHUB_VERIFICATION_UNAVAILABLE
+          - REPOSITORY_PERSISTENCE_UNAVAILABLE
     get:
       tags:
         - S02 Public
       operationId: api048_get
-      summary: Repository connections
-      description: 'LD-API-001 API-048. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: List connected repositories in a Workspace
+      description: 'Verifies fresh S01 Workspace read authorization and effective repository access scope, then lists persisted repository connections in a deterministic order with exact PostgreSQL COUNT(*). Connection Administrators receive all non-deleted statuses with 8 metadata fields; Repository Consumers receive only ACTIVE connections in their S01 repositoryIds scope with 4 common fields. Strictly read-only.'
       x-api-id: API-048
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
-      responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RepositoryConnectionList'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
         - bearerAuth: []
       parameters:
         - name: workspaceId
           in: path
           required: true
+          description: LivingDocs Workspace UUID (non-nil).
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
         - name: page
           in: query
           required: false
+          description: Zero-based page index (defaults to 0).
           schema:
             type: integer
             minimum: 0
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+            default: 0
         - name: size
           in: query
           required: false
+          description: Page size (server-configured default and maximum; exceeding maximum returns 400 INVALID_REQUEST without silent clamping).
           schema:
             type: integer
             minimum: 1
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+      responses:
+        '200':
+          description: Authorized repository connections listed.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepositoryConnectionListApiResponse'
+        '400':
+          description: Invalid workspaceId, pagination parameters, unsupported sort/query parameter, or duplicate parameter.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/GitHubAuthorizationProblem'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - INVALID_REQUEST
+          x-error-codes:
+          - INVALID_REQUEST
+        '401':
+          description: Missing or invalid LivingDocs User JWT.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+            WWW-Authenticate:
+              required: true
+              schema:
+                type: string
+                enum:
+                - Bearer
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/GitHubAuthorizationProblem'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - UNAUTHENTICATED
+          x-error-codes:
+          - UNAUTHENTICATED
+        '404':
+          description: Workspace was not found or actor lacks authorized read scope in this Workspace (indistinguishable).
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/GitHubAuthorizationProblem'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - WORKSPACE_NOT_FOUND
+          x-error-codes:
+          - WORKSPACE_NOT_FOUND
+        '405':
+          description: HTTP method is not supported on this endpoint.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+            Allow:
+              required: true
+              schema:
+                type: string
+                enum:
+                - GET, POST
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/GitHubAuthorizationProblem'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - METHOD_NOT_ALLOWED
+          x-error-codes:
+          - METHOD_NOT_ALLOWED
+        '406':
+          description: Requested response media type is unsupported.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/GitHubAuthorizationProblem'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - NOT_ACCEPTABLE
+          x-error-codes:
+          - NOT_ACCEPTABLE
+        '500':
+          description: Unexpected internal failure; no raw upstream details.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/GitHubAuthorizationProblem'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - INTERNAL_ERROR
+          x-error-codes:
+          - INTERNAL_ERROR
+        '503':
+          description: User token trust, S01 authorization, or S02 persistence unavailable within deadline.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/GitHubAuthorizationProblem'
+                - type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                      - USER_TOKEN_TRUST_UNAVAILABLE
+                      - AUTHORIZATION_SERVICE_UNAVAILABLE
+                      - REPOSITORY_PERSISTENCE_UNAVAILABLE
+          x-error-codes:
+          - USER_TOKEN_TRUST_UNAVAILABLE
+          - AUTHORIZATION_SERVICE_UNAVAILABLE
+          - REPOSITORY_PERSISTENCE_UNAVAILABLE
   /api/v1/repositories/{repositoryId}/connection:
     get:
       tags:
@@ -2237,7 +2845,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RepositoryConnectionView'
-        '400': *id001
+        '400': &id001
+          $ref: '#/components/responses/Problem'
         '401': *id001
         '403': *id001
         '404': *id001
@@ -2556,25 +3165,26 @@ paths:
       tags:
         - S02 Public
       operationId: api057_get
-      summary: Tracked branches
-      description: 'LD-API-001 API-057. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Read configured tracked branches
+      description: 'LIV-160. Technical Lead with a VERIFIED grant and ACTIVE binding reads the configured active refs. The GitHub default branch is separate. This operation performs no GitHub discovery or mutation.'
       x-api-id: API-057
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Current tracked branch configuration and authoritative composite config revision.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TrackedBranchView'
+                $ref: '#/components/schemas/TrackedBranchReadResponse'
         '400': *id001
         '401': *id001
         '403': *id001
         '404': *id001
+        '405': *id001
+        '406': *id001
         '409': *id001
-        '422': *id001
+        '503': *id001
       security:
         - bearerAuth: []
       parameters:
@@ -2584,30 +3194,34 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+            description: Non-nil repository connection UUID.
     put:
       tags:
         - S02 Public
       operationId: api058_put
-      summary: Chọn tracked branches
-      description: 'LD-API-001 API-058. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Replace configured tracked branches
+      description: 'LIV-161. The entire desired set replaces the active tracked refs. Exact GitHub refs are verified before a short tenant-scoped CAS transaction. An identical set is a successful no-op, even with a stale expected revision; it creates no config revision or audit entry.'
       x-api-id: API-058
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Updated or unchanged configuration with its current revision.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TrackedBranchView'
+                $ref: '#/components/schemas/TrackedBranchConfigureResponse'
         '400': *id001
         '401': *id001
         '403': *id001
         '404': *id001
+        '405': *id001
+        '406': *id001
         '409': *id001
+        '413': *id001
+        '415': *id001
         '422': *id001
+        '503': *id001
       security:
         - bearerAuth: []
       parameters:
@@ -2617,13 +3231,13 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+            description: Non-nil repository connection UUID.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              $ref: '#/components/schemas/TrackedBranchUpdateRequest'
   /api/v1/repositories/{repositoryId}/rechecks:
     post:
       tags:
@@ -3982,19 +4596,63 @@ components:
         expiresAt:
           type: string
           format: date-time
+    ApiResponseBase:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      properties:
+        code:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]+$
+        message:
+          type: string
+          minLength: 1
     RepositoryConnectRequest:
       type: object
-      description: 'CANDIDATE S02: xác nhận IDs theo GitHub App installation thay vì tin client về permission.'
+      additionalProperties: false
+      description: Explicit authorization-context and provider-selection request for API-047 (LIV-152).
+      required:
+      - authorizationContextId
+      - installationId
+      - installationPage
+      - githubRepositoryId
+      - repositoryPage
       properties:
-        repositoryFullName:
+        authorizationContextId:
           type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
         installationId:
           type: string
-        trackedBranch:
+          pattern: ^[1-9][0-9]{0,18}$
+          description: Positive decimal BIGINT, maximum 9223372036854775807; validate range server-side.
+        installationPage:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        githubRepositoryId:
           type: string
+          pattern: ^[1-9][0-9]{0,18}$
+          description: Positive decimal BIGINT, maximum 9223372036854775807; validate range server-side.
+        repositoryPage:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
     RepositoryConnectionView:
       type: object
-      description: CANDIDATE S02; không trả GitHub credentials/token.
+      additionalProperties: false
+      description: Typed repository connection view; never exposes credentials, tokens, or auto-created tracked branches.
+      required:
+      - repositoryConnectionId
+      - workspaceId
+      - githubConnectionId
+      - externalRepoId
+      - repositoryFullName
+      - status
+      - createdAt
+      - updatedAt
       properties:
         repositoryConnectionId:
           type: string
@@ -4002,19 +4660,150 @@ components:
         workspaceId:
           type: string
           format: uuid
+        githubConnectionId:
+          type: string
+          format: uuid
+        externalRepoId:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
         repositoryFullName:
           type: string
-        status:
-          type: string
+          minLength: 3
+          maxLength: 300
         defaultBranch:
           type: string
-        trackedBranch:
-          type: string
           nullable: true
-        lastSynchronizedAt:
+          maxLength: 255
+        status:
+          type: string
+          enum:
+          - ACTIVE
+        createdAt:
           type: string
           format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    RepositoryConnectionApiResponse:
+      allOf:
+      - $ref: '#/components/schemas/ApiResponseBase'
+      - type: object
+        required:
+        - data
+        properties:
+          code:
+            type: string
+            enum:
+            - REPOSITORY_CONNECTION_CREATED
+            - REPOSITORY_CONNECTION_REUSED
+          data:
+            $ref: '#/components/schemas/RepositoryConnectionView'
+    RepositoryConnectionListItemView:
+      type: object
+      additionalProperties: false
+      description: Common repository connection list item projection returned to Repository Consumers (omits admin-only metadata).
+      required:
+      - repositoryConnectionId
+      - status
+      properties:
+        repositoryConnectionId:
+          type: string
+          format: uuid
+        repositoryFullName:
+          type: string
           nullable: true
+          maxLength: 300
+        defaultBranch:
+          type: string
+          nullable: true
+          maxLength: 255
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - REAUTHORIZATION_REQUIRED
+          - DISCONNECTED
+    AdminRepositoryConnectionListItemView:
+      type: object
+      additionalProperties: false
+      description: Administrator repository connection list item projection (4 common fields plus 4 admin-only operational metadata fields; excludes workspaceId and secrets).
+      required:
+      - repositoryConnectionId
+      - githubConnectionId
+      - externalRepoId
+      - status
+      - createdAt
+      - updatedAt
+      properties:
+        repositoryConnectionId:
+          type: string
+          format: uuid
+        repositoryFullName:
+          type: string
+          nullable: true
+          maxLength: 300
+        defaultBranch:
+          type: string
+          nullable: true
+          maxLength: 255
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - REAUTHORIZATION_REQUIRED
+          - DISCONNECTED
+        githubConnectionId:
+          type: string
+          format: uuid
+        externalRepoId:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    RepositoryConnectionListView:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      properties:
+        items:
+          type: array
+          items:
+            oneOf:
+            - $ref: '#/components/schemas/RepositoryConnectionListItemView'
+            - $ref: '#/components/schemas/AdminRepositoryConnectionListItemView'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+    RepositoryConnectionListApiResponse:
+      allOf:
+      - $ref: '#/components/schemas/ApiResponseBase'
+      - type: object
+        required:
+        - data
+        properties:
+          code:
+            type: string
+            enum:
+            - REPOSITORY_CONNECTIONS_LISTED
+          data:
+            $ref: '#/components/schemas/RepositoryConnectionListView'
     RepositoryConnectionList:
       type: object
       properties:
@@ -4033,17 +4822,62 @@ components:
           minimum: 0
     TrackedBranchView:
       type: object
-      description: CANDIDATE; active PR source target/tracked branch semantics phải theo REQ-04.
+      additionalProperties: false
+      description: Active tracked refs in deterministic, case-sensitive order. Deleted upstream refs remain configured until a successful PUT replaces them.
+      required: [repositoryConnectionId, defaultBranch, trackedBranches, configRevision]
       properties:
         repositoryConnectionId:
           type: string
           format: uuid
-        branches:
+        trackedBranches:
           type: array
+          uniqueItems: true
           items:
             type: string
+            minLength: 12
+            maxLength: 512
+            pattern: '^refs/heads/.+$'
         defaultBranch:
           type: string
+          nullable: true
+          description: GitHub default branch name, not automatically included in trackedBranches.
+        configRevision:
+          type: string
+          pattern: '^v1:[1-9][0-9]*:[1-9][0-9]*$'
+    TrackedBranchUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedConfigRevision, trackedBranches]
+      properties:
+        expectedConfigRevision:
+          type: string
+          pattern: '^v1:[1-9][0-9]*:[1-9][0-9]*$'
+        trackedBranches:
+          type: array
+          uniqueItems: true
+          maxItems: 100
+          description: Complete desired set. Empty array disables tracking; no implicit default branch.
+          items:
+            type: string
+            minLength: 12
+            maxLength: 512
+            pattern: '^refs/heads/.+$'
+    TrackedBranchReadResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [TRACKED_BRANCHES_READ]}
+        message: {type: string, enum: [Tracked branches read]}
+        data: {$ref: '#/components/schemas/TrackedBranchView'}
+    TrackedBranchConfigureResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [TRACKED_BRANCHES_CONFIGURED]}
+        message: {type: string, enum: [Tracked branches configured]}
+        data: {$ref: '#/components/schemas/TrackedBranchView'}
     RepositoryRecheckRequest:
       type: object
       description: 'CANDIDATE: request SHA explicit, S02 phải kiểm GitHub head theo source authority.'

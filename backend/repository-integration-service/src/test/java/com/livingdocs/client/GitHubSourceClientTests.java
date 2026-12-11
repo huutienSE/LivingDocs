@@ -540,9 +540,23 @@ class GitHubSourceClientTests {
                 """.formatted(name, repository, target);
     }
 
+    @Test void closedPullRequestRequiresVerifiedIdentityBeforeAbsence() {
+        graphql().andRespond(withSuccess(response("\"pullRequest\":"+pullRequest(42,REPO,FORK,FORK,SHA,commit(SHA)).replace("OPEN","CLOSED")),MediaType.APPLICATION_JSON));
+        assertTrue(github.readPullRequest(access,42).isEmpty());
+    }
+
+    @Test void wrongClosedPrAndUnknownStateCannotBecomeAuthoritativeAbsence() {
+        graphql().andRespond(withSuccess(response("\"pullRequest\":"+pullRequest(43,REPO,FORK,FORK,SHA,commit(SHA)).replace("OPEN","CLOSED")),MediaType.APPLICATION_JSON));
+        assertThrows(SourceApiException.class,()->github.readPullRequest(access,42));
+    }
+    @Test void missingStateFailsClosed() {
+        graphql().andRespond(withSuccess(response("\"pullRequest\":"+pullRequest(42,REPO,FORK,FORK,SHA,commit(SHA)).replace("\"state\":\"OPEN\",","")),MediaType.APPLICATION_JSON));
+        assertThrows(SourceApiException.class,()->github.readPullRequest(access,42));
+    }
+
     private static String pullRequest(int number, long base, long head, long headRef, String headSha, String target) {
         return """
-                {"number":%d,"baseRepository":{"fullDatabaseId":%d},
+                {"state":"OPEN","number":%d,"baseRepository":{"fullDatabaseId":%d},
                  "baseRefName":"main","baseRefOid":"%s","headRepository":{"fullDatabaseId":%d},
                  "headRefName":"topic","headRefOid":"%s","headRef":{"repository":{"fullDatabaseId":%d},"target":%s},
                  "mergeCommit":{"oid":"%s"}}

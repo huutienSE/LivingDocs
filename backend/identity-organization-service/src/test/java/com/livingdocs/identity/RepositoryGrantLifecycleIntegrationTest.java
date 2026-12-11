@@ -43,8 +43,10 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -108,6 +110,17 @@ class RepositoryGrantLifecycleIntegrationTest {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.data.verificationStatus").value("PENDING"))
                 .andExpect(jsonPath("$.data.effective").value(false)).andReturn().getResponse().getContentAsString();
         UUID grant = UUID.fromString(JSON.readTree(created).path("data").path("grantId").asText());
+        String queue = "/api/v1/tenants/" + tenant + "/repository-grants?page=0&size=1";
+        mvc.perform(get(queue).header("Authorization", "Bearer " + ownerJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalCount").value(1))
+                .andExpect(jsonPath("$.data.items[0].grantId").value(grant.toString()))
+                .andExpect(jsonPath("$.data.items[0].memberEmail").isNotEmpty())
+                .andExpect(jsonPath("$.data.items[0].operatorIdentityId").value(lead.toString()));
+        mvc.perform(get(queue).header("Authorization", "Bearer " + leadJwt))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(queue.replace("size=1", "size=101")).header("Authorization", "Bearer " + ownerJwt))
+                .andExpect(status().isBadRequest());
         String evaluation = "{\"action\":\"DOCUMENT_AUTHOR\",\"tenantId\":\"" + tenant + "\",\"workspaceId\":\""
                 + workspace + "\",\"repositoryConnectionId\":\"" + connection + "\"}";
         ServiceTokenRequest request = new ServiceTokenRequest();
@@ -212,6 +225,81 @@ class RepositoryGrantLifecycleIntegrationTest {
         mvc.perform(get("/api/v1/tenants/" + tenant + "/workspaces/" + UUID.randomUUID()
                 + "/repository-grants/" + ownerGrant).header("Authorization", "Bearer " + leadJwt))
                 .andExpect(status().isForbidden());
+
+        S02_STATE.set("ACTIVE");
+        String pending = mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "Bearer " + leadJwt)
+                        .header("Idempotency-Key", UUID.randomUUID()).content(payload))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        UUID pendingGrant = UUID.fromString(JSON.readTree(pending).path("data").path("grantId").asText());
+        lookupStarted = new CountDownLatch(1);
+        releaseLookup = new CountDownLatch(1);
+        S02_STATE.set("BLOCK");
+        CompletableFuture<Integer> lateVerify = CompletableFuture.supplyAsync(() -> {
+            try {
+                return mvc.perform(post(path + "/" + pendingGrant + "/verify")
+                        .header("Authorization", "Bearer " + ownerJwt)).andReturn().getResponse().getStatus();
+            } catch (Exception ex) {
+                throw new IllegalStateException(ex);
+            }
+        });
+        try {
+            assertThat(lookupStarted.await(4, TimeUnit.SECONDS)).isTrue();
+            mvc.perform(delete("/api/v1/tenants/" + tenant + "/memberships/" + tmLead)
+                    .header("Authorization", "Bearer " + ownerJwt)).andExpect(status().isNoContent());
+        } finally {
+            releaseLookup.countDown();
+        }
+        assertThat(lateVerify.get(4, TimeUnit.SECONDS)).isBetween(400, 499);
+        S02_STATE.set("ACTIVE");
+        assertThat(admin.queryForObject("""
+                SELECT status || ':' || verification_status FROM identity.repository_grants WHERE grant_id=?
+                """, String.class, pendingGrant)).isEqualTo("REVOKED:PENDING");
+        assertThat(admin.queryForObject("""
+                SELECT count(*) FROM identity.repository_grants WHERE workspace_membership_id=? AND status='ACTIVE'
+                """, Integer.class, member)).isZero();
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "Bearer " + leadJwt)
+                        .header("Idempotency-Key", UUID.randomUUID()).content(payload))
+                .andExpect(status().isForbidden());
+
+        String email = admin.queryForObject("SELECT email FROM identity.identities WHERE identity_id=?", String.class, lead);
+        mvc.perform(post("/api/v1/tenants/" + tenant + "/invitations")
+                .header("Authorization", "Bearer " + ownerJwt).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\"}")).andExpect(status().isAccepted());
+        String invitations = mvc.perform(get("/api/v1/users/me/tenant-invitations")
+                .header("Authorization", "Bearer " + leadJwt)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String invitation = JSON.readTree(invitations).path("data").get(0).path("invitationId").asText();
+        String accepted = mvc.perform(post("/api/v1/users/me/tenant-invitations/" + invitation + "/accept")
+                .header("Authorization", "Bearer " + leadJwt)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String newParent = JSON.readTree(accepted).path("data").path("membershipId").asText();
+        String memberships = "/api/v1/tenants/" + tenant + "/workspaces/" + workspace + "/memberships";
+        String added = mvc.perform(post(memberships).header("Authorization", "Bearer " + ownerJwt)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"tenantMembershipId\":\"" + newParent + "\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.roleCodes").isEmpty())
+                .andReturn().getResponse().getContentAsString();
+        String newMember = JSON.readTree(added).path("data").path("workspaceMembershipId").asText();
+        assertThat(newMember).isNotEqualTo(member.toString());
+        mvc.perform(put(memberships + "/" + newMember + "/roles")
+                .header("Authorization", "Bearer " + ownerJwt).header("If-Match", "\"0\"")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"roleCodes\":[\"TECHNICAL_LEAD\",\"DEVELOPER\"]}"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/internal/v1/authorization/evaluate").secure(true).contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Bearer " + leadJwt).header("X-LD-Service-Assertion", "Bearer " + assertion)
+                .content(evaluation)).andExpect(status().isOk()).andExpect(jsonPath("$.data.decision").value("DENY"));
+        String regranted = mvc.perform(post(path).header("Authorization", "Bearer " + leadJwt)
+                .header("Idempotency-Key", UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON)
+                .content(payload.replace(member.toString(), newMember))).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String newGrant = JSON.readTree(regranted).path("data").path("grantId").asText();
+        assertThat(newGrant).isNotEqualTo(pendingGrant.toString());
+        mvc.perform(post(path + "/" + newGrant + "/verify").header("Authorization", "Bearer " + ownerJwt))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.effective").value(true));
+        mvc.perform(post("/internal/v1/authorization/evaluate").secure(true).contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Bearer " + leadJwt).header("X-LD-Service-Assertion", "Bearer " + assertion)
+                .content(evaluation)).andExpect(status().isOk()).andExpect(jsonPath("$.data.decision").value("ALLOW"));
     }
 
     @Test void runtimeOpenApiExposesAllFiveGrantOperations() throws Exception {

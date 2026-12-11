@@ -19,6 +19,8 @@ import org.springframework.stereotype.Service;
 public class ServiceTokenServiceImpl implements ServiceTokenService {
     private static final Set<String> DOCUMENT_ACTIONS = Set.of("DOCUMENT_AUTHOR", "DOCUMENT_STAFF_REVIEW",
             "DOCUMENT_FINAL_APPROVE", "DOCUMENT_PUBLISH");
+    private static final Set<String> REPOSITORY_CONFIG_ACTIONS = Set.of(
+            "TRACKED_BRANCH_READ", "TRACKED_BRANCH_CONFIGURE");
     private final WorkloadCredentialRegistry registry;
     private final ServiceJwtIssuer issuer;
     private final RepositoryBindingClient bindings;
@@ -92,7 +94,9 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
         // Chỉ cấp quyền khi đúng API S04, đúng Workspace/Repository và repository binding còn ACTIVE.
         // Đây là bước cấp quyền, chưa thực hiện tra cứu tài liệu.
         if ("authorization:evaluate".equals(request.getOperation())) {
-            allowed &= ("s02".equals(workload.id()) && "REPOSITORY_CONNECT".equals(request.getAction())
+            allowed &= request.getAction() != null
+                    && ("s02".equals(workload.id()) && ("REPOSITORY_CONNECT".equals(request.getAction())
+                    || REPOSITORY_CONFIG_ACTIONS.contains(request.getAction()))
                     || "s04".equals(workload.id()) && DOCUMENT_ACTIONS.contains(request.getAction()))
                     && "livingdocs-s01-internal".equals(request.getAudience())
                     && "/internal/v1/authorization/evaluate".equals(request.getPath())

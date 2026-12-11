@@ -132,6 +132,21 @@ class SourceObservationPersistenceTests {
         assertEquals(A, read(target).getObservedHead().getHeadSha());
         assertEquals(before.getObservationVersion(), read(target).getObservationVersion());
     }
+    @Test void webhookProofParticipatesInCallerTransactionWithoutInventedServiceIdentity() {
+        SourceTargetKey target=fixture(TargetKind.BRANCH);
+        var initial=read(target);
+        var binding=new WebhookBindingDirectory.Binding(target.getTenantId(),target.getWorkspaceId(),target.getRepositoryConnectionId());
+        var proposal=new com.livingdocs.webhook.WebhookFoundation.Proposal(binding,TargetKind.BRANCH,REF,
+                new com.livingdocs.webhook.WebhookClassifier.Intent("OFFICIAL_PROCESSING","TRACKED_BRANCH","PUSH_BEFORE_AFTER"),
+                B,A,null,AUTHORITY,false,false,initial.getConnection().configRevision(),1,1,0,java.time.Instant.now().plusSeconds(5));
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            assertEquals(Outcome.ACCEPTED,core.writeVerifiedWebhook(proposal).getOutcome());
+            tx.setRollbackOnly();
+        });
+        assertEquals(0,read(target).getObservationVersion());
+        assertThrows(org.springframework.transaction.IllegalTransactionStateException.class,()->core.writeVerifiedWebhook(proposal));
+    }
+
     private static final String AUTHORITY = "123456";
     private static final String FORK = "123457";
     private static final String A = "a".repeat(40);
@@ -141,6 +156,7 @@ class SourceObservationPersistenceTests {
     @PersistenceContext private EntityManager entityManager;
     @Autowired private JpaConnectionLookup lookup;
     @Autowired private JpaSourceObservationStore store;
+    @Autowired private SourceObservationCore core;
     @Autowired private SourceTargetHeadRepository heads;
     @Autowired private PlatformTransactionManager transactions;
     @Autowired private Flyway flyway;
@@ -148,6 +164,22 @@ class SourceObservationPersistenceTests {
     @Autowired private SourceResolveService resolver;
     @MockitoBean private GitHubInstallationTokenProvider tokens;
     @MockitoBean private GitHubSourceClient github;
+
+    @Test
+    void callerRollbackAlsoRollsBackCoreObservationAndGeneration() {
+        SourceTargetKey target = fixture(TargetKind.BRANCH);
+        var initial = read(target);
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var result = core.writeObservation(target, AUTHORITY, initial.getConnection().configRevision(),
+                    0, Observation.present(AUTHORITY, A), null);
+            assertEquals(Outcome.ACCEPTED, result.getOutcome());
+            tx.setRollbackOnly();
+        });
+        assertEquals(0, read(target).getObservationVersion());
+        assertThrows(org.springframework.transaction.IllegalTransactionStateException.class,
+                () -> core.writeObservation(target, AUTHORITY, initial.getConnection().configRevision(),
+                        0, Observation.present(AUTHORITY, A), null));
+    }
     private final List<UUID> testTenants = new ArrayList<>();
 
     @Test

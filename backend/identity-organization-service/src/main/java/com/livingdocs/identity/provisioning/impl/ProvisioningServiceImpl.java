@@ -55,6 +55,8 @@ public class ProvisioningServiceImpl implements ProvisioningService {
         if ("CREATE_TENANT".equals(m.getType())) {
             scopeVerifier.requirePlatformProvisioning(actor.identityId());
         } else if ("REQUEST_REPOSITORY_GRANT".equals(m.getType())) {
+            setLocal("app.tenant_id", tenant.toString());
+            checks.lockTenant(tenant);
             scopeVerifier.requireOwnTechnicalLead(tenant, m.getWorkspaceId(), m.getWorkspaceMembershipId(), actor.identityId());
         } else {
             // Serialize policy validation with every Owner-scoped CLI mutation.

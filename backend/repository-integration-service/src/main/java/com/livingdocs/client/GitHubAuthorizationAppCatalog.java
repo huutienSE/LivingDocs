@@ -61,6 +61,39 @@ public class GitHubAuthorizationAppCatalog {
         catch (RuntimeException invalid) { throw unavailable(); }
     }
 
+    public String resolvedKeyReference() {
+        return keyReference();
+    }
+
+    public String configurationVersion(String appId) {
+        try {
+            if (appId == null || !appId.matches("[1-9][0-9]{0,18}") || Long.parseLong(appId) <= 0
+                    || !configuredClientId().matches("[A-Za-z0-9_.-]{1,128}")
+                    || config.getContextTtl().compareTo(Duration.ofSeconds(1)) < 0
+                    || config.getContextTtl().compareTo(Duration.ofMinutes(15)) > 0) {
+                throw new IllegalArgumentException();
+            }
+            java.net.URI origin = config.trustedUri(config.getBrowserOrigin());
+            java.net.URI callback = config.trustedUri(config.getCallbackUri());
+            java.net.URI completion = config.trustedUri(config.getCompletionUri());
+            if (!origin.getPath().isEmpty() || !"/api/v1/integrations/github/authorization/callback".equals(callback.getPath())
+                    || !sameOrigin(origin, callback) || !sameOrigin(origin, completion)) {
+                throw new IllegalArgumentException();
+            }
+            return com.livingdocs.security.GitHubAuthorizationContextCodec.digest(String.join("\n", "github-app-profile-v1", appId,
+                    config.getAppId(), config.getAppSlug(), config.getAppName(), configuredClientId(),
+                    origin.toString(), callback.toString(), completion.toString()));
+        } catch (RuntimeException failed) {
+            throw unavailable();
+        }
+    }
+
+    private static boolean sameOrigin(java.net.URI left, java.net.URI right) {
+        return left.getScheme().equals(right.getScheme())
+                && left.getHost().equalsIgnoreCase(right.getHost())
+                && left.getPort() == right.getPort();
+    }
+
     private String keyReference() {
         if (!config.getAppKeyReference().isBlank()) return config.getAppKeyReference();
         if (app.getKeyDirectory() == null || app.getKeyDirectory().isBlank()) throw unavailable();

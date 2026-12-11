@@ -35,15 +35,25 @@ public class GatewaySecurityConfig {
                 .authorizeExchange(rules -> rules.anyExchange().permitAll()).build();
     }
 
-    // chay webflux
     @Bean @Order(1)
+    public SecurityWebFilterChain browserSessionChain(ServerHttpSecurity http) {
+        return http.securityMatcher(ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST,
+                        "/api/v1/auth/refresh", "/api/v1/auth/logout"))
+                .csrf(ServerHttpSecurity.CsrfSpec::disable)
+                .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
+                .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
+                .authorizeExchange(rules -> rules.anyExchange().permitAll()).build();
+    }
+
+    // chay webflux
+    @Bean @Order(2)
     public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http, UrlBasedCorsConfigurationSource corsConfigurationSource){
         return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
                 .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource)) // goi den GatewayCorsConfig de ap dung quy tac CORS
                 .authorizeExchange(exchanges -> exchanges
-                        .matchers(EndpointRequest.to("health")).permitAll()
+                        .matchers(EndpointRequest.to("health", "prometheus")).permitAll() // LIV-135: chi khop tren management port
                         .pathMatchers(
                                 "/internal/v1",
                                 "/internal/v1/**",

@@ -17,20 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatWorkspaceLabel } from "@/layouts/WorkspaceShell";
-
-function statusTone(value: string): "success" | "pending" | "danger" | "neutral" {
-  switch (value) {
-    case "ACTIVE":
-    case "VERIFIED":
-      return "success";
-    case "PENDING":
-      return "pending";
-    case "REVOKED":
-      return "danger";
-    default:
-      return "neutral";
-  }
-}
+import { formatStatusLabel, statusTone } from "@/lib/format";
 
 /**
  * Workspace access overview displaying active roles, permissions, and linked repository grants.
@@ -47,7 +34,7 @@ export function WorkspaceOverviewPage() {
     return null;
   }
 
-  const workspaceLabel = formatWorkspaceLabel(workspaceId);
+  const workspaceLabel = formatWorkspaceLabel(workspaceId, grant.workspaceName);
   const repositories = grant.repositoryGrantStatuses ?? [];
 
   return (
@@ -130,10 +117,10 @@ export function WorkspaceOverviewPage() {
                   ? "danger"
                   : "pending";
               const accessLabel = repo.effective
-                ? "ENABLED"
+                ? "Enabled"
                 : repo.status === "REVOKED"
-                  ? "DISABLED"
-                  : "PENDING";
+                  ? "Disabled"
+                  : "Pending";
 
               return (
                 <TableRow key={repo.grantId}>
@@ -141,11 +128,13 @@ export function WorkspaceOverviewPage() {
                     {repo.repositoryConnectionId}
                   </TableCell>
                   <TableCell>
-                    <Lozenge tone={statusTone(repo.status)}>{repo.status}</Lozenge>
+                    <Lozenge tone={statusTone(repo.status)}>
+                      {formatStatusLabel(repo.status)}
+                    </Lozenge>
                   </TableCell>
                   <TableCell>
                     <Lozenge tone={statusTone(repo.verificationStatus)}>
-                      {repo.verificationStatus}
+                      {formatStatusLabel(repo.verificationStatus)}
                     </Lozenge>
                   </TableCell>
                   <TableCell>

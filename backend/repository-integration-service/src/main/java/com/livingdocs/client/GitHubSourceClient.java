@@ -74,6 +74,7 @@ public final class GitHubSourceClient {
                 ... on Repository {
                   fullDatabaseId
                   pullRequest(number: $prNumber) {
+                    state
                     number
                     baseRepository { fullDatabaseId }
                     baseRefName
@@ -186,6 +187,21 @@ public final class GitHubSourceClient {
     }
 
     public Optional<CommitObservation> readPullRequest(RepositoryAccess access, int number) {
+        return readPullRequest(access, number, false);
+    }
+    public String readPullRequestLifecycleState(RepositoryAccess access,int number) {
+        if (number<=0) throw unavailable();
+        JsonNode pr=readRepository(access,PULL_REQUEST,Map.of("repoNodeId",access.getNodeId(),"prNumber",number)).path("pullRequest");
+        if (!pr.path("number").isIntegralNumber() || pr.path("number").asInt()!=number
+                || repositoryId(pr.path("baseRepository"))!=access.getRepositoryId()) throw unavailable();
+        String state=text(pr.path("state"));
+        if (!List.of("OPEN","CLOSED","MERGED").contains(state)) throw unavailable();
+        return state;
+    }
+    public Optional<CommitObservation> readOpenPullRequest(RepositoryAccess access, int number) {
+        return readPullRequest(access, number, true);
+    }
+    private Optional<CommitObservation> readPullRequest(RepositoryAccess access, int number, boolean requireOpen) {
         if (number <= 0) {
             throw unavailable();
         }
@@ -194,11 +210,14 @@ public final class GitHubSourceClient {
         if (pullRequest.isNull()) {
             return Optional.empty();
         }
+        String state = text(pullRequest.path("state"));
         JsonNode actualNumber = pullRequest.path("number");
         if (!actualNumber.isIntegralNumber() || !actualNumber.canConvertToInt() || actualNumber.asInt() != number
                 || repositoryId(pullRequest.path("baseRepository")) != access.getRepositoryId()) {
             throw unavailable();
         }
+        if (!List.of("OPEN","CLOSED","MERGED").contains(state)) throw unavailable();
+        if (!"OPEN".equals(state)) return Optional.empty();
         long sourceId = repositoryId(pullRequest.path("headRepository"));
         JsonNode head = pullRequest.path("headRef");
         if (repositoryId(head.path("repository")) != sourceId) {

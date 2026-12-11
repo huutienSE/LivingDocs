@@ -14,6 +14,7 @@ import com.livingdocs.identity.service.AuthorityScopeVerifier;
 import com.livingdocs.identity.service.TenantInvitationService;
 import com.livingdocs.identity.service.TenantMembershipOperations;
 import com.livingdocs.identity.dto.response.TenantInvitationResponse;
+import com.livingdocs.identity.dto.response.OwnerInvitationPageResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -21,6 +22,7 @@ import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
@@ -36,6 +38,16 @@ public class TenantInvitationServiceImpl implements TenantInvitationService {
     private final IdentityRepository identities;
     @Value("${livingdocs.invitation.ttl:7d}")
     private Duration ttl;
+
+    @Override
+    public OwnerInvitationPageResponse listForOwner(UUID actor, UUID tenantId, int page, int size) {
+        if (page < 0 || size < 1 || size > 100) throw new IllegalArgumentException("Invalid pagination");
+        return tenantContext.readInTenantForActor(actor, tenantId, () -> {
+            try { scope.requireTenantOwner(tenantId, actor, false); }
+            catch (IllegalArgumentException ex) { throw new AuthorityException("TENANT_OWNER_REQUIRED"); }
+            return invitations.listForOwner(tenantId, page, size);
+        });
+    }
 
     @Override
     public void invite(UUID actor, UUID tenantId, String email) {
@@ -128,6 +140,11 @@ public class TenantInvitationServiceImpl implements TenantInvitationService {
         } catch (DataIntegrityViolationException ex) {
             // The global unique ACTIVE-membership index decides a cross-Tenant race.
             throw new AdminConflictException("Active membership conflict");
+        } catch (DataAccessException ex) {
+            if (ex.getMostSpecificCause() instanceof java.sql.SQLException sql && "P1947".equals(sql.getSQLState())) {
+                throw new AdminConflictException("Identity or Tenant is not eligible for membership admission");
+            }
+            throw ex;
         }
     }
 

@@ -1,11 +1,47 @@
-import { Navigate, Outlet, useParams } from "react-router-dom";
-import { resolveHomeRoute, useAuth } from "@/auth/AuthProvider";
+import { Navigate, Outlet, useNavigate, useParams } from "react-router-dom";
+import { resolveHomeRoute, resolveTenantHomeRoute, useAuth } from "@/auth/AuthProvider";
+import { canOpenPlatformPage, resolvePlatformHome, type PlatformPage } from "@/auth/platformAccess";
+import { describeError } from "@/api/client/problem";
+import { ErrorState } from "@/components/shared/ErrorState";
+import { LoadingState } from "@/components/shared/LoadingState";
+import { Button } from "@/components/ui/button";
+
+function SessionRestoreState() {
+  const { restoreError, restoreRetryBlocked, retrySessionRestore, abandonSessionRestore } = useAuth();
+  const navigate = useNavigate();
+  const message = restoreError?.retryAfterSeconds
+    ? restoreRetryBlocked
+      ? `Please wait up to ${restoreError.retryAfterSeconds} seconds before trying again.`
+      : "You can try restoring your session again."
+    : describeError(restoreError);
+  return (
+    <div className="mx-auto max-w-lg px-4 pt-12">
+      {restoreError ? (
+        <>
+          <ErrorState
+            title="Could not restore your session"
+            message={message}
+            onRetry={retrySessionRestore}
+            retryDisabled={restoreRetryBlocked}
+          />
+          <Button className="mt-3" onClick={() => {
+            abandonSessionRestore();
+            navigate("/login", { replace: true });
+          }}>
+            Sign in
+          </Button>
+        </>
+      ) : <LoadingState label="Restoring your session..." />}
+    </div>
+  );
+}
 
 /**
  * Redirects already-authenticated users away from public landing and auth routes.
  */
 export function PublicOnlyRoute() {
   const { status, accessContext } = useAuth();
+  if (status === "bootstrapping" || status === "restoreFailed") return <SessionRestoreState />;
   if (status === "authenticated" && accessContext) {
     return <Navigate to={resolveHomeRoute(accessContext)} replace />;
   }
@@ -17,11 +53,32 @@ export function PublicOnlyRoute() {
  */
 export function RequireAuthRoute() {
   const { status, accessContext, sessionExpired } = useAuth();
+  if (status === "bootstrapping" || status === "restoreFailed") return <SessionRestoreState />;
   if (status !== "authenticated" || !accessContext) {
     const target = sessionExpired ? "/login?reason=expired" : "/login";
     return <Navigate to={target} replace />;
   }
   return <Outlet />;
+}
+
+export function RequirePlatformAdminRoute() {
+  const { accessContext } = useAuth();
+  if (!accessContext) return <Navigate to="/login" replace />;
+  if (!resolvePlatformHome(accessContext)) return <Navigate to={resolveTenantHomeRoute(accessContext)} replace />;
+  return <Outlet />;
+}
+
+export function RequirePlatformPage({ page }: { page: PlatformPage }) {
+  const { accessContext } = useAuth();
+  if (!canOpenPlatformPage(accessContext, page)) {
+    return <Navigate to={resolvePlatformHome(accessContext) ?? "/onboarding"} replace />;
+  }
+  return <Outlet />;
+}
+
+export function PlatformIndex() {
+  const { accessContext } = useAuth();
+  return <Navigate to={resolvePlatformHome(accessContext) ?? "/onboarding"} replace />;
 }
 
 /**

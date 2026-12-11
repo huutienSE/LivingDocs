@@ -3,7 +3,11 @@ FROM maven:3.9-eclipse-temurin-21 AS build
 
 WORKDIR /app
 
-COPY pom.xml .
+COPY pom.xml ./
+
+# Keep Maven dependencies in a layer that survives source-only changes.
+RUN mvn -B -ntp dependency:go-offline
+
 COPY src ./src
 
 RUN mvn -B -ntp clean package

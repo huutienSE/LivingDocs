@@ -43,6 +43,10 @@ public class ServiceTokenController {
                                             value = """
                                                     {"audience":"livingdocs-s01-internal","operation":"authorization:evaluate","method":"POST","path":"/internal/v1/authorization/evaluate","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","action":"REPOSITORY_CONNECT","actorTokenSha256":"0000000000000000000000000000000000000000000000000000000000000000"}
                                                     """),
+                                    @ExampleObject(name = "s02TrackedBranchConfigure", summary = "S02 requests repository-scoped API-058 authority",
+                                            value = """
+                                                    {"audience":"livingdocs-s01-internal","operation":"authorization:evaluate","method":"POST","path":"/internal/v1/authorization/evaluate","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333","action":"TRACKED_BRANCH_CONFIGURE","actorTokenSha256":"0000000000000000000000000000000000000000000000000000000000000000"}
+                                                    """),
                                     @ExampleObject(name = "s03SourceResolve", summary = "S03 workload-only source resolution",
                                             value = """
                                                     {"audience":"livingdocs-s02-internal","operation":"source:resolve","method":"POST","path":"/internal/v1/source/resolve","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}

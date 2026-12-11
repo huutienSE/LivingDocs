@@ -114,7 +114,12 @@ class MixedOwnerMutationIntegrationTest {
                   AND a.role_code='TENANT_OWNER'
                 """, Integer.class, tenant)).isEqualTo(1);
         assertThat(admin.queryForObject("SELECT authz_revision FROM identity.tenants WHERE tenant_id=?",
-                Long.class, tenant)).isEqualTo(revision + 1);
+                Long.class, tenant)).isEqualTo(revision + 2);
+        assertThat(admin.queryForList("""
+                SELECT target_table FROM identity.authorization_audit
+                WHERE tenant_id=? AND authz_revision>? AND action='UPDATE'
+                """, String.class, tenant, revision))
+                .containsExactlyInAnyOrder("tenant_memberships", "tenant_role_assignments");
     }
 
     @Test void cliRoleChangeInvalidatesHttpIfMatchToken() {

@@ -23,8 +23,8 @@
     "method": "POST",
     "path": "/api/v1/auth/logout",
     "business": "Đăng xuất có CSRF/session revocation",
-    "state": "BLOCKED_SECURITY",
-    "gatewayEnabled": false
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
   },
   {
     "apiId": "API-004",
@@ -32,8 +32,8 @@
     "method": "POST",
     "path": "/api/v1/auth/refresh",
     "business": "Refresh rotation + CSRF",
-    "state": "BLOCKED_SECURITY",
-    "gatewayEnabled": false
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
   },
   {
     "apiId": "API-005",
@@ -41,8 +41,8 @@
     "method": "GET",
     "path": "/api/v1/auth/github/start",
     "business": "GitHub OAuth start",
-    "state": "BLOCKED_SECURITY",
-    "gatewayEnabled": false
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
   },
   {
     "apiId": "API-006",
@@ -50,8 +50,8 @@
     "method": "GET",
     "path": "/api/v1/auth/github/callback",
     "business": "GitHub OAuth callback",
-    "state": "BLOCKED_SECURITY",
-    "gatewayEnabled": false
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
   },
   {
     "apiId": "API-007",
@@ -69,6 +69,51 @@
     "path": "/api/v1/users/me",
     "business": "Sửa hồ sơ",
     "state": "CANDIDATE",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-011",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/tenant-provisioning-requests",
+    "business": "Gửi yêu cầu cấp Tenant",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-012",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/tenant-provisioning-requests/me",
+    "business": "Xem yêu cầu cấp Tenant của bản thân",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-013",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/tenant-provisioning-requests",
+    "business": "Platform Admin đọc hàng đợi yêu cầu cấp Tenant",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-014",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/platform/tenant-provisioning-requests/{requestId}/decisions",
+    "business": "Platform Admin duyệt hoặc từ chối yêu cầu cấp Tenant",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-015",
+    "service": "S01",
+    "method": "POST",
+    "path": "/api/v1/platform/tenants",
+    "business": "Platform Admin tạo Tenant và gán Initial Owner",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -293,7 +338,7 @@
     "method": "POST",
     "path": "/api/v1/workspaces/{workspaceId}/repository-connections",
     "business": "Kết nối repository",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -302,7 +347,7 @@
     "method": "GET",
     "path": "/api/v1/workspaces/{workspaceId}/repository-connections",
     "business": "Repository connections",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -383,7 +428,7 @@
     "method": "GET",
     "path": "/api/v1/repositories/{repositoryId}/tracked-branches",
     "business": "Tracked branches",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -392,7 +437,7 @@
     "method": "PUT",
     "path": "/api/v1/repositories/{repositoryId}/tracked-branches",
     "business": "Chọn tracked branches",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -1120,5 +1165,110 @@
   {"apiId": "githubAuthorizationInstallationsList", "service": "S02", "method": "GET", "path": "/api/v1/integrations/github/authorization-contexts/{contextId}/installations", "business": "User-accessible installations, one scoped page", "state": "IN_PROGRESS", "gatewayEnabled": true},
   {"apiId": "githubAuthorizationRepositoriesList", "service": "S02", "method": "GET", "path": "/api/v1/integrations/github/authorization-contexts/{contextId}/installations/{installationId}/repositories", "business": "Repositories accessible to both GitHub user and App", "state": "IN_PROGRESS", "gatewayEnabled": true},
   {"apiId": "githubAuthorizationContextCancel", "service": "S02", "method": "DELETE", "path": "/api/v1/integrations/github/authorization-contexts/{contextId}", "business": "Cancel own context and erase local encrypted credentials; does not globally revoke GitHub authorization", "state": "IN_PROGRESS", "gatewayEnabled": true},
-  {"apiId": "repositoryBindingVerify", "service": "S02", "method": "POST", "path": "/internal/v1/repository-bindings/verify", "business": "Fresh authoritative S02 binding for S01 Repository Grants; internal service JWT only", "state": "IN_PROGRESS", "gatewayEnabled": false}
+  {"apiId": "repositoryBindingVerify", "service": "S02", "method": "POST", "path": "/internal/v1/repository-bindings/verify", "business": "Fresh authoritative S02 binding for S01 Repository Grants; internal service JWT only", "state": "IN_PROGRESS", "gatewayEnabled": false},
+  {
+    "apiId": "LIV-187-OWNER-INVITATIONS",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/tenants/{tenantId}/invitations",
+    "business": "List Tenant invitations for current active Tenant Owner",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "LIV-187-OWNER-GRANTS",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/tenants/{tenantId}/repository-grants",
+    "business": "List Tenant Repository Grants for current active Tenant Owner",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {"apiId": "OAuthProviderStart", "service": "S01", "method": "GET", "path": "/api/v1/auth/{provider}/start", "business": "OAuthProviderStart", "state": "IN_PROGRESS", "gatewayEnabled": false},
+  {"apiId": "OAuthProviderCallback", "service": "S01", "method": "GET", "path": "/api/v1/auth/{provider}/callback", "business": "OAuthProviderCallback", "state": "IN_PROGRESS", "gatewayEnabled": false},
+  {"apiId": "OAuthLinkStart", "service": "S01", "method": "POST", "path": "/api/v1/auth/{provider}/link/start", "business": "OAuthLinkStart", "state": "IN_PROGRESS", "gatewayEnabled": false},
+  {"apiId": "OAuthReauthenticationStart", "service": "S01", "method": "POST", "path": "/api/v1/auth/{provider}/reauthentication/start", "business": "OAuthReauthenticationStart", "state": "IN_PROGRESS", "gatewayEnabled": false},
+  {"apiId": "OAuthPasswordProof", "service": "S01", "method": "POST", "path": "/api/v1/auth/oauth/reauthenticate", "business": "OAuthPasswordProof", "state": "IN_PROGRESS", "gatewayEnabled": false},
+  {"apiId": "OAuthComplete", "service": "S01", "method": "POST", "path": "/api/v1/auth/oauth/complete", "business": "OAuthComplete", "state": "IN_PROGRESS", "gatewayEnabled": true},
+  {
+    "apiId": "API-173",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/overview",
+    "business": "Read S01 Platform overview",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-174",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/tenants",
+    "business": "List Platform Tenants",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-175",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/tenants/{tenantId}",
+    "business": "Read a Platform Tenant",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-176",
+    "service": "S01",
+    "method": "PUT",
+    "path": "/api/v1/platform/tenants/{tenantId}/status",
+    "business": "Suspend or reactivate a Tenant",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-177",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/identities",
+    "business": "List Platform Identities",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-178",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/identities/{identityId}",
+    "business": "Read a Platform Identity",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-179",
+    "service": "S01",
+    "method": "PUT",
+    "path": "/api/v1/platform/identities/{identityId}/status",
+    "business": "Disable or enable an Identity",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-180",
+    "service": "S01",
+    "method": "PUT",
+    "path": "/api/v1/platform/identities/{identityId}/platform-admin",
+    "business": "Grant or revoke Platform Admin",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-181",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/platform/s01/audit-events",
+    "business": "List S01 administrative audit events",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  }
 ]

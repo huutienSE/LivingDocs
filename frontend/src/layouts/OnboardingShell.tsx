@@ -1,21 +1,16 @@
-import { Outlet, useNavigate } from "react-router-dom";
+import { Outlet } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
+import { PlatformEntryLink } from "@/layouts/PlatformEntryLink";
 import { BrandMark } from "@/components/shared/BrandMark";
 import { Lozenge } from "@/components/shared/Lozenge";
-import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { SignOutButton } from "@/features/auth/SignOutButton";
 
 /**
  * Minimal post-login shell for accounts not yet placed into an active tenant or workspace.
  */
 export function OnboardingShell() {
-  const navigate = useNavigate();
-  const { accessContext, signOut } = useAuth();
-
-  const handleSignOut = () => {
-    signOut();
-    navigate("/login", { replace: true });
-  };
+  const { accessContext } = useAuth();
 
   const hasTenant = Boolean(accessContext?.tenantId);
 
@@ -29,9 +24,8 @@ export function OnboardingShell() {
         </div>
         <div className="flex items-center gap-2">
           <Lozenge>{hasTenant ? "No Workspace" : "No Organization"}</Lozenge>
-          <Button size="sm" onClick={handleSignOut}>
-            Sign out
-          </Button>
+          <PlatformEntryLink />
+          <SignOutButton />
         </div>
       </header>
 

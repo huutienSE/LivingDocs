@@ -1,6 +1,8 @@
 package com.livingdocs.repository;
 
 import com.livingdocs.entity.RepositoryConnectionEntity;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
@@ -42,5 +44,61 @@ public interface RepositoryConnectionRepository extends ScopedRepository<Reposit
             """, nativeQuery = true)
     Optional<String> findConfigurationRevision(@Param("tenantId") UUID tenantId,
             @Param("workspaceId") UUID workspaceId, @Param("repositoryConnectionId") UUID repositoryConnectionId);
+
+    @Query(value = """
+            select count(*)
+            from repository.repository_connections r
+            where r.tenant_id = :tenantId
+              and r.workspace_id = :workspaceId
+              and r.status <> 'DELETED'
+            """, nativeQuery = true)
+    long countNonDeletedByTenantAndWorkspace(
+            @Param("tenantId") UUID tenantId,
+            @Param("workspaceId") UUID workspaceId);
+
+    @Query(value = """
+            select r.*
+            from repository.repository_connections r
+            where r.tenant_id = :tenantId
+              and r.workspace_id = :workspaceId
+              and r.status <> 'DELETED'
+            order by r.repository_full_name asc nulls last, r.repository_connection_id asc
+            limit :limit offset :offset
+            """, nativeQuery = true)
+    List<RepositoryConnectionEntity> findNonDeletedPageByTenantAndWorkspace(
+            @Param("tenantId") UUID tenantId,
+            @Param("workspaceId") UUID workspaceId,
+            @Param("limit") int limit,
+            @Param("offset") long offset);
+
+    @Query(value = """
+            select count(*)
+            from repository.repository_connections r
+            where r.tenant_id = :tenantId
+              and r.workspace_id = :workspaceId
+              and r.status = 'ACTIVE'
+              and r.repository_connection_id in (:repositoryIds)
+            """, nativeQuery = true)
+    long countConsumerUsableByTenantAndWorkspaceAndIds(
+            @Param("tenantId") UUID tenantId,
+            @Param("workspaceId") UUID workspaceId,
+            @Param("repositoryIds") Collection<UUID> repositoryIds);
+
+    @Query(value = """
+            select r.*
+            from repository.repository_connections r
+            where r.tenant_id = :tenantId
+              and r.workspace_id = :workspaceId
+              and r.status = 'ACTIVE'
+              and r.repository_connection_id in (:repositoryIds)
+            order by r.repository_full_name asc nulls last, r.repository_connection_id asc
+            limit :limit offset :offset
+            """, nativeQuery = true)
+    List<RepositoryConnectionEntity> findConsumerUsablePageByTenantAndWorkspaceAndIds(
+            @Param("tenantId") UUID tenantId,
+            @Param("workspaceId") UUID workspaceId,
+            @Param("repositoryIds") Collection<UUID> repositoryIds,
+            @Param("limit") int limit,
+            @Param("offset") long offset);
 }
 

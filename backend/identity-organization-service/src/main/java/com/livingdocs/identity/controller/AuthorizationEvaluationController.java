@@ -6,6 +6,7 @@ import com.livingdocs.identity.dto.response.ProblemResponse;
 import com.livingdocs.identity.dto.response.SuccessResponse;
 import com.livingdocs.identity.model.SuccessCode;
 import com.livingdocs.identity.security.ServiceAssertionVerifier;
+import com.livingdocs.identity.security.AccessTokenLifecycleGuard;
 import com.livingdocs.identity.service.AuthorizationEvaluationService;
 import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.Operation;
@@ -62,6 +63,14 @@ public class AuthorizationEvaluationController {
                                             value = """
                                                     {"action":"REPOSITORY_CONNECT","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222"}
                                                     """),
+                                    @ExampleObject(name = "trackedBranchRead", summary = "S02 checks repository-scoped read authority for API-057",
+                                            value = """
+                                                    {"action":"TRACKED_BRANCH_READ","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
+                                                    """),
+                                    @ExampleObject(name = "trackedBranchConfigure", summary = "S02 checks repository-scoped mutation authority for API-058",
+                                            value = """
+                                                    {"action":"TRACKED_BRANCH_CONFIGURE","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
+                                                    """),
                                     @ExampleObject(name = "documentPublish", summary = "S04 checks a Document action with repository scope",
                                             value = """
                                                     {"action":"DOCUMENT_PUBLISH","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
@@ -111,6 +120,6 @@ public class AuthorizationEvaluationController {
 
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(SuccessResponse.of(SuccessCode.AUTHORIZATION_EVALUATED,
-                        service.evaluate(UUID.fromString(user.getSubject()), body)));
+                        service.evaluate(UUID.fromString(user.getSubject()), AccessTokenLifecycleGuard.authnVersion(user), body)));
     }
 }

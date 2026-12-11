@@ -23,6 +23,11 @@ livingdocs:
       timeout-ms: ${S02_BINDING_TIMEOUT_MS:1500}
       allow-http: ${S02_BINDING_ALLOW_HTTP:false} # băt phải dùng https/tls
   security:
+    oauth:
+      enabled: ${S01_OAUTH_ENABLED:false}
+      key-path: ${S01_OAUTH_KEY_PATH:}
+      origin: ${S01_OAUTH_ORIGIN:}
+      completion-uri: ${S01_OAUTH_COMPLETION_URI:}
     jwt:
       # định  danh hệ thống nơi phát hành jwt
       issuer: ${JWT_ISSUER:urn:livingdocs:s01}
@@ -42,6 +47,11 @@ livingdocs:
       rate-limit:
         # đường dẫn đến file pepper trong redis limiter sử dụng HMAC để tạo key từ email đã chuẩn hóa - HMAC-SHA256(email, pepper) -
         pepper-path: ${LOGIN_RATE_LIMIT_PEPPER_PATH:}
+    session:
+      allowed-origins: ${S01_SESSION_ALLOWED_ORIGINS:http://localhost:3000}
+      cookie-secure: ${S01_SESSION_COOKIE_SECURE:true}
+      cleanup-delay-ms: 86400000
+      cleanup-initial-delay-ms: 3600000
 
 server:
   port: ${SERVER_PORT:0}

@@ -2,16 +2,20 @@ package com.livingdocs.identity.service.impl;
 
 import com.livingdocs.identity.dto.response.TenantMembershipResponse;
 import com.livingdocs.identity.entity.TenantMembership;
+import com.livingdocs.identity.entity.Identity;
 import com.livingdocs.identity.exception.AdminConflictException;
 import com.livingdocs.identity.exception.AuthorityException;
 import com.livingdocs.identity.model.AuthorityCommands.RevokeAuthority;
 import com.livingdocs.identity.repository.TenantMembershipRepository;
+import com.livingdocs.identity.repository.IdentityRepository;
 import com.livingdocs.identity.security.AuthorityWriteContext;
 import com.livingdocs.identity.security.TenantContext;
 import com.livingdocs.identity.service.AuthorityScopeVerifier;
 import com.livingdocs.identity.service.TenantAdministrationService;
 import com.livingdocs.identity.service.TenantMembershipOperations;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -23,6 +27,7 @@ public class TenantAdministrationServiceImpl implements TenantAdministrationServ
     private final AuthorityWriteContext writer;
     private final AuthorityScopeVerifier scope;
     private final TenantMembershipRepository members;
+    private final IdentityRepository identities;
     private final TenantMembershipOperations operations;
 
     @Override
@@ -31,8 +36,11 @@ public class TenantAdministrationServiceImpl implements TenantAdministrationServ
             // 2. Kiểm actor có quyền TENANT_OWNER ACTIVE.
             requireOwner(tenantId, actor, false);
             // 3. Lấy Membership của Tenant, sắp xếp theo joinedAt.
-            return members.findByTenantIdOrderByJoinedAtAsc(tenantId).stream()
-                    .map(this::response).toList();
+            List<TenantMembership> scoped = members.findByTenantIdOrderByJoinedAtAsc(tenantId);
+            Map<UUID, String> emails = identities.findAllById(scoped.stream()
+                    .map(TenantMembership::getIdentityId).toList()).stream()
+                    .collect(Collectors.toMap(Identity::getIdentityId, Identity::getEmail));
+            return scoped.stream().map(member -> response(member, emails)).toList();
         });
     }
 
@@ -69,8 +77,10 @@ public class TenantAdministrationServiceImpl implements TenantAdministrationServ
         }
     }
 
-    private TenantMembershipResponse response(TenantMembership member) {
+    private TenantMembershipResponse response(TenantMembership member, Map<UUID, String> emails) {
+        String email = emails.get(member.getIdentityId());
+        if (email == null) throw new IllegalStateException("Tenant member Identity unavailable");
         return new TenantMembershipResponse(member.getMembershipId(), member.getTenantId(),
-                member.getIdentityId(), member.getStatus(), member.getJoinedAt());
+                member.getIdentityId(), email, member.getStatus(), member.getJoinedAt());
     }
 }

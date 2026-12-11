@@ -9,7 +9,12 @@ public final class AuthorityCommands {
     public record CreateTenantWithInitialOwner(UUID tenantId, String name, UUID initialOwnerIdentityId) {}
     public record CreateWorkspace(UUID tenantId, UUID workspaceId, String name) {}
     public record AddTenantMember(UUID tenantId, UUID identityId) {}
-    public record AddWorkspaceMember(UUID tenantId, UUID workspaceId, UUID identityId) {}
+    public record AddWorkspaceMember(UUID tenantId, UUID workspaceId, UUID identityId,
+                                     UUID expectedTenantMembershipId) {
+        public AddWorkspaceMember(UUID tenantId, UUID workspaceId, UUID identityId) {
+            this(tenantId, workspaceId, identityId, null);
+        }
+    }
     public record AssignTenantOwner(UUID tenantId, UUID identityId) {}
     public record AssignWorkspaceRole(UUID tenantId, UUID workspaceId, UUID workspaceMembershipId, String roleCode) {}
     public record RequestRepositoryGrant(UUID tenantId, UUID workspaceId, UUID workspaceMembershipId,

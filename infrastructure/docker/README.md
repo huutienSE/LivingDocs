@@ -211,6 +211,15 @@ GRANT USAGE ON SCHEMA document TO ld_s04_app;
 
 Thoát bằng `\q`. Không ghi password thật vào Git, README hoặc file `.env.example`.
 
+Sau khi tạo `ld_s01_app`, chuẩn bị hai role group trước khi khởi động S01 lần đầu. Chạy bằng DBA hiện có của database. Với database V15 đã có HTTP writer, chạy script thứ hai trước lần nâng cấp lên V16.
+
+```bash
+docker compose exec -T postgres psql -U postgres -d livingdocs -v ON_ERROR_STOP=1 < http-writer-role.sql
+docker compose exec -T postgres psql -U postgres -d livingdocs -v ON_ERROR_STOP=1 < platform-provisioning-writer-role.sql
+```
+
+Script V16 chỉ chuẩn bị role và membership. Flyway cấp các quyền trên schema `identity` khi chạy bằng `ld_s01_migrator`. Xem [runbook API-015](../../docs/implementation/authorization/flow1-platform-provision-tenant.md) để nâng cấp và nghiệm thu trên stack hiện tại.
+
 ### Xác nhận schema owner
 
 ```bash
@@ -223,7 +232,7 @@ Kết quả mong đợi: `identity` → `ld_s01_migrator`, `repository` → `ld_
 
 Không chạy SQL migration thủ công. S01/S02/S04 sử dụng `SPRING_PROFILES_ACTIVE=db` (đã khai báo trong `compose.yaml`) để chạy Flyway. Baseline `develop` tại thời điểm kiểm tra:
 
-- S01: V1, V2; LIV-138 PR 1 bổ sung V3 (`scoped_authorization`) và V4 (`platform_authority`).
+- S01: V1–V16. V16 bổ sung luồng Platform Admin provision Tenant qua API-015.
 - S02: V1.
 - S04: V1.
 

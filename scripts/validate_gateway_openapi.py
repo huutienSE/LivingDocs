@@ -9,7 +9,7 @@ INVENTORY = ROOT / 'contracts/openapi/sprint3-route-inventory.json'
 GATEWAY = ROOT / 'infrastructure/api-gateway/src/main/resources/application.yaml'
 SPECS = ROOT / 'contracts/openapi'
 SERVICE_PREFIX = {'S01': 's01', 'S02': 's02', 'S03': 's03', 'S04': 's04'}
-BLOCKED = {'API-003', 'API-004', 'API-005', 'API-006', 'API-068'}
+BLOCKED = {'API-068'}
 
 
 def fail(message):
@@ -86,11 +86,11 @@ def validate_login_contract(inventory):
         fail('API-002 thiếu access-token-only fields.')
     if operation['responses']['200']['headers']['Cache-Control']['schema'].get('enum') != ['no-store']:
         fail('API-002 thiếu Cache-Control no-store.')
-    if set(operation['responses']) != {'200', '400', '401', '415', '429', '500', '503'}:
+    if set(operation['responses']) != {'200', '400', '401', '403', '415', '429', '500', '503'}:
         fail('API-002 HTTP status không khớp contract.')
     expected_codes = {
         '400': 'INVALID_REQUEST', '401': 'INVALID_CREDENTIALS',
-        '415': 'UNSUPPORTED_MEDIA_TYPE', '429': 'LOGIN_RATE_LIMITED',
+        '403': 'SESSION_ORIGIN_DENIED', '415': 'UNSUPPORTED_MEDIA_TYPE', '429': 'LOGIN_RATE_LIMITED',
         '500': 'INTERNAL_ERROR', '503': 'LOGIN_SECURITY_UNAVAILABLE',
     }
     for status, code in expected_codes.items():
@@ -109,7 +109,18 @@ def validate_login_contract(inventory):
     if 'Retry-After' not in operation['responses']['429'].get('headers', {}):
         fail('API-002 429 thiếu Retry-After.')
     if {'refreshToken', 'refreshCookie', 'sessionCookie'} & set(schemas['AccessTokenView'].get('properties', {})):
-        fail('API-002 không được mô tả refresh/session đã triển khai.')
+        fail('API-002 không được trả refresh secret trong JSON.')
+    for api_id, path, status in (('API-003', '/api/v1/auth/logout', '204'),
+                                 ('API-004', '/api/v1/auth/refresh', '200')):
+        candidate = spec['paths'][path]['post']
+        row = next(item for item in inventory if item['apiId'] == api_id)
+        if row['state'] != 'IMPLEMENTED' or candidate['x-contract-state'] != 'IMPLEMENTED' or not row['gatewayEnabled']:
+            fail(f'{api_id} phải đồng bộ implemented và Gateway.')
+        if candidate.get('security') != [{'refreshCookie': []}] or status not in candidate['responses']:
+            fail(f'{api_id} thiếu cookie security hoặc success status.')
+        headers = {item['name'] for item in candidate.get('parameters', []) if item['in'] == 'header' and item.get('required')}
+        if headers != {'Origin', 'X-CSRF-Token'}:
+            fail(f'{api_id} thiếu Origin/CSRF bắt buộc.')
 
 def validate_access_context_contract(inventory):
     spec = read_yaml(SPECS / 's01-identity.yaml')
@@ -128,12 +139,21 @@ def validate_access_context_contract(inventory):
     if envelope[0] != {'$ref': '#/components/schemas/ApiResponseBase'} or envelope[1]['properties']['data'] != {'$ref': '#/components/schemas/AccessContextView'}:
         fail('API-038 wrapper/data schema sai.')
     data = schemas['AccessContextView']
-    required = {'identityId', 'tenantId', 'authzRevision', 'evaluatedAt',
+    required = {'identityId', 'email', 'tenantId', 'tenantName', 'authzRevision', 'evaluatedAt',
                 'tenantRoles', 'tenantPermissions', 'workspaceGrants'}
-    if set(data.get('required', [])) != required or not data['properties']['tenantId'].get('nullable'):
+    if (set(data.get('required', [])) != required
+            or not data['properties']['tenantId'].get('nullable')
+            or not data['properties']['tenantName'].get('nullable')):
         fail('API-038 required/nullable sai.')
+    platform = schemas['PlatformAuthority']
+    if (data['properties'].get('platformAuthority') != {'$ref': '#/components/schemas/PlatformAuthority'}
+            or not platform.get('nullable')
+            or set(platform['required']) != {'roles', 'permissions', 'authzRevision'}):
+        fail('API-038 thiếu projection Platform độc lập và nullable.')
     grants = schemas['WorkspaceAccessGrant']
-    if set(grants.get('required', [])) != {'workspaceId', 'roles', 'permissions', 'repositoryIds'}:
+    if set(grants.get('required', [])) != {
+            'workspaceId', 'workspaceName', 'workspaceMembershipId',
+            'roles', 'permissions', 'repositoryIds'}:
         fail('API-038 workspace grant thiếu scope fields.')
     if operation.get('security') != [{'bearerAuth': []}]:
         fail('API-038 thiếu bearerAuth.')
@@ -141,6 +161,69 @@ def validate_access_context_contract(inventory):
         error = operation['responses'][status]
         if error != {'$ref': '#/components/responses/Problem'}:
             fail(f'API-038 {status} phải dùng Problem response.')
+
+def validate_platform_provisioning_contract(inventory):
+    spec = read_yaml(SPECS / 's01-identity.yaml')
+    by_id = {row['apiId']: row for row in inventory}
+    root = '/api/v1/platform/tenant-provisioning-requests'
+    for api_id, method, path in (
+            ('API-013', 'get', root), ('API-014', 'post', root + '/{requestId}/decisions'),
+            ('API-015', 'post', '/api/v1/platform/tenants')):
+        operation = spec['paths'][path][method]
+        row = by_id[api_id]
+        if (operation['x-api-id'] != api_id or operation['security'] != [{'bearerAuth': []}]
+                or operation['x-contract-state'] != 'IMPLEMENTED' or row['state'] != 'IMPLEMENTED'
+                or row['path'] != path or row['method'] != method.upper() or not row['gatewayEnabled']):
+            fail(f'{api_id} contract, Gateway hoặc security không đồng bộ.')
+    decision = spec['paths'][root + '/{requestId}/decisions']['post']
+    if not any(p['name'] == 'Idempotency-Key' and p['required'] and p['schema']['format'] == 'uuid'
+               for p in decision['parameters']) or '409' not in decision['responses']:
+        fail('API-014 thiếu Idempotency-Key UUID hoặc conflict contract.')
+    provision = spec['paths']['/api/v1/platform/tenants']['post']
+    if (not any(p['name'] == 'Idempotency-Key' and p['required'] and p['schema']['format'] == 'uuid'
+                for p in provision['parameters'])
+            or not {'200', '201', '409'}.issubset(provision['responses'])):
+        fail('API-015 thiếu Idempotency-Key hoặc provisioning outcome contract.')
+    status_filter = next(p for p in spec['paths'][root]['get']['parameters'] if p['name'] == 'status')
+    if 'INVALIDATED' not in status_filter['schema']['enum']:
+        fail('API-013 thiếu bộ lọc INVALIDATED.')
+
+def validate_platform_administration_contract(inventory):
+    spec = read_yaml(SPECS / 's01-identity.yaml')
+    rows = {row['apiId']: row for row in inventory}
+    for number in range(173, 182):
+        api_id = f'API-{number}'
+        row = rows[api_id]
+        operation = spec['paths'][row['path']][row['method'].lower()]
+        if (row['service'] != 'S01' or row['state'] != 'IMPLEMENTED' or not row['gatewayEnabled']
+                or operation['x-api-id'] != api_id or not operation.get('x-platform-permission')
+                or operation['security'] != [{'bearerAuth': []}]
+                or operation['responses']['200']['headers']['Cache-Control']['schema']['enum'] != ['no-store']):
+            fail(f'{api_id} platform contract or exposure mismatch.')
+        if row['method'] == 'PUT' and ('requestBody' not in operation or '409' not in operation['responses']):
+            fail(f'{api_id} missing lifecycle request or conflict contract.')
+
+def validate_github_login_contract(inventory):
+    spec = read_yaml(SPECS / 's01-identity.yaml')
+    for api_id, method, path in [
+        ('API-005', 'get', '/api/v1/auth/github/start'),
+        ('API-006', 'get', '/api/v1/auth/github/callback'),
+        ('OAuthComplete', 'post', '/api/v1/auth/oauth/complete'),
+    ]:
+        row = next(r for r in inventory if r['apiId'] == api_id)
+        operation = spec['paths'][path][method]
+        if not row['gatewayEnabled'] or row['state'] != operation['x-contract-state'] or row['state'] not in {'IN_PROGRESS', 'IMPLEMENTED'}:
+            fail('GitHub login contract/inventory mismatch: ' + api_id)
+    start = spec['paths']['/api/v1/auth/github/start']['get']
+    if start['responses']['200']['content']['application/json']['schema'].get('$ref') != '#/components/schemas/OAuthStartApiResponse':
+        fail('GitHub start must return a typed authorization URL, not a token.')
+    callback = spec['paths']['/api/v1/auth/github/callback']['get']
+    if '303' not in callback['responses'] or '200' in callback['responses'] or 'Location' not in callback['responses']['303'].get('headers', {}):
+        fail('GitHub callback must redirect to fixed frontend completion.')
+    for row in inventory:
+        if row['apiId'].startswith('OAuth') and row['apiId'] != 'OAuthComplete' and row['gatewayEnabled']:
+            fail('Provider/link helpers must not become public with GitHub login.')
+
 
 def main():
     inventory = json.loads(INVENTORY.read_text(encoding='utf-8'))
@@ -223,6 +306,9 @@ def main():
     validate_register_contract(inventory)
     validate_login_contract(inventory)
     validate_access_context_contract(inventory)
+    validate_platform_provisioning_contract(inventory)
+    validate_platform_administration_contract(inventory)
+    validate_github_login_contract(inventory)
     # Static contract checks; real domain E2E is tracked separately.
     cors_source = (ROOT / 'infrastructure/api-gateway/src/main/java/com/livingdocs/gateway/config/GatewayCorsConfig.java').read_text(encoding='utf-8')
     for required in ('"If-Match"', '"Idempotency-Key"', '"ETag"', 'cors.setAllowCredentials(false)'):

@@ -84,6 +84,16 @@ def pg_ctl_executable():
     raise RuntimeError("PostgreSQL pg_ctl binary not found (set LIV151_PG_BIN)")
 
 
+def initdb_executable():
+    name = "initdb.exe" if os.name == "nt" else "initdb"
+    if (PG / name).is_file():
+        return PG / name
+    found = shutil.which(name)
+    if found:
+        return Path(found)
+    raise RuntimeError("PostgreSQL initdb binary not found (set LIV151_PG_BIN)")
+
+
 def openssl_executable():
     env_val = os.environ.get("OPENSSL_BIN")
     if env_val and Path(env_val).is_file():
@@ -253,6 +263,26 @@ def resolve_client_secret_path(cli_path):
     fallback = TARGET / "liv151-oauth-client-secret.txt"
     if fallback.is_file():
         return fallback.resolve()
+    secret_val = os.environ.get("LIVINGDOCS_GITHUB_AUTHORIZATION_CLIENT_SECRET", "").strip()
+    env_file = ROOT / "backend/repository-integration-service/.env"
+    if not secret_val and env_file.is_file():
+        for line in env_file.read_text(encoding="utf-8-sig").splitlines():
+            k, _, v = line.partition("=")
+            key = k.strip()
+            if key == "LIVINGDOCS_GITHUB_AUTHORIZATION_CLIENT_SECRET_PATH" and v.strip() and Path(v.strip()).is_file():
+                return Path(v.strip()).resolve()
+            if key in ("LIVINGDOCS_GITHUB_AUTHORIZATION_CLIENT_SECRET", "CLIENTSECRECT") and v.strip():
+                secret_val = v.strip()
+                break
+    if secret_val:
+        fallback.parent.mkdir(parents=True, exist_ok=True)
+        if os.name == "nt":
+            fallback.write_text(secret_val, encoding="utf-8")
+        else:
+            fd = os.open(fallback, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                stream.write(secret_val)
+        return fallback.resolve()
     raise RuntimeError(
         "Missing GitHub OAuth client secret file (pass --github-client-secret-path "
         "or create target/liv151-oauth-client-secret.txt)"
@@ -312,11 +342,19 @@ def main():
     parser.add_argument("--key-reference", default="")
     parser.add_argument("--github-client-secret-path", default="")
     parser.add_argument(
+        "--collection",
+        default=str(COLLECTION),
+        help="Path to the Flow 1 or LIV-152 Postman collection JSON",
+    )
+    parser.add_argument(
         "--newman",
         action="store_true",
-        help="Run flow1-full-e2e.postman_collection.json automatically via Newman CLI and exit",
+        help="Run the selected Postman collection automatically via Newman CLI and exit",
     )
     args = parser.parse_args()
+    selected_collection = Path(args.collection).resolve()
+    if not selected_collection.is_file():
+        raise SystemExit(f"Postman collection not found: {selected_collection}")
 
     if not args.database.startswith("livingdocs_liv151_flow1_") or not args.database.replace(
         "_", ""
@@ -348,6 +386,9 @@ def main():
     browser_origin = "https://localhost:18443"
 
     try:
+        if not (cluster / "PG_VERSION").is_file():
+            cluster.parent.mkdir(parents=True, exist_ok=True)
+            run([initdb_executable(), "-D", cluster, "-U", ADMIN, "-A", "trust", "-E", "UTF8"], out)
         status = subprocess.run(
             [str(pg_ctl), "-D", str(cluster), "status"],
             capture_output=True,
@@ -371,6 +412,20 @@ def main():
         )
         pg_started = True
 
+        sql(
+            "postgres",
+            """
+            DO $$ BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ld_s02_migrator') THEN
+                    CREATE ROLE ld_s02_migrator LOGIN PASSWORD 'liv151-fixture-only' NOSUPERUSER NOBYPASSRLS CREATEDB;
+                END IF;
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ld_s02_app') THEN
+                    CREATE ROLE ld_s02_app LOGIN PASSWORD 'liv151-fixture-only' NOSUPERUSER NOBYPASSRLS;
+                END IF;
+            END $$;
+            """,
+            out,
+        )
         sql("postgres", "CREATE DATABASE " + args.database + " OWNER ld_s02_migrator;", out)
         sql(
             args.database,
@@ -481,6 +536,7 @@ def main():
             S01_INTERNAL_ALLOW_INSECURE_TRANSPORT="true",
             S02_BINDING_BASE_URL=base_s02,
             S02_BINDING_ALLOW_HTTP="true",
+            S02_BINDING_TIMEOUT_MS="4000",
         )
         s01_child = launch(
             "s01",
@@ -529,6 +585,11 @@ def main():
                 "livingdocs.github.authorization.state-key-directory": str(keys / "state"),
                 "livingdocs.github.authorization.credential-key-directory": str(keys / "credential"),
                 "livingdocs.github.authorization.client-secret-path": str(oauth_secret_path),
+                "livingdocs.repository.connection.s01-service-token-uri": base_s01 + "/internal/v1/auth/service-tokens",
+                "livingdocs.repository.connection.s01-evaluate-uri": base_s01 + "/internal/v1/authorization/evaluate",
+                "livingdocs.repository.connection.s01-workload-secret-path": str(keys / "s02.secret"),
+                "livingdocs.repository.connection.s01-call-timeout": "4000ms",
+                "livingdocs.repository.connection.github-call-timeout": "4000ms",
             },
         )
         wait_ready(base_s02, s02_child)
@@ -617,29 +678,31 @@ def main():
 
         values = {
             "baseUrl": gateway,
-            "s01Url": base_s01,
             "s02Url": base_s02,
+            "s01Url": base_s01,
             "browserOrigin": browser_origin,
+            "ownerEmail": owner_email,
+            "leadEmail": lead_email,
+            "password": password,
+            "ownerJwt": "",
+            "leadJwt": "",
+            "userJwt": "",
             "tenantId": TENANT,
             "workspaceId": WORKSPACE,
             "repositoryConnectionId": REPO_CONNECTION,
             "installationId": INSTALLATION_ID,
             "installationPage": "1",
-            "ownerEmail": owner_email,
-            "leadEmail": lead_email,
-            "password": password,
+            "githubRepositoryId": REPOSITORY_ID,
+            "repositoryPage": "1",
             "workspaceCreateKey": str(uuid.uuid4()),
             "grantIdempotencyKey": str(uuid.uuid5(uuid.NAMESPACE_URL, args.database + "/grant")),
             "contextId": "",
+            "smokeContextId": "",
             "leadIdentityId": "",
-            "ownerJwt": "",
-            "leadJwt": "",
-            "userJwt": "",
             "invitationId": "",
             "tenantMembershipId": "",
             "createdWorkspaceId": "",
             "workspaceMembershipId": "",
-            "smokeContextId": "",
             "grantId": "",
             "actorTokenSha256": "",
             "s04EvalAssertion": "",
@@ -655,10 +718,20 @@ def main():
                 (workload + ":" + secret).encode()
             ).decode()
 
-        secret_keys = {"password", "s03WorkloadBasic", "s04WorkloadBasic"}
+        secret_keys = {
+            "password",
+            "ownerJwt",
+            "leadJwt",
+            "userJwt",
+            "s03WorkloadBasic",
+            "s04WorkloadBasic",
+            "s04EvalAssertion",
+            "s03Jwt",
+            "s04Jwt",
+        }
         env_doc = {
             "id": str(uuid.uuid4()),
-            "name": "LivingDocs Flow 1 Full E2E - Local Real Stack",
+            "name": "LIV-152 S02 Flow 1 E2E (Isolated Real Stack)",
             "values": [
                 {
                     "key": k,
@@ -686,7 +759,7 @@ def main():
                     "--yes",
                     "newman@6.2.3",
                     "run",
-                    str(COLLECTION),
+                    str(selected_collection),
                     "-e",
                     str(session_env),
                     "--reporters",
@@ -701,7 +774,7 @@ def main():
             result_doc = {
                 "mode": "newman",
                 "database": args.database,
-                "collection": str(COLLECTION),
+                "collection": str(selected_collection),
                 "newmanReport": str(report_path),
                 "exitCode": newman_proc.returncode,
                 "summary": summary,
@@ -720,7 +793,7 @@ def main():
             "gateway": gateway,
             "s01": base_s01,
             "s02": base_s02,
-            "collectionPath": str(COLLECTION),
+            "collectionPath": str(selected_collection),
             "environmentPath": str(convenience_env),
             "sessionEnvironmentPath": str(session_env),
             "stopPath": str(stop_path),

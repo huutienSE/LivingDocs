@@ -16,6 +16,105 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AdminMigrationUpgradeTest {
+    @Test void v13RepairsBothMembershipLifecyclesUnderTheMigratorRole() throws Exception {
+        try (PostgreSQLContainer<?> db = new PostgreSQLContainer<>("postgres:17")
+                .withDatabaseName("livingdocs").withUsername("postgres").withPassword("postgres")
+                .withInitScript("s01-test-schema.sql")) {
+            db.start();
+            JdbcTemplate admin = new JdbcTemplate(new DriverManagerDataSource(db.getJdbcUrl(), "postgres", "postgres"));
+            admin.execute("CREATE ROLE ld_s01_migrator LOGIN PASSWORD 'test_migrator_password'");
+            admin.execute("GRANT CONNECT ON DATABASE livingdocs TO ld_s01_migrator");
+            admin.execute("ALTER SCHEMA identity OWNER TO ld_s01_migrator");
+            flyway(db, "12").migrate();
+
+            UUID tenant = UUID.randomUUID(), workspace = UUID.randomUUID();
+            admin.update("INSERT INTO identity.tenants(tenant_id,name) VALUES (?,'Upgrade')", tenant);
+            admin.update("INSERT INTO identity.workspaces(tenant_id,workspace_id,name) VALUES (?,?,'Upgrade')",
+                    tenant, workspace);
+            UUID[] workspaceMembers = new UUID[3];
+            UUID[] grants = new UUID[3];
+            for (int i = 0; i < 3; i++) {
+                UUID identity = UUID.randomUUID(), parent = UUID.randomUUID(), child = UUID.randomUUID();
+                workspaceMembers[i] = child;
+                grants[i] = UUID.randomUUID();
+                admin.update("INSERT INTO identity.identities(identity_id,email,status) VALUES (?,?,'ACTIVE')",
+                        identity, "v13-" + i + "@example.test");
+                admin.update("INSERT INTO identity.tenant_memberships(membership_id,tenant_id,identity_id) VALUES (?,?,?)",
+                        parent, tenant, identity);
+                admin.update("""
+                        INSERT INTO identity.workspace_memberships(
+                            workspace_membership_id,tenant_id,workspace_id,tenant_membership_id,identity_id)
+                        VALUES (?,?,?,?,?)
+                        """, child, tenant, workspace, parent, identity);
+                admin.update("""
+                        INSERT INTO identity.workspace_role_assignments(tenant_id,workspace_id,workspace_membership_id,role_code)
+                        VALUES (?,?,?,'DEVELOPER')
+                        """, tenant, workspace, child);
+                admin.update("""
+                        INSERT INTO identity.repository_grants(grant_id,tenant_id,workspace_id,workspace_membership_id,
+                            repository_connection_id,provenance,operator_identity_id,verification_status,
+                            verification_source,verified_at,verified_binding_revision)
+                        VALUES (?,?,?,?,?, 'Original grant provenance', ?, 'VERIFIED','S02',CURRENT_TIMESTAMP,7)
+                        """, grants[i], tenant, workspace, child, UUID.randomUUID(), identity);
+                if (i == 0) {
+                    admin.update("""
+                            INSERT INTO identity.tenant_role_assignments(tenant_id,tenant_membership_id,role_code)
+                            VALUES (?,?,'TENANT_OWNER')
+                            """, tenant, parent);
+                    admin.update("UPDATE identity.tenant_memberships SET status='REVOKED',ended_at=now() WHERE membership_id=?",
+                            parent);
+                } else if (i == 1) {
+                    admin.update("""
+                            UPDATE identity.workspace_memberships SET status='REVOKED',ended_at=now()
+                            WHERE workspace_membership_id=?
+                            """, child);
+                }
+            }
+            long before = admin.queryForObject("SELECT authz_revision FROM identity.tenants WHERE tenant_id=?",
+                    Long.class, tenant);
+
+            assertThat(flyway(db, "13").migrate().migrationsExecuted).isEqualTo(1);
+            for (int i = 0; i < 3; i++) {
+                String expected = i < 2 ? "REVOKED" : "ACTIVE";
+                assertThat(admin.queryForObject("""
+                        SELECT status FROM identity.workspace_memberships WHERE workspace_membership_id=?
+                        """, String.class, workspaceMembers[i])).isEqualTo(expected);
+                assertThat(admin.queryForObject("""
+                        SELECT status FROM identity.workspace_role_assignments WHERE workspace_membership_id=?
+                        """, String.class, workspaceMembers[i])).isEqualTo(expected);
+                assertThat(admin.queryForObject("""
+                        SELECT status || ':' || verification_status || ':' || verified_binding_revision || ':' || provenance
+                        FROM identity.repository_grants WHERE grant_id=?
+                        """, String.class, grants[i])).isEqualTo(expected + ":VERIFIED:7:Original grant provenance");
+            }
+            assertThat(admin.queryForObject("SELECT status FROM identity.tenant_role_assignments WHERE tenant_id=?",
+                    String.class, tenant)).isEqualTo("REVOKED");
+            assertThat(admin.queryForObject("""
+                    SELECT role_set_version FROM identity.workspace_memberships WHERE workspace_membership_id=?
+                    """, Long.class, workspaceMembers[0])).isEqualTo(2L);
+            assertThat(admin.queryForObject("""
+                    SELECT count(*) FROM identity.authorization_audit
+                    WHERE tenant_id=? AND authz_revision>? AND actor_identity_id IS NULL
+                      AND actor_kind='DBA' AND db_actor_name='ld_s01_migrator'
+                      AND reason LIKE 'LIV-189 V13 system data repair:%'
+                    """, Integer.class, tenant, before)).isEqualTo(8);
+            assertThat(admin.queryForObject("""
+                    SELECT authz_revision FROM identity.tenants WHERE tenant_id=?
+                    """, Long.class, tenant)).isEqualTo(before + 8);
+
+            try (Connection app = DriverManager.getConnection(db.getJdbcUrl(), "ld_s01_app", "test_app_password");
+                    Statement sql = app.createStatement()) {
+                app.setAutoCommit(false);
+                sql.execute("SET LOCAL ROLE ld_s01_http_writer");
+                assertThat(sql.executeUpdate("UPDATE identity.tenant_role_assignments SET row_version=row_version+1"))
+                        .isZero(); // RLS denies writes without transaction tenant context.
+                assertThatThrownBy(() -> sql.executeUpdate("UPDATE identity.tenant_role_assignments SET role_code='TENANT_OWNER'"))
+                        .isInstanceOf(java.sql.SQLException.class);
+                app.rollback();
+            }
+        }
+    }
+
     @Test void v7ToV8ToV9PreservesAuthorityAndNarrowsRecipientReads() throws Exception {
         try (PostgreSQLContainer<?> db = new PostgreSQLContainer<>("postgres:17")
                 .withDatabaseName("livingdocs").withUsername("postgres").withPassword("postgres")
@@ -141,6 +240,30 @@ class AdminMigrationUpgradeTest {
             flyway(db, "9").migrate();
             assertThat(admin.queryForObject("SELECT count(*) FROM identity.tenant_invitations",
                     Integer.class)).isEqualTo(1);
+            flyway(db, "10").migrate();
+            assertThat(admin.queryForObject("SELECT count(*) FROM identity.flyway_schema_history WHERE success",
+                    Integer.class)).isEqualTo(10);
+            UUID ownerActor = UUID.randomUUID(), ownerMember = UUID.randomUUID();
+            admin.update("INSERT INTO identity.identities(identity_id,email,status) VALUES (?,?,'ACTIVE')",
+                    ownerActor, "upgrade-owner@example.com");
+            admin.update("INSERT INTO identity.tenant_memberships(membership_id,tenant_id,identity_id) VALUES (?,?,?)",
+                    ownerMember, tenant, ownerActor);
+            admin.update("INSERT INTO identity.tenant_role_assignments(tenant_id,tenant_membership_id,role_code) VALUES (?,?,'TENANT_OWNER')",
+                    tenant, ownerMember);
+            try (Connection app = DriverManager.getConnection(db.getJdbcUrl(), "ld_s01_app",
+                    "test_app_password")) {
+                app.setAutoCommit(false);
+                try (Statement sql = app.createStatement()) {
+                    sql.execute("SELECT set_config('app.tenant_id','" + tenant + "',true)");
+                    sql.execute("SELECT set_config('app.identity_id','" + stranger + "',true)");
+                    assertThat(count(sql)).isZero();
+                    sql.execute("SELECT set_config('app.identity_id','" + ownerActor + "',true)");
+                    assertThat(count(sql)).isEqualTo(1);
+                    sql.execute("SELECT set_config('app.tenant_id','" + otherTenant + "',true)");
+                    assertThat(count(sql)).isZero();
+                }
+                app.rollback();
+            }
         }
     }
 
@@ -156,7 +279,7 @@ class AdminMigrationUpgradeTest {
             admin.execute("GRANT CONNECT ON DATABASE livingdocs TO ld_s01_migrator, ld_s01_app");
             admin.execute("CREATE SCHEMA identity AUTHORIZATION ld_s01_migrator");
             admin.execute("GRANT USAGE ON SCHEMA identity TO ld_s01_app");
-            flyway(db, "9").migrate();
+            assertThat(flyway(db, "13").migrate().migrationsExecuted).isEqualTo(13);
             assertThat(admin.queryForObject("SELECT count(*) FROM pg_roles WHERE rolname='ld_s01_provisioner'",
                     Integer.class)).isZero();
 
