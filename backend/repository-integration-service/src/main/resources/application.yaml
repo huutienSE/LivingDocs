@@ -16,6 +16,11 @@ server:
   port: ${SERVER_PORT:0}
 
 livingdocs:
+  webhook:
+    max-body-bytes: ${LIVINGDOCS_WEBHOOK_MAX_BODY_BYTES:262144}
+    max-header-count: ${LIVINGDOCS_WEBHOOK_MAX_HEADER_COUNT:64}
+    max-header-bytes: ${LIVINGDOCS_WEBHOOK_MAX_HEADER_BYTES:16384}
+    request-timeout: "${LIVINGDOCS_WEBHOOK_REQUEST_TIMEOUT_SECONDS:8}s"
   github:
     authorization:
       jwk-set-uri: ${LIVINGDOCS_GITHUB_AUTHORIZATION_JWK_SET_URI:}
