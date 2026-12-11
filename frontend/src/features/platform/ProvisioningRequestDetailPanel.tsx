@@ -5,12 +5,14 @@ import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { formatDateTime, formatStatusLabel, statusTone } from "@/lib/format";
 import { ProvisioningDecisionForm } from "./ProvisioningDecisionForm";
+import { ProvisionOrganizationAction } from "./ProvisionOrganizationAction";
 
 interface Props extends ComponentProps<typeof ProvisioningDecisionForm> {
   headingRef?: Ref<HTMLHeadingElement>;
+  onCreationResult?: ComponentProps<typeof ProvisionOrganizationAction>["onResult"];
 }
 
-export function ProvisioningRequestDetailPanel({ headingRef, ...formProps }: Props) {
+export function ProvisioningRequestDetailPanel({ headingRef, onCreationResult, ...formProps }: Props) {
   const { item } = formProps;
   return <Card className="min-w-0 overflow-hidden" aria-label="Request details">
     <div className="border-b border-[var(--border-hairline)] px-4 py-3.5">
@@ -30,10 +32,16 @@ export function ProvisioningRequestDetailPanel({ headingRef, ...formProps }: Pro
       </dl>
       <div className="border-t border-[var(--border-hairline)] pt-5">
         {item.status === "PENDING" ? <ProvisioningDecisionForm {...formProps} />
-          : item.status === "APPROVED" ? <Alert variant="info"><p className="font-semibold">Organization setup is pending.</p>
-            <p>The request is approved. No organization has been created by this decision.</p></Alert>
+          : item.status === "APPROVED" ? <>
+            <Alert variant="info"><p className="font-semibold">Organization setup is pending.</p>
+              <p>The request is approved. Organization creation is a separate step.</p></Alert>
+            {onCreationResult && <ProvisionOrganizationAction item={item} disabled={formProps.disabled}
+              onLockChange={formProps.onLockChange} onReload={formProps.onReload}
+              onPermissionDenied={formProps.onPermissionDenied} onResult={onCreationResult} />}
+          </>
           : item.status === "REJECTED" ? <Alert variant="warning">This request has been rejected. There are no further review actions.</Alert>
           : item.status === "PROVISIONED" ? <Alert variant="success">This request is marked as provisioned. There are no further review actions.</Alert>
+          : item.status === "INVALIDATED" ? <Alert variant="warning">The approval has been invalidated. Organization creation is unavailable.</Alert>
           : <Alert variant="warning">This request has an unrecognized status. Review actions are unavailable.</Alert>}
       </div>
     </div>

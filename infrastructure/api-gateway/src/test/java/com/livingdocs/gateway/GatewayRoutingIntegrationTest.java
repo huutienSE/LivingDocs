@@ -320,4 +320,10 @@ class GatewayRoutingIntegrationTest {
         S02.disposeNow();
         S04.disposeNow();
     }
+    @Test
+    void githubLoginIsClosedByDefault() {
+        client.get().uri("/api/v1/auth/github/start").exchange().expectStatus().isUnauthorized();
+        client.post().uri("/api/v1/auth/oauth/complete").exchange().expectStatus().isUnauthorized();
+    }
+
 }

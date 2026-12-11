@@ -74,7 +74,7 @@ public class GatewaySecurityConfig {
                 .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource)) // goi den GatewayCorsConfig de ap dung quy tac CORS
                 .authorizeExchange(exchanges -> exchanges
-                        .matchers(EndpointRequest.to("health")).permitAll()
+                        .matchers(EndpointRequest.to("health", "prometheus")).permitAll() // LIV-135: chi khop tren management port
                         .pathMatchers(
                                 "/internal/v1",
                                 "/internal/v1/**",

@@ -20,6 +20,19 @@ public class OAuthException extends RuntimeException {
         return code;
     }
 
+    public static OAuthException failure(String code) {
+        return switch (code) {
+            case "OAUTH_CONSENT_DENIED",
+                    "OAUTH_EMAIL_UNVERIFIED",
+                    "OAUTH_PROVIDER_SCOPE_MISSING",
+                    "OAUTH_PROVIDER_PROFILE_INVALID" ->
+                    new OAuthException(HttpStatus.BAD_REQUEST, code);
+            case "OAUTH_PROVIDER_UNAVAILABLE" ->
+                    new OAuthException(HttpStatus.SERVICE_UNAVAILABLE, code);
+            default -> invalid();
+        };
+    }
+
     public static OAuthException invalid() {
         return new OAuthException(HttpStatus.BAD_REQUEST, "OAUTH_REQUEST_INVALID");
     }

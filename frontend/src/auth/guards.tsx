@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useNavigate, useParams } from "react-router-dom";
-import { canReadPlatformQueue, resolveHomeRoute, useAuth } from "@/auth/AuthProvider";
+import { resolveHomeRoute, resolveTenantHomeRoute, useAuth } from "@/auth/AuthProvider";
+import { canOpenPlatformPage, resolvePlatformHome, type PlatformPage } from "@/auth/platformAccess";
 import { describeError } from "@/api/client/problem";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
@@ -63,8 +64,21 @@ export function RequireAuthRoute() {
 export function RequirePlatformAdminRoute() {
   const { accessContext } = useAuth();
   if (!accessContext) return <Navigate to="/login" replace />;
-  if (!canReadPlatformQueue(accessContext)) return <Navigate to={resolveHomeRoute(accessContext)} replace />;
+  if (!resolvePlatformHome(accessContext)) return <Navigate to={resolveTenantHomeRoute(accessContext)} replace />;
   return <Outlet />;
+}
+
+export function RequirePlatformPage({ page }: { page: PlatformPage }) {
+  const { accessContext } = useAuth();
+  if (!canOpenPlatformPage(accessContext, page)) {
+    return <Navigate to={resolvePlatformHome(accessContext) ?? "/onboarding"} replace />;
+  }
+  return <Outlet />;
+}
+
+export function PlatformIndex() {
+  const { accessContext } = useAuth();
+  return <Navigate to={resolvePlatformHome(accessContext) ?? "/onboarding"} replace />;
 }
 
 /**

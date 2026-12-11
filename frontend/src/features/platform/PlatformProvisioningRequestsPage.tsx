@@ -27,13 +27,15 @@ export function PlatformProvisioningRequestsPage() {
   const permissions = accessContext?.platformAuthority?.permissions ?? [];
   const canRead = permissions.includes("PLATFORM_PROVISIONING_REQUEST_READ");
   const canDecide = permissions.includes("PLATFORM_PROVISIONING_REQUEST_DECIDE");
+  const canProvision = permissions.includes("PLATFORM_TENANT_PROVISION")
+    && permissions.includes("PLATFORM_INITIAL_OWNER_ASSIGN");
   const [status, setStatus] = useState<ProvisioningStatus>("PENDING");
   const [page, setPage] = useState(0);
   // undefined selects the initial row; null deliberately leaves the details empty.
   const [selectedId, setSelectedId] = useState<string | null>();
   const [locked, setLocked] = useState(false);
   const [notice, setNotice] = useState("");
-  const [noticeVariant, setNoticeVariant] = useState<"info" | "success">("info");
+  const [noticeVariant, setNoticeVariant] = useState<"info" | "success" | "warning">("info");
   const [focusDetails, setFocusDetails] = useState(false);
   const detailsHeading = useRef<HTMLHeadingElement>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
@@ -106,6 +108,18 @@ export function PlatformProvisioningRequestsPage() {
     }
   }
 
+  async function onCreationResult(
+    nextStatus: "PROVISIONED" | "INVALIDATED", message: string, variant: typeof noticeVariant,
+  ) {
+    await client.invalidateQueries({ queryKey: queryKeys.platformProvisioning(identityId), refetchType: "none" });
+    if (liveScope.current !== currentScope) return;
+    setStatus(nextStatus);
+    setPage(0);
+    setSelectedId(null);
+    setNoticeVariant(variant);
+    setNotice(message);
+  }
+
   return <section className="space-y-5">
     <nav aria-label="Breadcrumb" className="flex gap-2 text-xs text-[var(--text-secondary)]">
       <span>Platform</span><span aria-hidden="true">/</span><span>Organization requests</span>
@@ -168,6 +182,7 @@ export function PlatformProvisioningRequestsPage() {
         </Card>
         {selected ? <ProvisioningRequestDetailPanel key={`${identityId}:${selected.requestId}`} item={selected} headingRef={detailsHeading}
           canDecide={canDecide} disabled={queue.isError || queue.isFetching} onLockChange={setLocked}
+          onCreationResult={canProvision ? onCreationResult : undefined}
           onReload={reload} onPermissionDenied={onPermissionDenied} onSuccess={onSuccess} />
           : <Card className="min-w-0 p-4"><h2 className="text-sm font-semibold">Request details</h2>
             <p className="py-12 text-center text-[13px] text-[var(--text-secondary)]">Select a request to view its details.</p></Card>}

@@ -1,22 +1,28 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import {
   PublicOnlyRoute,
+  PlatformIndex,
   RequireAuthRoute,
   RequirePlatformAdminRoute,
+  RequirePlatformPage,
   RequireTenantOwnerRoute,
   RequireWorkspaceAccessRoute,
 } from "@/auth/guards";
+import { platformPages } from "@/auth/platformAccess";
 import { AdminOverviewPage } from "@/features/admin/AdminOverviewPage";
 import { AdminGrantsPage } from "@/features/admin/grants/AdminGrantsPage";
 import { AdminMembersPage } from "@/features/admin/members/AdminMembersPage";
 import { AdminWorkspaceDetailPage } from "@/features/admin/workspaces/AdminWorkspaceDetailPage";
 import { AdminWorkspacesPage } from "@/features/admin/workspaces/AdminWorkspacesPage";
+import { OAuthCompletePage } from "@/features/auth/OAuthCompletePage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { RegisterPage } from "@/features/auth/RegisterPage";
 import { LandingPage } from "@/features/landing/LandingPage";
 import { OnboardingPage } from "@/features/onboarding/OnboardingPage";
 import { WorkspaceApprovalsPage } from "@/features/workspace/approvals/WorkspaceApprovalsPage";
 import { WorkspaceDocumentsPage } from "@/features/workspace/documents/WorkspaceDocumentsPage";
+import { AnalysisJobsPage } from "@/features/workspace/intelligence/AnalysisJobsPage";
+import { DriftIssuesPage } from "@/features/workspace/intelligence/DriftIssuesPage";
 import { GitHubAuthCompletePage } from "@/features/workspace/repositories/GitHubAuthCompletePage";
 import { WorkspaceRepositoriesPage } from "@/features/workspace/repositories/WorkspaceRepositoriesPage";
 import { WorkspaceReviewPage } from "@/features/workspace/review/WorkspaceReviewPage";
@@ -24,6 +30,10 @@ import { WorkspaceOverviewPage } from "@/features/workspace/WorkspaceOverviewPag
 import { OnboardingShell } from "@/layouts/OnboardingShell";
 import { PlatformAdminShell } from "@/layouts/PlatformAdminShell";
 import { PlatformProvisioningRequestsPage } from "@/features/platform/PlatformProvisioningRequestsPage";
+import { PlatformOverviewPage } from "@/features/platform/administration/PlatformOverviewPage";
+import { PlatformOrganizationsPage } from "@/features/platform/administration/PlatformOrganizationsPage";
+import { PlatformAccountsPage } from "@/features/platform/administration/PlatformAccountsPage";
+import { PlatformAuditPage } from "@/features/platform/administration/PlatformAuditPage";
 import { TenantOwnerShell } from "@/layouts/TenantOwnerShell";
 import { WorkspaceShell } from "@/layouts/WorkspaceShell";
 
@@ -33,6 +43,7 @@ import { WorkspaceShell } from "@/layouts/WorkspaceShell";
 export function AppRoutes() {
   return (
     <Routes>
+      <Route path="/auth/oauth/complete" element={<OAuthCompletePage />} />
       <Route element={<PublicOnlyRoute />}>
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
@@ -48,8 +59,25 @@ export function AppRoutes() {
 
         <Route element={<RequirePlatformAdminRoute />}>
           <Route path="/platform" element={<PlatformAdminShell />}>
-            <Route index element={<Navigate to="provisioning-requests" replace />} />
-            <Route path="provisioning-requests" element={<PlatformProvisioningRequestsPage />} />
+            <Route index element={<PlatformIndex />} />
+            <Route element={<RequirePlatformPage page="queue" />}>
+              <Route path={platformPages.queue.path} element={<PlatformProvisioningRequestsPage />} />
+            </Route>
+            <Route element={<RequirePlatformPage page="overview" />}>
+              <Route path={platformPages.overview.path} element={<PlatformOverviewPage />} />
+            </Route>
+            <Route element={<RequirePlatformPage page="organizations" />}>
+              <Route path={`${platformPages.organizations.path}/:tenantId?`} element={<PlatformOrganizationsPage />} />
+            </Route>
+            <Route element={<RequirePlatformPage page="accounts" />}>
+              <Route path={`${platformPages.accounts.path}/:identityId?`} element={<PlatformAccountsPage key="accounts" />} />
+            </Route>
+            <Route element={<RequirePlatformPage page="administrators" />}>
+              <Route path={`${platformPages.administrators.path}/:identityId?`} element={<PlatformAccountsPage key="administrators" adminAccess />} />
+            </Route>
+            <Route element={<RequirePlatformPage page="audit" />}>
+              <Route path={platformPages.audit.path} element={<PlatformAuditPage />} />
+            </Route>
           </Route>
         </Route>
 
@@ -70,6 +98,8 @@ export function AppRoutes() {
             <Route path="review" element={<WorkspaceReviewPage />} />
             <Route path="approvals" element={<WorkspaceApprovalsPage />} />
             <Route path="repositories" element={<WorkspaceRepositoriesPage />} />
+            <Route path="repositories/:repositoryId/analysis-jobs" element={<AnalysisJobsPage />} />
+            <Route path="repositories/:repositoryId/drift-issues" element={<DriftIssuesPage />} />
           </Route>
         </Route>
       </Route>
