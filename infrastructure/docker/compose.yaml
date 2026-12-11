@@ -28,6 +28,7 @@ services:
       context: ../../backend/identity-organization-service
     environment:
       SERVER_PORT: "8081"
+      MANAGEMENT_SERVER_PORT: "9092" # LIV-135: actuator/prometheus tach khoi business port
       SPRING_PROFILES_ACTIVE: ${S01_PROFILES:-db}
       DB_URL: jdbc:postgresql://postgres:5432/livingdocs
       DB_SCHEMA: identity
@@ -59,6 +60,7 @@ services:
       - ${S01_JWT_SECRETS_DIR:-../../../livingdocs-secrets}:/run/secrets:ro
     ports:
       - "127.0.0.1:8081:8081"
+      - "127.0.0.1:9092:9092"
     depends_on:
       postgres:
         condition: service_healthy
@@ -92,6 +94,7 @@ services:
       context: ../../backend/repository-integration-service
     environment:
       SERVER_PORT: "8082"
+      MANAGEMENT_SERVER_PORT: "9093" # LIV-135: actuator/prometheus tach khoi business port
       SPRING_PROFILES_ACTIVE: db
       DB_URL: jdbc:postgresql://postgres:5432/livingdocs
       DB_SCHEMA: repository
@@ -120,6 +123,7 @@ services:
       - ${S02_GITHUB_SECRETS_DIR:-../../../livingdocs-secrets/github}:/run/secrets/github:ro
     ports:
       - "127.0.0.1:8082:8082"
+      - "127.0.0.1:9093:9093"
     depends_on:
       postgres:
         condition: service_healthy
@@ -131,8 +135,10 @@ services:
       context: ../../backend/source-intelligence-service
     environment:
       SERVER_PORT: "8083"
+      MANAGEMENT_SERVER_PORT: "9094" # LIV-135: actuator/prometheus tach khoi business port
     ports:
       - "127.0.0.1:8083:8083"
+      - "127.0.0.1:9094:9094"
 
   # S04 — Document Governance
   document-governance-service:
@@ -141,6 +147,7 @@ services:
       context: ../../backend/document-governance-service
     environment:
       SERVER_PORT: "8084"
+      MANAGEMENT_SERVER_PORT: "9095" # LIV-135: actuator/prometheus tach khoi business port
       SPRING_PROFILES_ACTIVE: db
       DB_URL: jdbc:postgresql://postgres:5432/livingdocs
       DB_SCHEMA: document
@@ -189,6 +196,7 @@ services:
       - ${S04_WORKLOAD_SECRETS_DIR:-../../../livingdocs-s04-secrets}:/run/secrets/s04:ro
     ports:
       - "127.0.0.1:8084:8084"
+      - "127.0.0.1:9095:9095"
     depends_on:
       postgres:
         condition: service_healthy
@@ -281,6 +289,19 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
+
+  # LIV-135 — PostgreSQL phia server (connections, deadlock, kich thuoc DB) cho dashboard Database.
+  # Local Compose dung tai khoan POSTGRES_USER; khong publish port ra host, Prometheus scrape noi bo.
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.17.1
+    profiles: ["observability"]
+    environment:
+      DATA_SOURCE_URI: postgres:5432/livingdocs?sslmode=disable
+      DATA_SOURCE_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      DATA_SOURCE_PASS: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   # LIV-135 — Grafana: datasource/dashboard provision tu repo; bat buoc dat mat khau admin.
   grafana:
