@@ -8,6 +8,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
@@ -37,11 +38,14 @@ public class C2SnapshotClient {
     public C2SnapshotClient(C2Properties properties, C2RequestMapper mapper) {
         this.properties=properties;
         this.mapper=mapper;
-        for(URI uri:List.of(properties.getIdentityBaseUrl(),properties.getRepositoryBaseUrl(),properties.getDocumentBaseUrl())) {
-            boolean loopback=List.of("localhost","127.0.0.1","[::1]","::1").contains(uri.getHost());
-            if(uri.getHost()==null || uri.getUserInfo()!=null || uri.getQuery()!=null || uri.getFragment()!=null
-                    || !("https".equals(uri.getScheme()) || "http".equals(uri.getScheme())&&properties.isAllowInsecureLoopback()&&loopback))
-                throw new IllegalArgumentException("C2 authority endpoints require HTTPS or explicit test loopback transport");
+        for(URI uri:Arrays.asList(properties.getIdentityBaseUrl(),properties.getRepositoryBaseUrl(),properties.getDocumentBaseUrl())) {
+            boolean loopback=uri!=null && uri.getHost()!=null
+                    && List.of("localhost","127.0.0.1","[::1]","::1").contains(uri.getHost());
+            boolean allowedHttp="http".equals(uri!=null?uri.getScheme():null)
+                    && (properties.isAllowInsecureHttp() || (properties.isAllowInsecureLoopback() && loopback));
+            if(uri==null || uri.getHost()==null || uri.getUserInfo()!=null || uri.getQuery()!=null || uri.getFragment()!=null
+                    || !("https".equals(uri.getScheme()) || allowedHttp))
+                throw new IllegalArgumentException("C2 authority endpoints require HTTPS or explicit local/test HTTP transport");
         }
         if(properties.getSecretPath()==null || properties.getTimeout()==null || properties.getTimeout().isNegative()
                 || properties.getTimeout().isZero() || properties.getMaxPages()<1) throw new IllegalArgumentException("C2 authority configuration required");

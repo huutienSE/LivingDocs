@@ -15,6 +15,7 @@ public class C2Properties {
     private URI documentBaseUrl;
     private Path secretPath;
     private boolean allowInsecureLoopback;
+    private boolean allowInsecureHttp;
     private Duration timeout = Duration.ofSeconds(10);
     private int maxPages = 10000;
 }

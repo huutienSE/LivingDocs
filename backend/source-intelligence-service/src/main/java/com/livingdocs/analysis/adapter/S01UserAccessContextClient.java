@@ -66,12 +66,14 @@ public class S01UserAccessContextClient {
 	public S01UserAccessContextClient(C2Properties properties, JsonMapper json, Clock clock) {
 		Objects.requireNonNull(properties, "properties");
 		URI base = properties.getIdentityBaseUrl();
-		boolean loopback = base != null && Set.of("localhost", "127.0.0.1", "[::1]", "::1").contains(base.getHost());
+		boolean loopback = base != null && base.getHost() != null
+				&& Set.of("localhost", "127.0.0.1", "[::1]", "::1").contains(base.getHost());
+		boolean allowedHttp = base != null && "http".equals(base.getScheme())
+				&& (properties.isAllowInsecureHttp() || (properties.isAllowInsecureLoopback() && loopback));
 		if (base == null || base.getHost() == null || base.getUserInfo() != null
 				|| base.getQuery() != null || base.getFragment() != null
-				|| (!"https".equals(base.getScheme())
-						&& !("http".equals(base.getScheme()) && properties.isAllowInsecureLoopback() && loopback))) {
-			throw new IllegalArgumentException("S01 access-context endpoint requires HTTPS or explicit test loopback transport");
+				|| (!"https".equals(base.getScheme()) && !allowedHttp)) {
+			throw new IllegalArgumentException("S01 access-context endpoint requires HTTPS or explicit local/test HTTP transport");
 		}
 		if (properties.getTimeout() == null || properties.getTimeout().isNegative() || properties.getTimeout().isZero()) {
 			throw new IllegalArgumentException("C2 timeout must be positive");
