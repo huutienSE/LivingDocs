@@ -13,6 +13,8 @@ public enum RepositoryConnectionError {
     WEBHOOK_ADMISSION_UNAVAILABLE(503, "Webhook event cannot currently be persisted"),
     WEBHOOK_DEADLINE_EXCEEDED(503, "Webhook processing exceeded the configured deadline"),
     REPOSITORY_NOT_FOUND(404, "Repository connection was not found"),
+    PULL_REQUEST_NOT_FOUND(404, "Pull request was not found"),
+    COMMIT_NOT_FOUND(404, "Commit was not found"),
     CONFIG_CHANGED(409, "Configuration revision has changed"),
     BRANCH_NOT_FOUND(422, "Exact branch cannot be verified"),
     INVALID_REQUEST(400, "Request does not match the repository connection contract"),

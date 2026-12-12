@@ -74,3 +74,20 @@ Targeted read-only inspection `origin/feature/LIV-127-drift-classification`: V1 
 C2 phải chốt PR baseline/merge-base, API-069/070/071 source snapshots, exact diff, S04 mapping/version, source authority/generation, revalidation, và gap hiện tại API-070 chỉ cho `workload:s04`. C3 phải chốt S05 execution/status/result, Data Gate, deadline, evidence references. Không nhét C2/C3 payload vào C1.
 
 Chạy `python scripts/validate_flow2_c1.py` và `python -m unittest discover -s tests/contracts -p 'test_flow2_c1_contract.py'` sau khi cài `tests/requirements-flow2.txt`. Schema/fixture tests **không** chứng minh production outbox, inbox hay GitHub→AnalysisJob E2E.
+
+## DocumentPublished v1 (LIV-131)
+
+S04 records [DocumentPublished](document-published.v1.schema.json) in the same transaction as publication and audit.
+Only S04 may publish to `livingdocs.document.events.v1`. S03 consumes as `livingdocs.s03.document-events.v1`.
+Use UTF-8 JSON with Kafka key `v1:` followed by lowercase SHA-256 of the compact JSON array
+`[tenantId,workspaceId,repositoryConnectionId,documentId]`. Retry with the original eventId and bytes.
+If present, eventId, correlationId and schemaVersion headers must match the payload.
+
+S04 increments aggregateRevision under a document lock per (tenantId, documentId) across all versions.
+It is independent of the version's optimistic lock. documentVersion is the positive version number.
+Normalize PR numbers to PULL_REQUEST and refs/pull/{number}/head. Keep branch refs case-sensitive.
+An empty sourceLinks array is valid for publication but cannot resolve a drift issue.
+
+S03 checks the published SHA with S02 and matches links to open issues in the same scope.
+The inbox rejects conflicting payloads and fences older revisions. Invalid records require durable
+quarantine before offset acknowledgement. Temporary authority outages require redelivery.

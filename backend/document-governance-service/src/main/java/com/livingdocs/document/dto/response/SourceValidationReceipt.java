@@ -22,6 +22,7 @@ public class SourceValidationReceipt {
     private String validatedHeadSha;
     private String configRevision;
     private String sourceRevision;
+    private Boolean eventAuthorityVerified;
     private Instant checkedAt;
     private Instant expiresAt;
 }

@@ -386,7 +386,7 @@ paths:
       x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
       summary: Replace explicit source links for an exact Draft version
-      description: Requires fresh DOCUMENT_AUTHOR authority; version-scoped replacement, completeness assessment and audit are atomic. Historical version mappings remain immutable.
+      description: Requires fresh DOCUMENT_AUTHOR authority; version-scoped replacement, completeness assessment and audit are atomic. When source inspection is configured and links are supplied for a Draft bound to a source commit, S04 verifies each path via S02 API-071 (mode=INSPECT_PATHS) and appends verified MANUAL_DRAFT_SOURCE_FILE evidence refs. Historical version mappings remain immutable.
       security:
         - bearerAuth: []
       parameters:
@@ -428,7 +428,12 @@ paths:
         '403': *id001
         '404': *id001
         '409': *id001
-        '422': *id001
+        '422':
+          description: Invalid source mapping or unverified source path at resolved commit (SOURCE_PATH_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /api/v1/documents/{documentId}/versions:
     get:
       tags:
@@ -601,6 +606,9 @@ paths:
           content: *draftProblem
         '415':
           description: Unsupported media type
+          content: *draftProblem
+        '422':
+          description: One or more sourceLinks paths do not exist or are unreadable at the resolved commit (SOURCE_PATH_NOT_FOUND)
           content: *draftProblem
         '500':
           description: Persistence failure
@@ -1132,49 +1140,51 @@ paths:
       tags:
         - S04 Public
       operationId: api114_post
-      summary: Yêu cầu source revalidation
-      description: 'LD-API-001 API-114. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Revalidate a stale source binding synchronously
+      description: >-
+        Requires NEEDS_REVALIDATION and fresh authorization for the prior checkpoint.
+        Only NO_RELEVANT_IMPACT with VERIFIED evidence restores that checkpoint.
+        RELEVANT_IMPACT leaves the version locked. Inconclusive or unavailable evidence
+        returns 503. Supply the current version ETag. No request body is required.
       x-api-id: API-114
-      x-contract-state: CANDIDATE
+      x-contract-state: IMPLEMENTED
       x-gateway-exposure: public
-      responses:
-        '202':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/JobAccepted'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
         - bearerAuth: []
       parameters:
         - name: versionId
           in: path
           required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
-        - name: Idempotency-Key
+          schema: {type: string, format: uuid}
+        - name: If-Match
           in: header
           required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-          description: Đổi payload với cùng key trả 409. Scope của key phải do owner xác nhận.
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CandidateObject'
+          description: Strong S04 ETag embedding the version UUID and expected revision.
+          schema: {type: string}
+      responses:
+        '200':
+          description: Revalidation recorded with the resulting state and ETag.
+          headers:
+            ETag:
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code: {type: string, enum: [DOCUMENT_REVALIDATED, DOCUMENT_REVALIDATION_BLOCKED]}
+                  message: {type: string}
+                  data: {$ref: '#/components/schemas/RevalidationResultView'}
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '412': *id001
+        '422': *id001
+        '428': *id001
+        '503': *id001
   /api/v1/review-queue:
     get:
       tags:
@@ -2677,25 +2687,11 @@ paths:
       tags:
         - S04 Public
       operationId: api138_get
-      summary: Danh sách Templates
-      description: 'LD-API-001 API-138. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Danh sách Documentation Templates (API-138)
+      description: Danh sách template ACTIVE thuộc Workspace hiện tại và thư viện dùng chung cấp Tenant, lọc tùy chọn theo kind.
       x-api-id: API-138
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
-      responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
         - bearerAuth: []
       parameters:
@@ -2705,44 +2701,55 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
         - name: page
           in: query
           required: false
           schema:
             type: integer
+            format: int32
             minimum: 0
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+            default: 0
         - name: size
           in: query
           required: false
           schema:
             type: integer
+            format: int32
             minimum: 1
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+            maximum: 100
+            default: 20
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        '200':
+          description: Danh sách template phân trang trong phạm vi Workspace và Tenant.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemplateListApiResponse'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '500': *id001
+        '503': *id001
     post:
       tags:
         - S04 Public
       operationId: api139_post
-      summary: Tạo Template
-      description: 'LD-API-001 API-139. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Tạo Documentation Template (API-139)
+      description: Tạo template ACTIVE phạm vi WORKSPACE kèm version 1 bất biến; yêu cầu TECHNICAL_LEAD + WORKSPACE_VIEW.
       x-api-id: API-139
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
-      responses:
-        '201':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
         - bearerAuth: []
       parameters:
@@ -2752,37 +2759,44 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              $ref: '#/components/schemas/TemplateCreateRequest'
+      responses:
+        '201':
+          description: Template và version 1 được tạo thành công.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemplateApiResponse'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '409': *id001
+        '415': *id001
+        '500': *id001
+        '503': *id001
   /api/v1/templates/{templateId}:
     get:
       tags:
         - S04 Public
       operationId: api140_get
-      summary: Template detail
-      description: 'LD-API-001 API-140. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Xem chi tiết Documentation Template (API-140)
+      description: Trả metadata template và phiên bản mới nhất kèm ETag mạnh; không ghi DB.
       x-api-id: API-140
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
-      responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
         - bearerAuth: []
       parameters:
@@ -2792,31 +2806,108 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+      responses:
+        '200':
+          description: Chi tiết template và phiên bản hiện hành.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemplateApiResponse'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '500': *id001
+        '503': *id001
+    patch:
+      tags:
+        - S04 Public
+      operationId: api141_patch
+      summary: Chỉnh sửa Documentation Template, sections và format rules (API-141)
+      description: Cập nhật template phạm vi WORKSPACE với If-Match ETag; append version mới khi đổi cấu trúc hoặc format rules.
+      x-api-id: API-141
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: templateId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: If-Match
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TemplatePatchRequest'
+      responses:
+        '200':
+          description: Template đã được cập nhật và trả về ETag mới.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemplateApiResponse'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '412': *id001
+        '415': *id001
+        '428': *id001
+        '500': *id001
+        '503': *id001
   /internal/v1/document-candidates:
     post:
       tags:
         - S04 Internal
       operationId: api160_post
       summary: Materialize Draft internal
-      description: 'LD-API-001 API-160. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
-        có controller/CI và xác nhận owner.'
+      description: Materialize one eligible official candidate as a new AI_GENERATED Draft. Trusted S03 attests the S05 result. S04 independently verifies scope, source authority, current Published base and the grounded section patch.
       x-api-id: API-160
-      x-contract-state: INTERNAL_CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Original or replayed candidate operation receipt.
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CandidateObject'
+                $ref: '#/components/schemas/DocumentCandidateResponseEnvelope'
         '400': *id001
         '401': *id001
         '403': *id001
         '404': *id001
         '409': *id001
         '422': *id001
+        '503': *id001
       security:
         - serviceAuth: []
       parameters:
@@ -2827,37 +2918,38 @@ paths:
             type: string
             minLength: 1
             maxLength: 128
-          description: Đổi payload với cùng key trả 409. Scope của key phải do owner xác nhận.
+          description: Scoped to the tenant, workspace and repository. Reusing the key with different input returns 409.
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              $ref: '#/components/schemas/DocumentCandidateRequest'
   /internal/v1/document-candidates/{operationId}:
     get:
       tags:
         - S04 Internal
       operationId: api161_get
       summary: Candidate result internal
-      description: 'LD-API-001 API-161. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
-        có controller/CI và xác nhận owner.'
+      description: Load a receipt by operation ID with fresh signed scope. Use this after a lost materialization response.
       x-api-id: API-161
-      x-contract-state: INTERNAL_CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Original or replayed candidate operation receipt.
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CandidateObject'
+                $ref: '#/components/schemas/DocumentCandidateResponseEnvelope'
         '400': *id001
         '401': *id001
         '403': *id001
         '404': *id001
-        '409': *id001
-        '422': *id001
+        '503': *id001
       security:
         - serviceAuth: []
       parameters:
@@ -2867,7 +2959,7 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+            description: Stable operation UUID supplied by S03.
   /internal/v1/documents/context:
     post:
       tags:
@@ -3025,6 +3117,96 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    DocumentCandidateRequest:
+      type: object
+      required: [operationId, tenantId, workspaceId, repositoryConnectionId, jobId, attemptId, executionId, candidateId, documentId, publishedVersionId, contentRevisionId, contentHash, bindingId, claimId, deadlineAt, source, evidence, patch]
+      properties:
+        operationId: {type: string, format: uuid}
+        tenantId: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        repositoryConnectionId: {type: string, format: uuid}
+        jobId: {type: string, format: uuid}
+        attemptId: {type: string}
+        executionId: {type: string, format: uuid}
+        candidateId: {type: string}
+        documentId: {type: string, format: uuid}
+        publishedVersionId: {type: string, format: uuid}
+        contentRevisionId: {type: string, format: uuid}
+        contentHash: {type: string, pattern: '^[0-9a-f]{64}$'}
+        bindingId: {type: string, format: uuid}
+        claimId: {type: string}
+        deadlineAt: {type: string, format: date-time}
+        source: {$ref: '#/components/schemas/CandidateSourceAuthority'}
+        evidence: {$ref: '#/components/schemas/CandidateExecutionEvidence'}
+        patch: {$ref: '#/components/schemas/CandidateSectionPatch'}
+    CandidateSourceAuthority:
+      type: object
+      required: [processingMode, targetKind, targetRef, headSha, comparisonSha, publishedSourceSha, configRevision, bindingRevision, policyRevision, targetGeneration, providerRepositoryId, sourceRepositoryId]
+      properties:
+        processingMode: {type: string, enum: [OFFICIAL_PROCESSING]}
+        targetKind: {type: string, enum: [TRACKED_BRANCH]}
+        targetRef: {type: string}
+        headSha: {type: string, pattern: '^[0-9a-f]{40}$'}
+        comparisonSha: {type: string, pattern: '^[0-9a-f]{40}$'}
+        publishedSourceSha: {type: string, pattern: '^[0-9a-f]{40}$'}
+        configRevision: {type: string}
+        bindingRevision: {type: integer, format: int64, minimum: 1}
+        policyRevision: {type: integer, format: int64, minimum: 1}
+        targetGeneration: {type: integer, format: int64, minimum: 1}
+        providerRepositoryId: {type: string}
+        sourceRepositoryId: {type: string}
+    CandidateExecutionEvidence:
+      type: object
+      required: [verdict, confidencePolicyVersion, band, score, groundingMatch, semanticSimilarity, modelSelfScore, provider, model, modelVersion, promptVersion, schemaVersion, indexVersion]
+      properties:
+        verdict: {type: string, enum: [BEHAVIOR_MISMATCH]}
+        confidencePolicyVersion: {type: string, enum: [ld-dec-020-v1]}
+        band: {type: string, enum: [HIGH, MEDIUM]}
+        score: {type: number, minimum: 0, maximum: 1}
+        groundingMatch: {type: number, minimum: 0, maximum: 1}
+        semanticSimilarity: {type: number, minimum: 0, maximum: 1}
+        modelSelfScore: {type: number, minimum: 0, maximum: 1}
+        provider: {type: string, enum: [OLLAMA_LOCAL]}
+        model: {type: string}
+        modelVersion: {type: string}
+        promptVersion: {type: string}
+        schemaVersion: {type: string}
+        indexVersion: {type: string}
+    CandidateSectionPatch:
+      type: object
+      required: [sectionPath, chunkId, chunkOrdinal, baseSectionSha256, replacementMarkdown, claims]
+      properties:
+        sectionPath: {type: array, minItems: 1, maxItems: 6, items: {type: string, minLength: 1, maxLength: 160}}
+        chunkId: {type: string, format: uuid}
+        chunkOrdinal: {type: integer, minimum: 0, maximum: 255}
+        baseSectionSha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        replacementMarkdown: {type: string, minLength: 1, maxLength: 2048}
+        claims: {type: array, minItems: 1, maxItems: 8, items: {$ref: '#/components/schemas/CandidateGroundedClaim'}}
+    CandidateGroundedClaim:
+      type: object
+      required: [evidenceId, sourcePath, documentQuote, oldValue, observedValue]
+      properties:
+        evidenceId: {type: string}
+        sourcePath: {type: string}
+        documentQuote: {type: string}
+        oldValue: {type: string}
+        observedValue: {type: string}
+    DocumentCandidateResponse:
+      type: object
+      required: [operationId, draftVersionId, publishedVersionId, confidenceBand, needsAttention]
+      properties:
+        operationId: {type: string, format: uuid}
+        draftVersionId: {type: string, format: uuid}
+        publishedVersionId: {type: string, format: uuid}
+        confidenceBand: {type: string, enum: [HIGH, MEDIUM]}
+        needsAttention: {type: boolean}
+    DocumentCandidateResponseEnvelope:
+      type: object
+      required: [code, message, data]
+      properties:
+        code: {type: string}
+        message: {type: string}
+        data: {$ref: '#/components/schemas/DocumentCandidateResponse'}
     PublishedDocumentContextRequest:
       type: object
       required:
@@ -3331,6 +3513,22 @@ components:
         message: {type: string}
         data:
           $ref: '#/components/schemas/PublishedDocumentVersionView'
+    RevalidationResultView:
+      type: object
+      additionalProperties: false
+      required: [revalidationId, documentVersionId, priorStage, resultingState, resultingReviewStage,
+        outcome, evidenceStatus, evaluatedHeadSha, revision, checkedAt]
+      properties:
+        revalidationId: {type: string, format: uuid}
+        documentVersionId: {type: string, format: uuid}
+        priorStage: {type: string, enum: [DRAFT, STAFF_REVIEW, MANAGER_APPROVAL, APPROVED]}
+        resultingState: {type: string, enum: [DRAFT, IN_REVIEW, APPROVED, NEEDS_REVALIDATION]}
+        resultingReviewStage: {type: string, nullable: true, enum: [STAFF_REVIEW, MANAGER_APPROVAL, null]}
+        outcome: {type: string, enum: [NO_RELEVANT_IMPACT, RELEVANT_IMPACT]}
+        evidenceStatus: {type: string, enum: [VERIFIED]}
+        evaluatedHeadSha: {type: string, pattern: '^(?!0{40}$)[0-9a-f]{40}$'}
+        revision: {type: integer, format: int64, minimum: 0}
+        checkedAt: {type: string, format: date-time}
     PublishedDocumentVersionView:
       type: object
       required: [documentId, versionId, state, reviewStage, revision, sourceBinding, publishedAt]
@@ -4512,6 +4710,26 @@ components:
           type: string
           enum: [CODE_RELATED, INDEPENDENT]
           description: Whether the content describes code or only records repository context.
+        sourceLinks:
+          type: array
+          nullable: true
+          maxItems: 50
+          description: Optional repository file links verified via S02 API-071 (INSPECT_PATHS) at the resolved commit and stored with MANUAL_DRAFT_SOURCE_FILE evidence.
+          items:
+            $ref: '#/components/schemas/DraftSourceLinkInput'
+    DraftSourceLinkInput:
+      type: object
+      additionalProperties: false
+      required: [sourcePath]
+      properties:
+        sourcePath:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        symbol:
+          type: string
+          nullable: true
+          maxLength: 255
     DocumentDraftCreatedApiResponse:
       type: object
       required: [code, message, data]
@@ -4972,3 +5190,220 @@ components:
         attachedAt:
           type: string
           format: date-time
+    TemplateSectionDto:
+      type: object
+      additionalProperties: false
+      required: [key, title, required, order]
+      properties:
+        key:
+          type: string
+          minLength: 1
+          maxLength: 100
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        required:
+          type: boolean
+        description:
+          type: string
+          nullable: true
+          maxLength: 1000
+        order:
+          type: integer
+          minimum: 0
+    TemplatePlaceholderDto:
+      type: object
+      additionalProperties: false
+      required: [name, codeEntityType, bindingPath, required]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        codeEntityType:
+          type: string
+          minLength: 1
+          maxLength: 100
+        bindingPath:
+          type: string
+          minLength: 1
+          maxLength: 255
+        required:
+          type: boolean
+    TemplateCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [name, documentType]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        documentType:
+          type: string
+          minLength: 1
+          maxLength: 100
+        structureRef:
+          type: string
+          nullable: true
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/TemplateSectionDto'
+        placeholders:
+          type: array
+          items:
+            $ref: '#/components/schemas/TemplatePlaceholderDto'
+        formattingRules:
+          type: object
+          additionalProperties: true
+    TemplatePatchRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        documentType:
+          type: string
+          minLength: 1
+          maxLength: 100
+        structureRef:
+          type: string
+          nullable: true
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/TemplateSectionDto'
+        placeholders:
+          type: array
+          items:
+            $ref: '#/components/schemas/TemplatePlaceholderDto'
+        formattingRules:
+          type: object
+          additionalProperties: true
+    TemplateSummaryView:
+      type: object
+      additionalProperties: false
+      required: [templateId, scopeType, scopeRef, name, documentType, status, latestVersionId, latestVersionNo, createdAt, updatedAt]
+      properties:
+        templateId:
+          type: string
+          format: uuid
+        scopeType:
+          type: string
+          enum: [TENANT, WORKSPACE]
+        scopeRef:
+          type: string
+          format: uuid
+        name:
+          type: string
+        documentType:
+          type: string
+        status:
+          type: string
+        latestVersionId:
+          type: string
+          format: uuid
+        latestVersionNo:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    TemplateView:
+      type: object
+      additionalProperties: false
+      required: [templateId, scopeType, scopeRef, name, documentType, status, versionId, versionNo, structureRef, sections, placeholders, formattingRules, createdAt, updatedAt]
+      properties:
+        templateId:
+          type: string
+          format: uuid
+        scopeType:
+          type: string
+          enum: [TENANT, WORKSPACE]
+        scopeRef:
+          type: string
+          format: uuid
+        name:
+          type: string
+        documentType:
+          type: string
+        status:
+          type: string
+        versionId:
+          type: string
+          format: uuid
+        versionNo:
+          type: integer
+          minimum: 1
+        structureRef:
+          type: string
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/TemplateSectionDto'
+        placeholders:
+          type: array
+          items:
+            $ref: '#/components/schemas/TemplatePlaceholderDto'
+        formattingRules:
+          type: object
+          additionalProperties: true
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    TemplateListPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TemplateSummaryView'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+    TemplateApiResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/TemplateView'
+    TemplateListApiResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/TemplateListPage'

@@ -3078,25 +3078,27 @@ paths:
       tags:
         - S02 Public
       operationId: api053_get
-      summary: Danh sách PR
-      description: 'LD-API-001 API-053. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: List pull requests for a connected repository
+      description: 'LD-API-001 API-053. Authorizes via fresh S01 API-038 scope (WORKSPACE_VIEW + repository scope) and returns bounded pull request summaries with Cache-Control: no-store.'
       x-api-id: API-053
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Pull request summaries listed
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CandidateObject'
+                $ref: '#/components/schemas/PullRequestListResponse'
         '400': *id001
         '401': *id001
-        '403': *id001
         '404': *id001
-        '409': *id001
-        '422': *id001
+        '405': *id001
+        '406': *id001
+        '503': *id001
       security:
         - bearerAuth: []
       parameters:
@@ -3106,45 +3108,54 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, closed, all]
+            default: open
         - name: page
           in: query
           required: false
           schema:
             type: integer
             minimum: 0
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+            default: 0
         - name: size
           in: query
           required: false
           schema:
             type: integer
             minimum: 1
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+            maximum: 50
+            default: 20
   /api/v1/repositories/{repositoryId}/pull-requests/{prNumber}:
     get:
       tags:
         - S02 Public
       operationId: api054_get
-      summary: Chi tiết PR
-      description: 'LD-API-001 API-054. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Read pull request detail and bounded changed file diffs
+      description: 'LD-API-001 API-054. Authorizes via fresh S01 API-038 scope and returns pull request metadata and up to 50 changed file patches (64 KiB cap per patch) with Cache-Control: no-store.'
       x-api-id: API-054
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Pull request detail retrieved
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CandidateObject'
+                $ref: '#/components/schemas/PullRequestDetailResponse'
         '400': *id001
         '401': *id001
-        '403': *id001
         '404': *id001
-        '409': *id001
-        '422': *id001
+        '405': *id001
+        '406': *id001
+        '503': *id001
       security:
         - bearerAuth: []
       parameters:
@@ -3154,37 +3165,44 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
         - name: prNumber
           in: path
           required: true
           schema:
-            type: string
-            description: ID authoritative của service, định dạng chốt khi implementation hoàn thiện.
+            type: integer
+            minimum: 1
+        - name: includeFiles
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
   /api/v1/repositories/{repositoryId}/commits:
     get:
       tags:
         - S02 Public
       operationId: api055_get
-      summary: Commits đã ingest
-      description: 'LD-API-001 API-055. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: List commits for a ref or inspect a single commit diff via sha
+      description: 'LD-API-001 API-055. When sha is omitted, lists paginated commits for ref (default repository default branch). When sha is provided, returns single commit detail and bounded file diffs (Cache-Control: no-store).'
       x-api-id: API-055
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Commits listed or commit detail retrieved
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CandidateObject'
+                $ref: '#/components/schemas/CommitsOrDetailResponse'
         '400': *id001
         '401': *id001
-        '403': *id001
         '404': *id001
-        '409': *id001
-        '422': *id001
+        '405': *id001
+        '406': *id001
+        '503': *id001
       security:
         - bearerAuth: []
       parameters:
@@ -3194,21 +3212,39 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+        - name: ref
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 255
+        - name: sha
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'
+        - name: includeFiles
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
         - name: page
           in: query
           required: false
           schema:
             type: integer
             minimum: 0
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+            default: 0
         - name: size
           in: query
           required: false
           schema:
             type: integer
             minimum: 1
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+            maximum: 50
+            default: 20
   /api/v1/repositories/{repositoryId}/source-events:
     get:
       tags:
@@ -3683,6 +3719,7 @@ paths:
       summary: Validate bound source head
       description: 'LD-API-001 API-070. Requires an S01 Service JWT for workload:s03 or workload:s04, audience livingdocs-s02-internal
         and operation source:validate. The token binds the method, path, tenant, workspace and repository connection.
+        A dedicated source:candidate-validate S04 token requires TRACKED_BRANCH and exact eventAuthority with an enabled official automation policy.
         Missing JWKS trust denies requests. Maximum request body 16 KiB; unknown/duplicate JSON fields are rejected.'
       x-api-id: API-070
       x-contract-state: IN_PROGRESS
@@ -3935,9 +3972,10 @@ paths:
       tags:
         - S02 Internal
       operationId: api071_post
-      summary: Read pinned source comparison and bounded content
-      description: 'S03 workload only. Reads exact pinned SHAs, brackets reads with fresh source authority,
-        and reports PARTIAL when compare evidence is incomplete or merge base differs from the pinned base.'
+      summary: Read pinned source comparison, bounded content, or path availability
+      description: 'workload:s03 supports MANIFEST, FILE, and INSPECT_PATHS; workload:s04 is restricted to INSPECT_PATHS.
+        Reads exact pinned SHAs or inspects path existence at headSha, reporting PARTIAL when compare evidence
+        or requested paths are incomplete/unavailable.'
       x-api-id: API-071
       x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
@@ -4352,28 +4390,32 @@ components:
     SourceContentRequest:
       type: object
       additionalProperties: false
-      required: [repositoryConnectionId, targetKind, targetRef, headSha, baseSha, targetGeneration, configRevision, snapshotFingerprint, mode]
+      required: [repositoryConnectionId, targetKind, targetRef, headSha, mode]
       description: >-
-        Pin the exact API-069 occurrence, configuration and fingerprint. FILE also requires the expected
-        beforeBlobSha/afterBlobSha for every requested side from the manifest. PR reads compare the stored
-        merge base to head; baseSha remains the pinned PR base. Manifest order is ascending path; hasMore
-        must be exhausted and all pages verified before a consumer claims whole-snapshot coverage.
+        For MANIFEST/FILE (S03 only), pins the exact API-069 occurrence, baseSha, targetGeneration,
+        configRevision and snapshotFingerprint. For INSPECT_PATHS (S03/S04), inspects up to 50
+        relative paths at headSha and returns blob availability/SHA without returning file contents.
       properties:
         repositoryConnectionId: {type: string, format: uuid}
         targetKind: {type: string, enum: [TRACKED_BRANCH, PR]}
         targetRef: {type: string, minLength: 1, maxLength: 512}
         headSha: {type: string, pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'}
-        baseSha: {type: string, pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'}
-        mode: {type: string, enum: [MANIFEST, FILE]}
+        baseSha: {type: string, nullable: true, pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'}
+        mode: {type: string, enum: [MANIFEST, FILE, INSPECT_PATHS]}
         page: {type: integer, minimum: 0, default: 0}
         size: {type: integer, minimum: 1, maximum: 100, default: 50}
-        beforePath: {type: string, maxLength: 1024}
-        afterPath: {type: string, maxLength: 1024}
-        targetGeneration: {type: integer, format: int64, minimum: 1}
-        configRevision: {type: string, minLength: 1, maxLength: 255}
-        snapshotFingerprint: {type: string, pattern: '^[0-9a-f]{64}$'}
-        beforeBlobSha: {type: string, pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'}
-        afterBlobSha: {type: string, pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'}
+        beforePath: {type: string, nullable: true, maxLength: 1024}
+        afterPath: {type: string, nullable: true, maxLength: 1024}
+        targetGeneration: {type: integer, format: int64, nullable: true, minimum: 1}
+        configRevision: {type: string, nullable: true, minLength: 1, maxLength: 255}
+        snapshotFingerprint: {type: string, nullable: true, pattern: '^[0-9a-f]{64}$'}
+        beforeBlobSha: {type: string, nullable: true, pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'}
+        afterBlobSha: {type: string, nullable: true, pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'}
+        paths:
+          type: array
+          nullable: true
+          maxItems: 50
+          items: {type: string, minLength: 1, maxLength: 1024}
     SourceChangedFile:
       type: object
       additionalProperties: false
@@ -4430,6 +4472,158 @@ components:
           items: {$ref: '#/components/schemas/SourceChangedFile'}
         before: {$ref: '#/components/schemas/SourceExactBlob', nullable: true}
         after: {$ref: '#/components/schemas/SourceExactBlob', nullable: true}
+        inspectedPaths:
+          type: array
+          items: {$ref: '#/components/schemas/SourceInspectedPath'}
+    SourceInspectedPath:
+      type: object
+      additionalProperties: false
+      required: [path, availability]
+      properties:
+        path: {type: string}
+        availability: {type: string, enum: [AVAILABLE, MISSING, BINARY, TOO_LARGE, TRUNCATED, UNAVAILABLE, DENIED]}
+        blobSha: {type: string, nullable: true, pattern: '^[0-9a-f]{40}$'}
+        byteSize: {type: integer, format: int64, nullable: true, minimum: 0}
+    SourceDiffFileView:
+      type: object
+      additionalProperties: false
+      required: [path, status, additions, deletions, patchTruncated]
+      properties:
+        path: {type: string}
+        previousPath: {type: string, nullable: true}
+        status: {type: string, enum: [added, removed, modified, renamed, copied, changed]}
+        additions: {type: integer, minimum: 0}
+        deletions: {type: integer, minimum: 0}
+        blobSha: {type: string, nullable: true}
+        patch: {type: string, nullable: true}
+        patchTruncated: {type: boolean}
+    PullRequestSummaryView:
+      type: object
+      additionalProperties: false
+      required: [number, title, state, headRef, headSha, baseRef, baseSha, draft]
+      properties:
+        number: {type: integer, minimum: 1}
+        title: {type: string}
+        state: {type: string, enum: [OPEN, CLOSED, MERGED]}
+        headRef: {type: string}
+        headSha: {type: string, pattern: '^[0-9a-f]{40}$'}
+        baseRef: {type: string}
+        baseSha: {type: string, pattern: '^[0-9a-f]{40}$'}
+        authorLogin: {type: string, nullable: true}
+        updatedAt: {type: string, format: date-time, nullable: true}
+        draft: {type: boolean}
+    PullRequestListView:
+      type: object
+      additionalProperties: false
+      required: [repositoryConnectionId, state, page, size, hasMore, items]
+      properties:
+        repositoryConnectionId: {type: string, format: uuid}
+        state: {type: string, enum: [open, closed, all]}
+        page: {type: integer, minimum: 0}
+        size: {type: integer, minimum: 1, maximum: 50}
+        hasMore: {type: boolean}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/PullRequestSummaryView'}
+    PullRequestListResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [PULL_REQUESTS_LISTED]}
+        message: {type: string}
+        data: {$ref: '#/components/schemas/PullRequestListView'}
+    PullRequestDetailView:
+      type: object
+      additionalProperties: false
+      required: [repositoryConnectionId, number, title, state, headRef, headSha, baseRef, baseSha, draft, additions, deletions, changedFiles, filesTruncated, files]
+      properties:
+        repositoryConnectionId: {type: string, format: uuid}
+        number: {type: integer, minimum: 1}
+        title: {type: string}
+        state: {type: string, enum: [OPEN, CLOSED, MERGED]}
+        headRef: {type: string}
+        headSha: {type: string, pattern: '^[0-9a-f]{40}$'}
+        baseRef: {type: string}
+        baseSha: {type: string, pattern: '^[0-9a-f]{40}$'}
+        authorLogin: {type: string, nullable: true}
+        updatedAt: {type: string, format: date-time, nullable: true}
+        draft: {type: boolean}
+        additions: {type: integer, minimum: 0}
+        deletions: {type: integer, minimum: 0}
+        changedFiles: {type: integer, minimum: 0}
+        filesTruncated: {type: boolean}
+        files:
+          type: array
+          items: {$ref: '#/components/schemas/SourceDiffFileView'}
+    PullRequestDetailResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [PULL_REQUEST_READ]}
+        message: {type: string}
+        data: {$ref: '#/components/schemas/PullRequestDetailView'}
+    CommitSummaryView:
+      type: object
+      additionalProperties: false
+      required: [sha, shortSha, messageHeadline, parentShas]
+      properties:
+        sha: {type: string, pattern: '^[0-9a-f]{40}$'}
+        shortSha: {type: string}
+        messageHeadline: {type: string}
+        authorName: {type: string, nullable: true}
+        authorLogin: {type: string, nullable: true}
+        committedAt: {type: string, format: date-time, nullable: true}
+        parentShas:
+          type: array
+          items: {type: string, pattern: '^[0-9a-f]{40}$'}
+    CommitListView:
+      type: object
+      additionalProperties: false
+      required: [repositoryConnectionId, ref, page, size, hasMore, items]
+      properties:
+        repositoryConnectionId: {type: string, format: uuid}
+        ref: {type: string}
+        page: {type: integer, minimum: 0}
+        size: {type: integer, minimum: 1, maximum: 50}
+        hasMore: {type: boolean}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/CommitSummaryView'}
+    CommitDetailView:
+      type: object
+      additionalProperties: false
+      required: [repositoryConnectionId, sha, shortSha, messageHeadline, parentShas, additions, deletions, totalFiles, filesTruncated, files]
+      properties:
+        repositoryConnectionId: {type: string, format: uuid}
+        sha: {type: string, pattern: '^[0-9a-f]{40}$'}
+        shortSha: {type: string}
+        messageHeadline: {type: string}
+        authorName: {type: string, nullable: true}
+        authorLogin: {type: string, nullable: true}
+        committedAt: {type: string, format: date-time, nullable: true}
+        parentShas:
+          type: array
+          items: {type: string, pattern: '^[0-9a-f]{40}$'}
+        additions: {type: integer, minimum: 0}
+        deletions: {type: integer, minimum: 0}
+        totalFiles: {type: integer, minimum: 0}
+        filesTruncated: {type: boolean}
+        files:
+          type: array
+          items: {$ref: '#/components/schemas/SourceDiffFileView'}
+    CommitsOrDetailResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [COMMITS_LISTED, COMMIT_READ]}
+        message: {type: string}
+        data:
+          oneOf:
+            - $ref: '#/components/schemas/CommitListView'
+            - $ref: '#/components/schemas/CommitDetailView'
     SuccessResponseSourceContentResult:
       type: object
       additionalProperties: false

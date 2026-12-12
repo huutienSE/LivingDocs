@@ -1,19 +1,26 @@
 package com.livingdocs.document.service.impl;
 
+import com.livingdocs.document.client.DocumentDraftSourceResolver.Scope;
+import com.livingdocs.document.client.DocumentSourcePathInspector;
+import com.livingdocs.document.client.DocumentSourcePathInspector.InspectedPath;
 import com.livingdocs.document.client.S01DocumentCreationAuthorizationClient;
 import com.livingdocs.document.dto.request.DocumentSourceLinksRequest;
 import com.livingdocs.document.dto.request.SourceLinkLookupRequest;
 import com.livingdocs.document.entity.DocumentAuditEntity;
+import com.livingdocs.document.entity.DocumentEvidenceEntity;
 import com.livingdocs.document.exception.*;
 import com.livingdocs.document.model.S01AccessContext;
 import com.livingdocs.document.repository.DocumentAuditJpaRepository;
 import com.livingdocs.document.repository.DocumentSourceLinkRepository;
 import com.livingdocs.document.repository.DocumentSourceLinkRepository.DocumentContext;
 import com.livingdocs.document.repository.DocumentSourceLinkRepository.Link;
+import com.livingdocs.document.repository.DocumentSourceLinkRepository.VersionSource;
 import com.livingdocs.document.security.DocumentReadPolicy;
 import com.livingdocs.document.security.StaffReadAccessResolver;
 import com.livingdocs.document.service.DocumentSourceLinkService;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -39,6 +46,8 @@ public class DocumentSourceLinkServiceImpl implements DocumentSourceLinkService 
     private final DocumentAuditJpaRepository audits;
     private final S01DocumentCreationAuthorizationClient authorizer;
     private final StaffReadAccessResolver reader;
+    private final DocumentSourcePathInspector sourceInspector;
+    private final EntityManager entities;
     private final PlatformTransactionManager transactions;
     private final JsonMapper json;
 
@@ -60,6 +69,27 @@ public class DocumentSourceLinkServiceImpl implements DocumentSourceLinkService 
         if (!grant) throw new InsufficientReviewScopeException();
         var decision = authorizer.requireDocumentAuthor(tenant, initial.workspaceId(),
                 initial.repositoryConnectionId(), actor.getTokenValue(), correlationId);
+
+        VersionSource preReadSource = null;
+        Map<String, InspectedPath> verifiedPaths = Map.of();
+        if (sourceInspector.isConfigured() && !request.getLinks().isEmpty()) {
+            preReadSource = readVersionSource(tenant, documentId, request.getDocumentVersionId());
+            if (preReadSource == null) notFound();
+            if (!"DRAFT".equals(preReadSource.state())) throw new SourceMappingStateException();
+            if (preReadSource.hasSourceBinding()) {
+                verifiedPaths = DocumentSourcePathInspector.verifyPaths(
+                        sourceInspector,
+                        new Scope(tenant, initial.workspaceId(), initial.repositoryConnectionId()),
+                        preReadSource.targetKind(),
+                        preReadSource.targetRef(),
+                        preReadSource.sourceSha(),
+                        request.getLinks().stream().map(DocumentSourceLinksRequest.Link::getSourcePath).toList(),
+                        correlationId);
+            }
+        }
+        final VersionSource expectedSource = preReadSource;
+        final Map<String, InspectedPath> verifiedByPath = verifiedPaths;
+
         return new TransactionTemplate(transactions).execute(tx -> {
             links.tenant(tenant);
             DocumentContext locked = links.document(tenant, documentId, true);
@@ -67,11 +97,18 @@ public class DocumentSourceLinkServiceImpl implements DocumentSourceLinkService 
             String versionState = links.lockVersion(tenant, documentId, request.getDocumentVersionId());
             if (versionState == null) notFound();
             if (!"DRAFT".equals(versionState)) throw new SourceMappingStateException();
+            VersionSource lockedSource = links.versionSource(tenant, documentId, request.getDocumentVersionId());
+            if (expectedSource != null && expectedSource.hasSourceBinding()
+                    && (lockedSource == null || !Objects.equals(expectedSource.sourceSha(), lockedSource.sourceSha()))) {
+                throw DocumentDraftException.staleSha();
+            }
             List<Link> desired = new ArrayList<>();
             for (var link : request.getLinks()) {
                 desired.add(new Link(UUID.randomUUID(), documentId, link.getDocumentVersionId(),
                         link.getSourcePath(), blankToNull(link.getSymbol()), null));
             }
+            appendVerifiedEvidence(tenant, request.getDocumentVersionId(), locked.repositoryConnectionId(),
+                    lockedSource, desired, verifiedByPath);
             List<Link> previous = links.byDocument(tenant, documentId).stream()
                     .filter(link -> request.getDocumentVersionId().equals(link.documentVersionId())).toList();
             String completeness = request.getCompleteness().name();
@@ -90,6 +127,28 @@ public class DocumentSourceLinkServiceImpl implements DocumentSourceLinkService 
             return links.byDocument(tenant, documentId).stream()
                     .filter(link -> request.getDocumentVersionId().equals(link.documentVersionId())).toList();
         });
+    }
+
+    private void appendVerifiedEvidence(UUID tenantId, UUID versionId, UUID repositoryConnectionId,
+                                        VersionSource lockedSource, List<Link> desired,
+                                        Map<String, InspectedPath> verifiedByPath) {
+        if (verifiedByPath.isEmpty() || lockedSource == null || !lockedSource.hasSourceBinding()) {
+            return;
+        }
+        Set<String> existingRefs = links.evidenceSourceRefs(tenantId, versionId);
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        for (Link link : desired) {
+            InspectedPath inspected = verifiedByPath.get(link.sourcePath());
+            if (inspected != null && inspected.blobSha() != null) {
+                String fileRef = DocumentSourcePathInspector.fileEvidenceRef(
+                        repositoryConnectionId, lockedSource.sourceSha(), link.sourcePath(),
+                        inspected.blobSha(), link.symbol());
+                if (existingRefs.add(fileRef)) {
+                    entities.persist(DocumentEvidenceEntity.forSource(
+                            tenantId, versionId, "MANUAL_DRAFT_SOURCE_FILE", fileRef, now));
+                }
+            }
+        }
     }
 
     @Override
@@ -151,6 +210,15 @@ public class DocumentSourceLinkServiceImpl implements DocumentSourceLinkService 
         return tx.execute(status -> {
             links.tenant(tenant);
             return links.document(tenant, documentId, false);
+        });
+    }
+
+    private VersionSource readVersionSource(UUID tenant, UUID documentId, UUID versionId) {
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        tx.setReadOnly(true);
+        return tx.execute(status -> {
+            links.tenant(tenant);
+            return links.versionSource(tenant, documentId, versionId);
         });
     }
 

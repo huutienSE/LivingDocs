@@ -25,6 +25,20 @@ export interface SourceBinding {
   comparisonBeforeSha: string | null;
 }
 
+export interface ControlledDraftProgress {
+  state: "PREPARING" | "INDEXING" | "EXECUTING" | "MATERIALIZING" | "PREVIEW" |
+    "DRAFT_CREATED" | "INCONCLUSIVE" | "BLOCKED" | "STALE" | "TIMED_OUT";
+  reason: string | null;
+  executionId: string;
+  draftVersionId: string | null;
+  confidenceBand: "HIGH" | "MEDIUM" | "LOW" | "NOT_EVALUATED" | null;
+  needsAttention: boolean;
+  verdict: "BEHAVIOR_MISMATCH" | "BEHAVIOR_CONSISTENT" | "INCONCLUSIVE" | null;
+}
+
+export const IN_FLIGHT_AI_WORKFLOW_STATES: readonly ControlledDraftProgress["state"][] =
+  ["PREPARING", "INDEXING", "EXECUTING", "MATERIALIZING"];
+
 export interface AnalysisJobView {
   jobId: string;
   repositoryId: string;
@@ -32,6 +46,7 @@ export interface AnalysisJobView {
   sourceBinding: SourceBinding;
   comparisonIntent: "REVISION_COMPARISON" | "INITIAL_ASSESSMENT";
   status: AnalysisJobStatus;
+  aiWorkflow?: ControlledDraftProgress | null;
   resultDisposition: AnalysisResultDisposition;
   processingStatus: AnalysisProcessingStatus | null;
   overallOutcome: AnalysisOutcome | null;
@@ -71,6 +86,7 @@ export interface AnalysisFindingView {
 }
 
 export interface AnalysisJobEvidence {
+  aiWorkflow?: ControlledDraftProgress | null;
   jobId: string;
   overallOutcome: AnalysisOutcome | null;
   evidenceStatus: AnalysisEvidenceStatus | null;

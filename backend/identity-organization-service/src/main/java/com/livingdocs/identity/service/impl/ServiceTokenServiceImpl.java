@@ -32,8 +32,10 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
     private final AuthorityInvariants checks;
 
     private static final String AI_EXECUTIONS_PATH = "/internal/v1/ai/executions";
+    private static final String CANDIDATES_PATH = "/internal/v1/document-candidates";
+    private static final String UUID_PATH = "/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
     private static final String EXECUTION_ID_PATH = AI_EXECUTIONS_PATH
-            + "/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+            + UUID_PATH;
 
     @Override
     public ServiceTokenResponse issue(String basicAuthorization, ServiceTokenRequest request) {
@@ -82,15 +84,16 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
         // theo contract PR2 hiện tại.
 
         // TRƯỜNG HỢP 2: Service muốn xin token để gọi S02 Source APIs.
-        // source:validate- Caller: S04.- Mục đích: kiểm tra source SHA của tài liệu qua API-070.
-        // source:resolve - Caller: S03, S04. Lấy authoritative source snapshot qua API-069.
-        // Cả hai:
+        // source:validate - Caller: S03, S04. Kiểm tra source SHA của tài liệu qua API-070.
+        // source:resolve  - Caller: S03, S04. Lấy authoritative source snapshot qua API-069.
+        // source:content  - Caller: S03 (MANIFEST/FILE), S04 (INSPECT_PATHS qua API-071).
+        // Cả ba:
         // - Phải gọi đúng S02 internal audience/path.
         // - Phải có Workspace và Repository Connection.
         // - Không mang action kiểm quyền người dùng.
         // - Không cần actorTokenSha256 vì đây là service-only operation.
 
-        //*1. Đúng workload: S04 cho validate, S03 hoặc S04 cho resolve.
+        //*1. Đúng workload: S03 hoặc S04 cho validate, resolve, và content (S02 giới hạn mode INSPECT_PATHS cho S04).
         //* 2. Đúng operation và HTTP path.
         //* 3. Audience phải là S02 internal.
         //* 4. Có Workspace ID và Repository Connection ID.
@@ -123,11 +126,16 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
                     && ("s03".equals(workload.id()) || "s04".equals(workload.id()))
                     && "/internal/v1/source/resolve".equals(request.getPath())
                     || "source:content".equals(request.getOperation())
-                    && "s03".equals(workload.id())
+                    && ("s03".equals(workload.id()) || "s04".equals(workload.id()))
                     && "/internal/v1/source/content".equals(request.getPath()))
                     && "livingdocs-s02-internal".equals(request.getAudience())
                     && request.getWorkspaceId() != null && request.getRepositoryConnectionId() != null
                     && request.getAction() == null && request.getActorTokenSha256() == null;
+        } else if ("revalidation:impact".equals(request.getOperation())) {
+            allowed &= "s04".equals(workload.id())
+                    && "livingdocs-s03-internal".equals(request.getAudience())
+                    && "/internal/v1/revalidation/impact".equals(request.getPath())
+                    && backgroundScope(request);
         } else if ("document-mapping:lookup".equals(request.getOperation())) {
             allowed &= "s03".equals(workload.id())
                     && "livingdocs-s04-internal".equals(request.getAudience())
@@ -150,6 +158,19 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
                     && "livingdocs-s04-internal".equals(request.getAudience())
                     && "/internal/v1/documents/context".equals(request.getPath())
                     && backgroundScope(request);
+        } else if ("document-candidate:write".equals(request.getOperation())
+                || "document-candidate:read".equals(request.getOperation())) {
+            allowed &= "s03".equals(workload.id())
+                    && "livingdocs-s04-internal".equals(request.getAudience())
+                    && ("document-candidate:write".equals(request.getOperation())
+                        ? CANDIDATES_PATH.equals(request.getPath())
+                        : request.getPath().matches(CANDIDATES_PATH + UUID_PATH))
+                    && backgroundScope(request);
+        } else if ("source:candidate-validate".equals(request.getOperation())) {
+            allowed &= "s04".equals(workload.id())
+                    && "livingdocs-s02-internal".equals(request.getAudience())
+                    && "/internal/v1/source/validate".equals(request.getPath())
+                    && backgroundScope(request);
         } else allowed = false;
         if (!allowed) throw new WorkloadScopeException();
         if (!"authorization:evaluate".equals(request.getOperation())) {
@@ -166,7 +187,8 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
 
     private static boolean methodAllowed(ServiceTokenRequest request) {
         return switch (request.getOperation()) {
-            case "ai:execution:status", "ai:execution:result" -> "GET".equals(request.getMethod());
+            case "ai:execution:status", "ai:execution:result", "document-candidate:read" ->
+                    "GET".equals(request.getMethod());
             default -> "POST".equals(request.getMethod());
         };
     }

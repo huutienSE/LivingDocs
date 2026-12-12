@@ -1,6 +1,8 @@
 package com.livingdocs.analysis.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.livingdocs.analysis.client.C2SnapshotClient;
 import com.livingdocs.analysis.kafka.C1RepositoryEventDecoder;
@@ -10,6 +12,8 @@ import com.livingdocs.analysis.port.SourceAuthorityPort;
 import com.livingdocs.analysis.port.ScopeAuthorizationPort;
 import com.livingdocs.analysis.port.ScopeAuthorizationPort.WorkerScopeRequest;
 import com.livingdocs.analysis.repository.AnalysisWorkerStore;
+import com.livingdocs.analysis.security.S03TenantContext;
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.livingdocs.analysis.service.impl.AnalysisJobWorker;
 import io.micrometer.core.instrument.MeterRegistry;
 import com.nimbusds.jose.JOSEObjectType;
@@ -47,6 +51,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -181,6 +187,93 @@ class LiveAdaptersOrchestratorIntegrationTest {
     @Autowired MeterRegistry metrics;
 
     private final HttpClient http = HttpClient.newHttpClient();
+
+    @Autowired WebApplicationContext context;
+    @Autowired S03TenantContext tenants;
+    @Autowired JdbcTemplate jdbc;
+
+    @Test
+    void api097EvaluatesOnlyInlineLinksAndNeverMutatesAnalysis() throws Exception {
+        var before = analysisCounts();
+        var token = serviceToken(Map.of());
+        MODE.set("removed");
+        var unchanged = impact(token, SHA_AFTER);
+        assertThat(unchanged.statusCode()).as(unchanged.body()).isEqualTo(200);
+        assertThat(unchanged.body()).contains("NO_RELEVANT_IMPACT", "VERIFIED", "UNCHANGED_SHA");
+        var removed = impact(token, SHA_BEFORE);
+        assertThat(removed.body()).contains("RELEVANT_IMPACT", "ACTIONABLE", "RemovedService.java");
+        MODE.set("config-changed");
+        assertThat(impact(token, SHA_AFTER).body()).contains("INCONCLUSIVE", "REJECTED");
+        MODE.set("unavailable");
+        assertThat(impact(token, SHA_AFTER).body()).contains("INCONCLUSIVE", "REJECTED");
+        MODE.set("removed");
+        // PR base tip differs from the actual GitHub comparison start (merge base).
+        assertThat(impact(token, PR_BASE_TIP).body()).contains("INCONCLUSIVE", "PARTIAL");
+        MODE.set("partial");
+        assertThat(impact(token, SHA_BEFORE).body()).contains("INCONCLUSIVE", "PARTIAL");
+        assertThat(analysisCounts()).isEqualTo(before);
+    }
+
+    @Test
+    void api097RequiresServiceAuthenticationAndValidBody() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", jakarta.servlet.Filter.class)).build();
+        var path = "/internal/v1/revalidation/impact";
+        mvc.perform(post(path).contentType("application/json").content("{}")).andExpect(status().isUnauthorized());
+        mvc.perform(post(path).header("Authorization", "Bearer " + serviceToken(Map.of()))
+                .contentType("application/json").content("{}")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void api097RejectsUserJwtAndMismatchedServiceClaims() throws Exception {
+        assertThat(impact(signUserToken(), SHA_AFTER).statusCode()).isEqualTo(401);
+        for (var invalid : List.of(Map.of("sub", "workload:s03"), Map.of("aud", "livingdocs-api"),
+                Map.of("operation", "source:resolve"), Map.of("http_method", "GET"),
+                Map.of("http_path", "/internal/v1/source/resolve"), Map.of("token_use", "access"))) {
+            assertThat(impact(serviceToken(invalid), SHA_AFTER).statusCode()).as(invalid.toString()).isEqualTo(401);
+        }
+        for (String field : List.of("tenant_id", "workspace_id", "repository_connection_id")) {
+            var response = impact(serviceToken(Map.of(field, UUID.randomUUID().toString())), SHA_AFTER);
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(403);
+        }
+        assertThat(impact(serviceToken(Map.of()), "0".repeat(40)).statusCode()).isEqualTo(400);
+    }
+
+    private Map<String, Object> analysisCounts() {
+        return tenants.readInTenant(TENANT_ID, () -> jdbc.queryForMap("""
+                SELECT (SELECT count(*) FROM intelligence.analysis_jobs) AS jobs,
+                       (SELECT count(*) FROM intelligence.drift_issues) AS issues,
+                       (SELECT count(*) FROM intelligence.target_analysis_fences) AS fences,
+                       (SELECT count(*) FROM intelligence.analysis_findings) AS findings
+                """));
+    }
+
+    private HttpResponse<String> impact(String token, String boundSha) throws Exception {
+        var body = Map.ofEntries(Map.entry("tenantId", TENANT_ID), Map.entry("workspaceId", WORKSPACE_ID),
+                Map.entry("repositoryConnectionId", REPO_ID), Map.entry("documentId", DOC_ID),
+                Map.entry("documentVersionId", DOC_VER_ID), Map.entry("targetKind", "PULL_REQUEST"),
+                Map.entry("targetRef", "refs/pull/42/head"), Map.entry("boundSha", boundSha),
+                Map.entry("currentHeadSha", SHA_AFTER), Map.entry("correlationId", "test-revalidation"),
+                Map.entry("sourceLinks", List.of(Map.of("sourceLinkId", LINK_REMOVED,
+                        "sourcePath", "src/main/java/com/example/RemovedService.java"))));
+        return http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/internal/v1/revalidation/impact"))
+                .header("Authorization", "Bearer " + token).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body))).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static String serviceToken(Map<String, String> overrides) throws Exception {
+        var claims = new JWTClaimsSet.Builder().issuer(ISSUER).audience("livingdocs-s03-internal")
+                .subject("workload:s04").issueTime(new Date()).expirationTime(Date.from(Instant.now().plusSeconds(60)))
+                .claim("token_use", "service").claim("operation", "revalidation:impact").claim("http_method", "POST")
+                .claim("http_path", "/internal/v1/revalidation/impact").claim("tenant_id", TENANT_ID.toString())
+                .claim("workspace_id", WORKSPACE_ID.toString()).claim("repository_connection_id", REPO_ID.toString());
+        overrides.forEach(claims::claim);
+        var token = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(rsaKey.getKeyID()).build(),
+                claims.build());
+        token.sign(new RSASSASigner(rsaKey.toPrivateKey()));
+        return token.serialize();
+    }
 
     @Test
     void runsDurableWorkerThroughAdaptersToPersistedReadEndpoints() throws Exception {
@@ -385,6 +478,10 @@ class LiveAdaptersOrchestratorIntegrationTest {
 			return;
 		}
 		if (path.equals("/internal/v1/source/resolve")) {
+            if ("unavailable".equals(MODE.get())) {
+                problem(exchange, 503, "SOURCE_UNAVAILABLE");
+                return;
+            }
 			Map<String, Object> data = new LinkedHashMap<>();
 			data.put("tenantId", TENANT_ID.toString());
 			data.put("workspaceId", WORKSPACE_ID.toString());
@@ -428,13 +525,13 @@ class LiveAdaptersOrchestratorIntegrationTest {
 						Map.entry("targetKind", req.path("targetKind").asString()),
 						Map.entry("targetRef", req.path("targetRef").asString()),
 						Map.entry("headSha", SHA_AFTER),
-						Map.entry("baseSha", removedMode ? PR_BASE_TIP : SHA_BEFORE),
+						Map.entry("baseSha", "PR".equals(req.path("targetKind").asString()) ? PR_BASE_TIP : SHA_BEFORE),
                         Map.entry("mergeBaseSha", SHA_BEFORE),
                         Map.entry("sourceRepositoryId", "123"),
 						Map.entry("configRevision", "v1:1:1"),
 						Map.entry("targetGeneration", 12L),
 						Map.entry("snapshotFingerprint", FINGERPRINT),
-						Map.entry("completeness", "COMPLETE"),
+						Map.entry("completeness", "partial".equals(MODE.get()) ? "PARTIAL" : "COMPLETE"),
 						Map.entry("page", 0),
 						Map.entry("size", 100),
 						Map.entry("totalFiles", 1),

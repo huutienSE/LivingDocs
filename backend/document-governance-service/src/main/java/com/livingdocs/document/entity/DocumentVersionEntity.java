@@ -28,13 +28,13 @@ public class DocumentVersionEntity {
     private int versionNo;
     @Column(name = "template_version_id", updatable = false)
     private UUID templateVersionId;
-    @Column(name = "source_sha", length = 128, updatable = false)
+    @Column(name = "source_sha", length = 128)
     private String sourceSha;
     @Column(name = "source_target_kind", length = 32, updatable = false)
     private String sourceTargetKind;
     @Column(name = "source_target_ref", length = 255, updatable = false)
     private String sourceTargetRef;
-    @Column(name = "source_comparison_sha", length = 128, insertable = false, updatable = false)
+    @Column(name = "source_comparison_sha", length = 128, updatable = false)
     private String sourceComparisonSha;
     @Column(name = "source_config_revision", length = 255, updatable = false)
     private String sourceConfigRevision;
@@ -62,6 +62,24 @@ public class DocumentVersionEntity {
 
     public static DocumentVersionEntity draft(UUID documentId, int versionNo, UUID templateVersionId,
             UUID authorId, Snapshot source, Instant capturedAt, Instant createdAt) {
+        var version = newDraft(documentId, versionNo, templateVersionId, source, capturedAt, createdAt);
+        version.creatorActorRef = authorId.toString();
+        version.initiatedByIdentityId = authorId;
+        version.origin = ContentOrigin.HUMAN_AUTHORED;
+        return version;
+    }
+
+    public static DocumentVersionEntity controlledDraft(UUID documentId, int versionNo, UUID templateVersionId,
+            UUID executionId, Snapshot source, String comparisonSha, Instant capturedAt, Instant createdAt) {
+        var version = newDraft(documentId, versionNo, templateVersionId, source, capturedAt, createdAt);
+        version.creatorActorRef = executionId.toString();
+        version.sourceComparisonSha = comparisonSha;
+        version.origin = ContentOrigin.AI_GENERATED;
+        return version;
+    }
+
+    private static DocumentVersionEntity newDraft(UUID documentId, int versionNo, UUID templateVersionId,
+            Snapshot source, Instant capturedAt, Instant createdAt) {
         var version = new DocumentVersionEntity();
         version.id = UUID.randomUUID();
         version.tenantId = source.scope().tenantId();
@@ -74,15 +92,18 @@ public class DocumentVersionEntity {
         version.sourceConfigRevision = source.configRevision();
         version.sourceCapturedAt = capturedAt;
         version.state = DocumentState.DRAFT;
-        version.creatorActorRef = authorId.toString();
-        version.initiatedByIdentityId = authorId;
         version.createdAt = createdAt;
-        version.origin = ContentOrigin.HUMAN_AUTHORED;
         return version;
     }
 
     @Column(name = "published_at")
     private Instant publishedAt;
+
+    public void restoreCheckpoint(DocumentState restored, ReviewStage stage, String verifiedSha) {
+        if (state != DocumentState.NEEDS_REVALIDATION) throw new IllegalStateException("No stale checkpoint");
+        sourceSha = verifiedSha;
+        review(restored, stage);
+    }
 
     public void recordPublishTransition(DocumentState next, Instant publishedAt) {
         review(next, null);

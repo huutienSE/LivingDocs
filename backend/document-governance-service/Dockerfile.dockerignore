@@ -1,0 +1,9 @@
+**
+!backend/
+!backend/document-governance-service/
+!backend/document-governance-service/pom.xml
+!backend/document-governance-service/src/
+!backend/document-governance-service/src/**
+!contracts/
+!contracts/events/
+!contracts/events/document-published.v1.schema.json

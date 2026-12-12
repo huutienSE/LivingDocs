@@ -6,10 +6,12 @@ import com.livingdocs.analysis.impact.ImpactClassifier.AssessmentContext;
 import com.livingdocs.analysis.impact.ImpactClassifier.GroundedDocumentClaimRef;
 import com.livingdocs.analysis.impact.ImpactClassifier.GroundedSourceFacetRef;
 import com.livingdocs.analysis.impact.ImpactClassifier.SemanticAssessmentInput;
+import com.livingdocs.analysis.model.ControlledDraftWorkflow.Work;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Internal port isolating S03 from S05 (API-164..167) semantic execution, deadline & timeout reconciliation.
@@ -19,6 +21,23 @@ public interface SemanticAssessmentPort {
 	SemanticExecutionResult evaluate(SemanticExecutionRequest request);
 
 	SemanticExecutionResult reconcileTimedOutExecution(SemanticReconcileRequest request);
+
+	/** Durable C3 caller. Every outbound step receives the already claimed checkpoint. */
+	interface Durable extends SemanticAssessmentPort {
+		JsonNode context(Work work, JsonNode query);
+
+		JsonNode index(Work work, JsonNode query);
+
+		JsonNode reconcile(Work work);
+
+		JsonNode result(Work work);
+
+		void cancel(Work work, String reason);
+
+		JsonNode materialize(Work work);
+
+		JsonNode receipt(Work work);
+	}
 
 	enum ExecutionStatus {
 		COMPLETED,

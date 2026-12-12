@@ -1,4 +1,15 @@
 spring:
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 3000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 10000
   application:
     name: document-governance-service
   jpa:
@@ -35,10 +46,18 @@ springdoc:
     enabled: ${S04_OPENAPI_ENABLED:false}
     version: OPENAPI_3_0
   packages-to-scan: com.livingdocs.document.controller
-  paths-to-match: /api/v1/document-versions/*,/api/v1/documents/*/versions,/api/v1/documents/*,/api/v1/documents/*/source-links,/internal/v1/documents/source-links/lookup,/api/v1/document-versions/*/staff-decisions,/api/v1/document-versions/*/submit,/api/v1/review-queue,/api/v1/document-versions/*/review-context,/api/v1/document-versions/*/review-history,/api/v1/document-versions/*/review-comments,/api/v1/document-versions/*/staff-edits,/api/v1/document-versions/*/content,/api/v1/document-versions/*/evidence,/api/v1/workspaces/*/documents,/api/v1/workspaces/*/collections,/api/v1/approval-queue,/api/v1/document-versions/*/approval-context,/api/v1/document-versions/*/manager-decisions,/api/v1/document-versions/*/approval-history,/api/v1/document-versions/*/publish
+  paths-to-match: /api/v1/document-versions/*,/api/v1/documents/*/versions,/api/v1/documents/*,/api/v1/documents/*/source-links,/internal/v1/documents/source-links/lookup,/internal/v1/document-candidates,/internal/v1/document-candidates/*,/api/v1/document-versions/*/staff-decisions,/api/v1/document-versions/*/submit,/api/v1/review-queue,/api/v1/document-versions/*/review-context,/api/v1/document-versions/*/review-history,/api/v1/document-versions/*/review-comments,/api/v1/document-versions/*/staff-edits,/api/v1/document-versions/*/content,/api/v1/document-versions/*/evidence,/api/v1/workspaces/*/documents,/api/v1/workspaces/*/collections,/api/v1/workspaces/*/templates,/api/v1/templates/*,/api/v1/approval-queue,/api/v1/document-versions/*/approval-context,/api/v1/document-versions/*/manager-decisions,/api/v1/document-versions/*/approval-history,/api/v1/document-versions/*/publish,/api/v1/document-versions/*/revalidations
   override-with-generic-response: false
 
 livingdocs:
+  outbox:
+    enabled: ${LIVINGDOCS_OUTBOX_ENABLED:false}
+    topic: ${LIVINGDOCS_OUTBOX_TOPIC:livingdocs.document.events.v1}
+  revalidation:
+    enabled: ${LIVINGDOCS_REVALIDATION_ENABLED:false}
+  s03:
+    revalidation-uri: ${S03_REVALIDATION_URI:}
+    allow-insecure-http: ${LIVINGDOCS_S03_ALLOW_INSECURE_HTTP:false}
   source:
     enabled: ${S04_SOURCE_VALIDATION_ENABLED:false}
     service-token-uri: ${S01_SOURCE_SERVICE_TOKEN_URI:}
@@ -74,6 +93,10 @@ livingdocs:
     uri: ${S02_SOURCE_RESOLVE_URI:}
     allow-insecure-http: ${S04_SOURCE_RESOLVE_ALLOW_INSECURE_HTTP:false}
     timeout-ms: ${S04_SOURCE_RESOLVE_TIMEOUT_MS:16000}
+  source-content:
+    uri: ${S02_SOURCE_CONTENT_URI:}
+    allow-insecure-http: ${S04_SOURCE_CONTENT_ALLOW_INSECURE_HTTP:false}
+    timeout-ms: ${S04_SOURCE_CONTENT_TIMEOUT_MS:16000}
   review:
     access-context-uri: ${S01_REVIEW_ACCESS_CONTEXT_URI:}
     service-token-uri: ${S01_REVIEW_SERVICE_TOKEN_URI:}

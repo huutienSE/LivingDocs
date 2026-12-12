@@ -34,7 +34,8 @@ public class SourceSecurityConfiguration {
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(new ManagementScrapeRequestMatcher(environment)).permitAll() // LIV-135
                         .requestMatchers("/internal/v1/source/resolve").hasAuthority("source:resolve")
-                        .requestMatchers("/internal/v1/source/validate").hasAuthority("source:validate")
+                        .requestMatchers("/internal/v1/source/validate")
+                        .hasAnyAuthority("source:validate", "source:candidate-validate")
                         .requestMatchers("/internal/v1/source/content").hasAuthority("source:content")
                         .requestMatchers("/internal/v1/repository-bindings/verify").hasAuthority("repository-binding:verify")
                         .requestMatchers("/v3/api-docs", "/v3/api-docs/**").authenticated()

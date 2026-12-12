@@ -5,9 +5,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.Value;
+import lombok.AllArgsConstructor;
+import lombok.AccessLevel;
 
 /** Logical references to S01/S02/S05 facts supplied by trusted service callers, never inferred from names or email. */
 @Value
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class RevisionAttribution {
     private final ContentOrigin origin;
     private final ContentActorKind actorKind;
@@ -16,6 +19,18 @@ public class RevisionAttribution {
     private final List<UUID> humanContributors;
     private final Map<String, String> evidence;
     private final boolean identityVerified;
+    private final boolean automaticCandidate;
+
+    public RevisionAttribution(ContentOrigin origin, ContentActorKind actorKind, String actorRef,
+                               UUID initiatedByIdentityId, List<UUID> humanContributors,
+                               Map<String, String> evidence, boolean identityVerified) {
+        this(origin, actorKind, actorRef, initiatedByIdentityId, humanContributors, evidence, identityVerified, false);
+    }
+
+    public static RevisionAttribution automaticCandidate(UUID executionId, Map<String, String> evidence) {
+        return new RevisionAttribution(ContentOrigin.AI_GENERATED, ContentActorKind.AI_EXECUTION,
+                executionId.toString(), null, List.of(), Map.copyOf(evidence), false, true);
+    }
 
     public static RevisionAttribution human(UUID identity) {
         if (identity == null) throw new ProvenanceIncompleteException();
@@ -32,7 +47,8 @@ public class RevisionAttribution {
             case HUMAN_AUTHORED -> require(actorKind == ContentActorKind.IDENTITY && identityVerified
                     && UUID.fromString(actorRef).equals(initiatedByIdentityId));
             case AI_GENERATED -> {
-                require(actorKind == ContentActorKind.AI_EXECUTION && initiatedByIdentityId != null);
+                require(actorKind == ContentActorKind.AI_EXECUTION && (initiatedByIdentityId != null
+                        || automaticCandidate && !identityVerified && humanContributors.isEmpty()));
                 references("aiExecutionRef", "provider", "model", "modelVersion", "promptVersion", "configVersion");
                 require(actorRef.equals(evidence.get("aiExecutionRef")));
             }

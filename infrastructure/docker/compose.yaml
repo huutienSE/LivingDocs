@@ -159,12 +159,17 @@ services:
       LIVINGDOCS_C2_DOCUMENT_BASE_URL: ${S03_DOCUMENT_BASE_URL:-http://document-governance-service:8084}
       LIVINGDOCS_C2_SECRET_PATH: /run/secrets/s03/s03.secret
       SPRING_KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:19092}
+      LIVINGDOCS_S03_DOCUMENT_TOPIC: ${LIVINGDOCS_S03_DOCUMENT_TOPIC:-livingdocs.document.events.v1}
+      LIVINGDOCS_S03_DOCUMENT_GROUP_ID: ${LIVINGDOCS_S03_DOCUMENT_GROUP_ID:-livingdocs.s03.document-events.v1}
       LIVINGDOCS_S03_CONSUMER_ENABLED: "${LIVINGDOCS_S03_CONSUMER_ENABLED:-false}"
       LIVINGDOCS_S03_WORKER_ENABLED: "${LIVINGDOCS_S03_WORKER_ENABLED:-false}"
       # Local Compose network only; deployed environments must use HTTPS.
       LIVINGDOCS_C2_ALLOW_INSECURE_HTTP: "${S03_C2_ALLOW_INSECURE_HTTP:-true}"
       LIVINGDOCS_C2_TIMEOUT: ${S03_C2_TIMEOUT:-10s}
       LIVINGDOCS_C2_MAX_PAGES: ${S03_C2_MAX_PAGES:-10000}
+      LIVINGDOCS_S03_AI_ENABLED: "${S03_AI_ENABLED:-false}"
+      LIVINGDOCS_S03_AI_S05_BASE_URL: ${S03_S05_BASE_URL:-}
+      LIVINGDOCS_S03_AI_DEADLINE_SECONDS: ${S03_AI_DEADLINE_SECONDS:-300}
       MANAGEMENT_SERVER_PORT: "9094" # LIV-135: actuator/prometheus tach khoi business port
     volumes:
       # Dedicated caller secret only, outside the repository; never S01's signing-key directory.
@@ -180,7 +185,8 @@ services:
   document-governance-service:
     profiles: ["services"]
     build:
-      context: ../../backend/document-governance-service
+      context: ../..
+      dockerfile: backend/document-governance-service/Dockerfile
     environment:
       SERVER_PORT: "8084"
       MANAGEMENT_SERVER_PORT: "9095" # LIV-135: actuator/prometheus tach khoi business port
@@ -193,6 +199,12 @@ services:
       FLYWAY_PASSWORD: ${S04_FLYWAY_PASSWORD:-}
       S01_ISSUER_URI: ${JWT_ISSUER_URI:-urn:livingdocs:s01}
       S01_JWK_SET_URI: http://identity-organization-service:8081/.well-known/jwks.json
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:19092}
+      LIVINGDOCS_OUTBOX_ENABLED: "${S04_OUTBOX_ENABLED:-true}"
+      LIVINGDOCS_OUTBOX_TOPIC: ${LIVINGDOCS_S03_DOCUMENT_TOPIC:-livingdocs.document.events.v1}
+      LIVINGDOCS_REVALIDATION_ENABLED: "${LIVINGDOCS_REVALIDATION_ENABLED:-true}"
+      S03_REVALIDATION_URI: ${S03_REVALIDATION_URI:-http://source-intelligence-service:8083/internal/v1/revalidation/impact}
+      LIVINGDOCS_S03_ALLOW_INSECURE_HTTP: "${LIVINGDOCS_S03_ALLOW_INSECURE_HTTP:-true}"
       S04_TOKEN_AUDIENCE: ${JWT_AUDIENCE:-livingdocs-api}
       S01_REVIEW_ACCESS_CONTEXT_URI: http://identity-organization-service:8081/api/v1/users/me/access-context
       S01_AUTHORIZATION_SERVICE_TOKEN_URI: http://identity-organization-service:8081/internal/v1/auth/service-tokens
@@ -202,6 +214,9 @@ services:
       S02_SOURCE_RESOLVE_URI: ${S02_SOURCE_RESOLVE_URI:-http://repository-integration-service:8082/internal/v1/source/resolve}
       S04_SOURCE_RESOLVE_ALLOW_INSECURE_HTTP: "${S04_SOURCE_RESOLVE_ALLOW_INSECURE_HTTP:-true}"
       S04_SOURCE_RESOLVE_TIMEOUT_MS: "${S04_SOURCE_RESOLVE_TIMEOUT_MS:-16000}"
+      S02_SOURCE_CONTENT_URI: ${S02_SOURCE_CONTENT_URI:-http://repository-integration-service:8082/internal/v1/source/content}
+      S04_SOURCE_CONTENT_ALLOW_INSECURE_HTTP: "${S04_SOURCE_CONTENT_ALLOW_INSECURE_HTTP:-true}"
+      S04_SOURCE_CONTENT_TIMEOUT_MS: "${S04_SOURCE_CONTENT_TIMEOUT_MS:-16000}"
       # Local Compose network only; deployed environments must use HTTPS.
       S04_REVIEW_ALLOW_INSECURE_HTTP: "true"
       S01_REVIEW_QUEUE_ACCESS_CONTEXT_URI: ${S01_REVIEW_QUEUE_ACCESS_CONTEXT_URI:-http://identity-organization-service:8081/api/v1/users/me/access-context}

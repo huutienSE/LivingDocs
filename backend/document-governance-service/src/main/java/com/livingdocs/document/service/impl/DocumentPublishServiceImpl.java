@@ -2,6 +2,7 @@ package com.livingdocs.document.service.impl;
 
 import com.livingdocs.document.client.S01PublishAuthorizationClient;
 import com.livingdocs.document.dto.response.SuccessResponse;
+import com.livingdocs.document.kafka.DocumentPublishedOutbox;
 import com.livingdocs.document.mapper.DocumentPublishMapper;
 import com.livingdocs.document.exception.*;
 import com.livingdocs.document.model.*;
@@ -39,6 +40,7 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
     private final PlatformTransactionManager transactions;
     private final JsonMapper json;
     private final DocumentPublishMapper mapper;
+    private final DocumentPublishedOutbox outbox;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -65,7 +67,7 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
         });
         if (prepared.outcome() != null) return prepared.outcome();
         var approved = prepared.approval();
-        String approvedGeneration = approvedGeneration(prepared.version(), approved);
+        String approvedGeneration = approvedGeneration(prepared.version(), approved.sourceReceipt());
         SourceReviewValidation source = validateSource(prepared.version(), correlation);
         return write(() -> {
             versions.setTenant(actor.tenantId());
@@ -120,16 +122,17 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
         return json.readValue(stored.response(), Published.class);
     }
 
-    private String approvedGeneration(DocumentVersion version, ApprovalProof approval) {
+    // The proof retains the original decision/content and the last verified source receipt in its chain.
+    private String approvedGeneration(DocumentVersion version, String sourceReceipt) {
         if (version.sourceSha() == null || version.sourceTargetKind() == null || version.sourceTargetRef() == null
-                || version.sourceConfigRevision() == null || approval.sourceReceipt() == null) {
+                || version.sourceConfigRevision() == null || sourceReceipt == null) {
             throw new SourceEvidenceInsufficientException();
         }
         try {
-            var receipt = json.readTree(approval.sourceReceipt());
+            var receipt = json.readTree(sourceReceipt);
             String generation = receipt.path("sourceRevision").asString();
             if (!generation.matches("[1-9][0-9]{0,18}")
-                    || receipt.path("validationId").asString().isBlank()
+                    || !receipt.path("validationId").isString() || receipt.path("validationId").asString().isBlank()
                     || !version.id().toString().equals(receipt.path("versionId").asString())
                     || !version.tenantId().toString().equals(receipt.path("tenantId").asString())
                     || !version.workspaceId().toString().equals(receipt.path("workspaceId").asString())
@@ -251,6 +254,7 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
         var response = SuccessResponse.of(SuccessCode.DOCUMENT_PUBLISHED, mapper.toView(before, revision, now));
         var published = new Published(response, VersionRevisionTag.format(before.id(), revision));
         writes.save(before, actor, key, before.revision(), 200, json.writeValueAsString(published));
+        outbox.enqueue(before, now, correlation);
         return published;
     }
 }
