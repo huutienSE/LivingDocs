@@ -1,0 +1,145 @@
+{
+  "info": {
+    "name": "LIV-130 Controlled Draft acceptance",
+    "description": "Read real workflow outcomes after GitHub events. Scoped negative requests do not create a Draft.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Scoped runtime negatives",
+      "item": [
+        {
+          "name": "Unknown C4 operation is opaque",
+          "request": {
+            "method": "GET",
+            "url": "{{s04Base}}/internal/v1/document-candidates/{{operationId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{workloadToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Opaque not-found\", () => {",
+                  "  pm.expect(pm.response.json().code).to.be.a(\"string\");",
+                  "  pm.expect(pm.response.json()).not.to.have.property(\"data\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-161 rejects a user token",
+          "request": {
+            "method": "GET",
+            "url": "{{s04Base}}/internal/v1/document-candidates/{{operationId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{userToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Real positive readback",
+      "item": [
+        {
+          "name": "API-078 reads exact head and workflow outcome",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayBase}}/api/v1/analysis-jobs/{{jobId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{userToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const job = pm.response.json().data;",
+                  "pm.test(\"Exact job ID and Git head\", () => {",
+                  "  pm.expect(job.jobId).to.eql(pm.environment.get(\"jobId\"));",
+                  "  pm.expect(job.sourceBinding.targetSha).to.eql(pm.environment.get(\"headSha\"));",
+                  "});",
+                  "pm.test(\"Exact workflow disposition\", () => {",
+                  "  pm.expect(job.aiWorkflow.state).to.eql(pm.environment.get(\"workflowState\"));",
+                  "  if (job.aiWorkflow.state === \"PREVIEW\") {",
+                  "    pm.expect(job.sourceBinding.targetKind).to.eql(\"PULL_REQUEST\");",
+                  "    pm.expect(job.aiWorkflow.draftVersionId).to.be.null;",
+                  "  } else {",
+                  "    pm.expect(job.sourceBinding.targetKind).to.eql(\"TRACKED_BRANCH\");",
+                  "    pm.expect(job.aiWorkflow.draftVersionId).to.eql(pm.environment.get(\"draftVersionId\"));",
+                  "  }",
+                  "});",
+                  "pm.test(\"Grounded mismatch and evaluated confidence\", () => {",
+                  "  pm.expect(job.aiWorkflow.verdict).to.eql(\"BEHAVIOR_MISMATCH\");",
+                  "  pm.expect(job.aiWorkflow.confidenceBand).to.be.oneOf([\"HIGH\", \"MEDIUM\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API-081 exposes evidence and the same AI state",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayBase}}/api/v1/analysis-jobs/{{jobId}}/evidence",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{userToken}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const evidence = pm.response.json().data;",
+                  "pm.test(\"Findings and AI outcome\", () => {",
+                  "  pm.expect(evidence.jobId).to.eql(pm.environment.get(\"jobId\"));",
+                  "  pm.expect(evidence.items).to.be.an(\"array\").and.not.empty;",
+                  "  pm.expect(evidence.aiWorkflow.state).to.eql(pm.environment.get(\"workflowState\"));",
+                  "  pm.expect(evidence.aiWorkflow.verdict).to.eql(\"BEHAVIOR_MISMATCH\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
