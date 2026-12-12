@@ -48,11 +48,27 @@ ALTER TABLE repository.repository_connection_audits
     );
 
 -- 3. Keep webhook_binding_directory active-only (V10 retained non-ACTIVE rows and broke multi-workspace fanout).
+-- FORCE RLS applies to the table owner. Allow only this migration role to see and prune legacy rows.
+CREATE POLICY webhook_directory_backfill_select
+    ON repository.webhook_binding_directory FOR SELECT TO ld_s02_migrator
+    USING (true);
+CREATE POLICY webhook_directory_backfill_delete
+    ON repository.webhook_binding_directory FOR DELETE TO ld_s02_migrator
+    USING (EXISTS (
+        SELECT 1 FROM repository.repository_connections r
+        WHERE r.tenant_id = webhook_binding_directory.tenant_id
+          AND r.repository_connection_id = webhook_binding_directory.repository_connection_id
+          AND r.status <> 'ACTIVE'
+    ));
+
 DELETE FROM repository.webhook_binding_directory d
 USING repository.repository_connections r
 WHERE d.tenant_id = r.tenant_id
   AND d.repository_connection_id = r.repository_connection_id
   AND r.status <> 'ACTIVE';
+
+DROP POLICY webhook_directory_backfill_delete ON repository.webhook_binding_directory;
+DROP POLICY webhook_directory_backfill_select ON repository.webhook_binding_directory;
 
 CREATE OR REPLACE FUNCTION repository.sync_webhook_directory_repository()
 RETURNS trigger LANGUAGE plpgsql AS $$
