@@ -1806,6 +1806,10 @@ paths:
         audience, operation, exact HTTP method and path, tenant, workspace and connection, and include binding_revision
         and authz_revision from the authorization read. TTL is 60 seconds. Read failures deny issuance;
         an already issued token does not prove immediate revocation at a later execution boundary.
+      x-controlled-draft-workload-operations:
+        - {caller: s03, audience: livingdocs-s04-internal, operation: 'document-candidate:write', method: POST, path: /internal/v1/document-candidates}
+        - {caller: s03, audience: livingdocs-s04-internal, operation: 'document-candidate:read', method: GET, path: '/internal/v1/document-candidates/{operationId}'}
+        - {caller: s04, audience: livingdocs-s02-internal, operation: 'source:candidate-validate', method: POST, path: /internal/v1/source/validate}
       x-execution-workload-operations:
         - {caller: s03, audience: livingdocs-s05-internal, operation: 'ai:execution:create', method: POST, path: /internal/v1/ai/executions}
         - {caller: s03, audience: livingdocs-s05-internal, operation: 'ai:execution:status', method: GET, path: '/internal/v1/ai/executions/{executionId}'}
