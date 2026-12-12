@@ -118,11 +118,21 @@ public class S01FreshAuthorizationClient {
 
     @Transactional(propagation = Propagation.NEVER)
     public String issueSourceResolveToken(DocumentDraftSourceResolver.Scope scope, String correlationId) {
+        return issueSourceToken(scope, "source:resolve", S02DocumentDraftSourceResolver.RESOLVE_PATH, correlationId);
+    }
+
+    @Transactional(propagation = Propagation.NEVER)
+    public String issueSourceContentToken(DocumentDraftSourceResolver.Scope scope, String correlationId) {
+        return issueSourceToken(scope, "source:content", S02DocumentSourcePathInspector.CONTENT_PATH, correlationId);
+    }
+
+    private String issueSourceToken(DocumentDraftSourceResolver.Scope scope, String operation, String path,
+                                   String correlationId) {
         if (tokenEndpoint == null || secretPath == null) throw unavailable();
         try {
             var issuance = json.createObjectNode()
-                    .put("audience", "livingdocs-s02-internal").put("operation", "source:resolve")
-                    .put("method", "POST").put("path", S02DocumentDraftSourceResolver.RESOLVE_PATH)
+                    .put("audience", "livingdocs-s02-internal").put("operation", operation)
+                    .put("method", "POST").put("path", path)
                     .put("tenantId", scope.tenantId().toString()).put("workspaceId", scope.workspaceId().toString())
                     .put("repositoryConnectionId", scope.repositoryConnectionId().toString());
             return issueToken(issuance, correlationId);

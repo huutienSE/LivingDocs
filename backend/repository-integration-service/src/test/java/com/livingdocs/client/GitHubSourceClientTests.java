@@ -566,4 +566,154 @@ class GitHubSourceClientTests {
     private static String commit(String sha) {
         return "{\"__typename\":\"Commit\",\"oid\":\"" + sha + "\"}";
     }
+
+    @Test
+    void listsPullRequestsWithMergedStateDetectionAndLinkPagination() {
+        server.expect(requestTo("https://api.github.com/repositories/" + REPO + "/pulls?state=all&sort=updated&direction=desc&per_page=20&page=1"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + SECRET))
+                .andRespond(withSuccess("""
+                        [
+                          {
+                            "number": 12,
+                            "title": "Add capture endpoint",
+                            "state": "closed",
+                            "merged_at": "2026-12-10T10:00:00Z",
+                            "draft": false,
+                            "updated_at": "2026-12-10T10:05:00Z",
+                            "user": {"login": "alice"},
+                            "head": {"ref": "feat/capture", "sha": "%s"},
+                            "base": {"ref": "main", "sha": "%s", "repo": {"id": %d}}
+                          }
+                        ]
+                        """.formatted(SHA, MERGE_SHA, REPO), MediaType.APPLICATION_JSON)
+                        .header("Link", "<https://api.github.com/repositories/" + REPO + "/pulls?page=2>; rel=\"next\""));
+
+        var page = github.listPullRequests(access, "all", 0, 20);
+        assertTrue(page.hasMore());
+        assertEquals(1, page.items().size());
+        assertEquals(12, page.items().getFirst().number());
+        assertEquals("MERGED", page.items().getFirst().state());
+        assertEquals("refs/heads/feat/capture", page.items().getFirst().headRef());
+        assertEquals(SHA, page.items().getFirst().headSha());
+        assertEquals("refs/heads/main", page.items().getFirst().baseRef());
+        assertEquals("alice", page.items().getFirst().authorLogin());
+    }
+
+    @Test
+    void readsPullRequestDetailWithFilesAndReturnsEmptyOnNotFound() {
+        String blob = "c".repeat(40);
+        server.expect(requestTo("https://api.github.com/repositories/" + REPO + "/pulls/42"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {
+                          "number": 42,
+                          "title": "Refund API v2",
+                          "state": "open",
+                          "draft": false,
+                          "updated_at": "2026-12-11T09:00:00Z",
+                          "additions": 10,
+                          "deletions": 2,
+                          "changed_files": 1,
+                          "user": {"login": "bob"},
+                          "head": {"ref": "feat/refund", "sha": "%s"},
+                          "base": {"ref": "main", "sha": "%s", "repo": {"id": %d}}
+                        }
+                        """.formatted(SHA, MERGE_SHA, REPO), MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.github.com/repositories/" + REPO + "/pulls/42/files?per_page=50&page=1"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        [
+                          {
+                            "filename": "src/Refund.java",
+                            "status": "modified",
+                            "additions": 10,
+                            "deletions": 2,
+                            "sha": "%s",
+                            "patch": "@@ -1,2 +1,10 @@\\n+class Refund {}"
+                          }
+                        ]
+                        """.formatted(blob), MediaType.APPLICATION_JSON));
+
+        var detail = github.readPullRequestDetail(access, 42, true).orElseThrow();
+        assertEquals(42, detail.number());
+        assertEquals(1, detail.files().size());
+        assertFalse(detail.filesTruncated());
+        assertEquals("src/Refund.java", detail.files().getFirst().path());
+        assertEquals(blob, detail.files().getFirst().blobSha());
+        assertFalse(detail.files().getFirst().patchTruncated());
+
+        server.reset();
+        server.expect(requestTo("https://api.github.com/repositories/" + REPO + "/pulls/404"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+        assertTrue(github.readPullRequestDetail(access, 404, true).isEmpty());
+    }
+
+    @Test
+    void listsCommitsAndReadsCommitDetailWithPatch() {
+        String parent = "d".repeat(40);
+        String blob = "e".repeat(40);
+        server.expect(requestTo("https://api.github.com/repositories/" + REPO + "/commits?sha=main&per_page=20&page=1"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        [
+                          {
+                            "sha": "%s",
+                            "commit": {
+                              "message": "feat: support refund headers\\n\\nExtra details",
+                              "author": {"name": "Alice", "date": "2026-12-11T08:00:00Z"},
+                              "committer": {"date": "2026-12-11T08:05:00Z"}
+                            },
+                            "author": {"login": "alice"},
+                            "parents": [{"sha": "%s"}]
+                          }
+                        ]
+                        """.formatted(SHA, parent), MediaType.APPLICATION_JSON));
+
+        var list = github.listCommits(access, "main", 0, 20);
+        assertEquals(1, list.items().size());
+        assertFalse(list.hasMore());
+        assertEquals("feat: support refund headers", list.items().getFirst().messageHeadline());
+        assertEquals(List.of(parent), list.items().getFirst().parentShas());
+
+        server.reset();
+        server.expect(requestTo("https://api.github.com/repositories/" + REPO + "/commits/" + SHA))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {
+                          "sha": "%s",
+                          "commit": {
+                            "message": "feat: support refund headers",
+                            "author": {"name": "Alice"},
+                            "committer": {"date": "2026-12-11T08:05:00Z"}
+                          },
+                          "author": {"login": "alice"},
+                          "parents": [{"sha": "%s"}],
+                          "stats": {"additions": 5, "deletions": 1},
+                          "files": [
+                            {
+                              "filename": "src/Refund.java",
+                              "status": "modified",
+                              "additions": 5,
+                              "deletions": 1,
+                              "sha": "%s",
+                              "patch": "@@ -1 +1,5 @@\\n+void refund() {}"
+                            }
+                          ]
+                        }
+                        """.formatted(SHA, parent, blob), MediaType.APPLICATION_JSON));
+
+        var detail = github.readCommitDetail(access, SHA, true).orElseThrow();
+        assertEquals(5, detail.additions());
+        assertEquals(1, detail.deletions());
+        assertEquals(1, detail.files().size());
+        assertEquals("src/Refund.java", detail.files().getFirst().path());
+
+        server.reset();
+        server.expect(requestTo("https://api.github.com/repositories/" + REPO + "/commits/" + MERGE_SHA))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+        assertTrue(github.readCommitDetail(access, MERGE_SHA, true).isEmpty());
+    }
 }

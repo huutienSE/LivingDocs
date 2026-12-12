@@ -74,6 +74,10 @@ livingdocs:
     uri: ${S02_SOURCE_RESOLVE_URI:}
     allow-insecure-http: ${S04_SOURCE_RESOLVE_ALLOW_INSECURE_HTTP:false}
     timeout-ms: ${S04_SOURCE_RESOLVE_TIMEOUT_MS:16000}
+  source-content:
+    uri: ${S02_SOURCE_CONTENT_URI:}
+    allow-insecure-http: ${S04_SOURCE_CONTENT_ALLOW_INSECURE_HTTP:false}
+    timeout-ms: ${S04_SOURCE_CONTENT_TIMEOUT_MS:16000}
   review:
     access-context-uri: ${S01_REVIEW_ACCESS_CONTEXT_URI:}
     service-token-uri: ${S01_REVIEW_SERVICE_TOKEN_URI:}

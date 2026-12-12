@@ -4,8 +4,11 @@ import com.livingdocs.document.client.DocumentDraftSourceResolver;
 import com.livingdocs.document.client.DocumentDraftSourceResolver.Scope;
 import com.livingdocs.document.client.DocumentDraftSourceResolver.Selection;
 import com.livingdocs.document.client.DocumentDraftSourceResolver.Snapshot;
+import com.livingdocs.document.client.DocumentSourcePathInspector;
+import com.livingdocs.document.client.DocumentSourcePathInspector.InspectedPath;
 import com.livingdocs.document.client.S01DocumentCreationAuthorizationClient;
 import com.livingdocs.document.dto.request.DocumentDraftRequest;
+import com.livingdocs.document.dto.request.DocumentDraftRequest.SourceLinkInput;
 import com.livingdocs.document.dto.response.DocumentDraftCreatedResponse;
 import com.livingdocs.document.entity.DocumentAuditEntity;
 import com.livingdocs.document.entity.DocumentContentRevisionEntity;
@@ -26,6 +29,8 @@ import com.livingdocs.document.model.S01AccessContext;
 import com.livingdocs.document.repository.CollectionJpaRepository;
 import com.livingdocs.document.repository.DocumentDraftReceiptJpaRepository;
 import com.livingdocs.document.repository.DocumentJpaRepository;
+import com.livingdocs.document.repository.DocumentSourceLinkRepository;
+import com.livingdocs.document.repository.DocumentSourceLinkRepository.Link;
 import com.livingdocs.document.repository.DocumentTemplateJpaRepository;
 import com.livingdocs.document.repository.DocumentTemplateVersionJpaRepository;
 import com.livingdocs.document.repository.DocumentVersionJpaRepository;
@@ -39,8 +44,11 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -58,6 +66,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class DocumentDraftServiceImpl implements DocumentDraftService {
     private final S01DocumentCreationAuthorizationClient authority;
     private final DocumentDraftSourceResolver sourceResolver;
+    private final DocumentSourcePathInspector sourceInspector;
+    private final DocumentSourceLinkRepository sourceLinksRepo;
     private final PlatformTransactionManager transactions;
     private final DocumentVersionRepository tenantContext;
     private final DocumentJpaRepository documents;
@@ -107,6 +117,11 @@ public class DocumentDraftServiceImpl implements DocumentDraftService {
 
         var selection = new Selection(scope, request.getTargetKind(), request.getTargetRef(), request.getExplicitSha());
         Snapshot source = verifiedSnapshot(selection, sourceResolver.resolve(selection, correlationId));
+        Map<String, InspectedPath> verifiedPaths = request.getSourceLinks().isEmpty()
+                ? Map.of()
+                : DocumentSourcePathInspector.verifyPaths(
+                        sourceInspector, scope, source.targetKind(), source.targetRef(), source.resolvedSha(),
+                        request.getSourceLinks().stream().map(SourceLinkInput::sourcePath).toList(), correlationId);
         Instant capturedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         return write.execute(tx -> {
             // A concurrent create may have committed while this request was waiting on the resolver.
@@ -115,7 +130,7 @@ public class DocumentDraftServiceImpl implements DocumentDraftService {
                 return concurrentReplay;
             }
             return insertDraft(documentId, actor.identityId(), idempotencyKey, fingerprint, request,
-                    source, capturedAt, decision, correlationId);
+                    source, verifiedPaths, capturedAt, decision, correlationId);
         });
     }
 
@@ -195,8 +210,8 @@ public class DocumentDraftServiceImpl implements DocumentDraftService {
     }
 
     private DocumentDraftCreatedResponse insertDraft(UUID documentId, UUID actorId, String key, String fingerprint,
-            DocumentDraftRequest request, Snapshot source, Instant capturedAt, AuthorizationDecision decision,
-            String correlationId) {
+            DocumentDraftRequest request, Snapshot source, Map<String, InspectedPath> verifiedPaths,
+            Instant capturedAt, AuthorizationDecision decision, String correlationId) {
         Scope scope = source.scope();
         UUID tenantId = scope.tenantId();
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
@@ -213,13 +228,29 @@ public class DocumentDraftServiceImpl implements DocumentDraftService {
         entities.persist(DocumentContentRevisionEntity.attributed(contentId, tenantId, versionId, 1,
                 "urn:livingdocs:s04:content-revision:" + contentId, request.getContent(), request.getContentFormat(),
                 now, null, com.livingdocs.document.model.RevisionAttribution.human(actorId)));
-        // shortcut: Commit-level context only. Add separate file/symbol refs when a detailed producer is available.
         String sourceRef = "urn:livingdocs:s04:repository-connection:" + scope.repositoryConnectionId()
                 + ":source:" + source.targetKind().name() + ":"
                 + URLEncoder.encode(source.targetRef(), StandardCharsets.UTF_8) + ":commit:" + source.resolvedSha();
         var evidence = DocumentEvidenceEntity.forSource(
                 tenantId, versionId, request.getSourceRelationship().getEvidenceType(), sourceRef, now);
         entities.persist(evidence);
+
+        if (!request.getSourceLinks().isEmpty()) {
+            List<Link> persistedLinks = new ArrayList<>(request.getSourceLinks().size());
+            for (SourceLinkInput link : request.getSourceLinks()) {
+                persistedLinks.add(new Link(UUID.randomUUID(), documentId, versionId,
+                        link.sourcePath(), link.symbol(), null));
+                InspectedPath inspected = verifiedPaths.get(link.sourcePath());
+                String fileRef = DocumentSourcePathInspector.fileEvidenceRef(
+                        scope.repositoryConnectionId(), source.resolvedSha(), link.sourcePath(),
+                        inspected.blobSha(), link.symbol());
+                entities.persist(DocumentEvidenceEntity.forSource(
+                        tenantId, versionId, "MANUAL_DRAFT_SOURCE_FILE", fileRef, now));
+            }
+            sourceLinksRepo.replace(tenantId, documentId, versionId, scope.repositoryConnectionId(), persistedLinks);
+            sourceLinksRepo.assess(tenantId, documentId, versionId, scope.repositoryConnectionId(),
+                    "COMPLETE", actorId, decision.decisionId());
+        }
 
         var response = mapper.draftCreated(version);
         entities.persist(DocumentDraftReceiptEntity.builder()
@@ -231,6 +262,7 @@ public class DocumentDraftServiceImpl implements DocumentDraftService {
                 .put("authzRevision", decision.authzRevision())
                 .put("contentRevisionId", contentId.toString())
                 .put("evidenceId", evidence.getId().toString())
+                .put("sourceLinkCount", request.getSourceLinks().size())
                 .put("correlationId", correlationId);
         entities.persist(DocumentAuditEntity.builder()
                 .id(UUID.randomUUID()).tenantId(tenantId).documentId(documentId).versionId(versionId)
@@ -246,6 +278,17 @@ public class DocumentDraftServiceImpl implements DocumentDraftService {
                 .add(request.getTargetKind().name()).add(request.getTargetRef()).add(request.getExplicitSha())
                 .add(request.getTemplateVersionId() == null ? null : request.getTemplateVersionId().toString())
                 .add(request.getSourceRelationship().name());
+        if (!request.getSourceLinks().isEmpty()) {
+            var linksNode = json.createArrayNode();
+            for (var link : request.getSourceLinks()) {
+                var item = json.createObjectNode().put("sourcePath", link.sourcePath());
+                if (link.symbol() != null) {
+                    item.put("symbol", link.symbol());
+                }
+                linksNode.add(item);
+            }
+            payload.add(linksNode);
+        }
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(payload)));
         } catch (NoSuchAlgorithmException impossible) {

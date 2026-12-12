@@ -166,6 +166,12 @@ const USER_ERROR_MESSAGES: Record<string, string> = {
   DOCUMENT_NOT_FOUND: "The requested document could not be found.",
   TEMPLATE_VERSION_NOT_FOUND: "The selected template version could not be found.",
   SOURCE_TARGET_NOT_FOUND: "The selected branch or pull request could not be found in this repository.",
+  SOURCE_PATH_NOT_FOUND:
+    "One or more linked source file paths were not found or cannot be read at the pinned commit.",
+  PULL_REQUEST_NOT_FOUND: "The requested pull request could not be found in this repository.",
+  COMMIT_NOT_FOUND: "The requested commit could not be found in this repository.",
+  SOURCE_MAPPING_STATE_INVALID:
+    "Source links can only be updated while the version is in Draft status.",
   DOCUMENT_SOURCE_REQUIRED: "Bind a repository source context before updating or submitting this draft.",
   STALE_SHA: "The target branch or pull request has new commits. Refresh source details and retry.",
   SOURCE_RESOLVE_UNAVAILABLE: "Unable to verify the repository branch or pull request right now. Try again shortly.",

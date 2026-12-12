@@ -410,7 +410,7 @@
     "method": "GET",
     "path": "/api/v1/repositories/{repositoryId}/pull-requests",
     "business": "Danh sách PR",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -419,7 +419,7 @@
     "method": "GET",
     "path": "/api/v1/repositories/{repositoryId}/pull-requests/{prNumber}",
     "business": "Chi tiết PR",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -428,7 +428,7 @@
     "method": "GET",
     "path": "/api/v1/repositories/{repositoryId}/commits",
     "business": "Commits đã ingest",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
