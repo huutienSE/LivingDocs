@@ -60,13 +60,22 @@ jobs:
           docker compose --profile services --profile gateway config --quiet
           docker compose --profile operator config --quiet
           docker compose --profile observability config --quiet
+          docker compose --profile services --profile gateway --profile platform --profile observability \
+            config --format json | python3 ../../scripts/verify_monitoring_runtime.py compose-ports
 
       # LIV-135: kiem tra scrape config, alert rules va dashboard provisioning truoc khi chay.
       - name: Validate monitoring config
         run: |
           docker run --rm --entrypoint promtool \
             -v "$PWD/../monitoring/prometheus:/etc/prometheus:ro" \
+            -v "$PWD/../monitoring/prometheus/jobs:/etc/livingdocs-prometheus-jobs:ro" \
+            -v "$PWD/../monitoring/prometheus:/etc/livingdocs-prometheus-runtime:ro" \
             prom/prometheus:v3.5.0 check config /etc/prometheus/prometheus.yml
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/../monitoring/prometheus:/etc/prometheus:ro" \
+            -v "$PWD/../monitoring/prometheus/jobs:/etc/livingdocs-prometheus-jobs:ro" \
+            -v "$PWD/../monitoring/prometheus:/etc/livingdocs-prometheus-runtime:ro" \
+            prom/prometheus:v3.5.0 test rules /etc/prometheus/alerts.test.yml
           python3 ../../scripts/validate_monitoring_dashboards.py
 
       - name: Start platform
@@ -106,6 +115,44 @@ jobs:
             --mode ci \
             --admin-user postgres \
             --evidence-out "$RUNNER_TEMP/f2a-ci-evidence.json"
+
+      - name: Provision dedicated monitoring credentials in the CI database
+        run: |
+          monitor_password=$(openssl rand -hex 24)
+          grafana_password=$(openssl rand -hex 24)
+          echo "::add-mask::$monitor_password"
+          echo "::add-mask::$grafana_password"
+          docker compose exec -T -e LD_MONITOR_CI_PASSWORD="$monitor_password" postgres \
+            psql -U postgres -d livingdocs -v ON_ERROR_STOP=1 <<'SQL'
+          \getenv monitor_password LD_MONITOR_CI_PASSWORD
+          CREATE ROLE ld_monitor LOGIN PASSWORD :'monitor_password';
+          GRANT pg_monitor TO ld_monitor;
+          GRANT CONNECT ON DATABASE livingdocs TO ld_monitor;
+          SQL
+          # The pinned exporter reads the mounted file as uid 65534.
+          password_file="$RUNNER_TEMP/liv199-exporter-password"
+          printf '%s' "$monitor_password" > "$password_file"
+          chmod 0444 "$password_file"
+          {
+            echo "POSTGRES_EXPORTER_PASSWORD_FILE=$password_file"
+            echo "GRAFANA_ADMIN_PASSWORD=$grafana_password"
+          } >> "$GITHUB_ENV"
+
+      - name: Verify provisioned monitoring and both PostgreSQL databases
+        run: |
+          docker compose --profile observability up -d --no-deps --wait --wait-timeout 90 \
+            postgres-exporter prometheus grafana
+          export LIV199_GRAFANA_PASSWORD="$GRAFANA_ADMIN_PASSWORD"
+          for attempt in $(seq 1 20); do
+            if python3 ../../scripts/verify_monitoring_runtime.py check --infra-only \
+              --grafana-url http://127.0.0.1:3001; then
+              python3 ../../scripts/validate_monitoring_dashboards.py \
+                --prometheus-url http://127.0.0.1:9090
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 1
 
       - name: Show container status
         if: always()
