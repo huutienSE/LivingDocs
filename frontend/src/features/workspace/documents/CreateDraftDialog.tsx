@@ -132,9 +132,22 @@ export function CreateDraftDialog({
     retry: false,
   });
 
+  const headCommitSha = commitsQuery.data?.items[0]?.sha ?? "";
+  const isViewingHistoricalCommit = Boolean(
+    targetKind === "TRACKED_BRANCH" &&
+      selectedCommitSha &&
+      headCommitSha &&
+      selectedCommitSha !== headCommitSha,
+  );
+
   React.useEffect(() => {
     const items = commitsQuery.data?.items ?? [];
-    if (open && targetKind === "TRACKED_BRANCH" && items.length > 0 && !selectedCommitSha) {
+    if (
+      open &&
+      targetKind === "TRACKED_BRANCH" &&
+      items.length > 0 &&
+      (!selectedCommitSha || !items.some((c) => c.sha === selectedCommitSha))
+    ) {
       const latest = items[0];
       setSelectedCommitSha(latest.sha);
       form.setValue("explicitSha", latest.sha, { shouldValidate: true });
@@ -276,7 +289,7 @@ export function CreateDraftDialog({
   const handleSelectCommit = (sha: string) => {
     setSelectedCommitSha(sha);
     setActiveDiffPath("");
-    form.setValue("explicitSha", sha, { shouldValidate: true });
+    form.setValue("explicitSha", headCommitSha || sha, { shouldValidate: true });
   };
 
   const handleSelectPr = (prNumber: number, headSha: string) => {
@@ -346,7 +359,7 @@ export function CreateDraftDialog({
                     </div>
                   ) : (
                     <ul className="max-h-44 divide-y divide-[var(--border-hairline)] overflow-y-auto">
-                      {commitsQuery.data?.items.map((commit) => {
+                      {commitsQuery.data?.items.map((commit, index) => {
                         const selected = commit.sha === selectedCommitSha;
                         return (
                           <li key={commit.sha}>
@@ -361,6 +374,7 @@ export function CreateDraftDialog({
                                 <Lozenge mono tone={selected ? "accent" : "neutral"}>
                                   {commit.shortSha}
                                 </Lozenge>
+                                {index === 0 ? <Lozenge tone="success">HEAD</Lozenge> : null}
                                 <span className="truncate font-medium text-[var(--text-primary)]">
                                   {commit.messageHeadline}
                                 </span>
@@ -429,23 +443,30 @@ export function CreateDraftDialog({
                   Changed files preview is unavailable for this selection. You can still submit the draft.
                 </div>
               ) : (
-                <SourceFilesDiffPanel
-                  heading={
-                    targetKind === "PR" && selectedPrNumber !== null
-                      ? `Changed Files in PR #${selectedPrNumber}`
-                      : selectedCommitSha
-                        ? `Changed Files in ${shortId(selectedCommitSha)}`
-                        : "Changed Files"
-                  }
-                  subheading="Tick files to attach as verified source evidence for this draft"
-                  files={activeDiffFiles}
-                  totalFiles={activeDiffTotal}
-                  filesTruncated={activeDiffTruncated}
-                  activePath={activeDiffPath}
-                  onSelectPath={setActiveDiffPath}
-                  selectedLinkPaths={selectedPathSet}
-                  onToggleLinkPath={toggleSourceFileLink}
-                />
+                <div className="space-y-2">
+                  {isViewingHistoricalCommit ? (
+                    <Alert variant="info">
+                      Viewing historical commit {shortId(selectedCommitSha)} for reference. Draft creation remains anchored to branch HEAD ({shortId(headCommitSha)}).
+                    </Alert>
+                  ) : null}
+                  <SourceFilesDiffPanel
+                    heading={
+                      targetKind === "PR" && selectedPrNumber !== null
+                        ? `Changed Files in PR #${selectedPrNumber}`
+                        : selectedCommitSha
+                          ? `Changed Files in ${shortId(selectedCommitSha)}`
+                          : "Changed Files"
+                    }
+                    subheading="Tick files to attach as verified source evidence for this draft"
+                    files={activeDiffFiles}
+                    totalFiles={activeDiffTotal}
+                    filesTruncated={activeDiffTruncated}
+                    activePath={activeDiffPath}
+                    onSelectPath={setActiveDiffPath}
+                    selectedLinkPaths={selectedPathSet}
+                    onToggleLinkPath={toggleSourceFileLink}
+                  />
+                </div>
               )}
             </div>
           ) : null}

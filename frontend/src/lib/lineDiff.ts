@@ -139,7 +139,7 @@ export function parseUnifiedPatch(patch: string | null | undefined): PatchLine[]
 
 function safeDecode(value: string): string {
   try {
-    return decodeURIComponent(value);
+    return decodeURIComponent(value.replace(/\+/g, "%20"));
   } catch {
     return value;
   }
