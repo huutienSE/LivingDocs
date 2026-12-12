@@ -2959,6 +2959,14 @@ paths:
                 $ref: '#/components/schemas/GitHubAuthorizationProblem'
           x-error-codes:
           - NOT_ACCEPTABLE
+        '409':
+          description: Repository connection workspace or parent GitHub binding changed concurrently.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/GitHubAuthorizationProblem'
+          x-error-codes:
+          - CONFIG_CHANGED
         '413':
           description: Request body exceeds configured size limit.
           content:
