@@ -4,6 +4,7 @@ import com.livingdocs.dto.response.AdminRepositoryConnectionListItemView;
 import com.livingdocs.dto.response.RepositoryConnectionListItemView;
 import com.livingdocs.dto.response.RepositoryConnectionListView;
 import com.livingdocs.dto.response.RepositoryConnectionView;
+import com.livingdocs.dto.response.RepositoryDisconnectionView;
 import com.livingdocs.exception.RepositoryConnectionException;
 import com.livingdocs.model.RepositoryConnectResult;
 import com.livingdocs.model.RepositoryConnectionAccessLevel;
@@ -11,6 +12,7 @@ import com.livingdocs.model.RepositoryConnectionError;
 import com.livingdocs.model.RepositoryConnectionListRecord;
 import com.livingdocs.model.RepositoryConnectionListResult;
 import com.livingdocs.model.RepositoryConnectionStatus;
+import com.livingdocs.model.RepositoryDisconnectResult;
 import java.util.List;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -30,6 +32,19 @@ public interface RepositoryConnectionMapper {
     @Mapping(target = "createdAt", expression = "java(source.getCreatedAt())")
     @Mapping(target = "updatedAt", expression = "java(source.getUpdatedAt())")
     RepositoryConnectionView toView(RepositoryConnectResult source);
+
+    @Mapping(target = "repositoryConnectionId", expression = "java(source.getRepositoryConnectionId())")
+    @Mapping(target = "workspaceId", expression = "java(source.getWorkspaceId())")
+    @Mapping(target = "githubConnectionId", expression = "java(source.getGithubConnectionId())")
+    @Mapping(target = "externalRepoId", expression = "java(source.getExternalRepoId())")
+    @Mapping(target = "repositoryFullName", expression = "java(source.getRepositoryFullName())")
+    @Mapping(target = "status", expression = "java(source.getStatus())")
+    @Mapping(target = "configRevision", expression = "java(source.getConfigRevision())")
+    @Mapping(target = "bindingRevision", expression = "java(source.getBindingRevision())")
+    @Mapping(target = "disconnectedAt", expression = "java(source.getDisconnectedAt())")
+    @Mapping(target = "reason", expression = "java(source.getReason())")
+    @Mapping(target = "updatedAt", expression = "java(source.getUpdatedAt())")
+    RepositoryDisconnectionView toDisconnectionView(RepositoryDisconnectResult source);
 
     @Mapping(target = "repositoryConnectionId", expression = "java(source.getRepositoryConnectionId())")
     @Mapping(target = "repositoryFullName", expression = "java(source.getRepositoryFullName())")

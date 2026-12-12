@@ -2,8 +2,10 @@ package com.livingdocs.controller;
 
 import com.livingdocs.config.RepositoryConnectionListProperties;
 import com.livingdocs.dto.request.RepositoryConnectRequest;
+import com.livingdocs.dto.request.RepositoryDisconnectRequest;
 import com.livingdocs.dto.response.RepositoryConnectionListView;
 import com.livingdocs.dto.response.RepositoryConnectionView;
+import com.livingdocs.dto.response.RepositoryDisconnectionView;
 import com.livingdocs.dto.response.SuccessResponse;
 import com.livingdocs.exception.GitHubAuthorizationException;
 import com.livingdocs.exception.RepositoryConnectionException;
@@ -16,11 +18,15 @@ import com.livingdocs.model.RepositoryConnectResult;
 import com.livingdocs.model.RepositoryConnectionError;
 import com.livingdocs.model.RepositoryConnectionListQuery;
 import com.livingdocs.model.RepositoryConnectionListResult;
+import com.livingdocs.model.RepositoryDisconnectCommand;
+import com.livingdocs.model.RepositoryDisconnectOutcome;
+import com.livingdocs.model.RepositoryDisconnectResult;
 import com.livingdocs.model.SuccessCode;
 import com.livingdocs.security.GitHubAuthorizationDeadlineFilter;
 import com.livingdocs.security.SourceCorrelationFilter;
 import com.livingdocs.service.RepositoryConnectionQueryService;
 import com.livingdocs.service.RepositoryConnectionService;
+import com.livingdocs.service.RepositoryDisconnectionService;
 import com.livingdocs.service.impl.GitHubAuthorizationRequestExecutor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -52,6 +58,7 @@ public class RepositoryConnectionController {
 
     private final RepositoryConnectionService service;
     private final RepositoryConnectionQueryService queryService;
+    private final RepositoryDisconnectionService disconnectionService;
     private final RepositoryConnectionListProperties listProperties;
     private final RepositoryConnectionMapper mapper;
     private final GitHubAuthorizationRequestExecutor requests;
@@ -144,6 +151,66 @@ public class RepositoryConnectionController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(SuccessResponse.of(SuccessCode.REPOSITORY_CONNECTIONS_LISTED, mapper.toListView(result)));
+    }
+
+    /**
+     * Controlled repository disconnection (API-050):
+     * transitions repository connection to DISCONNECTED (idempotently), advances revisions,
+     * records append-only audit, and preserves shared GitHub installations and history.
+     */
+    @PostMapping(
+            value = "/api/v1/repositories/{repositoryId}/disconnections",
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(operationId = "api050_post", summary = "Disconnect a repository connection from a Workspace")
+    public ResponseEntity<SuccessResponse<RepositoryDisconnectionView>> disconnect(
+            @PathVariable String repositoryId,
+            @Valid @RequestBody(required = false) RepositoryDisconnectRequest body,
+            @AuthenticationPrincipal Jwt jwt,
+            HttpServletRequest request) {
+        String reason = normalizeReason(body == null ? null : body.getReason());
+        var actor = new GitHubAuthorizationUser(UUID.fromString(jwt.getSubject()), jwt.getTokenValue());
+        String correlation = (String) request.getAttribute(SourceCorrelationFilter.ATTRIBUTE);
+        var command = new RepositoryDisconnectCommand(
+                actor,
+                UUID.fromString(repositoryId),
+                reason,
+                correlation);
+
+        RepositoryDisconnectResult result;
+        try {
+            result = requests.execute(
+                    GitHubAuthorizationDeadlineFilter.deadline(request),
+                    () -> disconnectionService.disconnect(command));
+        } catch (GitHubAuthorizationException ex) {
+            if (ex.getError() == GitHubAuthorizationError.UNAUTHENTICATED) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.UNAUTHENTICATED);
+            }
+            if (ex.getError() == GitHubAuthorizationError.INVALID_REQUEST) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
+            }
+            if (ex.getError() == GitHubAuthorizationError.FORBIDDEN_SCOPE) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.FORBIDDEN_SCOPE);
+            }
+            throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_PERSISTENCE_UNAVAILABLE);
+        }
+
+        SuccessCode code = result.getOutcome() == RepositoryDisconnectOutcome.DISCONNECTED
+                ? SuccessCode.REPOSITORY_CONNECTION_DISCONNECTED
+                : SuccessCode.REPOSITORY_CONNECTION_ALREADY_DISCONNECTED;
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(SuccessResponse.of(code, mapper.toDisconnectionView(result)));
+    }
+
+    private static String normalizeReason(String rawReason) {
+        if (rawReason == null) {
+            return null;
+        }
+        String trimmed = rawReason.trim();
+        if (trimmed.isEmpty() || trimmed.length() > 500) {
+            throw new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
+        }
+        return trimmed;
     }
 
     private static int parsePage(String rawPage) {
