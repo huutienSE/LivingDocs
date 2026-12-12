@@ -1,6 +1,6 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useNavigate, type NavigateFunction } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as authApi from "@/api/authApi";
 import type { AccessContext } from "@/api/authApi";
@@ -21,9 +21,16 @@ const DOC_ID = "66666666-6666-4666-8666-666666666666";
 const OTHER_DOC_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const VER_ID = "77777777-7777-4777-8777-777777777777";
 
+function NavCapture({ onReady }: { onReady: (navigate: NavigateFunction) => void }) {
+  const navigate = useNavigate();
+  onReady(navigate);
+  return null;
+}
+
 async function signInAuthor(options?: {
   permissions?: string[];
   extraWorkspaceGrants?: AccessContext["workspaceGrants"];
+  initialEntries?: string[];
 }) {
   const ctx: AccessContext = {
     identityId: DEV_ID,
@@ -59,9 +66,15 @@ async function signInAuthor(options?: {
     },
   ]);
 
+  let captureNavigate: NavigateFunction | null = null;
   render(
     <AppProviders>
       <MemoryRouter initialEntries={["/login"]}>
+        <NavCapture
+          onReady={(nav) => {
+            captureNavigate = nav;
+          }}
+        />
         <AppRoutes />
       </MemoryRouter>
     </AppProviders>,
@@ -73,7 +86,14 @@ async function signInAuthor(options?: {
   await user.click(screen.getByRole("button", { name: "Sign in" }));
 
   await screen.findByText("Workspace Overview");
-  await user.click(screen.getByRole("link", { name: "Documents" }));
+  if (options?.initialEntries?.[0]) {
+    const deepLink = options.initialEntries[0];
+    await act(async () => {
+      captureNavigate?.(deepLink);
+    });
+  } else {
+    await user.click(screen.getByRole("link", { name: "Documents" }));
+  }
   return user;
 }
 
@@ -213,6 +233,66 @@ describe("WorkspaceDocumentsPage", () => {
           sourceBinding: null,
         },
       };
+    });
+
+    vi.spyOn(githubIntegrationApi, "listRepositoryCommits").mockResolvedValue({
+      repositoryConnectionId: REPO_ID,
+      ref: "refs/heads/main",
+      page: 0,
+      size: 15,
+      hasMore: false,
+      items: [
+        {
+          sha: "b".repeat(40),
+          shortSha: "bbbbbbb",
+          messageHeadline: "docs: billing runbook",
+          authorName: "Dev",
+          authorLogin: "dev",
+          committedAt: "2026-12-05T03:00:00Z",
+          parentShas: [],
+        },
+      ],
+    });
+    vi.spyOn(githubIntegrationApi, "getRepositoryCommit").mockResolvedValue({
+      repositoryConnectionId: REPO_ID,
+      sha: "b".repeat(40),
+      shortSha: "bbbbbbb",
+      messageHeadline: "docs: billing runbook",
+      authorName: "Dev",
+      authorLogin: "dev",
+      committedAt: "2026-12-05T03:00:00Z",
+      parentShas: [],
+      additions: 1,
+      deletions: 0,
+      totalFiles: 0,
+      filesTruncated: false,
+      files: [],
+    });
+    vi.spyOn(githubIntegrationApi, "listRepositoryPullRequests").mockResolvedValue({
+      repositoryConnectionId: REPO_ID,
+      state: "open",
+      page: 0,
+      size: 15,
+      hasMore: false,
+      items: [],
+    });
+    vi.spyOn(githubIntegrationApi, "getRepositoryPullRequest").mockResolvedValue({
+      repositoryConnectionId: REPO_ID,
+      number: 1,
+      title: "PR #1",
+      state: "open",
+      headRef: "main",
+      headSha: "b".repeat(40),
+      baseRef: "main",
+      baseSha: "a".repeat(40),
+      authorLogin: "dev",
+      updatedAt: "2026-12-05T03:00:00Z",
+      draft: false,
+      additions: 0,
+      deletions: 0,
+      changedFiles: 0,
+      filesTruncated: false,
+      files: [],
     });
 
     const user = await signInAuthor();
@@ -564,16 +644,46 @@ describe("WorkspaceDocumentsPage", () => {
       createdAt: "2026-12-12T10:00:00Z",
     });
 
+    vi.spyOn(githubIntegrationApi, "listRepositoryPullRequests").mockResolvedValue({
+      repositoryConnectionId: REPO_ID,
+      state: "open",
+      page: 0,
+      size: 15,
+      hasMore: false,
+      items: [],
+    });
+    vi.spyOn(githubIntegrationApi, "getRepositoryPullRequest").mockResolvedValue({
+      repositoryConnectionId: REPO_ID,
+      number: 1,
+      title: "PR #1",
+      state: "open",
+      headRef: "main",
+      headSha: "b".repeat(40),
+      baseRef: "main",
+      baseSha: "a".repeat(40),
+      authorLogin: "dev",
+      updatedAt: "2026-12-05T03:00:00Z",
+      draft: false,
+      additions: 0,
+      deletions: 0,
+      changedFiles: 0,
+      filesTruncated: false,
+      files: [],
+    });
+
     const user = await signInAuthor();
 
     await user.type(screen.getByLabelText("Open document by ID"), DOC_ID);
     await user.click(screen.getByRole("button", { name: "Open" }));
     expect(await screen.findByRole("heading", { name: "Payments API Guide" })).toBeInTheDocument();
 
-    // Toggle Split Source Diff in Content Editor
-    await user.click(await screen.findByRole("button", { name: "Split Source Diff" }));
+    // Split Source Diff defaults to ON for editable DRAFT versions matching Design Gate View 2
+    expect(
+      await screen.findByRole("button", { name: "Split Source Diff: ON" }),
+    ).toBeInTheDocument();
     expect(await screen.findByText(/Source Changes at bbbbbbb/i)).toBeInTheDocument();
     expect(await screen.findByText(/\+@PostMapping\("\/v2\/refunds"\)/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to Documents" })).toBeInTheDocument();
 
     // Open 2-pane Create Draft dialog, pick file diff checkbox, and verify sourceLinks payload
     await user.click(screen.getAllByRole("button", { name: "New Draft" })[0]);
@@ -734,6 +844,33 @@ describe("WorkspaceDocumentsPage", () => {
       createdAt: "2026-12-12T11:05:00Z",
     });
 
+    vi.spyOn(githubIntegrationApi, "listRepositoryPullRequests").mockResolvedValue({
+      repositoryConnectionId: REPO_ID,
+      state: "open",
+      page: 0,
+      size: 15,
+      hasMore: false,
+      items: [],
+    });
+    vi.spyOn(githubIntegrationApi, "getRepositoryPullRequest").mockResolvedValue({
+      repositoryConnectionId: REPO_ID,
+      number: 1,
+      title: "PR #1",
+      state: "open",
+      headRef: "main",
+      headSha: "b".repeat(40),
+      baseRef: "main",
+      baseSha: "a".repeat(40),
+      authorLogin: "dev",
+      updatedAt: "2026-12-05T03:00:00Z",
+      draft: false,
+      additions: 0,
+      deletions: 0,
+      changedFiles: 0,
+      filesTruncated: false,
+      files: [],
+    });
+
     const user = await signInAuthor();
 
     await user.type(screen.getByLabelText("Open document by ID"), DOC_ID);
@@ -770,4 +907,184 @@ describe("WorkspaceDocumentsPage", () => {
       expect.any(String),
     );
   }, 20_000);
+
+  it("supports ?documentId=&versionId= deep link and API-114 source revalidation on NEEDS_REVALIDATION", async () => {
+    let versionState: authoringApi.DocumentState = "NEEDS_REVALIDATION";
+    let versionRev = 3;
+
+    vi.spyOn(authoringApi, "getDocument").mockResolvedValue({
+      documentId: DOC_ID,
+      workspaceId: WS_ID,
+      collectionId: COL_ID,
+      repositoryConnectionId: REPO_ID,
+      title: "Deep Linked Guide",
+      ownershipRef: DEV_ID,
+      status: "ACTIVE",
+      createdAt: "2026-12-05T03:00:00Z",
+      updatedAt: "2026-12-12T10:00:00Z",
+      latestVersionId: VER_ID,
+    });
+    vi.spyOn(authoringApi, "getDocumentVersions").mockImplementation(async () => ({
+      documentId: DOC_ID,
+      items: [
+        {
+          versionId: VER_ID,
+          versionNo: 1,
+          state: versionState,
+          reviewStage: null,
+          revision: versionRev,
+          creatorActorRef: DEV_ID,
+          createdAt: "2026-12-05T03:00:00Z",
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+    }));
+    vi.spyOn(authoringApi, "getDocumentVersion").mockImplementation(async () => ({
+      etag: `"${VER_ID}:${versionRev}"`,
+      data: {
+        versionId: VER_ID,
+        documentId: DOC_ID,
+        versionNo: 1,
+        state: versionState,
+        reviewStage: null,
+        revision: versionRev,
+        creatorActorRef: DEV_ID,
+        initiatedByIdentityId: DEV_ID,
+        createdAt: "2026-12-05T03:00:00Z",
+        templateVersionId: null,
+        sourceSha: "c".repeat(40),
+        sourceTargetKind: "TRACKED_BRANCH",
+        sourceTargetRef: "refs/heads/main",
+        sourceComparisonSha: null,
+        sourceConfigRevision: "v1",
+        sourceCapturedAt: "2026-12-05T03:00:00Z",
+        content: "# Deep Linked Guide",
+        contentFormat: "MARKDOWN",
+        contentRef: null,
+        contentRevisionNo: 1,
+        editorIdentityId: DEV_ID,
+        contentCreatedAt: "2026-12-05T03:00:00Z",
+      },
+    }));
+
+    vi.spyOn(authoringApi, "getVersionEvidence").mockResolvedValue({
+      versionId: VER_ID,
+      sourceBinding: null,
+      evidence: [],
+      page: 0,
+      size: 20,
+      totalElements: 0,
+    });
+    vi.spyOn(authoringApi, "getDocumentSourceLinks").mockResolvedValue([]);
+    vi.spyOn(githubIntegrationApi, "listRepositoryCommits").mockResolvedValue({
+      repositoryConnectionId: REPO_ID,
+      ref: "refs/heads/main",
+      page: 0,
+      size: 15,
+      hasMore: false,
+      items: [],
+    });
+    vi.spyOn(githubIntegrationApi, "getRepositoryCommit").mockResolvedValue({
+      repositoryConnectionId: REPO_ID,
+      sha: "c".repeat(40),
+      shortSha: "ccccccc",
+      messageHeadline: "chore: init",
+      authorName: "Dev",
+      authorLogin: "dev",
+      committedAt: "2026-12-05T03:00:00Z",
+      parentShas: [],
+      additions: 0,
+      deletions: 0,
+      totalFiles: 0,
+      filesTruncated: false,
+      files: [],
+    });
+    vi.spyOn(githubIntegrationApi, "listRepositoryPullRequests").mockResolvedValue({
+      repositoryConnectionId: REPO_ID,
+      state: "open",
+      page: 0,
+      size: 15,
+      hasMore: false,
+      items: [],
+    });
+    vi.spyOn(githubIntegrationApi, "getRepositoryPullRequest").mockResolvedValue({
+      repositoryConnectionId: REPO_ID,
+      number: 1,
+      title: "PR #1",
+      state: "open",
+      headRef: "main",
+      headSha: "c".repeat(40),
+      baseRef: "main",
+      baseSha: "b".repeat(40),
+      authorLogin: "dev",
+      updatedAt: "2026-12-05T03:00:00Z",
+      draft: false,
+      additions: 0,
+      deletions: 0,
+      changedFiles: 0,
+      filesTruncated: false,
+      files: [],
+    });
+
+    const revalidateSpy = vi
+      .spyOn(authoringApi, "revalidateDocumentVersion")
+      .mockResolvedValueOnce({
+        code: "DOCUMENT_REVALIDATION_BLOCKED",
+        message: "Relevant impact found",
+        etag: `"${VER_ID}:3"`,
+        data: {
+          revalidationId: "rev-1",
+          documentVersionId: VER_ID,
+          priorStage: "DRAFT",
+          resultingState: "NEEDS_REVALIDATION",
+          resultingReviewStage: null,
+          outcome: "RELEVANT_IMPACT",
+          evidenceStatus: "VERIFIED",
+          evaluatedHeadSha: "d".repeat(40),
+          revision: 3,
+          checkedAt: "2026-12-12T12:00:00Z",
+        },
+      })
+      .mockImplementationOnce(async () => {
+        versionState = "DRAFT";
+        versionRev = 4;
+        return {
+          code: "DOCUMENT_REVALIDATED",
+          message: "Checkpoint restored",
+          etag: `"${VER_ID}:4"`,
+          data: {
+            revalidationId: "rev-2",
+            documentVersionId: VER_ID,
+            priorStage: "DRAFT",
+            resultingState: "DRAFT",
+            resultingReviewStage: null,
+            outcome: "NO_RELEVANT_IMPACT",
+            evidenceStatus: "VERIFIED",
+            evaluatedHeadSha: "e".repeat(40),
+            revision: 4,
+            checkedAt: "2026-12-12T12:05:00Z",
+          },
+        };
+      });
+
+    const user = await signInAuthor({
+      initialEntries: [`/workspaces/${WS_ID}/documents?documentId=${DOC_ID}&versionId=${VER_ID}`],
+    });
+
+    expect(await screen.findByRole("heading", { name: "Deep Linked Guide" })).toBeInTheDocument();
+    expect(await screen.findByText("Source changed — revalidation required")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Revalidate Source" }));
+    expect(await screen.findByText(/Revalidation blocked at commit/i)).toBeInTheDocument();
+    expect(screen.getByText("dddddddd")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Revalidate Source" }));
+    expect(revalidateSpy).toHaveBeenCalledTimes(2);
+    expect(
+      await screen.findByText(/Source revalidated cleanly at eeeeeeee\. Workflow checkpoint restored\./i),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Save Draft" })).toBeInTheDocument();
+  }, 15_000);
 });

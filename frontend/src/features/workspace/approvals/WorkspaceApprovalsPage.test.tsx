@@ -1,6 +1,6 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useNavigate, type NavigateFunction } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as approvalApi from "@/api/approvalApi";
 import * as authApi from "@/api/authApi";
@@ -20,10 +20,22 @@ const DOC_ID = "66666666-6666-4666-8666-666666666666";
 const VER_ID = "77777777-7777-4777-8777-777777777777";
 const EV_ID = "99999999-9999-4999-8999-999999999999";
 
+function NavCapture({ onReady }: { onReady: (navigate: NavigateFunction) => void }) {
+  const navigate = useNavigate();
+  onReady(navigate);
+  return null;
+}
+
 async function signInAndOpenApprovals(
-  permissions = ["WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_FINAL_APPROVE"],
+  permissions = [
+    "WORKSPACE_VIEW",
+    "DOCUMENT_READ",
+    "DOCUMENT_FINAL_APPROVE",
+    "DOCUMENT_PUBLISH",
+  ],
   roles = ["MANAGER"],
   extraGrants: AccessContext["workspaceGrants"] = [],
+  initialEntries?: string[],
 ) {
   const ctx: AccessContext = {
     identityId: MANAGER_ID,
@@ -37,7 +49,11 @@ async function signInAndOpenApprovals(
         workspaceId: WS_ID,
         roles,
         permissions,
-        repositoryIds: permissions.includes("DOCUMENT_FINAL_APPROVE") ? ["repo-1"] : [],
+        repositoryIds: permissions.some(
+          (p) => p === "DOCUMENT_FINAL_APPROVE" || p === "DOCUMENT_PUBLISH",
+        )
+          ? ["repo-1"]
+          : [],
         repositoryGrantStatuses: [],
       },
       ...extraGrants,
@@ -51,9 +67,15 @@ async function signInAndOpenApprovals(
   });
   const accessSpy = vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(ctx);
 
+  let captureNavigate: NavigateFunction | null = null;
   render(
     <AppProviders>
       <MemoryRouter initialEntries={["/login"]}>
+        <NavCapture
+          onReady={(nav) => {
+            captureNavigate = nav;
+          }}
+        />
         <AppRoutes />
       </MemoryRouter>
     </AppProviders>,
@@ -65,7 +87,14 @@ async function signInAndOpenApprovals(
   await user.click(screen.getByRole("button", { name: "Sign in" }));
 
   await screen.findByText("Workspace Overview");
-  await user.click(screen.getByRole("link", { name: "Approvals" }));
+  if (initialEntries?.[0]) {
+    const deepLink = initialEntries[0];
+    await act(async () => {
+      captureNavigate?.(deepLink);
+    });
+  } else {
+    await user.click(screen.getByRole("link", { name: "Approvals" }));
+  }
   return { user, accessSpy };
 }
 
@@ -127,7 +156,7 @@ describe("WorkspaceApprovalsPage", () => {
 
   it("filters queue to active workspace, validates return/reject reasons, records FINAL_APPROVE, and loads History", async () => {
     let revision = 5;
-    let state: "IN_REVIEW" | "APPROVED" = "IN_REVIEW";
+    let state: "IN_REVIEW" | "APPROVED" | "PUBLISHED" = "IN_REVIEW";
     let reviewStage: "MANAGER_APPROVAL" | null = "MANAGER_APPROVAL";
 
     vi.spyOn(approvalApi, "listApprovalQueue").mockResolvedValue({
@@ -290,6 +319,26 @@ describe("WorkspaceApprovalsPage", () => {
         };
       });
 
+    const publishSpy = vi
+      .spyOn(approvalApi, "publishDocumentVersion")
+      .mockImplementation(async () => {
+        revision = 7;
+        state = "PUBLISHED";
+        reviewStage = null;
+        return {
+          etag: `"${VER_ID}:revision-7"`,
+          data: {
+            documentId: DOC_ID,
+            versionId: VER_ID,
+            state: "PUBLISHED",
+            reviewStage: null,
+            revision: 7,
+            sourceBinding: null,
+            publishedAt: "2026-12-12T12:00:00Z",
+          },
+        };
+      });
+
     const { user } = await signInAndOpenApprovals();
 
     expect(await screen.findByText("Approval Queue (1)")).toBeInTheDocument();
@@ -325,9 +374,15 @@ describe("WorkspaceApprovalsPage", () => {
       expect.any(String),
     );
 
-    expect(
-      await screen.findByText(/Publishing to the documentation portal will be available in a future release\./),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Ready to Publish")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Publish Version" }));
+    expect(publishSpy).toHaveBeenCalledWith(
+      VER_ID,
+      `"${VER_ID}:revision-6"`,
+      expect.any(String),
+    );
+    expect(await screen.findByText("Version published.")).toBeInTheDocument();
+    expect(await screen.findByText(/This version is published/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "History" }));
     expect(await screen.findByText(/1 evidence item\(s\) attached/)).toBeInTheDocument();
@@ -503,4 +558,209 @@ describe("WorkspaceApprovalsPage", () => {
     ).toBeInTheDocument();
     expect(ctxSpy).toHaveBeenCalledTimes(2);
   });
+
+  it("handles 409 SOURCE_CHANGED_REVALIDATION_REQUIRED on Publish -> API-114 Revalidate -> retry Publish -> PUBLISHED", async () => {
+    let state: authoringApi.DocumentState = "APPROVED";
+    let revision = 6;
+
+    vi.spyOn(approvalApi, "listApprovalQueue").mockResolvedValue({
+      items: [],
+      page: 0,
+      size: 20,
+      totalElements: 0,
+      totalPages: 0,
+    });
+    vi.spyOn(approvalApi, "getApprovalContext").mockImplementation(async () => ({
+      etag: `"${VER_ID}:revision-${revision}"`,
+      data: {
+        version: {
+          documentId: DOC_ID,
+          versionId: VER_ID,
+          state,
+          reviewStage: null,
+          revision,
+          sourceBinding: {
+            repositoryConnectionId: "repo-1",
+            targetKind: "TRACKED_BRANCH",
+            targetRef: "refs/heads/main",
+            headSha: "c".repeat(40),
+            comparisonSha: null,
+            configRevision: "v1",
+            capturedAt: "2026-12-09T03:00:00Z",
+          },
+        },
+        documentTitle: "Publish Revalidation Guide",
+        versionNo: 2,
+        workspaceId: WS_ID,
+        awaitingManagerDecision: false,
+        currentContent: {
+          revisionNo: 2,
+          contentRef: "s3://docs/v2.md",
+          editorIdentityId: STAFF_ID,
+          createdAt: "2026-12-09T03:02:00Z",
+        },
+        staffDecisions: [],
+        approvalDecisions: [],
+        evidence: [],
+      },
+    }));
+    vi.spyOn(authoringApi, "getDocumentVersion").mockResolvedValue({
+      etag: `"${VER_ID}:revision-6"`,
+      data: {
+        versionId: VER_ID,
+        documentId: DOC_ID,
+        versionNo: 2,
+        state: "APPROVED",
+        reviewStage: null,
+        revision: 6,
+        creatorActorRef: "dev-1",
+        initiatedByIdentityId: STAFF_ID,
+        createdAt: "2026-12-09T03:00:00Z",
+        templateVersionId: null,
+        sourceSha: "c".repeat(40),
+        sourceTargetKind: "TRACKED_BRANCH",
+        sourceTargetRef: "refs/heads/main",
+        sourceComparisonSha: null,
+        sourceConfigRevision: "v1",
+        sourceCapturedAt: null,
+        content: "# Publish Revalidation Guide",
+        contentFormat: "MARKDOWN",
+        contentRef: null,
+        contentRevisionNo: 2,
+        editorIdentityId: STAFF_ID,
+        contentCreatedAt: "2026-12-09T03:02:00Z",
+      },
+    });
+
+    const publishSpy = vi
+      .spyOn(approvalApi, "publishDocumentVersion")
+      .mockImplementationOnce(async () => {
+        state = "NEEDS_REVALIDATION";
+        revision = 7;
+        throw new ApiProblemError({
+          status: 409,
+          code: "SOURCE_CHANGED_REVALIDATION_REQUIRED",
+          correlationId: "corr-pub-409",
+        });
+      })
+      .mockImplementationOnce(async () => {
+        state = "PUBLISHED";
+        revision = 9;
+        return {
+          etag: `"${VER_ID}:revision-9"`,
+          data: {
+            documentId: DOC_ID,
+            versionId: VER_ID,
+            state: "PUBLISHED",
+            reviewStage: null,
+            revision: 9,
+            sourceBinding: null,
+            publishedAt: "2026-12-12T12:15:00Z",
+          },
+        };
+      });
+
+    const revalidateSpy = vi
+      .spyOn(authoringApi, "revalidateDocumentVersion")
+      .mockImplementation(async () => {
+        state = "APPROVED";
+        revision = 8;
+        return {
+          code: "DOCUMENT_REVALIDATED",
+          message: "Approved checkpoint restored",
+          etag: `"${VER_ID}:revision-8"`,
+          data: {
+            revalidationId: "rev-app-1",
+            documentVersionId: VER_ID,
+            priorStage: "APPROVED",
+            resultingState: "APPROVED",
+            resultingReviewStage: null,
+            outcome: "NO_RELEVANT_IMPACT",
+            evidenceStatus: "VERIFIED",
+            evaluatedHeadSha: "e".repeat(40),
+            revision: 8,
+            checkedAt: "2026-12-12T12:10:00Z",
+          },
+        };
+      });
+
+    const { user } = await signInAndOpenApprovals(
+      undefined,
+      undefined,
+      [],
+      [`/workspaces/${WS_ID}/approvals?versionId=${VER_ID}`],
+    );
+
+    expect(await screen.findByText("Ready to Publish")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Publish Version" }));
+
+    expect(
+      await screen.findByText(
+        /The repository changed since last review\. Revalidate before continuing\./i,
+      ),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Source changed — revalidation required")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Revalidate Source" }));
+    expect(revalidateSpy).toHaveBeenCalledWith(VER_ID, `"${VER_ID}:revision-7"`);
+    expect(await screen.findByText("Ready to Publish")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Publish Version" }));
+    expect(publishSpy).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText("Version published.")).toBeInTheDocument();
+  }, 15_000);
+
+  it("surfaces 403 PUBLISH_FORBIDDEN and 503 PUBLISH_BUSY cleanly when publishing fails", async () => {
+    vi.spyOn(approvalApi, "listApprovalQueue").mockResolvedValue({
+      items: [],
+      page: 0,
+      size: 20,
+      totalElements: 0,
+      totalPages: 0,
+    });
+    vi.spyOn(approvalApi, "getApprovalContext").mockResolvedValue({
+      etag: `"${VER_ID}:revision-6"`,
+      data: {
+        version: {
+          documentId: DOC_ID,
+          versionId: VER_ID,
+          state: "APPROVED",
+          reviewStage: null,
+          revision: 6,
+          sourceBinding: null,
+        },
+        documentTitle: "Publish Error Guide",
+        versionNo: 1,
+        workspaceId: WS_ID,
+        awaitingManagerDecision: false,
+        currentContent: null,
+        staffDecisions: [],
+        approvalDecisions: [],
+        evidence: [],
+      },
+    });
+    vi.spyOn(authoringApi, "getDocumentVersion").mockRejectedValue(
+      new ApiProblemError({ status: 404, code: "DOCUMENT_VERSION_NOT_FOUND" }),
+    );
+    vi.spyOn(approvalApi, "publishDocumentVersion")
+      .mockRejectedValueOnce(new ApiProblemError({ status: 503, code: "PUBLISH_BUSY" }))
+      .mockRejectedValueOnce(new ApiProblemError({ status: 403, code: "PUBLISH_FORBIDDEN" }));
+
+    const { user } = await signInAndOpenApprovals(
+      undefined,
+      undefined,
+      [],
+      [`/workspaces/${WS_ID}/approvals?versionId=${VER_ID}`],
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Publish Version" }));
+    expect(
+      await screen.findByText("Publishing is temporarily busy. Retry shortly."),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Publish Version" }));
+    expect(
+      await screen.findByText("You do not have permission to publish this document version."),
+    ).toBeInTheDocument();
+  }, 15_000);
 });

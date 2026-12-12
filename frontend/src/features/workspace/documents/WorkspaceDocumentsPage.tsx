@@ -1,9 +1,9 @@
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Columns2, FilePlus2, FolderOpen, Save, Send, Trash2 } from "lucide-react";
+import { ArrowLeft, Columns2, FilePlus2, FolderOpen, Save, Send, Trash2 } from "lucide-react";
 import { useForm } from "react-hook-form";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   getDocument,
   getDocumentSourceLinks,
@@ -39,6 +39,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { Lozenge } from "@/components/shared/Lozenge";
+import { RevalidationBanner } from "@/components/shared/RevalidationBanner";
 import { SourceFilesDiffPanel, TextLineDiffView } from "@/components/shared/SourceDiffViewer";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -72,13 +73,14 @@ type DetailTab = "content" | "compare" | "evidence" | "history" | "metadata";
 type DocSection = "documents" | "collections" | "templates";
 
 /**
- * Developer Authoring workspace page for creating documents, editing draft Markdown with optimistic
- * concurrency control, inspecting evidence, and submitting drafts for Staff Review.
+ * Developer Authoring workspace page for creating documents, editing draft Markdown with split
+ * source diff, inspecting verified evidence, revalidating stale bindings, and submitting drafts.
  */
 export function WorkspaceDocumentsPage() {
   const { workspaceId = "" } = useParams<{ workspaceId: string }>();
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { accessContext, refreshAccessContext } = useAuth();
   const queryClient = useQueryClient();
 
@@ -125,6 +127,7 @@ export function WorkspaceDocumentsPage() {
 
   const [selectedDocumentId, setSelectedDocumentId] = React.useState<string>("");
   const [selectedVersionId, setSelectedVersionId] = React.useState<string>("");
+  const [browseListMode, setBrowseListMode] = React.useState(false);
   const [activeTab, setActiveTab] = React.useState<DetailTab>("content");
   const [splitDiffOpen, setSplitDiffOpen] = React.useState(false);
   const [splitDiffActivePath, setSplitDiffActivePath] = React.useState("");
@@ -159,6 +162,7 @@ export function WorkspaceDocumentsPage() {
   } | null>(null);
 
   const syncedVersionIdRef = React.useRef<string>("");
+  const splitDiffDefaultedVersionRef = React.useRef<string>("");
   const editorDirtyRef = React.useRef(false);
   editorDirtyRef.current = editorDirty;
   const editorTextRef = React.useRef("");
@@ -175,10 +179,15 @@ export function WorkspaceDocumentsPage() {
     defaultValues: { note: "" },
   });
 
+  const queryDocumentId = searchParams.get("documentId")?.trim() ?? "";
+  const queryVersionId = searchParams.get("versionId")?.trim() ?? "";
+  const stateDocumentId = (location.state as { openDocumentId?: string } | null)?.openDocumentId ?? "";
+
   React.useEffect(() => {
-    const requestedDocId = (location.state as { openDocumentId?: string } | null)?.openDocumentId ?? "";
+    const requestedDocId = stateDocumentId || queryDocumentId;
     setSelectedDocumentId(requestedDocId);
-    setSelectedVersionId("");
+    setSelectedVersionId(requestedDocId ? queryVersionId : "");
+    setBrowseListMode(false);
     setEditorText("");
     setActiveEtag(null);
     setEditorDirty(false);
@@ -189,14 +198,15 @@ export function WorkspaceDocumentsPage() {
     setCompareTargetId("");
     setSourceLinkNotice(null);
     syncedVersionIdRef.current = "";
+    splitDiffDefaultedVersionRef.current = "";
     setBanner(null);
-  }, [workspaceId, location.state]);
+  }, [workspaceId, stateDocumentId, queryDocumentId, queryVersionId]);
 
   React.useEffect(() => {
-    if (!selectedDocumentId && sessionDocs.length > 0) {
+    if (!browseListMode && !selectedDocumentId && sessionDocs.length > 0) {
       setSelectedDocumentId(sessionDocs[0].documentId);
     }
-  }, [selectedDocumentId, sessionDocs]);
+  }, [browseListMode, selectedDocumentId, sessionDocs]);
 
   const docQuery = useQuery({
     queryKey: queryKeys.documentDetail(selectedDocumentId),
@@ -265,6 +275,17 @@ export function WorkspaceDocumentsPage() {
     Boolean(activeVersion.sourceTargetRef && /^[1-9][0-9]*$/.test(activeVersion.sourceTargetRef));
   const activePrNumber = isPrSourceBinding ? Number(activeVersion!.sourceTargetRef) : 0;
   const activeRepoId = docQuery.data?.repositoryConnectionId ?? "";
+
+  React.useEffect(() => {
+    if (!activeVersion) {
+      return;
+    }
+    if (splitDiffDefaultedVersionRef.current !== activeVersion.versionId) {
+      splitDiffDefaultedVersionRef.current = activeVersion.versionId;
+      const hasSourceBinding = Boolean(activeRepoId && (activeVersion.sourceSha || isPrSourceBinding));
+      setSplitDiffOpen(activeVersion.state === "DRAFT" && hasSourceBinding);
+    }
+  }, [activeVersion, activeRepoId, isPrSourceBinding]);
 
   const splitCommitDiffQuery = useQuery({
     queryKey: queryKeys.repoCommitDetail(activeRepoId, activeVersion?.sourceSha ?? "", true),
@@ -379,6 +400,7 @@ export function WorkspaceDocumentsPage() {
         });
         openForm.reset();
         setBanner(null);
+        setBrowseListMode(false);
         navigate(`/workspaces/${doc.workspaceId}/documents`, {
           state: { openDocumentId: doc.documentId },
         });
@@ -394,6 +416,7 @@ export function WorkspaceDocumentsPage() {
         status: doc.status,
         latestVersionId: doc.latestVersionId,
       });
+      setBrowseListMode(false);
       setSelectedDocumentId(doc.documentId);
       setSelectedVersionId(doc.latestVersionId ?? "");
       setBanner(null);
@@ -547,6 +570,14 @@ export function WorkspaceDocumentsPage() {
     return map;
   }, [evidenceQuery.data?.evidence]);
 
+  const contextEvidenceItems = React.useMemo(
+    () =>
+      (evidenceQuery.data?.evidence ?? []).filter(
+        (item) => item.kind !== "MANUAL_DRAFT_SOURCE_FILE",
+      ),
+    [evidenceQuery.data?.evidence],
+  );
+
   const replaceSourceLinksMutation = useMutation({
     mutationFn: async (
       nextLinks: Array<{ sourcePath: string; symbol?: string | null; sectionRef?: string | null }>,
@@ -594,6 +625,7 @@ export function WorkspaceDocumentsPage() {
       });
     },
   });
+
   const collectionsQuery = useQuery({
     queryKey: queryKeys.workspaceCollections(workspaceId),
     queryFn: ({ signal }) => listWorkspaceCollections(workspaceId, signal),
@@ -651,9 +683,26 @@ export function WorkspaceDocumentsPage() {
     },
   });
 
+  const handleBackToDocuments = () => {
+    setBrowseListMode(true);
+    setSelectedDocumentId("");
+    setSelectedVersionId("");
+    setBanner(null);
+    if (queryDocumentId || queryVersionId) {
+      setSearchParams({}, { replace: true });
+    }
+  };
+
   const contentBytes = utf8ByteLength(editorText);
   const contentTooLarge = contentBytes > MAX_DRAFT_CONTENT_BYTES;
   const contentBlank = editorText.trim().length === 0;
+  const canShowSplitDiff = Boolean(
+    selectedVersionId &&
+      activeTab === "content" &&
+      activeRepoId &&
+      (activeVersion?.sourceSha || isPrSourceBinding),
+  );
+  const totalUnifiedEvidenceCount = versionSourceLinks.length + contextEvidenceItems.length;
 
   return (
     <div className="space-y-4">
@@ -905,404 +954,233 @@ export function WorkspaceDocumentsPage() {
           </Card>
         </div>
       ) : (
-      <>
-      {!canAuthor ? (
-        <Alert variant="info">
-          You have read-only access in this workspace. Creating, editing, and submitting drafts require author permissions.
-        </Alert>
-      ) : null}
+        <>
+          {!canAuthor ? (
+            <Alert variant="info">
+              You have read-only access in this workspace. Creating, editing, and submitting drafts require author permissions.
+            </Alert>
+          ) : null}
 
-      {openForm.formState.errors.documentId ? (
-        <Alert variant="danger">{openForm.formState.errors.documentId.message}</Alert>
-      ) : null}
+          {openForm.formState.errors.documentId ? (
+            <Alert variant="danger">{openForm.formState.errors.documentId.message}</Alert>
+          ) : null}
 
-      {banner ? <Alert variant={banner.variant}>{banner.text}</Alert> : null}
+          {banner ? <Alert variant={banner.variant}>{banner.text}</Alert> : null}
 
-      <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
-        <Card className="h-fit">
-          <CardHeader>
-            <CardTitle>Session Documents</CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            {sessionDocs.length === 0 ? (
-              <div className="p-5">
-                <EmptyState
-                  title="No documents loaded"
-                  description="Create a new document or paste a Document ID above."
-                />
-              </div>
-            ) : (
-              <ul className="divide-y divide-[var(--border-hairline)]">
-                {sessionDocs.map((doc) => {
-                  const selected = doc.documentId === selectedDocumentId;
-                  return (
-                    <li key={doc.documentId}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedDocumentId(doc.documentId);
-                          setSelectedVersionId(doc.latestVersionId ?? "");
-                          setBanner(null);
-                        }}
-                        className={`flex w-full flex-col gap-1 px-4 py-3 text-left transition-colors ${
-                          selected
-                            ? "bg-[var(--bg-selected)]"
-                            : "hover:bg-[var(--bg-subtle)]"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
-                            {doc.title}
-                          </span>
-                          <Lozenge tone={statusTone(doc.status)}>
-                            {formatWorkflowLabel(doc.status)}
-                          </Lozenge>
-                        </div>
-                        <span className="font-mono-meta text-[11px] text-[var(--text-muted)]">
-                          {shortId(doc.documentId)}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-
-        <div className="space-y-4">
           {!selectedDocumentId ? (
-            <Card>
-              <CardContent>
-                <EmptyState
-                  title="Select or create a document"
-                  description="Choose a document from the left list, paste a Document ID, or create a new document to start drafting."
-                  action={
-                    <Button
-                      variant="primary"
-                      onClick={() => setCreateDocOpen(true)}
-                      disabled={!canAuthor}
-                      title={!canAuthor ? "Author permissions are required" : undefined}
-                    >
-                      New Document
-                    </Button>
-                  }
-                />
-              </CardContent>
-            </Card>
-          ) : docQuery.isLoading ? (
-            <LoadingState label="Loading document details..." />
-          ) : docQuery.isError ? (
-            <ErrorState
-              message={describeError(docQuery.error)}
-              onRetry={() => void docQuery.refetch()}
-            />
-          ) : docQuery.data ? (
-            <>
-              <Card>
-                <CardContent className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-lg font-semibold text-[var(--text-primary)]">
-                        {docQuery.data.title}
-                      </h2>
-                      <Lozenge tone={statusTone(docQuery.data.status)}>
-                        {formatWorkflowLabel(docQuery.data.status)}
-                      </Lozenge>
+            <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
+              <Card className="h-fit">
+                <CardHeader>
+                  <CardTitle>Session Documents</CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                  {sessionDocs.length === 0 ? (
+                    <div className="p-5">
+                      <EmptyState
+                        title="No documents loaded"
+                        description="Create a new document or paste a Document ID above."
+                      />
                     </div>
-                    <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--text-secondary)]">
-                      <span className="inline-flex items-center gap-1">
-                        Document <CopyableId value={docQuery.data.documentId} />
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        Collection <CopyableId value={docQuery.data.collectionId} />
-                      </span>
-                      {docQuery.data.repositoryConnectionId ? (
-                        <span className="inline-flex items-center gap-1.5">
-                          Repository{" "}
-                          {repoLabels[docQuery.data.repositoryConnectionId] ? (
-                            <span className="font-medium text-[var(--text-primary)]">
-                              {repoLabels[docQuery.data.repositoryConnectionId]}
+                  ) : (
+                    <ul className="divide-y divide-[var(--border-hairline)]">
+                      {sessionDocs.map((doc) => (
+                        <li key={doc.documentId}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBrowseListMode(false);
+                              setSelectedDocumentId(doc.documentId);
+                              setSelectedVersionId(doc.latestVersionId ?? "");
+                              setBanner(null);
+                            }}
+                            className="flex w-full flex-col gap-1 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                                {doc.title}
+                              </span>
+                              <Lozenge tone={statusTone(doc.status)}>
+                                {formatWorkflowLabel(doc.status)}
+                              </Lozenge>
+                            </div>
+                            <span className="font-mono-meta text-[11px] text-[var(--text-muted)]">
+                              {shortId(doc.documentId)}
                             </span>
-                          ) : null}
-                          <CopyableId value={docQuery.data.repositoryConnectionId} />
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="primary"
-                      onClick={() => setCreateDraftOpen(true)}
-                      disabled={!canAuthor}
-                      title={!canAuthor ? "Author permissions are required" : undefined}
-                    >
-                      New Draft
-                    </Button>
-                  </div>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </CardContent>
               </Card>
 
               <Card>
-                <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-2">
-                      <Label htmlFor="version-selector" className="text-xs">
-                        Version
-                      </Label>
-                      <Select
-                        id="version-selector"
-                        value={selectedVersionId}
-                        onChange={(e) => {
-                          setSelectedVersionId(e.target.value);
-                          setBanner(null);
-                        }}
-                        className="h-8 min-w-52 text-xs"
-                        disabled={(versionsQuery.data?.items.length ?? 0) === 0}
-                      >
-                        {(versionsQuery.data?.items ?? []).length === 0 ? (
-                          <option value="">No versions yet</option>
-                        ) : (
-                          versionsQuery.data?.items.map((v) => (
-                            <option key={v.versionId} value={v.versionId}>
-                              v{v.versionNo} · {formatWorkflowLabel(v.state)}
-                              {v.reviewStage ? ` (${formatWorkflowLabel(v.reviewStage)})` : ""}
-                            </option>
-                          ))
-                        )}
-                      </Select>
-                    </div>
-
-                    {activeVersion ? (
-                      <div className="flex items-center gap-1.5">
-                        <Lozenge tone={statusTone(activeVersion.state)}>
-                          {formatWorkflowLabel(activeVersion.state)}
-                        </Lozenge>
-                        {activeVersion.reviewStage ? (
-                          <Lozenge tone={statusTone(activeVersion.reviewStage)}>
-                            {formatWorkflowLabel(activeVersion.reviewStage)}
-                          </Lozenge>
-                        ) : null}
-                        <span className="font-mono-meta text-[11px] text-[var(--text-muted)]">
-                          rev {activeVersion.revision}
-                        </span>
-                      </div>
-                    ) : null}
-                  </div>
-
-                    {selectedVersionId &&
-                    activeTab === "content" &&
-                    activeRepoId &&
-                    (activeVersion?.sourceSha || isPrSourceBinding) ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="default"
-                        className={
-                          splitDiffOpen
-                            ? "border-[var(--accent-border)] bg-[var(--bg-selected)] text-[var(--accent-hover)]"
-                            : undefined
-                        }
-                        onClick={() => setSplitDiffOpen((prev) => !prev)}
-                      >
-                        <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        {splitDiffOpen ? "Split Source Diff: ON" : "Split Source Diff"}
-                      </Button>
-                    ) : null}
-
-                    {selectedVersionId ? (
-                      <div className="flex flex-wrap items-center gap-1 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] p-0.5">
-                        {(
-                          [
-                            { id: "content", label: "Content Editor" },
-                            { id: "compare", label: "Compare Versions" },
-                            { id: "evidence", label: "Evidence & Source Links" },
-                            { id: "history", label: "History & Attribution" },
-                            { id: "metadata", label: "Metadata" },
-                          ] as const
-                        ).map((tab) => (
-                          <button
-                            key={tab.id}
-                            type="button"
-                            onClick={() => setActiveTab(tab.id)}
-                            className={`rounded-[3px] px-2.5 py-1 text-xs font-medium ${
-                              activeTab === tab.id
-                                ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-none"
-                                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                            }`}
-                          >
-                            {tab.label}
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
-                </CardHeader>
-
                 <CardContent>
-                  {versionsQuery.isLoading ? (
-                    <LoadingState label="Loading version history..." />
-                  ) : (versionsQuery.data?.items.length ?? 0) === 0 ? (
-                    <EmptyState
-                      title="No draft versions yet"
-                      description="Create a draft linked to a tracked branch or pull request to begin writing."
-                      action={
-                        <Button
-                          variant="primary"
-                          onClick={() => setCreateDraftOpen(true)}
-                          disabled={!canAuthor}
-                          title={!canAuthor ? "Author permissions are required" : undefined}
-                        >
-                          New Draft
-                        </Button>
-                      }
-                    />
-                  ) : versionQuery.isLoading ? (
-                    <LoadingState label="Loading draft content..." />
-                  ) : versionQuery.isError ? (
-                    <ErrorState
-                      message={describeError(versionQuery.error)}
-                      onRetry={() => void versionQuery.refetch()}
-                    />
-                  ) : activeVersion && activeTab === "content" ? (
-                    <div className="space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-secondary)]">
-                        <div className="flex flex-wrap items-center gap-3">
-                          <span>
-                            Version ID: <CopyableId value={activeVersion.versionId} />
-                          </span>
-                          {activeVersion.sourceTargetRef ? (
-                            <span className="font-mono-meta">
-                              {formatWorkflowLabel(activeVersion.sourceTargetKind)}: {activeVersion.sourceTargetRef}
-                            </span>
+                  <EmptyState
+                    title="Select or create a document"
+                    description="Choose a document from the left list, paste a Document ID, or create a new document to start drafting."
+                    action={
+                      <Button
+                        variant="primary"
+                        onClick={() => setCreateDocOpen(true)}
+                        disabled={!canAuthor}
+                        title={!canAuthor ? "Author permissions are required" : undefined}
+                      >
+                        New Document
+                      </Button>
+                    }
+                  />
+                </CardContent>
+              </Card>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {/* Top Document Bar: Back to list + quick switcher + New Draft */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" size="sm" onClick={handleBackToDocuments}>
+                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    Back to Documents
+                  </Button>
+                  {sessionDocs.length > 1 ? (
+                    <Select
+                      aria-label="Switch session document"
+                      value={selectedDocumentId}
+                      onChange={(e) => {
+                        setBrowseListMode(false);
+                        setSelectedDocumentId(e.target.value);
+                        const match = sessionDocs.find((d) => d.documentId === e.target.value);
+                        setSelectedVersionId(match?.latestVersionId ?? "");
+                        setBanner(null);
+                      }}
+                      className="h-7 w-56 text-xs"
+                    >
+                      {sessionDocs.map((doc) => (
+                        <option key={doc.documentId} value={doc.documentId}>
+                          {doc.title}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : null}
+                </div>
+
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setCreateDraftOpen(true)}
+                  disabled={!canAuthor}
+                  title={!canAuthor ? "Author permissions are required" : undefined}
+                >
+                  New Draft
+                </Button>
+              </div>
+
+              {docQuery.isLoading ? (
+                <LoadingState label="Loading document details..." />
+              ) : docQuery.isError ? (
+                <ErrorState
+                  message={describeError(docQuery.error)}
+                  onRetry={() => void docQuery.refetch()}
+                />
+              ) : docQuery.data ? (
+                <Card>
+                  <CardHeader className="gap-3">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="text-[17px] font-semibold text-[var(--text-primary)]">
+                            {docQuery.data.title}
+                          </h2>
+                          {activeVersion ? (
+                            <Lozenge tone={statusTone(activeVersion.state)}>
+                              {formatWorkflowLabel(activeVersion.state)}
+                            </Lozenge>
+                          ) : (
+                            <Lozenge tone={statusTone(docQuery.data.status)}>
+                              {formatWorkflowLabel(docQuery.data.status)}
+                            </Lozenge>
+                          )}
+                          {activeVersion?.reviewStage ? (
+                            <Lozenge tone={statusTone(activeVersion.reviewStage)}>
+                              {formatWorkflowLabel(activeVersion.reviewStage)}
+                            </Lozenge>
                           ) : null}
-                          {activeVersion.sourceSha ? (
-                            <span className="inline-flex items-center gap-1">
-                              Source SHA <CopyableId value={activeVersion.sourceSha} />
-                            </span>
+                          {docQuery.data.repositoryConnectionId &&
+                          repoLabels[docQuery.data.repositoryConnectionId] ? (
+                            <Lozenge tone="neutral">
+                              {repoLabels[docQuery.data.repositoryConnectionId]}
+                            </Lozenge>
                           ) : null}
                         </div>
-                        <span>Updated {formatDateTime(activeVersion.contentCreatedAt ?? activeVersion.createdAt)}</span>
+
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+                          {activeVersion ? (
+                            <>
+                              <span>
+                                Source head{" "}
+                                <span className="font-mono-meta text-[var(--text-primary)]">
+                                  {activeVersion.sourceTargetRef ?? "—"}
+                                  {activeVersion.sourceSha
+                                    ? ` @ ${shortId(activeVersion.sourceSha)}`
+                                    : ""}
+                                </span>
+                              </span>
+                              <span>&middot;</span>
+                              <span className="font-mono-meta">rev {activeVersion.revision}</span>
+                            </>
+                          ) : (
+                            <span className="inline-flex items-center gap-1">
+                              Document <CopyableId value={docQuery.data.documentId} />
+                            </span>
+                          )}
+                        </div>
                       </div>
 
-                      {!isDraftEditable ? (
-                        <Alert variant="info">
-                          This version is currently{" "}
-                          <strong>{formatWorkflowLabel(activeVersion.state)}</strong> and locked
-                          for editing. Create a new draft or wait for review feedback to edit
-                          again.
-                        </Alert>
-                      ) : null}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Select
+                          id="version-selector"
+                          aria-label="Version"
+                          value={selectedVersionId}
+                          onChange={(e) => {
+                            setSelectedVersionId(e.target.value);
+                            setBanner(null);
+                          }}
+                          className="h-8 w-auto min-w-48 text-xs"
+                          disabled={(versionsQuery.data?.items.length ?? 0) === 0}
+                        >
+                          {(versionsQuery.data?.items ?? []).length === 0 ? (
+                            <option value="">No versions yet</option>
+                          ) : (
+                            versionsQuery.data?.items.map((v) => (
+                              <option key={v.versionId} value={v.versionId}>
+                                v{v.versionNo} · {formatWorkflowLabel(v.state)}
+                                {v.reviewStage ? ` (${formatWorkflowLabel(v.reviewStage)})` : ""}
+                              </option>
+                            ))
+                          )}
+                        </Select>
 
-                      {hasServerUpdate && isDraftEditable && canAuthor ? (
-                        <Alert variant="warning" className="items-center justify-between">
-                          <span>
-                            A newer version was saved on the server while you have unsaved edits.
-                          </span>
+                        {canShowSplitDiff ? (
                           <Button
                             type="button"
                             size="sm"
-                            onClick={() => {
-                              setEditorText(activeVersion.content ?? "");
-                              setEditorDirty(false);
-                              setHasServerUpdate(false);
-                              setBanner(null);
-                            }}
+                            variant="default"
+                            className={
+                              splitDiffOpen
+                                ? "border-[var(--accent-border)] bg-[var(--bg-selected)] text-[var(--accent-hover)] font-semibold"
+                                : undefined
+                            }
+                            onClick={() => setSplitDiffOpen((prev) => !prev)}
                           >
-                            Discard &amp; reload server content
+                            <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            {splitDiffOpen ? "Split Source Diff: ON" : "Split Source Diff"}
                           </Button>
-                        </Alert>
-                      ) : null}
-
-                      <div
-                        className={
-                          splitDiffOpen
-                            ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]"
-                            : ""
-                        }
-                      >
-                        {splitDiffOpen ? (
-                          <div>
-                            {((isPrSourceBinding && splitPrDiffQuery.isLoading) ||
-                              (!isPrSourceBinding && splitCommitDiffQuery.isLoading)) ? (
-                              <LoadingState label="Loading source diff..." />
-                            ) : ((isPrSourceBinding && splitPrDiffQuery.isError) ||
-                              (!isPrSourceBinding && splitCommitDiffQuery.isError)) ? (
-                              <ErrorState
-                                message={describeError(
-                                  isPrSourceBinding ? splitPrDiffQuery.error : splitCommitDiffQuery.error,
-                                )}
-                                onRetry={() =>
-                                  void (isPrSourceBinding
-                                    ? splitPrDiffQuery.refetch()
-                                    : splitCommitDiffQuery.refetch())
-                                }
-                              />
-                            ) : (
-                              <SourceFilesDiffPanel
-                                heading={
-                                  isPrSourceBinding
-                                    ? `Source Changes in PR #${activePrNumber}`
-                                    : `Source Changes at ${shortId(activeVersion.sourceSha ?? "")}`
-                                }
-                                files={
-                                  (isPrSourceBinding
-                                    ? splitPrDiffQuery.data?.files
-                                    : splitCommitDiffQuery.data?.files) ?? []
-                                }
-                                totalFiles={
-                                  isPrSourceBinding
-                                    ? splitPrDiffQuery.data?.changedFiles
-                                    : splitCommitDiffQuery.data?.totalFiles
-                                }
-                                filesTruncated={
-                                  isPrSourceBinding
-                                    ? Boolean(splitPrDiffQuery.data?.filesTruncated)
-                                    : Boolean(splitCommitDiffQuery.data?.filesTruncated)
-                                }
-                                activePath={splitDiffActivePath}
-                                onSelectPath={setSplitDiffActivePath}
-                              />
-                            )}
-                          </div>
                         ) : null}
 
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between">
-                            <Label htmlFor="draft-editor-textarea">
-                              {activeVersion.contentFormat === "TEXT" ? "Plain Text" : "Markdown Content"}
-                            </Label>
-                            <span
-                              className={`font-mono-meta text-[11px] ${
-                                contentTooLarge ? "text-[var(--danger-text)]" : "text-[var(--text-muted)]"
-                              }`}
-                            >
-                              {contentBytes.toLocaleString()} / {MAX_DRAFT_CONTENT_BYTES.toLocaleString()} bytes
-                            </span>
-                          </div>
-                          <Textarea
-                            id="draft-editor-textarea"
-                            rows={14}
-                            className="font-mono text-xs leading-relaxed"
-                            value={editorText}
-                            readOnly={!isDraftEditable || !canAuthor}
-                            onChange={(e) => {
-                              setEditorText(e.target.value);
-                              setEditorDirty(true);
-                            }}
-                          />
-                        </div>
-                      </div>
-
-                      {isDraftEditable && canAuthor ? (
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                          <span className="text-xs text-[var(--text-muted)]">
-                            {editorDirty
-                              ? "Unsaved edits. Save before submitting for review."
-                              : "All changes saved."}
-                          </span>
-                          <div className="flex items-center gap-2">
+                        {isDraftEditable && canAuthor && activeVersion ? (
+                          <>
                             <Button
+                              size="sm"
                               onClick={() => void saveContentMutation.mutate()}
                               disabled={
                                 saveContentMutation.isPending ||
@@ -1315,6 +1193,7 @@ export function WorkspaceDocumentsPage() {
                               {saveContentMutation.isPending ? "Saving..." : "Save Draft"}
                             </Button>
                             <Button
+                              size="sm"
                               variant="primary"
                               onClick={() => setSubmitDialogOpen(true)}
                               disabled={
@@ -1326,447 +1205,657 @@ export function WorkspaceDocumentsPage() {
                               <Send className="h-3.5 w-3.5" aria-hidden="true" />
                               Submit for Review
                             </Button>
-                          </div>
-                        </div>
-                      ) : null}
+                          </>
+                        ) : null}
+                      </div>
                     </div>
-                  ) : activeVersion && activeTab === "compare" ? (
-                    <div className="space-y-4">
-                      <div className="flex flex-wrap items-center gap-3">
-                        <div className="flex items-center gap-2">
-                          <Label htmlFor="compare-base-version" className="text-xs">
-                            Base
-                          </Label>
-                          <Select
-                            id="compare-base-version"
-                            value={compareBaseId}
-                            onChange={(e) => setCompareBaseId(e.target.value)}
-                            className="h-8 min-w-44 text-xs"
-                          >
-                            {(versionsQuery.data?.items ?? []).map((v) => (
-                              <option key={v.versionId} value={v.versionId}>
-                                v{v.versionNo} · {formatWorkflowLabel(v.state)}
-                              </option>
-                            ))}
-                          </Select>
-                        </div>
 
-                        <span className="text-xs text-[var(--text-muted)]">&rarr;</span>
-
-                        <div className="flex items-center gap-2">
-                          <Label htmlFor="compare-target-version" className="text-xs">
-                            Target
-                          </Label>
-                          <Select
-                            id="compare-target-version"
-                            value={compareTargetId}
-                            onChange={(e) => setCompareTargetId(e.target.value)}
-                            className="h-8 min-w-44 text-xs"
+                    {selectedVersionId ? (
+                      <div
+                        aria-label="Document detail tabs"
+                        className="-mx-5 -mb-4 flex items-center gap-1 overflow-x-auto border-t border-[var(--border-hairline)] px-5"
+                      >
+                        {(
+                          [
+                            { id: "content", label: "Content Editor" },
+                            { id: "compare", label: "Compare Versions" },
+                            { id: "evidence", label: "Evidence & Source Links" },
+                            { id: "history", label: "History & Attribution" },
+                            { id: "metadata", label: "Metadata" },
+                          ] as const
+                        ).map((tab) => (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            aria-pressed={activeTab === tab.id}
+                            onClick={() => setActiveTab(tab.id)}
+                            className={`whitespace-nowrap border-b-2 px-3 py-2.5 text-[13px] transition-colors ${
+                              activeTab === tab.id
+                                ? "border-[var(--accent-primary)] font-semibold text-[var(--accent-hover)]"
+                                : "border-transparent font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                            }`}
                           >
-                            {(versionsQuery.data?.items ?? []).map((v) => (
-                              <option key={v.versionId} value={v.versionId}>
-                                v{v.versionNo} · {formatWorkflowLabel(v.state)}
-                              </option>
-                            ))}
-                          </Select>
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </CardHeader>
+
+                  <CardContent className="space-y-4">
+                    {activeVersion?.state === "NEEDS_REVALIDATION" ? (
+                      <RevalidationBanner
+                        versionId={activeVersion.versionId}
+                        etag={activeEtag}
+                        canRevalidate={canAuthor}
+                        onRevalidated={async (result) => {
+                          if (result.etag) {
+                            setActiveEtag(result.etag);
+                          }
+                          if (result.code === "DOCUMENT_REVALIDATED") {
+                            setBanner({
+                              variant: "success",
+                              text: `Source revalidated cleanly at ${shortId(result.data.evaluatedHeadSha)}. Workflow checkpoint restored.`,
+                            });
+                          }
+                          await Promise.all([
+                            queryClient.invalidateQueries({
+                              queryKey: queryKeys.documentVersion(selectedVersionId),
+                            }),
+                            queryClient.invalidateQueries({
+                              queryKey: queryKeys.documentVersions(selectedDocumentId),
+                            }),
+                            queryClient.invalidateQueries({
+                              queryKey: queryKeys.documentEvidence(selectedVersionId),
+                            }),
+                          ]);
+                        }}
+                      />
+                    ) : null}
+
+                    {versionsQuery.isLoading ? (
+                      <LoadingState label="Loading version history..." />
+                    ) : (versionsQuery.data?.items.length ?? 0) === 0 ? (
+                      <EmptyState
+                        title="No draft versions yet"
+                        description="Create a draft linked to a tracked branch or pull request to begin writing."
+                        action={
+                          <Button
+                            variant="primary"
+                            onClick={() => setCreateDraftOpen(true)}
+                            disabled={!canAuthor}
+                            title={!canAuthor ? "Author permissions are required" : undefined}
+                          >
+                            New Draft
+                          </Button>
+                        }
+                      />
+                    ) : versionQuery.isLoading ? (
+                      <LoadingState label="Loading draft content..." />
+                    ) : versionQuery.isError ? (
+                      <ErrorState
+                        message={describeError(versionQuery.error)}
+                        onRetry={() => void versionQuery.refetch()}
+                      />
+                    ) : activeVersion && activeTab === "content" ? (
+                      <div className="space-y-3">
+                        {!isDraftEditable ? (
+                          <Alert variant="info">
+                            This version is currently{" "}
+                            <strong>{formatWorkflowLabel(activeVersion.state)}</strong> and locked
+                            for editing. Create a new draft or wait for review feedback to edit
+                            again.
+                          </Alert>
+                        ) : null}
+
+                        {hasServerUpdate && isDraftEditable && canAuthor ? (
+                          <Alert variant="warning" className="items-center justify-between">
+                            <span>
+                              A newer version was saved on the server while you have unsaved edits.
+                            </span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => {
+                                setEditorText(activeVersion.content ?? "");
+                                setEditorDirty(false);
+                                setHasServerUpdate(false);
+                                setBanner(null);
+                              }}
+                            >
+                              Discard &amp; reload server content
+                            </Button>
+                          </Alert>
+                        ) : null}
+
+                        <div
+                          className={
+                            splitDiffOpen
+                              ? "grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]"
+                              : ""
+                          }
+                        >
+                          {splitDiffOpen ? (
+                            <div>
+                              {((isPrSourceBinding && splitPrDiffQuery.isLoading) ||
+                                (!isPrSourceBinding && splitCommitDiffQuery.isLoading)) ? (
+                                <LoadingState label="Loading source diff..." />
+                              ) : ((isPrSourceBinding && splitPrDiffQuery.isError) ||
+                                (!isPrSourceBinding && splitCommitDiffQuery.isError)) ? (
+                                <ErrorState
+                                  message={describeError(
+                                    isPrSourceBinding ? splitPrDiffQuery.error : splitCommitDiffQuery.error,
+                                  )}
+                                  onRetry={() =>
+                                    void (isPrSourceBinding
+                                      ? splitPrDiffQuery.refetch()
+                                      : splitCommitDiffQuery.refetch())
+                                  }
+                                />
+                              ) : (
+                                <SourceFilesDiffPanel
+                                  heading={
+                                    isPrSourceBinding
+                                      ? `Source Changes in PR #${activePrNumber}`
+                                      : `Source Changes at ${shortId(activeVersion.sourceSha ?? "")}`
+                                  }
+                                  files={
+                                    (isPrSourceBinding
+                                      ? splitPrDiffQuery.data?.files
+                                      : splitCommitDiffQuery.data?.files) ?? []
+                                  }
+                                  totalFiles={
+                                    isPrSourceBinding
+                                      ? splitPrDiffQuery.data?.changedFiles
+                                      : splitCommitDiffQuery.data?.totalFiles
+                                  }
+                                  filesTruncated={
+                                    isPrSourceBinding
+                                      ? Boolean(splitPrDiffQuery.data?.filesTruncated)
+                                      : Boolean(splitCommitDiffQuery.data?.filesTruncated)
+                                  }
+                                  activePath={splitDiffActivePath}
+                                  onSelectPath={setSplitDiffActivePath}
+                                />
+                              )}
+                            </div>
+                          ) : null}
+
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                              <Label htmlFor="draft-editor-textarea">
+                                {activeVersion.contentFormat === "TEXT" ? "Plain Text" : "Markdown Content"}
+                              </Label>
+                              <div className="flex items-center gap-2">
+                                {isDraftEditable && canAuthor ? (
+                                  <span className="text-[11px] text-[var(--text-muted)]">
+                                    {editorDirty
+                                      ? "Unsaved edits — save before submitting"
+                                      : "All changes saved"}
+                                  </span>
+                                ) : null}
+                                <span
+                                  className={`font-mono-meta text-[11px] ${
+                                    contentTooLarge ? "text-[var(--danger-text)]" : "text-[var(--text-muted)]"
+                                  }`}
+                                >
+                                  {contentBytes.toLocaleString()} / {MAX_DRAFT_CONTENT_BYTES.toLocaleString()} bytes
+                                </span>
+                              </div>
+                            </div>
+                            <Textarea
+                              id="draft-editor-textarea"
+                              rows={16}
+                              className="font-mono text-xs leading-relaxed"
+                              value={editorText}
+                              readOnly={!isDraftEditable || !canAuthor}
+                              onChange={(e) => {
+                                setEditorText(e.target.value);
+                                setEditorDirty(true);
+                              }}
+                            />
+                          </div>
                         </div>
                       </div>
-
-                      {compareBaseQuery.isLoading || compareTargetQuery.isLoading ? (
-                        <LoadingState label="Loading version snapshots for comparison..." />
-                      ) : compareBaseQuery.isError || compareTargetQuery.isError ? (
-                        <ErrorState
-                          message={describeError(compareBaseQuery.error ?? compareTargetQuery.error)}
-                          onRetry={() => {
-                            void compareBaseQuery.refetch();
-                            void compareTargetQuery.refetch();
-                          }}
-                        />
-                      ) : compareBaseQuery.data?.data && compareTargetQuery.data?.data ? (
-                        <TextLineDiffView
-                          baseLabel={`v${compareBaseQuery.data.data.versionNo} (${formatWorkflowLabel(
-                            compareBaseQuery.data.data.state,
-                          )})`}
-                          targetLabel={`v${compareTargetQuery.data.data.versionNo} (${formatWorkflowLabel(
-                            compareTargetQuery.data.data.state,
-                          )})`}
-                          baseText={compareBaseQuery.data.data.content ?? ""}
-                          targetText={compareTargetQuery.data.data.content ?? ""}
-                        />
-                      ) : null}
-                    </div>
-                  ) : activeVersion && activeTab === "evidence" ? (
-                    evidenceQuery.isLoading ? (
-                      <LoadingState label="Loading persisted evidence..." />
-                    ) : evidenceQuery.isError ? (
-                      <ErrorState
-                        message={describeError(evidenceQuery.error)}
-                        onRetry={() => void evidenceQuery.refetch()}
-                      />
-                    ) : evidenceQuery.data ? (
+                    ) : activeVersion && activeTab === "compare" ? (
                       <div className="space-y-4">
-                        {evidenceQuery.data.sourceBinding ? (
-                          <div className="grid gap-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 text-xs sm:grid-cols-3">
-                            <div>
-                              <span className="text-[var(--text-muted)]">Target</span>
-                              <p className="font-mono-meta mt-0.5 text-[var(--text-primary)]">
-                                {evidenceQuery.data.sourceBinding.targetKind
-                                  ? formatWorkflowLabel(evidenceQuery.data.sourceBinding.targetKind)
-                                  : "—"}{" "}
-                                {evidenceQuery.data.sourceBinding.targetRef ?? ""}
-                              </p>
-                            </div>
-                            <div>
-                              <span className="text-[var(--text-muted)]">Head SHA</span>
-                              <div className="mt-0.5">
-                                {evidenceQuery.data.sourceBinding.headSha ? (
-                                  <CopyableId value={evidenceQuery.data.sourceBinding.headSha} />
-                                ) : (
-                                  "—"
-                                )}
-                              </div>
-                            </div>
-                            <div>
-                              <span className="text-[var(--text-muted)]">Captured</span>
-                              <p className="mt-0.5 text-[var(--text-primary)]">
-                                {formatDateTime(evidenceQuery.data.sourceBinding.capturedAt)}
-                              </p>
-                            </div>
-                          </div>
-                        ) : null}
-
-                        {sourceLinkNotice ? (
-                          <Alert variant={sourceLinkNotice.variant}>{sourceLinkNotice.text}</Alert>
-                        ) : null}
-
-                        <div className="overflow-hidden rounded-[6px] border border-[var(--border-default)] bg-[var(--bg-surface)]">
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-2.5">
-                            <span className="text-xs font-semibold text-[var(--text-primary)]">
-                              Explicit Source Links ({versionSourceLinks.length})
-                            </span>
-                            <Lozenge tone={versionSourceLinks.length > 0 ? "success" : "neutral"}>
-                              {versionSourceLinks.length > 0 ? "Complete Coverage" : "Unmapped"}
-                            </Lozenge>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <div className="flex items-center gap-2">
+                            <Label htmlFor="compare-base-version" className="text-xs">
+                              Base
+                            </Label>
+                            <Select
+                              id="compare-base-version"
+                              value={compareBaseId}
+                              onChange={(e) => setCompareBaseId(e.target.value)}
+                              className="h-8 min-w-44 text-xs"
+                            >
+                              {(versionsQuery.data?.items ?? []).map((v) => (
+                                <option key={v.versionId} value={v.versionId}>
+                                  v{v.versionNo} · {formatWorkflowLabel(v.state)}
+                                </option>
+                              ))}
+                            </Select>
                           </div>
 
-                          {sourceLinksQuery.isLoading ? (
-                            <div className="p-4">
-                              <LoadingState label="Loading explicit source links..." />
-                            </div>
-                          ) : versionSourceLinks.length === 0 ? (
-                            <div className="px-4 py-4 text-xs text-[var(--text-muted)]">
-                              No explicit file source links recorded for this version yet.
-                            </div>
-                          ) : (
-                            <Table>
-                              <TableHeader>
-                                <TableRow>
-                                  <TableHead>Source Path</TableHead>
-                                  <TableHead>Symbol</TableHead>
-                                  <TableHead>Verification</TableHead>
-                                  <TableHead>Actions</TableHead>
-                                </TableRow>
-                              </TableHeader>
-                              <TableBody>
-                                {versionSourceLinks.map((link) => {
-                                  const matchedEvidence = verifiedFileEvidenceByPath.get(
-                                    `${link.sourcePath}\u0000${link.symbol ?? ""}`,
-                                  );
-                                  return (
-                                    <TableRow key={link.id}>
-                                      <TableCell className="font-mono-meta text-xs text-[var(--text-primary)]">
-                                        {link.sourcePath}
-                                      </TableCell>
-                                      <TableCell className="font-mono-meta text-xs text-[var(--text-secondary)]">
-                                        {link.symbol ?? "—"}
-                                      </TableCell>
-                                      <TableCell>
-                                        {matchedEvidence?.blobSha ? (
-                                          <Lozenge mono tone="success">
-                                            Verified · {shortId(matchedEvidence.blobSha)}
-                                          </Lozenge>
-                                        ) : (
-                                          <Lozenge tone="neutral">Linked</Lozenge>
-                                        )}
-                                      </TableCell>
-                                      <TableCell>
-                                        <div className="flex items-center gap-1.5">
-                                          {activeRepoId && (activeVersion.sourceSha || isPrSourceBinding) ? (
-                                            <Button
-                                              type="button"
-                                              size="sm"
-                                              onClick={() => {
-                                                setSplitDiffActivePath(link.sourcePath);
-                                                setSplitDiffOpen(true);
-                                                setActiveTab("content");
-                                              }}
-                                            >
-                                              Inspect Diff
-                                            </Button>
-                                          ) : null}
-                                          {isDraftEditable && canAuthor ? (
-                                            <Button
-                                              type="button"
-                                              size="sm"
-                                              aria-label={`Remove link ${link.sourcePath}`}
-                                              disabled={replaceSourceLinksMutation.isPending}
-                                              onClick={() =>
-                                                replaceSourceLinksMutation.mutate(
-                                                  versionSourceLinks
-                                                    .filter((item) => item.id !== link.id)
-                                                    .map((item) => ({
-                                                      sourcePath: item.sourcePath,
-                                                      symbol: item.symbol,
-                                                      sectionRef: item.sectionRef,
-                                                    })),
-                                                )
-                                              }
-                                            >
-                                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                            </Button>
-                                          ) : null}
-                                        </div>
-                                      </TableCell>
-                                    </TableRow>
-                                  );
-                                })}
-                              </TableBody>
-                            </Table>
-                          )}
+                          <span className="text-xs text-[var(--text-muted)]">&rarr;</span>
+
+                          <div className="flex items-center gap-2">
+                            <Label htmlFor="compare-target-version" className="text-xs">
+                              Target
+                            </Label>
+                            <Select
+                              id="compare-target-version"
+                              value={compareTargetId}
+                              onChange={(e) => setCompareTargetId(e.target.value)}
+                              className="h-8 min-w-44 text-xs"
+                            >
+                              {(versionsQuery.data?.items ?? []).map((v) => (
+                                <option key={v.versionId} value={v.versionId}>
+                                  v{v.versionNo} · {formatWorkflowLabel(v.state)}
+                                </option>
+                              ))}
+                            </Select>
+                          </div>
                         </div>
 
-                        {isDraftEditable && canAuthor ? (
-                          <form
-                            onSubmit={(event) => {
-                              event.preventDefault();
-                              const trimmedPath = newLinkPath.trim();
-                              if (!trimmedPath) {
-                                setSourceLinkNotice({
-                                  variant: "danger",
-                                  text: "Enter a repository file path to verify and save.",
-                                });
-                                return;
-                              }
-                              const trimmedSymbol = newLinkSymbol.trim() || null;
-                              const nextLinks = [
-                                ...versionSourceLinks.map((item) => ({
-                                  sourcePath: item.sourcePath,
-                                  symbol: item.symbol,
-                                  sectionRef: item.sectionRef,
-                                })),
-                                { sourcePath: trimmedPath, symbol: trimmedSymbol, sectionRef: null },
-                              ];
-                              replaceSourceLinksMutation.mutate(nextLinks);
+                        {compareBaseQuery.isLoading || compareTargetQuery.isLoading ? (
+                          <LoadingState label="Loading version snapshots for comparison..." />
+                        ) : compareBaseQuery.isError || compareTargetQuery.isError ? (
+                          <ErrorState
+                            message={describeError(compareBaseQuery.error ?? compareTargetQuery.error)}
+                            onRetry={() => {
+                              void compareBaseQuery.refetch();
+                              void compareTargetQuery.refetch();
                             }}
-                            className="space-y-3 rounded-[6px] border border-[var(--border-default)] bg-[var(--bg-canvas)] p-4"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-xs font-semibold text-[var(--text-primary)]">
-                                Add &amp; Verify Source Link (Draft Only)
-                              </span>
-                              {activeVersion.sourceSha ? (
-                                <span className="font-mono-meta text-[11px] text-[var(--text-muted)]">
-                                  Verified against commit {shortId(activeVersion.sourceSha)}
-                                </span>
-                              ) : null}
-                            </div>
-                            <div className="grid gap-3 sm:grid-cols-3">
-                              <div className="space-y-1 sm:col-span-2">
-                                <Label htmlFor="evidence-source-path">Repository File Path</Label>
-                                <Input
-                                  id="evidence-source-path"
-                                  className="font-mono text-xs"
-                                  placeholder="e.g. src/main/java/com/acme/payments/RefundController.java"
-                                  value={newLinkPath}
-                                  onChange={(e) => setNewLinkPath(e.target.value)}
-                                />
-                              </div>
-                              <div className="space-y-1">
-                                <Label htmlFor="evidence-source-symbol">Symbol (optional)</Label>
-                                <Input
-                                  id="evidence-source-symbol"
-                                  className="font-mono text-xs"
-                                  placeholder="e.g. createRefund"
-                                  value={newLinkSymbol}
-                                  onChange={(e) => setNewLinkSymbol(e.target.value)}
-                                />
-                              </div>
-                            </div>
-                            <div className="flex justify-end">
-                              <Button
-                                type="submit"
-                                variant="primary"
-                                size="sm"
-                                disabled={replaceSourceLinksMutation.isPending}
-                              >
-                                {replaceSourceLinksMutation.isPending
-                                  ? "Verifying & saving..."
-                                  : "Verify & Save Source Link"}
-                              </Button>
-                            </div>
-                          </form>
-                        ) : null}
-
-                        {evidenceQuery.data.evidence.length === 0 ? (
-                          <EmptyState
-                            title="No evidence items attached"
-                            description="Persisted source verification records will appear here once captured."
                           />
-                        ) : (
-                          <Table>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead>Kind</TableHead>
-                                <TableHead>Reference</TableHead>
-                                <TableHead>Source Ref</TableHead>
-                                <TableHead>Attached</TableHead>
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {evidenceQuery.data.evidence.map((ev) => {
-                                const parsed = parseFileEvidenceRef(ev.sourceRef);
-                                return (
-                                  <TableRow key={ev.ref}>
-                                    <TableCell>
-                                      <Lozenge tone="neutral">{formatWorkflowLabel(ev.kind)}</Lozenge>
-                                    </TableCell>
-                                    <TableCell>
-                                      <CopyableId value={ev.ref} />
-                                    </TableCell>
-                                    <TableCell className="font-mono-meta text-xs text-[var(--text-secondary)]">
-                                      {parsed?.path ? (
-                                        <div className="space-y-0.5">
-                                          <div className="text-[var(--text-primary)]">
-                                            {parsed.path}
-                                            {parsed.symbol ? ` · ${parsed.symbol}` : ""}
+                        ) : compareBaseQuery.data?.data && compareTargetQuery.data?.data ? (
+                          <TextLineDiffView
+                            baseLabel={`v${compareBaseQuery.data.data.versionNo} (${formatWorkflowLabel(
+                              compareBaseQuery.data.data.state,
+                            )})`}
+                            targetLabel={`v${compareTargetQuery.data.data.versionNo} (${formatWorkflowLabel(
+                              compareTargetQuery.data.data.state,
+                            )})`}
+                            baseText={compareBaseQuery.data.data.content ?? ""}
+                            targetText={compareTargetQuery.data.data.content ?? ""}
+                          />
+                        ) : null}
+                      </div>
+                    ) : activeVersion && activeTab === "evidence" ? (
+                      evidenceQuery.isLoading ? (
+                        <LoadingState label="Loading persisted evidence..." />
+                      ) : evidenceQuery.isError ? (
+                        <ErrorState
+                          message={describeError(evidenceQuery.error)}
+                          onRetry={() => void evidenceQuery.refetch()}
+                        />
+                      ) : evidenceQuery.data ? (
+                        <div className="space-y-4">
+                          {evidenceQuery.data.sourceBinding ? (
+                            <div className="grid gap-3 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 text-xs sm:grid-cols-3">
+                              <div>
+                                <span className="text-[var(--text-muted)]">Pinned Target</span>
+                                <p className="font-mono-meta mt-0.5 text-[var(--text-primary)]">
+                                  {evidenceQuery.data.sourceBinding.targetKind
+                                    ? formatWorkflowLabel(evidenceQuery.data.sourceBinding.targetKind)
+                                    : "—"}{" "}
+                                  &middot; {evidenceQuery.data.sourceBinding.targetRef ?? ""}
+                                </p>
+                              </div>
+                              <div>
+                                <span className="text-[var(--text-muted)]">Commit SHA</span>
+                                <div className="mt-0.5">
+                                  {evidenceQuery.data.sourceBinding.headSha ? (
+                                    <CopyableId value={evidenceQuery.data.sourceBinding.headSha} full />
+                                  ) : (
+                                    "—"
+                                  )}
+                                </div>
+                              </div>
+                              <div>
+                                <span className="text-[var(--text-muted)]">Captured</span>
+                                <p className="mt-0.5 text-[var(--text-primary)]">
+                                  {formatDateTime(evidenceQuery.data.sourceBinding.capturedAt)}
+                                </p>
+                              </div>
+                            </div>
+                          ) : null}
+
+                          {sourceLinkNotice ? (
+                            <Alert variant={sourceLinkNotice.variant}>{sourceLinkNotice.text}</Alert>
+                          ) : null}
+
+                          {/* Single unified Evidence & Explicit Source Links table (Mockup View 2) */}
+                          <div className="overflow-hidden rounded-[6px] border border-[var(--border-default)] bg-[var(--bg-surface)]">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-2.5">
+                              <span className="text-xs font-semibold text-[var(--text-primary)]">
+                                Verified Evidence &amp; Explicit Source Links ({totalUnifiedEvidenceCount})
+                              </span>
+                              <Lozenge tone={versionSourceLinks.length > 0 ? "success" : "neutral"}>
+                                {versionSourceLinks.length > 0 ? "Complete Coverage" : "Commit Context Only"}
+                              </Lozenge>
+                            </div>
+
+                            {sourceLinksQuery.isLoading ? (
+                              <div className="p-4">
+                                <LoadingState label="Loading explicit source links..." />
+                              </div>
+                            ) : totalUnifiedEvidenceCount === 0 ? (
+                              <EmptyState
+                                title="No evidence or source links attached"
+                                description="Add repository file links below or capture source evidence on draft creation."
+                              />
+                            ) : (
+                              <Table>
+                                <TableHeader>
+                                  <TableRow>
+                                    <TableHead>Linked File / Symbol</TableHead>
+                                    <TableHead>Evidence Type</TableHead>
+                                    <TableHead>Commit / Blob</TableHead>
+                                    <TableHead>Verification</TableHead>
+                                    <TableHead>Diff</TableHead>
+                                  </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                  {versionSourceLinks.map((link) => {
+                                    const matchedEvidence = verifiedFileEvidenceByPath.get(
+                                      `${link.sourcePath}\u0000${link.symbol ?? ""}`,
+                                    );
+                                    return (
+                                      <TableRow key={`link-${link.id}`}>
+                                        <TableCell>
+                                          <div className="font-mono-meta text-xs text-[var(--text-primary)]">
+                                            {link.sourcePath}
                                           </div>
-                                          {parsed.blobSha ? (
-                                            <div className="text-[11px] text-[var(--text-muted)]">
-                                              blob {shortId(parsed.blobSha)}
+                                          {link.symbol ? (
+                                            <div className="font-mono-meta text-[11px] text-[var(--text-muted)]">
+                                              {link.symbol}
                                             </div>
                                           ) : null}
-                                        </div>
-                                      ) : (
-                                        ev.sourceRef ?? ev.artifactRef ?? "—"
-                                      )}
-                                    </TableCell>
-                                    <TableCell className="text-xs text-[var(--text-secondary)]">
-                                      {formatDateTime(ev.attachedAt)}
-                                    </TableCell>
-                                  </TableRow>
-                                );
-                              })}
-                            </TableBody>
-                          </Table>
-                        )}
-                      </div>
-                    ) : null
-                  ) : activeVersion && activeTab === "history" ? (
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Version</TableHead>
-                          <TableHead>State</TableHead>
-                          <TableHead>Stage</TableHead>
-                          <TableHead>Revision</TableHead>
-                          <TableHead>Creator</TableHead>
-                          <TableHead>Created</TableHead>
-                          <TableHead />
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {(versionsQuery.data?.items ?? []).map((item) => (
-                          <TableRow key={item.versionId}>
-                            <TableCell className="font-mono-meta font-semibold">
-                              v{item.versionNo}
-                            </TableCell>
-                            <TableCell>
-                              <Lozenge tone={statusTone(item.state)}>
-                                {formatWorkflowLabel(item.state)}
-                              </Lozenge>
-                            </TableCell>
-                            <TableCell>
-                              {item.reviewStage ? (
-                                <Lozenge tone={statusTone(item.reviewStage)}>
-                                  {formatWorkflowLabel(item.reviewStage)}
-                                </Lozenge>
-                              ) : (
-                                "—"
-                              )}
-                            </TableCell>
-                            <TableCell className="font-mono-meta text-xs">rev {item.revision}</TableCell>
-                            <TableCell className="font-mono-meta text-xs text-[var(--text-secondary)]">
-                              {shortId(item.creatorActorRef)}
-                            </TableCell>
-                            <TableCell className="text-xs text-[var(--text-secondary)]">
-                              {formatDateTime(item.createdAt)}
-                            </TableCell>
-                            <TableCell>
-                              <Button
-                                type="button"
-                                size="sm"
-                                disabled={item.versionId === selectedVersionId}
-                                onClick={() => {
-                                  setSelectedVersionId(item.versionId);
-                                  setActiveTab("content");
-                                }}
-                              >
-                                {item.versionId === selectedVersionId ? "Selected" : "Open"}
-                              </Button>
-                            </TableCell>
+                                        </TableCell>
+                                        <TableCell>
+                                          <Lozenge tone="accent">Verified File Link</Lozenge>
+                                        </TableCell>
+                                        <TableCell className="font-mono-meta text-xs text-[var(--text-secondary)]">
+                                          {matchedEvidence?.commitSha
+                                            ? shortId(matchedEvidence.commitSha)
+                                            : activeVersion.sourceSha
+                                              ? shortId(activeVersion.sourceSha)
+                                              : "—"}
+                                          {matchedEvidence?.blobSha
+                                            ? ` · ${shortId(matchedEvidence.blobSha)}`
+                                            : ""}
+                                        </TableCell>
+                                        <TableCell>
+                                          {matchedEvidence?.blobSha ? (
+                                            <Lozenge mono tone="success">
+                                              Verified · {shortId(matchedEvidence.blobSha)}
+                                            </Lozenge>
+                                          ) : (
+                                            <Lozenge tone="neutral">Linked</Lozenge>
+                                          )}
+                                        </TableCell>
+                                        <TableCell>
+                                          <div className="flex items-center gap-1.5">
+                                            {activeRepoId && (activeVersion.sourceSha || isPrSourceBinding) ? (
+                                              <Button
+                                                type="button"
+                                                size="sm"
+                                                onClick={() => {
+                                                  setSplitDiffActivePath(link.sourcePath);
+                                                  setSplitDiffOpen(true);
+                                                  setActiveTab("content");
+                                                }}
+                                              >
+                                                Inspect Diff
+                                              </Button>
+                                            ) : null}
+                                            {isDraftEditable && canAuthor ? (
+                                              <Button
+                                                type="button"
+                                                size="sm"
+                                                aria-label={`Remove link ${link.sourcePath}`}
+                                                disabled={replaceSourceLinksMutation.isPending}
+                                                onClick={() =>
+                                                  replaceSourceLinksMutation.mutate(
+                                                    versionSourceLinks
+                                                      .filter((item) => item.id !== link.id)
+                                                      .map((item) => ({
+                                                        sourcePath: item.sourcePath,
+                                                        symbol: item.symbol,
+                                                        sectionRef: item.sectionRef,
+                                                      })),
+                                                  )
+                                                }
+                                              >
+                                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                              </Button>
+                                            ) : null}
+                                          </div>
+                                        </TableCell>
+                                      </TableRow>
+                                    );
+                                  })}
+
+                                  {contextEvidenceItems.map((ev) => (
+                                    <TableRow key={`ev-${ev.ref}`}>
+                                      <TableCell className="font-mono-meta text-xs text-[var(--text-secondary)]">
+                                        {activeVersion.sourceTargetRef ?? ev.sourceRef ?? ev.artifactRef ?? "—"}
+                                      </TableCell>
+                                      <TableCell>
+                                        <Lozenge tone="neutral">{formatWorkflowLabel(ev.kind)}</Lozenge>
+                                      </TableCell>
+                                      <TableCell className="font-mono-meta text-xs text-[var(--text-secondary)]">
+                                        {activeVersion.sourceSha ? shortId(activeVersion.sourceSha) : shortId(ev.ref)}
+                                      </TableCell>
+                                      <TableCell>
+                                        <Lozenge tone="success">Captured</Lozenge>
+                                      </TableCell>
+                                      <TableCell>
+                                        {activeRepoId && (activeVersion.sourceSha || isPrSourceBinding) ? (
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            onClick={() => {
+                                              setSplitDiffOpen(true);
+                                              setActiveTab("content");
+                                            }}
+                                          >
+                                            Inspect Diff
+                                          </Button>
+                                        ) : (
+                                          <span className="text-xs text-[var(--text-muted)]">
+                                            {formatDateTime(ev.attachedAt)}
+                                          </span>
+                                        )}
+                                      </TableCell>
+                                    </TableRow>
+                                  ))}
+                                </TableBody>
+                              </Table>
+                            )}
+                          </div>
+
+                          {isDraftEditable && canAuthor ? (
+                            <form
+                              onSubmit={(event) => {
+                                event.preventDefault();
+                                const trimmedPath = newLinkPath.trim();
+                                if (!trimmedPath) {
+                                  setSourceLinkNotice({
+                                    variant: "danger",
+                                    text: "Enter a repository file path to verify and save.",
+                                  });
+                                  return;
+                                }
+                                const trimmedSymbol = newLinkSymbol.trim() || null;
+                                const nextLinks = [
+                                  ...versionSourceLinks.map((item) => ({
+                                    sourcePath: item.sourcePath,
+                                    symbol: item.symbol,
+                                    sectionRef: item.sectionRef,
+                                  })),
+                                  { sourcePath: trimmedPath, symbol: trimmedSymbol, sectionRef: null },
+                                ];
+                                replaceSourceLinksMutation.mutate(nextLinks);
+                              }}
+                              className="space-y-3 rounded-[6px] border border-[var(--border-default)] bg-[var(--bg-canvas)] p-4"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-[var(--text-primary)]">
+                                  Add &amp; Verify Source Link (Draft Only)
+                                </span>
+                                {activeVersion.sourceSha ? (
+                                  <span className="font-mono-meta text-[11px] text-[var(--text-muted)]">
+                                    Paths are verified against commit {shortId(activeVersion.sourceSha)} before saving.
+                                  </span>
+                                ) : null}
+                              </div>
+                              <div className="grid gap-3 sm:grid-cols-3">
+                                <div className="space-y-1 sm:col-span-2">
+                                  <Label htmlFor="evidence-source-path">Repository File Path</Label>
+                                  <Input
+                                    id="evidence-source-path"
+                                    className="font-mono text-xs"
+                                    placeholder="e.g. src/main/java/com/acme/payments/RefundController.java"
+                                    value={newLinkPath}
+                                    onChange={(e) => setNewLinkPath(e.target.value)}
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <Label htmlFor="evidence-source-symbol">Symbol (optional)</Label>
+                                  <Input
+                                    id="evidence-source-symbol"
+                                    className="font-mono text-xs"
+                                    placeholder="e.g. createRefund"
+                                    value={newLinkSymbol}
+                                    onChange={(e) => setNewLinkSymbol(e.target.value)}
+                                  />
+                                </div>
+                              </div>
+                              <div className="flex justify-end">
+                                <Button
+                                  type="submit"
+                                  variant="primary"
+                                  size="sm"
+                                  disabled={replaceSourceLinksMutation.isPending}
+                                >
+                                  {replaceSourceLinksMutation.isPending
+                                    ? "Verifying & saving..."
+                                    : "Verify & Save Source Link"}
+                                </Button>
+                              </div>
+                            </form>
+                          ) : null}
+                        </div>
+                      ) : null
+                    ) : activeVersion && activeTab === "history" ? (
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Version</TableHead>
+                            <TableHead>State</TableHead>
+                            <TableHead>Author / Reviewer</TableHead>
+                            <TableHead>Source Commit</TableHead>
+                            <TableHead>Updated</TableHead>
+                            <TableHead />
                           </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  ) : activeVersion && activeTab === "metadata" ? (
-                    <div className="space-y-4">
-                      <Alert variant="info">
-                        Document metadata is read-only in this workspace view.
-                      </Alert>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <div className="space-y-1">
-                          <Label>Document Title</Label>
-                          <Input readOnly value={docQuery.data.title} />
-                        </div>
-                        <div className="space-y-1">
-                          <Label>Status</Label>
-                          <Input readOnly value={formatWorkflowLabel(docQuery.data.status)} />
-                        </div>
-                        <div className="space-y-1">
-                          <Label>Document ID</Label>
-                          <Input readOnly className="font-mono text-xs" value={docQuery.data.documentId} />
-                        </div>
-                        <div className="space-y-1">
-                          <Label>Collection ID</Label>
-                          <Input readOnly className="font-mono text-xs" value={docQuery.data.collectionId} />
-                        </div>
-                        <div className="space-y-1">
-                          <Label>Repository Connection</Label>
-                          <Input
-                            readOnly
-                            className="font-mono text-xs"
-                            value={
-                              docQuery.data.repositoryConnectionId
-                                ? repoLabels[docQuery.data.repositoryConnectionId] ??
-                                  docQuery.data.repositoryConnectionId
-                                : "—"
-                            }
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <Label>Owner Ref</Label>
-                          <Input readOnly className="font-mono text-xs" value={docQuery.data.ownershipRef} />
+                        </TableHeader>
+                        <TableBody>
+                          {(versionsQuery.data?.items ?? []).map((item) => (
+                            <TableRow key={item.versionId}>
+                              <TableCell className="font-mono-meta font-semibold">
+                                v{item.versionNo}
+                              </TableCell>
+                              <TableCell>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <Lozenge tone={statusTone(item.state)}>
+                                    {formatWorkflowLabel(item.state)}
+                                  </Lozenge>
+                                  {item.reviewStage ? (
+                                    <Lozenge tone={statusTone(item.reviewStage)}>
+                                      {formatWorkflowLabel(item.reviewStage)}
+                                    </Lozenge>
+                                  ) : null}
+                                </div>
+                              </TableCell>
+                              <TableCell className="font-mono-meta text-xs text-[var(--text-secondary)]">
+                                {shortId(item.creatorActorRef)}
+                              </TableCell>
+                              <TableCell className="font-mono-meta text-xs text-[var(--text-secondary)]">
+                                {item.versionId === activeVersion.versionId && activeVersion.sourceSha
+                                  ? shortId(activeVersion.sourceSha)
+                                  : `rev ${item.revision}`}
+                              </TableCell>
+                              <TableCell className="text-xs text-[var(--text-secondary)]">
+                                {formatDateTime(item.createdAt)}
+                              </TableCell>
+                              <TableCell>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  disabled={item.versionId === selectedVersionId}
+                                  onClick={() => {
+                                    setSelectedVersionId(item.versionId);
+                                    setActiveTab("content");
+                                  }}
+                                >
+                                  {item.versionId === selectedVersionId ? "Selected" : "Open"}
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    ) : activeVersion && activeTab === "metadata" ? (
+                      <div className="space-y-4">
+                        <Alert variant="info">
+                          Document metadata is read-only in this workspace view.
+                        </Alert>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div className="space-y-1">
+                            <Label>Document Title</Label>
+                            <Input readOnly value={docQuery.data.title} />
+                          </div>
+                          <div className="space-y-1">
+                            <Label>Status</Label>
+                            <Input readOnly value={formatWorkflowLabel(docQuery.data.status)} />
+                          </div>
+                          <div className="space-y-1">
+                            <Label>Document ID</Label>
+                            <Input readOnly className="font-mono text-xs" value={docQuery.data.documentId} />
+                          </div>
+                          <div className="space-y-1">
+                            <Label>Collection ID</Label>
+                            <Input readOnly className="font-mono text-xs" value={docQuery.data.collectionId} />
+                          </div>
+                          <div className="space-y-1">
+                            <Label>Repository Connection</Label>
+                            <Input
+                              readOnly
+                              className="font-mono text-xs"
+                              value={
+                                docQuery.data.repositoryConnectionId
+                                  ? repoLabels[docQuery.data.repositoryConnectionId] ??
+                                    docQuery.data.repositoryConnectionId
+                                  : "—"
+                              }
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label>Owner Ref</Label>
+                            <Input readOnly className="font-mono text-xs" value={docQuery.data.ownershipRef} />
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ) : null}
-                </CardContent>
-              </Card>
-            </>
-          ) : null}
-        </div>
-      </div>
-      </>
+                    ) : null}
+                  </CardContent>
+                </Card>
+              ) : null}
+            </div>
+          )}
+        </>
       )}
 
       <CreateDocumentDialog
@@ -1776,6 +1865,7 @@ export function WorkspaceDocumentsPage() {
         repositoryLabels={repoLabels}
         onClose={() => setCreateDocOpen(false)}
         onCreated={(created) => {
+          setBrowseListMode(false);
           setSelectedDocumentId(created.documentId);
           setSelectedVersionId("");
           setBanner({ variant: "success", text: `Created document "${created.title}".` });
@@ -1815,6 +1905,7 @@ export function WorkspaceDocumentsPage() {
               }),
             ]);
             setSelectedVersionId(draft.versionId);
+            setActiveTab("content");
           }}
         />
       ) : null}

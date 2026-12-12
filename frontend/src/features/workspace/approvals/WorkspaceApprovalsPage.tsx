@@ -3,7 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import { FolderOpen } from "lucide-react";
 import { useForm } from "react-hook-form";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { listApprovalQueue } from "@/api/approvalApi";
 import { describeError } from "@/api/client/problem";
 import { queryKeys } from "@/api/queryKeys";
@@ -33,22 +33,26 @@ import {
 import { formatDateTime, formatWorkflowLabel, shortId, statusTone } from "@/lib/format";
 
 /**
- * Manager Approval queue and detail view scoped to verified MANAGER + DOCUMENT_FINAL_APPROVE grants.
+ * Manager Approval and Publishing queue & detail view scoped to verified MANAGER grants.
  */
 export function WorkspaceApprovalsPage() {
   const { workspaceId = "" } = useParams<{ workspaceId: string }>();
+  const [searchParams] = useSearchParams();
+  const requestedVersionId = searchParams.get("versionId")?.trim() ?? "";
   const { accessContext } = useAuth();
   const [page, setPage] = React.useState(0);
   const [scopeCurrentOnly, setScopeCurrentOnly] = React.useState(true);
-  const [selectedVersionId, setSelectedVersionId] = React.useState("");
+  const [selectedVersionId, setSelectedVersionId] = React.useState(requestedVersionId);
 
   const currentGrant = accessContext?.workspaceGrants.find((grant) => grant.workspaceId === workspaceId);
-  const approvableManagerGrants =
+  const readableManagerGrants =
     accessContext?.workspaceGrants.filter(
       (grant) =>
-        grant.roles.includes("MANAGER") && grant.permissions.includes("DOCUMENT_FINAL_APPROVE"),
+        grant.roles.includes("MANAGER") &&
+        (grant.permissions.includes("DOCUMENT_FINAL_APPROVE") ||
+          grant.permissions.includes("DOCUMENT_PUBLISH")),
     ) ?? [];
-  const canAccessQueue = approvableManagerGrants.some(
+  const canAccessQueue = readableManagerGrants.some(
     (grant) => !scopeCurrentOnly || grant.workspaceId === workspaceId,
   );
 
@@ -71,9 +75,13 @@ export function WorkspaceApprovalsPage() {
   }, [queueQuery.data, scopeCurrentOnly, workspaceId]);
 
   React.useEffect(() => {
-    setSelectedVersionId("");
     setPage(0);
-  }, [workspaceId]);
+    if (requestedVersionId) {
+      setSelectedVersionId(requestedVersionId);
+      return;
+    }
+    setSelectedVersionId("");
+  }, [workspaceId, requestedVersionId]);
 
   React.useEffect(() => {
     if (canAccessQueue && !selectedVersionId && visibleItems.length > 0) {
@@ -85,9 +93,11 @@ export function WorkspaceApprovalsPage() {
     (item) => item.versionId === selectedVersionId,
   );
   const targetWorkspaceId = selectedQueueItem?.workspaceId ?? workspaceId;
-  const canDecide = approvableManagerGrants.some(
+  const targetGrant = readableManagerGrants.find(
     (grant) => grant.workspaceId === targetWorkspaceId,
   );
+  const canDecide = Boolean(targetGrant?.permissions.includes("DOCUMENT_FINAL_APPROVE"));
+  const canPublish = Boolean(targetGrant?.permissions.includes("DOCUMENT_PUBLISH"));
 
   if (!canAccessQueue) {
     const isManager = currentGrant?.roles.includes("MANAGER");
@@ -111,7 +121,7 @@ export function WorkspaceApprovalsPage() {
               View repository access
             </Link>
           ) : null}
-          {approvableManagerGrants.length > 0 ? (
+          {readableManagerGrants.length > 0 ? (
             <Button size="sm" onClick={() => setScopeCurrentOnly(false)}>
               Show all approval workspaces
             </Button>
@@ -129,7 +139,7 @@ export function WorkspaceApprovalsPage() {
         <div>
           <h1 className="text-xl font-semibold text-[var(--text-primary)]">Approvals</h1>
           <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            Perform final approval or return documentation versions that passed Staff Review.
+            Perform final approval, return drafts that need revision, and publish approved documentation versions.
           </p>
         </div>
 
@@ -266,7 +276,11 @@ export function WorkspaceApprovalsPage() {
       </Card>
 
       {selectedVersionId ? (
-        <ApprovalDetailPanel versionId={selectedVersionId} canDecide={canDecide} />
+        <ApprovalDetailPanel
+          versionId={selectedVersionId}
+          canDecide={canDecide}
+          canPublish={canPublish}
+        />
       ) : null}
     </div>
   );

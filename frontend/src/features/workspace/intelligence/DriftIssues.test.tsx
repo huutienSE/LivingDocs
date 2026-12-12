@@ -50,11 +50,13 @@ function page(items: DriftIssueView[]) {
   return { items, page: 0, size: 20, totalElements: items.length };
 }
 
-function renderPage() {
+function renderPage(
+  initialPath = `/workspaces/${WS_ID}/repositories/${REPO_ID}/drift-issues`,
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[`/workspaces/${WS_ID}/repositories/${REPO_ID}/drift-issues`]}>
+      <MemoryRouter initialEntries={[initialPath]}>
         <Routes>
           <Route
             path="/workspaces/:workspaceId/repositories/:repositoryId/drift-issues"
@@ -190,5 +192,39 @@ describe("DriftIssuesPage (LIV-128)", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByText("55555555"));
     expect(await screen.findAllByText("Unable to load data")).not.toHaveLength(0);
+  });
+
+  it("supports ?issueId= deep link, Open Document link, and DOCUMENT_PUBLISHED_RESOLVED evidence", async () => {
+    vi.spyOn(intelligenceApi, "listDriftIssues").mockResolvedValue(
+      page([issue({ state: "RESOLVED" })]),
+    );
+    vi.spyOn(intelligenceApi, "getDriftIssue").mockResolvedValue(issue({ state: "RESOLVED" }));
+    vi.spyOn(intelligenceApi, "getDriftIssueEvidence").mockResolvedValue({
+      driftIssueId: ISSUE_ID,
+      items: [
+        {
+          findingId: "77777777-7777-4777-8777-777777777777",
+          observationKind: "DOCUMENT_PUBLISHED_RESOLVED",
+          evaluatedTargetSha: SHA,
+          documentVersion: "4",
+          documentBoundSha: SHA,
+          observedAt: "2026-12-12T12:20:00Z",
+          impactOutcome: "RESOLVED",
+          evidenceStatus: "VERIFIED",
+          primaryReason: "DOCUMENT_PUBLISHED",
+        },
+      ],
+    });
+
+    renderPage(
+      `/workspaces/${WS_ID}/repositories/${REPO_ID}/drift-issues?issueId=${ISSUE_ID}`,
+    );
+
+    expect(await screen.findByText("Resolved on Publish")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Document" })).toHaveAttribute(
+      "href",
+      `/workspaces/${WS_ID}/documents?documentId=${encodeURIComponent(DOC_ID)}`,
+    );
+    expect(screen.getAllByText("Resolved").length).toBeGreaterThan(0);
   });
 });

@@ -4,8 +4,10 @@ import {
   getApprovalContext,
   listApprovalHistory,
   listApprovalQueue,
+  publishDocumentVersion,
   recordManagerDecision,
 } from "@/api/approvalApi";
+import { revalidateDocumentVersion } from "@/api/authoringApi";
 import { apiClient } from "@/api/client/axiosInstance";
 import { ApiProblemError } from "@/api/client/problem";
 import {
@@ -447,5 +449,90 @@ describe("Phase 4 S04 Approval & S02 GitHub API clients", () => {
     expect(calls[2].params).toEqual({ page: 1, size: 100 });
     expect(all).toHaveLength(101);
     expect(all[100].repositoryFullName).toBe("acme/repo-100");
+  });
+
+  it("sends strict {} body for API-127 publish and header-only If-Match for API-114 revalidation", async () => {
+    setAccessToken("jwt-manager");
+    const calls: Array<{
+      method?: string;
+      url?: string;
+      data?: unknown;
+      ifMatch?: string;
+      idempotencyKey?: string;
+    }> = [];
+
+    const adapter: AxiosAdapter = async (config) => {
+      calls.push({
+        method: config.method,
+        url: config.url,
+        data: typeof config.data === "string" ? JSON.parse(config.data) : config.data,
+        ifMatch: readHeader(config, "If-Match"),
+        idempotencyKey: readHeader(config, "Idempotency-Key"),
+      });
+
+      if (config.url?.endsWith("/publish")) {
+        return {
+          status: 200,
+          statusText: "OK",
+          headers: { etag: '"ver-1:7"' },
+          config,
+          data: {
+            code: "DOCUMENT_PUBLISHED",
+            message: "ok",
+            data: {
+              documentId: "doc-1",
+              versionId: "ver-1",
+              state: "PUBLISHED",
+              reviewStage: null,
+              revision: 7,
+              sourceBinding: null,
+              publishedAt: "2026-12-12T12:00:00Z",
+            },
+          },
+        };
+      }
+
+      return {
+        status: 200,
+        statusText: "OK",
+        headers: { etag: '"ver-1:8"' },
+        config,
+        data: {
+          code: "DOCUMENT_REVALIDATED",
+          message: "Restored",
+          data: {
+            revalidationId: "rev-1",
+            documentVersionId: "ver-1",
+            priorStage: "APPROVED",
+            resultingState: "APPROVED",
+            resultingReviewStage: null,
+            outcome: "NO_RELEVANT_IMPACT",
+            evidenceStatus: "VERIFIED",
+            evaluatedHeadSha: "a".repeat(40),
+            revision: 8,
+            checkedAt: "2026-12-12T12:05:00Z",
+          },
+        },
+      };
+    };
+    apiClient.defaults.adapter = adapter;
+
+    const published = await publishDocumentVersion("ver-1", '"ver-1:6"', "idem-pub-1");
+    expect(published.data.state).toBe("PUBLISHED");
+    expect(published.etag).toBe('"ver-1:7"');
+    expect(calls[0]).toEqual({
+      method: "post",
+      url: "/api/v1/document-versions/ver-1/publish",
+      data: {},
+      ifMatch: '"ver-1:6"',
+      idempotencyKey: "idem-pub-1",
+    });
+
+    const revalidated = await revalidateDocumentVersion("ver-1", '"ver-1:7"');
+    expect(revalidated.code).toBe("DOCUMENT_REVALIDATED");
+    expect(revalidated.etag).toBe('"ver-1:8"');
+    expect(calls[1].url).toBe("/api/v1/document-versions/ver-1/revalidations");
+    expect(calls[1].data).toBeUndefined();
+    expect(calls[1].ifMatch).toBe('"ver-1:7"');
   });
 });
