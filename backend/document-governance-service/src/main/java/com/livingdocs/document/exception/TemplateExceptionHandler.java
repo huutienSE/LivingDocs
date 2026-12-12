@@ -32,7 +32,7 @@ public class TemplateExceptionHandler {
 
     @ExceptionHandler(ReviewRequestException.class)
     public ResponseEntity<ProblemDetail> handleReviewRequest(ReviewRequestException ex, HttpServletRequest request) {
-        return problem(request, ex.getCode().getStatus(), ex.getCode().getWireCode(), ex.getMessage());
+        return problem(request, ex.getErrorCode().getStatus(), ex.getErrorCode().getWireCode(), ex.getMessage());
     }
 
     @ExceptionHandler(ReviewAuthenticationRequiredException.class)

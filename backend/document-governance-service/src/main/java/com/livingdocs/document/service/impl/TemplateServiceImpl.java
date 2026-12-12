@@ -75,7 +75,7 @@ public class TemplateServiceImpl implements TemplateService {
         return reads.execute(status -> {
             // [Reused: DocumentVersionRepository.setTenant/setQueryTimeout] Activate PostgreSQL RLS and query timeout.
             tenantContext.setTenant(actor.tenantId());
-            tenantContext.setQueryTimeout();
+            tenantContext.setQueryTimeout(5000);
             var result = templates.findActiveLibrary(actor.tenantId(), workspaceId, normalizedKind,
                     PageRequest.of(page, size));
             if (result.isEmpty()) {
@@ -98,7 +98,7 @@ public class TemplateServiceImpl implements TemplateService {
         return reads.execute(status -> {
             // [Reused: DocumentVersionRepository.setTenant/setQueryTimeout] Activate PostgreSQL RLS and query timeout.
             tenantContext.setTenant(actor.tenantId());
-            tenantContext.setQueryTimeout();
+            tenantContext.setQueryTimeout(5000);
             var template = templates.findByTenantIdAndId(actor.tenantId(), templateId)
                     .orElseThrow(() -> new TemplateException(ReviewErrorCode.TEMPLATE_NOT_FOUND,
                             "Template not found."));
@@ -135,7 +135,7 @@ public class TemplateServiceImpl implements TemplateService {
             return writes.execute(status -> {
                 // [Reused: DocumentVersionRepository.setTenant/setQueryTimeout] Activate PostgreSQL RLS and timeout.
                 tenantContext.setTenant(actor.tenantId());
-                tenantContext.setQueryTimeout();
+                tenantContext.setQueryTimeout(5000);
                 var template = DocumentTemplateEntity.activeWorkspace(
                         templateId, actor.tenantId(), workspaceId, request.getName(), request.getDocumentType(), now);
                 templates.saveAndFlush(template);
@@ -161,7 +161,7 @@ public class TemplateServiceImpl implements TemplateService {
             return writes.execute(status -> {
                 // [Reused: DocumentVersionRepository.setTenant/setQueryTimeout] Activate PostgreSQL RLS and timeout.
                 tenantContext.setTenant(actor.tenantId());
-                tenantContext.setQueryTimeout();
+                tenantContext.setQueryTimeout(5000);
                 var template = templates.findByTenantIdAndIdForUpdate(actor.tenantId(), templateId)
                         .orElseThrow(() -> new TemplateException(ReviewErrorCode.TEMPLATE_NOT_FOUND,
                                 "Template not found."));
