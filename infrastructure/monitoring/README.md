@@ -1,83 +1,122 @@
-# LIV-135 — Prometheus + Grafana (local Compose)
+# LivingDocs monitoring on Docker Compose · LIV-199
 
-Prometheus kéo metrics qua mạng nội bộ Docker. Grafana chỉ đọc Prometheus. Monitoring chết thì request nghiệp vụ vẫn chạy, chỉ có khoảng trống dữ liệu trên dashboard.
+Prometheus scrapes every 15 seconds. Grafana provisions the Prometheus datasource and five dashboards from this checkout.
 
-| Thành phần | URL trên host | Ghi chú |
-| --- | --- | --- |
-| Prometheus | http://127.0.0.1:9090 | Chỉ bind localhost, retention mặc định 7 ngày |
-| Grafana | http://127.0.0.1:3001 | Bắt buộc đặt `GRAFANA_ADMIN_PASSWORD`; không có admin/admin |
-| Gateway metrics | `api-gateway:9091/actuator/prometheus` | Management port. Port 8080 vẫn chặn `/actuator/**` |
-| S01–S04 metrics | `9092` / `9093` / `9094` / `9095` `/actuator/prometheus` | `MANAGEMENT_SERVER_PORT` trong Compose; business port 8081–8084 chặn `/actuator/prometheus` |
-| S05 metrics | `ai-service:8000/metrics` | prometheus-client; S05 không có route qua Gateway |
-| postgres-exporter | `postgres-exporter:9187` | Không publish ra host |
-
-Host vẫn map `127.0.0.1:9091` vì CI `auth-chain-ci` và các runbook đang gọi `http://127.0.0.1:9091/actuator/health`. Mapping này chỉ bind localhost. S01–S04 map tương tự `127.0.0.1:9092–9095` để kiểm tra health trong Compose.
-
-Chạy jar trực tiếp (không Compose) mà không đặt `MANAGEMENT_SERVER_PORT` thì actuator vẫn ở business port như trước, health vẫn mở, nhưng `/actuator/prometheus` bị chặn. Script và test cũ gọi `/actuator/health` trên business port không bị ảnh hưởng.
-
-## 1. Cấu hình `.env`
-
-Trong `infrastructure/docker/.env` (không commit file này):
-
-```text
-GRAFANA_ADMIN_USER=ld-admin
-GRAFANA_ADMIN_PASSWORD=<mật khẩu riêng>
-```
-
-Để trống `GRAFANA_ADMIN_PASSWORD` thì container Grafana dừng ngay với lỗi `GRAFANA_ADMIN_PASSWORD is required`.
-
-## 2. Chạy
-
-Từ `infrastructure/docker`, sau khi stack services + gateway đã chạy như bình thường:
-
-```text
-docker compose --profile observability up -d prometheus grafana postgres-exporter
-docker compose --profile observability ps prometheus grafana postgres-exporter
-```
-
-Lệnh giống nhau trên macOS và Windows PowerShell.
-
-## 3. Kiểm tra
-
-macOS zsh:
-
-```zsh
-curl -fsS http://127.0.0.1:9090/-/ready
-curl -fsS 'http://127.0.0.1:9090/api/v1/targets' | python3 -c "import json,sys;[print(t['labels']['job'],t['health']) for t in json.load(sys.stdin)['data']['activeTargets']]"
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/actuator/prometheus   # phải là 401/403
-```
-
-Windows PowerShell:
-
-```powershell
-Invoke-RestMethod http://127.0.0.1:9090/-/ready
-(Invoke-RestMethod http://127.0.0.1:9090/api/v1/targets).data.activeTargets | Select-Object @{n='job';e={$_.labels.job}}, health
-try { Invoke-WebRequest http://127.0.0.1:8080/actuator/prometheus -UseBasicParsing } catch { $_.Exception.Response.StatusCode.value__ }   # phải là 401/403
-```
-
-Đạt khi các target đang chạy đều `up` (Gateway, S01–S05, postgres-exporter). Mở Grafana → folder **LivingDocs**: **System Health**, **API Gateway**, **Database**, **AI Runtime**, **Business Flow**. Event Pipeline và Analysis Processing để DEFERRED (Phase D), không có dashboard số giả.
-
-## 4. Nội dung
-
-| File | Vai trò |
+| Endpoint | Address |
 | --- | --- |
-| `prometheus/prometheus.yml` | Scrape 15s: Gateway, S01–S05, postgres-exporter |
-| `prometheus/alerts.yml` | ServiceDown, GatewaySystemFailureRateHigh (chỉ 5xx), GatewayLatencyP95High, JvmHeapHigh, DbPoolSaturated, LoginFailureSpike |
-| `grafana/provisioning/` | Datasource uid `prometheus`, provider dashboard từ file |
-| `grafana/dashboards/*.json` | System Health, API Gateway, Database, AI Runtime, Business Flow. Sửa trong repo, không sửa trên UI |
+| Prometheus, Grafana | Host loopback 9090 and 3001 |
+| Gateway, S01–S04 metrics | Internal management ports 9091–9095 at /actuator/prometheus |
+| S01 management on host | Loopback 19192 by default, controlled by S01_MANAGEMENT_HOST_PORT |
+| S05 API / index / execution metrics | Docker ports 8000 / 8001 / 8002 at /metrics |
+| PostgreSQL exporter | Docker postgres-exporter:9187/metrics |
+| Kafka | Existing loopback 9092 and Docker kafka:19092 |
 
-Metric nghiệp vụ (LIV-198):
+## Prepare the existing project
 
-| Metric | Nhãn | Ý nghĩa |
-| --- | --- | --- |
-| `livingdocs_auth_requests_total` | `flow` (login/refresh), `outcome` | Kết quả API-001/API-004 theo HTTP status cuối cùng |
-| `livingdocs_review_decisions_total` | `stage` (staff/manager), `decision`, `from_state`, `to_state` | Chỉ tăng sau khi transaction ghi quyết định commit; replay và rollback không tính |
-| `livingdocs_ai_http_request_duration_seconds` | `method`, `route` (template), `status` | Latency HTTP của S05 |
+Record the project, actual overlays and image IDs, and verify the effective config and mounts for each affected service. Compose resolves relative paths against the first file. Use absolute private mount paths, keep the existing volume identities and pass the approved private env file. Use filtered reads or config validation, since raw Compose output can contain credentials.
 
-Các series được đăng ký sẵn ở giá trị 0 để `increase()` tính cả sự kiện đầu tiên sau khi service khởi động.
+- PostgreSQL exporter uses a dedicated login such as ld_monitor with pg_monitor and CONNECT as needed. Verify it has no admin, application, migrator, ownership or BYPASSRLS privileges. Provisioning this login requires explicit approval on the shared DB and is independent of business migrations.
+- Set POSTGRES_EXPORTER_USER and POSTGRES_EXPORTER_PASSWORD_FILE. Use an absolute password-only file in a private directory, readable by the exporter container's UID/GID 65534. Set Grafana's private admin password as required. An existing Grafana data volume keeps its current account database.
+- Set PROMETHEUS_RUNTIME_DIR to the private directory for the public CA and opt-in target files. Create s05-index-targets.json and s05-execution-targets.json there when their corresponding worker is expected. Example file contents follow.
 
-`postgres-exporter` trong Compose local dùng tài khoản `POSTGRES_USER`. Môi trường thật cần một role riêng có `pg_monitor`.
+~~~json
+[{"targets":["s05-index-worker:8001"],"labels":{"service":"s05"}}]
+~~~
 
-Quy tắc nhãn: không dùng tenantId, userId, documentId, workspaceId, jobId, SHA, correlationId làm label. `scripts/validate_monitoring_dashboards.py` kiểm tra điều này trong CI.
+~~~json
+[{"targets":["s05-execution-worker:8002"],"labels":{"service":"s05"}}]
+~~~
 
-Ngưỡng alert là giá trị ban đầu cho demo, điều chỉnh theo evidence thực tế. Alert chỉ xem trên Prometheus/Grafana, chưa gửi Discord/email.
+Keep the file mounted when a configured worker is down. Disabled workers have no configured target. Full LIV-199 acceptance requires both workers and ten expected targets.
+
+### S02 with the existing TLS overlay
+
+Base Compose uses an HTTP listener. The current S02 TLS overlay uses HTTPS. Obtain the approved public CA or authorized self-signed certificate from deployment trust material and confirm its fingerprint. Place the PEM in tls/s02-ca.pem under PROMETHEUS_RUNTIME_DIR. Set PROMETHEUS_JOB_DIR to a private directory containing this s02.yml.
+
+~~~yaml
+scrape_configs:
+  - job_name: repository-integration-service
+    scheme: https
+    metrics_path: /actuator/prometheus
+    tls_config:
+      ca_file: /etc/livingdocs-prometheus-runtime/tls/s02-ca.pem
+      server_name: repository-integration-service
+    static_configs:
+      - targets: ["repository-integration-service:9093"]
+        labels:
+          service: s02
+~~~
+
+Verify hostname and certificate before apply. If 9093 is published on local loopback:
+
+~~~zsh
+curl --fail --silent --show-error \
+  --cacert "$PROMETHEUS_RUNTIME_DIR/tls/s02-ca.pem" \
+  --resolve repository-integration-service:9093:127.0.0.1 \
+  https://repository-integration-service:9093/actuator/prometheus \
+  --output /dev/null
+~~~
+
+Verify TLS rejects an unrelated CA and a hostname absent from the SAN. The scraper uses only public trust material.
+
+### Validate and apply
+
+From the LIV-199 checkout, set the zsh array LD_COMPOSE to the exact command for the existing project: docker compose -p livingdocs plus the approved absolute --env-file and ordered -f arguments. Use the candidate config for monitoring, preserve the active runtime overlays per service and compare the resolved mounts before applying.
+
+~~~zsh
+"${LD_COMPOSE[@]}" --profile services --profile gateway --profile platform --profile observability \
+  config --format json | python3 scripts/verify_monitoring_runtime.py compose-ports
+"${LD_COMPOSE[@]}" --profile observability run --rm --no-deps --entrypoint promtool prometheus \
+  check config /etc/prometheus/prometheus.yml
+"${LD_COMPOSE[@]}" --profile observability run --rm --no-deps --entrypoint promtool prometheus \
+  test rules /etc/prometheus/alerts.test.yml
+python3 scripts/validate_monitoring_dashboards.py
+~~~
+
+Agree the window with the Owner before recreating containers. Record previous S03 and monitoring image IDs and mount locations. If S03 is running LIV-130 code, use a compatible integration build containing the S03 management fix. Apply only affected services with up -d --no-deps. A healthy S01 with a non-conflicting effective host mapping can stay live. S02 stays on its verified TLS listener. Restore an affected service to its original image and Compose settings if readiness or security checks fail.
+
+~~~zsh
+python3 scripts/verify_monitoring_runtime.py check --require-s02-https \
+  --worker s05-index-worker --worker s05-execution-worker \
+  --grafana-url http://127.0.0.1:3001
+python3 scripts/validate_monitoring_dashboards.py --prometheus-url http://127.0.0.1:9090
+~~~
+
+Set LIV199_GRAFANA_TOKEN privately or provide LIV199_GRAFANA_USER and LIV199_GRAFANA_PASSWORD. Verify Gateway and the S03 business port deny /actuator/prometheus. The S03 management port returns metric text and scoped business APIs still require JWT. Check database size and deadlock samples for both livingdocs and livingdocs_ai. Compare exporter up with pg_up to distinguish a scrape failure from a database connectivity failure.
+
+## Acceptance procedures
+
+Create a private Postman environment containing gatewayUrl, accessToken and documentId. Use the real S01 token for an actor authorized to read the existing document. Ensure token validity covers the scenario and refresh between scenarios. If using HTTPS, supply the approved CA via NODE_EXTRA_CA_CERTS. Keep raw reports private.
+
+### Normal and negative requests
+
+~~~zsh
+umask 077
+LIV199_EVIDENCE=$(mktemp -d)
+COLLECTION=tests/postman/liv199-monitoring.postman_collection.json
+python3 scripts/verify_monitoring_runtime.py snapshot > "$LIV199_EVIDENCE/normal-before.json"
+newman run "$COLLECTION" -e "$LIV199_PRIVATE_POSTMAN_ENV" --folder normal -n 200 \
+  --bail --reporters cli,json --reporter-json-export "$LIV199_EVIDENCE/normal-private.json"
+sleep 20
+python3 scripts/verify_monitoring_runtime.py snapshot > "$LIV199_EVIDENCE/normal-after.json"
+python3 scripts/verify_monitoring_runtime.py reconcile \
+  "$LIV199_EVIDENCE/normal-before.json" "$LIV199_EVIDENCE/normal-after.json" \
+  "$LIV199_EVIDENCE/normal-private.json"
+~~~
+
+Expect 200 serial iterations with two GETs per iteration. Check Grafana API Gateway in the same window. The runner compares raw route/status counter deltas to Newman, verifies the scrape timestamps bracket the run and rejects a Gateway restart or counter regression. Reserve a quiet window if background traffic touches these routes. Prometheus range functions can extrapolate, so the runner uses raw snapshots for the exact count.
+
+Run --folder negative -n 1 with separate snapshots and reconcile --scenario negative. These requests omit credentials and are rejected at the Gateway before a downstream route timer applies. Compare Gateway server 401 and its alert classification.
+
+### Committed business metric
+
+With a real API-created business fixture and allowed scope, use Developer submit and API-116 review context to obtain a Staff Review and current ETag. Submit one API-120 decision with an authorized Staff actor through Gateway. Compare HTTP response, state, API-121 history, canonical audit/DB readback and the delta of livingdocs_review_decisions_total for that decision. Replay the same idempotency key and verify no second transition or increment. Record component rollback and business negative evidence with their actual scope.
+
+### Controlled outages
+
+Execute only after Owner confirms a safe window and no Draft/governance activity is in progress. In the scenario shell register a cleanup trap for EXIT/INT/TERM that starts the affected service and verifies its readiness. Retain the verified start command in a separate terminal for process crashes.
+
+- **S04** — Snapshot Gateway counters. Stop only S04. Run the downstream Newman folder once and verify S04 503 UPSTREAM_UNAVAILABLE and S01 200. After a fresh scrape, snapshot and reconcile --scenario downstream. Poll verify_monitoring_runtime.py check-s04 firing after its one-minute hold time plus scrape/evaluation delay. Restore S04 with start document-governance-service. Check readiness, check-s04 inactive and a successful API-101 with the same actor. A controlled Gateway timeout test separately covers 504.
+- **Prometheus** — Capture the Gateway counter snapshot, stop only Prometheus and record the Unix epoch once it has stopped. Run the monitoring Newman folder once while it is stopped. Keep the outage at least 60 seconds. Record the end epoch before start prometheus and allow 45 seconds for recovery samples. Run verify_monitoring_runtime.py check-gap START_EPOCH END_EPOCH, check all scrape targets again and capture the Grafana gap over the same period. A 30-second freshness horizon tolerates two scrape intervals and exposes prolonged loss of data.
+
+Keep sanitized timing, counts, status, PromQL and reviewed screenshots in docs/implementation. Keep raw reports, credentials, documents and identifying labels private. Rule firing on Prometheus is distinct from external notification delivery. Full LIV-135 requires the remaining platform and business gates.

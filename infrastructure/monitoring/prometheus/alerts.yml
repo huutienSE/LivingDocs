@@ -49,6 +49,15 @@ groups:
 
   - name: livingdocs-database
     rules:
+      - alert: PostgresUnavailable
+        expr: pg_up == 0 and on (job, instance) up{job="postgres-exporter"} == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL exporter cannot connect to the database"
+          description: "Exporter {{ $labels.instance }} is scrapeable, but pg_up has been 0 for 1 minute."
+
       - alert: DbPoolSaturated
         expr: |
           max by (application) (hikaricp_connections_active / hikaricp_connections_max) > 0.8

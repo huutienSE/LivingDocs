@@ -1,0 +1,217 @@
+{
+  "info": {
+    "name": "LIV-199 Monitoring Acceptance",
+    "description": "Run one folder at a time using a private environment with gatewayUrl, accessToken and documentId. Use 200 iterations for normal traffic and one for other scenarios. Every request is read-only.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "normal",
+      "item": [
+        {
+          "name": "normal / S01 access context",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/users/me/access-context"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Scoped success body\", () => pm.expect(pm.response.json().data).to.be.an(\"object\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "normal / S04 document read",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/documents/{{documentId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Scoped success body\", () => pm.expect(pm.response.json().data).to.be.an(\"object\"));",
+                  "pm.test(\"Requested document\", () => pm.expect(pm.response.json().data.documentId).to.eql(pm.variables.get(\"documentId\")));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "negative",
+      "item": [
+        {
+          "name": "negative / unauthenticated S01",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/users/me/access-context",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"RFC 9457 UNAUTHENTICATED\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    const problem = pm.response.json();",
+                  "    pm.expect(problem.status).to.eql(401);",
+                  "    pm.expect(problem.code).to.eql(\"UNAUTHENTICATED\");",
+                  "    pm.expect(problem.correlationId).to.be.a(\"string\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "negative / unauthenticated S04",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/documents/{{documentId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"RFC 9457 UNAUTHENTICATED\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    const problem = pm.response.json();",
+                  "    pm.expect(problem.status).to.eql(401);",
+                  "    pm.expect(problem.code).to.eql(\"UNAUTHENTICATED\");",
+                  "    pm.expect(problem.correlationId).to.be.a(\"string\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "downstream",
+      "item": [
+        {
+          "name": "downstream / S01 unaffected",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/users/me/access-context"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Scoped success body\", () => pm.expect(pm.response.json().data).to.be.an(\"object\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "downstream / S04 unavailable",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/documents/{{documentId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 503\", () => pm.response.to.have.status(503));",
+                  "pm.test(\"RFC 9457 UPSTREAM_UNAVAILABLE\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    const problem = pm.response.json();",
+                  "    pm.expect(problem.status).to.eql(503);",
+                  "    pm.expect(problem.code).to.eql(\"UPSTREAM_UNAVAILABLE\");",
+                  "    pm.expect(problem.correlationId).to.be.a(\"string\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "monitoring",
+      "item": [
+        {
+          "name": "monitoring / S01 access context",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/users/me/access-context"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Scoped success body\", () => pm.expect(pm.response.json().data).to.be.an(\"object\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "monitoring / S04 document read",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/v1/documents/{{documentId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Scoped success body\", () => pm.expect(pm.response.json().data).to.be.an(\"object\"));",
+                  "pm.test(\"Requested document\", () => pm.expect(pm.response.json().data.documentId).to.eql(pm.variables.get(\"documentId\")));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

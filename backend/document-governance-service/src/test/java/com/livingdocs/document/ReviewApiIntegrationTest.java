@@ -204,10 +204,14 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
                 "/api/v1/document-versions/{versionId}/staff-edits",
                 "/api/v1/workspaces/{workspaceId}/documents",
                 "/api/v1/workspaces/{workspaceId}/collections",
+                "/api/v1/workspaces/{workspaceId}/templates",
+                "/api/v1/templates/{templateId}",
                 "/api/v1/documents/{documentId}",
                 "/api/v1/documents/{documentId}/versions",
                 "/api/v1/documents/{documentId}/source-links",
                 "/internal/v1/documents/source-links/lookup",
+                "/internal/v1/document-candidates",
+                "/internal/v1/document-candidates/{operationId}",
                 "/api/v1/document-versions/{versionId}",
                 "/api/v1/document-versions/{versionId}/content",
                 "/api/v1/document-versions/{versionId}/evidence",
@@ -969,7 +973,7 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
                 connection.rollback();
             }
         }
-        assertThat(scalar("SELECT count(*) FROM document.flyway_schema_history WHERE success")).isEqualTo(17L);
-        assertThat(scalar("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='document' AND c.relkind='r' AND c.relrowsecurity")).isEqualTo(21L);
+        assertThat(scalar("SELECT count(*) FROM document.flyway_schema_history WHERE success")).isEqualTo(19L);
+        assertThat(scalar("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='document' AND c.relkind='r' AND c.relrowsecurity")).isEqualTo(23L);
     }
 }

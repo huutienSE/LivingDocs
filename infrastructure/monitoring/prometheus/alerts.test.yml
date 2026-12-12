@@ -1,0 +1,74 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 15s
+
+tests:
+  - name: ServiceDown waits for one minute and clears after scrape recovery
+    interval: 15s
+    input_series:
+      - series: 'up{job="document-governance-service",instance="s04:9095"}'
+        values: '0x4 1x3'
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels:
+              job: document-governance-service
+              instance: s04:9095
+              severity: critical
+            exp_annotations:
+              summary: "document-governance-service khong scrape duoc"
+              description: "Target s04:9095 DOWN hon 1 phut."
+      - eval_time: 1m15s
+        alertname: ServiceDown
+        exp_alerts: []
+  - name: PostgresUnavailable reports DB failure when the exporter is reachable
+    interval: 15s
+    input_series:
+      - series: 'up{job="postgres-exporter",instance="postgres-exporter:9187"}'
+        values: '1x8'
+      - series: 'pg_up{job="postgres-exporter",instance="postgres-exporter:9187"}'
+        values: '0x4 1x3'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: PostgresUnavailable
+        exp_alerts:
+          - exp_labels:
+              job: postgres-exporter
+              instance: postgres-exporter:9187
+              severity: critical
+            exp_annotations:
+              summary: "PostgreSQL exporter cannot connect to the database"
+              description: "Exporter postgres-exporter:9187 is scrapeable, but pg_up has been 0 for 1 minute."
+      - eval_time: 1m15s
+        alertname: PostgresUnavailable
+        exp_alerts: []
+  - name: Gateway 503 and 504 page only the affected route, excluding 401 and 403
+    interval: 15s
+    input_series:
+      - series: 'spring_cloud_gateway_requests_seconds_count{routeId="s01",httpStatusCode="401",outcome="CLIENT_ERROR"}'
+        values: '0+2x27'
+      - series: 'spring_cloud_gateway_requests_seconds_count{routeId="s01",httpStatusCode="403",outcome="CLIENT_ERROR"}'
+        values: '0+4x27'
+      - series: 'spring_cloud_gateway_requests_seconds_count{routeId="s04",httpStatusCode="503",outcome="SERVER_ERROR"}'
+        values: '0+9x27'
+      - series: 'spring_cloud_gateway_requests_seconds_count{routeId="s04",httpStatusCode="504",outcome="SERVER_ERROR"}'
+        values: '0+1x27'
+      - series: 'spring_cloud_gateway_requests_seconds_count{routeId="s04",httpStatusCode="200",outcome="SUCCESSFUL"}'
+        values: '0+10x27'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: GatewaySystemFailureRateHigh
+        exp_alerts: []
+      - eval_time: 5m15s
+        alertname: GatewaySystemFailureRateHigh
+        exp_alerts:
+          - exp_labels:
+              routeId: s04
+              severity: critical
+            exp_annotations:
+              summary: "Route s04 loi 5xx > 5%"
+              description: "Gom 503 UPSTREAM_UNAVAILABLE va 504 UPSTREAM_TIMEOUT. Khong tinh 4xx."

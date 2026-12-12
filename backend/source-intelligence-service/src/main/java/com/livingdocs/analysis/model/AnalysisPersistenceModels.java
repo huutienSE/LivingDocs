@@ -107,7 +107,7 @@ public final class AnalysisPersistenceModels {
 			CurrentnessProof currentnessProof,
 			EvidenceResult evidenceResult,
 			Instant observedAt,
-			boolean pendingSemanticReconcile) {
+			boolean pendingSemanticReconcile, ControlledDraftWorkflow.Seed controlledDraft) {
 
 		public PersistAnalysisCommand(
 				AuthorizedJobWriteContext jobContext,
@@ -115,6 +115,11 @@ public final class AnalysisPersistenceModels {
 				EvidenceResult evidenceResult,
 				Instant observedAt) {
 			this(jobContext, currentnessProof, evidenceResult, observedAt, false);
+		}
+
+		public PersistAnalysisCommand(AuthorizedJobWriteContext jobContext, CurrentnessProof currentnessProof,
+				EvidenceResult evidenceResult, Instant observedAt, boolean pendingSemanticReconcile) {
+			this(jobContext, currentnessProof, evidenceResult, observedAt, pendingSemanticReconcile, null);
 		}
 
 		public PersistAnalysisCommand {

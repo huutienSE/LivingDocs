@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as authApi from "@/api/authApi";
 import type { AccessContext } from "@/api/authApi";
 import { ApiProblemError } from "@/api/client/problem";
+import * as githubIntegrationApi from "@/api/githubIntegrationApi";
 import * as reviewApi from "@/api/reviewApi";
 import { AppProviders } from "@/app/App";
 import { AppRoutes } from "@/app/router";
@@ -421,4 +422,123 @@ describe("WorkspaceReviewPage", () => {
     expect(await screen.findByText("No submitted versions waiting for review")).toBeInTheDocument();
     expect(listQueue).toHaveBeenCalledExactlyOnceWith({ page: 0, size: 20 });
   });
+
+  it("inspects verified source file diff and baseline version diff in Staff Review", async () => {
+    const COMMIT_SHA = "c".repeat(40);
+    const BLOB_SHA = "d".repeat(40);
+
+    vi.spyOn(reviewApi, "listReviewQueue").mockResolvedValue({
+      items: [
+        {
+          versionId: VER_ID,
+          documentId: DOC_ID,
+          documentTitle: "Refunds Guide",
+          versionNo: 2,
+          state: "IN_REVIEW",
+          reviewStage: "STAFF_REVIEW",
+          workspaceId: WS_ID,
+          repositoryConnectionId: "repo-1",
+          templateId: null,
+          templateVersionId: null,
+          sourceSha: COMMIT_SHA,
+          driftSeverity: "LOW",
+          submittedAt: "2026-12-12T09:00:00Z",
+          submittedBy: STAFF_ID,
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+    });
+
+    vi.spyOn(reviewApi, "getReviewContext").mockResolvedValue({
+      etag: `"${VER_ID}:1:ctx"`,
+      data: {
+        version: {
+          documentId: DOC_ID,
+          versionId: VER_ID,
+          state: "IN_REVIEW",
+          reviewStage: "STAFF_REVIEW",
+          revision: 1,
+          sourceBinding: {
+            repositoryConnectionId: "repo-1",
+            targetKind: "TRACKED_BRANCH",
+            targetRef: "refs/heads/main",
+            headSha: COMMIT_SHA,
+            comparisonSha: null,
+            configRevision: "v1",
+            capturedAt: "2026-12-12T09:00:00Z",
+          },
+        },
+        documentTitle: "Refunds Guide",
+        versionNo: 2,
+        content: "# Refunds\nRequire X-Request-Key.",
+        contentFormat: "MARKDOWN",
+        contentRef: null,
+        contentRevisionNo: 1,
+        submittedBy: STAFF_ID,
+        submittedAt: "2026-12-12T09:00:00Z",
+        reviewRound: 0,
+        template: null,
+        baseline: {
+          versionId: "12345678-1234-4123-8123-123456789012",
+          versionNo: 1,
+          state: "PUBLISHED",
+          content: "# Refunds\nOptional header.",
+          contentFormat: "MARKDOWN",
+          contentRef: null,
+          contentRevisionNo: 1,
+          sourceSha: "a".repeat(40),
+        },
+        evidence: [
+          {
+            ref: EV_ID,
+            kind: "MANUAL_DRAFT_SOURCE_FILE",
+            sourceRef: `urn:livingdocs:s04:repository-connection:repo-1:commit:${COMMIT_SHA}:path:src%2FRefundController.java:blob:${BLOB_SHA}:symbol:createRefund`,
+            artifactRef: null,
+            attachedAt: "2026-12-12T09:00:00Z",
+          },
+        ],
+      },
+    });
+
+    const commitSpy = vi.spyOn(githubIntegrationApi, "getRepositoryCommit").mockResolvedValue({
+      repositoryConnectionId: "repo-1",
+      sha: COMMIT_SHA,
+      shortSha: COMMIT_SHA.slice(0, 7),
+      messageHeadline: "feat: refunds header",
+      authorName: "Alice",
+      authorLogin: "alice",
+      committedAt: "2026-12-12T09:00:00Z",
+      parentShas: [],
+      additions: 3,
+      deletions: 1,
+      totalFiles: 1,
+      filesTruncated: false,
+      files: [
+        {
+          path: "src/RefundController.java",
+          previousPath: null,
+          status: "modified",
+          additions: 3,
+          deletions: 1,
+          blobSha: BLOB_SHA,
+          patch: "@@ -1,2 +1,2 @@\n-oldRefund()\n+newRefund()",
+          patchTruncated: false,
+        },
+      ],
+    });
+
+    const user = await signInReviewer();
+
+    expect(await screen.findByText("src/RefundController.java · createRefund")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Inspect Diff" }));
+
+    expect(commitSpy).toHaveBeenCalledWith("repo-1", COMMIT_SHA, true, expect.any(AbortSignal));
+    expect(await screen.findByText(/\+newRefund\(\)/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Compare vs Baseline" }));
+    expect(await screen.findByText("+1 lines · -1 lines")).toBeInTheDocument();
+    expect(await screen.findByText(/\+ Require X-Request-Key\./)).toBeInTheDocument();
+  }, 15_000);
 });

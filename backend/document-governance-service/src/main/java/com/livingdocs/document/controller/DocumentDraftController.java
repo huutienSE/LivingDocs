@@ -57,6 +57,7 @@ public class DocumentDraftController {
         @ApiResponse(responseCode = "406", description = "Not acceptable", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = DocumentDraftProblem.class))),
         @ApiResponse(responseCode = "409", description = "Stale source, missing repository binding, or idempotency or concurrency conflict", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = DocumentDraftProblem.class))),
         @ApiResponse(responseCode = "415", description = "Unsupported media type", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = DocumentDraftProblem.class))),
+        @ApiResponse(responseCode = "422", description = "One or more source paths could not be verified at the resolved commit", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = DocumentDraftProblem.class))),
         @ApiResponse(responseCode = "500", description = "Persistence failure", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = DocumentDraftProblem.class))),
         @ApiResponse(responseCode = "503", description = "Authorization or source verification unavailable", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = DocumentDraftProblem.class)))
     })

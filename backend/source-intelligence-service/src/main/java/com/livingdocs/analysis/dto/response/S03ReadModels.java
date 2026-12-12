@@ -1,5 +1,6 @@
 package com.livingdocs.analysis.dto.response;
 
+import com.livingdocs.analysis.model.ControlledDraftWorkflow.Readback;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -12,7 +13,7 @@ public final class S03ReadModels {
 	private S03ReadModels() {
 	}
 
-	@Schema(name = "ApiEnvelope")
+	@Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
 	public record ApiEnvelope<T>(String code, String message, T data) {
 		public static <T> ApiEnvelope<T> of(String code, String message, T data) {
 			return new ApiEnvelope<>(code, message, data);
@@ -43,7 +44,8 @@ public final class S03ReadModels {
 			Map<String, Object> coverageSummary,
 			List<Map<String, Object>> safeDiagnostics,
 			Instant createdAt,
-			Instant updatedAt) {
+			Instant updatedAt,
+			Readback aiWorkflow) {
 	}
 
 	@Schema(name = "AnalysisJobPage")
@@ -82,7 +84,8 @@ public final class S03ReadModels {
 			UUID jobId,
 			String overallOutcome,
 			String evidenceStatus,
-			List<AnalysisFindingView> items) {
+			List<AnalysisFindingView> items,
+			Readback aiWorkflow) {
 	}
 
 	@Schema(name = "DriftIssueView")

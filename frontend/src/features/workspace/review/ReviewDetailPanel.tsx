@@ -5,6 +5,7 @@ import { CheckCircle2, Edit3, History, MessageSquarePlus, RotateCcw } from "luci
 import { useForm } from "react-hook-form";
 import { createIdempotencyKey } from "@/api/client/axiosInstance";
 import { ApiProblemError, describeError } from "@/api/client/problem";
+import { getRepositoryCommit, getRepositoryPullRequest } from "@/api/githubIntegrationApi";
 import { isAuthzErrorRequiringRefresh, queryKeys } from "@/api/queryKeys";
 import {
   applyStaffMinorEdit,
@@ -20,6 +21,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { Lozenge } from "@/components/shared/Lozenge";
+import { SourceFilesDiffPanel, TextLineDiffView } from "@/components/shared/SourceDiffViewer";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,8 +38,9 @@ import {
   type StaffMinorEditFormValues,
 } from "@/features/workspace/review/schemas";
 import { formatDateTime, formatWorkflowLabel, shortId, statusTone } from "@/lib/format";
+import { parseFileEvidenceRef } from "@/lib/lineDiff";
 
-type ReviewTab = "content" | "comments" | "minor-edit" | "history";
+type ReviewTab = "content" | "baseline-diff" | "source-diff" | "comments" | "minor-edit" | "history";
 
 export interface ReviewDetailPanelProps {
   versionId: string;
@@ -53,6 +56,7 @@ export function ReviewDetailPanel({ versionId, canReview = true }: ReviewDetailP
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = React.useState<ReviewTab>("content");
+  const [activeSourceDiffPath, setActiveSourceDiffPath] = React.useState("");
   const [activeEtag, setActiveEtag] = React.useState<string | null>(null);
   const [selectedEvidenceRefs, setSelectedEvidenceRefs] = React.useState<string[]>([]);
   const [banner, setBanner] = React.useState<{
@@ -96,9 +100,33 @@ export function ReviewDetailPanel({ versionId, canReview = true }: ReviewDetailP
     enabled: Boolean(versionId) && activeTab === "history",
   });
 
+  const binding = contextQuery.data?.data.version.sourceBinding ?? null;
+  const isPrBinding =
+    binding?.targetKind === "PR" &&
+    Boolean(binding.targetRef && /^[1-9][0-9]*$/.test(binding.targetRef));
+  const prNumber = isPrBinding ? Number(binding!.targetRef) : 0;
+  const bindingRepoId = binding?.repositoryConnectionId ?? "";
+  const bindingSha = binding?.headSha ?? "";
+  const hasSourceDiff = Boolean(bindingRepoId && (bindingSha || isPrBinding));
+
+  const commitDiffQuery = useQuery({
+    queryKey: queryKeys.repoCommitDetail(bindingRepoId, bindingSha, true),
+    queryFn: ({ signal }) => getRepositoryCommit(bindingRepoId, bindingSha, true, signal),
+    enabled: Boolean(activeTab === "source-diff" && bindingRepoId && bindingSha && !isPrBinding),
+    retry: false,
+  });
+
+  const prDiffQuery = useQuery({
+    queryKey: queryKeys.repoPullRequestDetail(bindingRepoId, prNumber, true),
+    queryFn: ({ signal }) => getRepositoryPullRequest(bindingRepoId, prNumber, true, signal),
+    enabled: Boolean(activeTab === "source-diff" && bindingRepoId && isPrBinding && prNumber > 0),
+    retry: false,
+  });
+
   React.useEffect(() => {
     setBanner(null);
     setSelectedEvidenceRefs([]);
+    setActiveSourceDiffPath("");
     initializedEvidenceVersionRef.current = null;
     decisionIdempotencyRef.current = null;
   }, [versionId]);
@@ -325,14 +353,16 @@ export function ReviewDetailPanel({ versionId, canReview = true }: ReviewDetailP
 
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center gap-1 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] p-1 w-fit">
-            {(
-              [
-                { id: "content", label: "Content & Evidence" },
-                { id: "comments", label: "Comments" },
-                { id: "minor-edit", label: "Minor Prose Edit" },
-                { id: "history", label: "History" },
-              ] as const
-            ).map((tab) => (
+            {[
+              { id: "content" as const, label: "Content & Evidence" },
+              ...(context.baseline?.content != null
+                ? [{ id: "baseline-diff" as const, label: "Compare vs Baseline" }]
+                : []),
+              ...(hasSourceDiff ? [{ id: "source-diff" as const, label: "Source Diff" }] : []),
+              { id: "comments" as const, label: "Comments" },
+              { id: "minor-edit" as const, label: "Minor Prose Edit" },
+              { id: "history" as const, label: "History" },
+            ].map((tab) => (
               <button
                 key={tab.id}
                 type="button"
@@ -396,12 +426,13 @@ export function ReviewDetailPanel({ versionId, canReview = true }: ReviewDetailP
                   <div className="divide-y divide-[var(--border-hairline)] rounded-[4px] border border-[var(--border-default)]">
                     {context.evidence.map((ev) => {
                       const checked = selectedEvidenceRefs.includes(ev.ref);
+                      const parsed = parseFileEvidenceRef(ev.sourceRef);
                       return (
-                        <label
+                        <div
                           key={ev.ref}
-                          className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-xs hover:bg-[var(--bg-subtle)]"
+                          className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-xs hover:bg-[var(--bg-subtle)]"
                         >
-                          <div className="flex items-center gap-2.5">
+                          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
                             <input
                               type="checkbox"
                               checked={checked}
@@ -409,18 +440,73 @@ export function ReviewDetailPanel({ versionId, canReview = true }: ReviewDetailP
                               onChange={() => toggleEvidenceRef(ev.ref)}
                             />
                             <Lozenge tone="neutral">{formatWorkflowLabel(ev.kind)}</Lozenge>
-                            <span className="font-mono-meta text-[var(--text-secondary)]">
-                              {ev.sourceRef ?? ev.artifactRef ?? shortId(ev.ref)}
+                            <span className="font-mono-meta truncate text-[var(--text-secondary)]">
+                              {parsed?.path
+                                ? `${parsed.path}${parsed.symbol ? ` · ${parsed.symbol}` : ""}`
+                                : ev.sourceRef ?? ev.artifactRef ?? shortId(ev.ref)}
                             </span>
+                          </label>
+                          <div className="flex shrink-0 items-center gap-2">
+                            {hasSourceDiff ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => {
+                                  if (parsed?.path) {
+                                    setActiveSourceDiffPath(parsed.path);
+                                  }
+                                  setActiveTab("source-diff");
+                                }}
+                              >
+                                Inspect Diff
+                              </Button>
+                            ) : null}
+                            <span className="text-[var(--text-muted)]">{formatDateTime(ev.attachedAt)}</span>
                           </div>
-                          <span className="text-[var(--text-muted)]">{formatDateTime(ev.attachedAt)}</span>
-                        </label>
+                        </div>
                       );
                     })}
                   </div>
                 )}
               </div>
             </div>
+          ) : null}
+
+          {activeTab === "baseline-diff" && context.baseline?.content != null ? (
+            <TextLineDiffView
+              baseLabel={`v${context.baseline.versionNo} (${formatWorkflowLabel(context.baseline.state)})`}
+              targetLabel={`v${context.versionNo} (${formatWorkflowLabel(context.version.state)})`}
+              baseText={context.baseline.content}
+              targetText={context.content ?? ""}
+            />
+          ) : null}
+
+          {activeTab === "source-diff" ? (
+            (isPrBinding && prDiffQuery.isLoading) || (!isPrBinding && commitDiffQuery.isLoading) ? (
+              <LoadingState label="Loading repository source diff..." />
+            ) : (isPrBinding && prDiffQuery.isError) || (!isPrBinding && commitDiffQuery.isError) ? (
+              <ErrorState
+                message={describeError(isPrBinding ? prDiffQuery.error : commitDiffQuery.error)}
+                onRetry={() => void (isPrBinding ? prDiffQuery.refetch() : commitDiffQuery.refetch())}
+              />
+            ) : (
+              <SourceFilesDiffPanel
+                heading={
+                  isPrBinding
+                    ? `Source Diff — PR #${prNumber}`
+                    : `Source Diff — ${shortId(bindingSha)}`
+                }
+                files={(isPrBinding ? prDiffQuery.data?.files : commitDiffQuery.data?.files) ?? []}
+                totalFiles={isPrBinding ? prDiffQuery.data?.changedFiles : commitDiffQuery.data?.totalFiles}
+                filesTruncated={
+                  isPrBinding
+                    ? Boolean(prDiffQuery.data?.filesTruncated)
+                    : Boolean(commitDiffQuery.data?.filesTruncated)
+                }
+                activePath={activeSourceDiffPath}
+                onSelectPath={setActiveSourceDiffPath}
+              />
+            )
           ) : null}
 
           {activeTab === "comments" ? (

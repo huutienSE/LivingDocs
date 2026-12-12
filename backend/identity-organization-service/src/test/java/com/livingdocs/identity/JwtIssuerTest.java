@@ -22,6 +22,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -62,8 +63,11 @@ class JwtIssuerTest {
         assertThat(jwt.getHeaders()).containsEntry("alg", "RS256").containsKey("kid");
         assertThat(jwt.getClaims()).doesNotContainKeys("tenant_id", "roles", "permissions");
 
-        String tampered = token.substring(0, token.length() - 2) + "xx";
-        assertThatThrownBy(() -> decoder.decode(tampered)).isInstanceOf(RuntimeException.class);
+        int signatureStart = token.lastIndexOf('.') + 1;
+        byte[] signature = Base64.getUrlDecoder().decode(token.substring(signatureStart));
+        signature[0] ^= 1;
+        String tampered = token.substring(0, signatureStart) + Base64.getUrlEncoder().withoutPadding().encodeToString(signature);
+        assertThatThrownBy(() -> decoder.decode(tampered)).isInstanceOf(BadJwtException.class);
     }
 
     @Test

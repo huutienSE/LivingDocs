@@ -36,7 +36,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "up{job=\"ai-service\"}",
+          "instant": true,
+          "range": false,
+          "expr": "(up{job=\"ai-service\"} and (timestamp(up{job=\"ai-service\"}) > time() - 30))",
           "legendFormat": "ai-service",
           "refId": "A"
         }
@@ -107,7 +109,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(livingdocs_ai_http_request_duration_seconds_count[5m])) or vector(0)",
+          "instant": true,
+          "range": false,
+          "expr": "(sum(rate(livingdocs_ai_http_request_duration_seconds_count{job=\"ai-service\"}[5m]))) and on() ((up{job=\"ai-service\"} and (timestamp(up{job=\"ai-service\"}) > time() - 30)) == 1)",
           "legendFormat": "req/s",
           "refId": "A"
         }
@@ -151,7 +155,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum(rate(livingdocs_ai_http_request_duration_seconds_count{status=~\"5..\"}[5m])) or vector(0)) / (sum(rate(livingdocs_ai_http_request_duration_seconds_count[5m])) > 0)",
+          "instant": true,
+          "range": false,
+          "expr": "((sum(rate(livingdocs_ai_http_request_duration_seconds_count{job=\"ai-service\",status=~\"5..\"}[5m])) or vector(0)) / (sum(rate(livingdocs_ai_http_request_duration_seconds_count{job=\"ai-service\"}[5m])) > 0)) and on() ((up{job=\"ai-service\"} and (timestamp(up{job=\"ai-service\"}) > time() - 30)) == 1)",
           "legendFormat": "5xx",
           "refId": "A"
         }
@@ -208,7 +214,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(livingdocs_ai_http_request_duration_seconds_bucket[5m])))",
+          "instant": true,
+          "range": false,
+          "expr": "(histogram_quantile(0.95, sum by (le) (rate(livingdocs_ai_http_request_duration_seconds_bucket{job=\"ai-service\"}[5m])))) and on() ((up{job=\"ai-service\"} and (timestamp(up{job=\"ai-service\"}) > time() - 30)) == 1)",
           "legendFormat": "p95",
           "refId": "A"
         }
@@ -252,13 +260,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (route, status) (rate(livingdocs_ai_http_request_duration_seconds_count[5m]))",
+          "expr": "(sum by (route, status) (rate(livingdocs_ai_http_request_duration_seconds_count{job=\"ai-service\"}[5m]))) and on() ((up{job=\"ai-service\"} and (timestamp(up{job=\"ai-service\"}) > time() - 30)) == 1)",
           "legendFormat": "{{route}} {{status}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {"spanNulls": false},
           "unit": "reqps"
         },
         "overrides": []
@@ -297,7 +306,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, route) (rate(livingdocs_ai_http_request_duration_seconds_bucket[5m])))",
+          "expr": "(histogram_quantile(0.95, sum by (le, route) (rate(livingdocs_ai_http_request_duration_seconds_bucket{job=\"ai-service\"}[5m])))) and on() ((up{job=\"ai-service\"} and (timestamp(up{job=\"ai-service\"}) > time() - 30)) == 1)",
           "legendFormat": "p95 {{route}}",
           "refId": "A"
         },
@@ -306,13 +315,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.50, sum by (le, route) (rate(livingdocs_ai_http_request_duration_seconds_bucket[5m])))",
+          "expr": "(histogram_quantile(0.50, sum by (le, route) (rate(livingdocs_ai_http_request_duration_seconds_bucket{job=\"ai-service\"}[5m])))) and on() ((up{job=\"ai-service\"} and (timestamp(up{job=\"ai-service\"}) > time() - 30)) == 1)",
           "legendFormat": "p50 {{route}}",
           "refId": "B"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {"spanNulls": false},
           "unit": "s"
         },
         "overrides": []
@@ -351,13 +361,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "process_resident_memory_bytes{job=\"ai-service\"}",
+          "expr": "(process_resident_memory_bytes{job=\"ai-service\"}) and on() ((up{job=\"ai-service\"} and (timestamp(up{job=\"ai-service\"}) > time() - 30)) == 1)",
           "legendFormat": "ai-service",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {"spanNulls": false},
           "unit": "bytes"
         },
         "overrides": []
@@ -396,13 +407,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "rate(process_cpu_seconds_total{job=\"ai-service\"}[5m])",
+          "expr": "(rate(process_cpu_seconds_total{job=\"ai-service\"}[5m])) and on() ((up{job=\"ai-service\"} and (timestamp(up{job=\"ai-service\"}) > time() - 30)) == 1)",
           "legendFormat": "ai-service",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {"spanNulls": false},
           "unit": "percentunit"
         },
         "overrides": []
@@ -444,6 +456,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "fieldConfig": {"defaults": {"custom": {"spanNulls": false}}, "overrides": []},
       "gridPos": {
         "x": 0,
         "y": 25,
@@ -453,8 +466,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (outcome) (rate(livingdocs_s05_context_retrieval_total[5m]))",
-          "legendFormat": "{{outcome}}",
+          "expr": "sum by (job, outcome) (           rate(livingdocs_s05_context_retrieval_total{job=~\"ai-service|s05-execution-worker\"}[5m])           and on(job, instance) ((up and (timestamp(up) > time() - 30)) == 1)         )",
+          "legendFormat": "{{job}} / {{outcome}}",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -470,6 +483,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "fieldConfig": {"defaults": {"custom": {"spanNulls": false}}, "overrides": []},
       "gridPos": {
         "x": 12,
         "y": 25,
@@ -479,7 +493,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (outcome) (rate(livingdocs_s05_index_worker_outcomes_total[5m]))",
+          "expr": "(sum by (outcome) (rate(livingdocs_s05_index_worker_outcomes_total{job=\"s05-index-worker\"}[5m]))) and on() ((up{job=\"s05-index-worker\"} and (timestamp(up{job=\"s05-index-worker\"}) > time() - 30)) == 1)",
           "legendFormat": "{{outcome}}",
           "datasource": {
             "type": "prometheus",
@@ -496,6 +510,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "fieldConfig": {"defaults": {"custom": {"spanNulls": false}}, "overrides": []},
       "gridPos": {
         "x": 0,
         "y": 33,
@@ -505,7 +520,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(livingdocs_s05_index_worker_job_seconds_bucket[5m])))",
+          "expr": "(histogram_quantile(0.95, sum by (le) (rate(livingdocs_s05_index_worker_job_seconds_bucket{job=\"s05-index-worker\"}[5m])))) and on() ((up{job=\"s05-index-worker\"} and (timestamp(up{job=\"s05-index-worker\"}) > time() - 30)) == 1)",
           "legendFormat": "{{outcome}}",
           "datasource": {
             "type": "prometheus",
@@ -522,6 +537,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "fieldConfig": {"defaults": {"custom": {"spanNulls": false}}, "overrides": []},
       "gridPos": {
         "x": 12,
         "y": 33,
@@ -531,7 +547,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (status) (increase(livingdocs_ai_execution_worker_outcomes_total[5m]))",
+          "expr": "(sum by (status) (increase(livingdocs_ai_execution_worker_outcomes_total{job=\"s05-execution-worker\"}[5m]))) and on() ((up{job=\"s05-execution-worker\"} and (timestamp(up{job=\"s05-execution-worker\"}) > time() - 30)) == 1)",
           "legendFormat": "{{status}}",
           "datasource": {
             "type": "prometheus",
@@ -548,6 +564,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "fieldConfig": {"defaults": {"custom": {"spanNulls": false}}, "overrides": []},
       "gridPos": {
         "x": 0,
         "y": 41,
@@ -557,7 +574,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(livingdocs_ai_execution_provider_seconds_bucket{outcome=\"completed\"}[10m])))",
+          "expr": "(histogram_quantile(0.95, sum by (le) (rate(livingdocs_ai_execution_provider_seconds_bucket{job=\"s05-execution-worker\",outcome=\"completed\"}[10m])))) and on() ((up{job=\"s05-execution-worker\"} and (timestamp(up{job=\"s05-execution-worker\"}) > time() - 30)) == 1)",
           "legendFormat": "p95",
           "datasource": {
             "type": "prometheus",
@@ -565,6 +582,111 @@
           }
         }
       ]
+    },
+    {
+      "id": 1295,
+      "type": "stat",
+      "title": "S05 worker scrape status",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 49,
+        "w": 8,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "instant": true,
+          "range": false,
+          "expr": "(up{job=\"s05-index-worker\"} and (timestamp(up{job=\"s05-index-worker\"}) > time() - 30))",
+          "legendFormat": "s05-index-worker"
+        },
+        {
+          "refId": "B",
+          "instant": true,
+          "range": false,
+          "expr": "(up{job=\"s05-execution-worker\"} and (timestamp(up{job=\"s05-execution-worker\"}) > time() - 30))",
+          "legendFormat": "s05-execution-worker"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "description": "UP (1), DOWN (0), or No data when a worker is disabled or scrapes stop."
+    },
+    {
+      "id": 1296,
+      "type": "timeseries",
+      "title": "Ollama provider calls by outcome",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {"defaults": {"custom": {"spanNulls": false}}, "overrides": []},
+      "gridPos": {
+        "x": 8,
+        "y": 49,
+        "w": 16,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by (outcome) (increase(livingdocs_ai_execution_provider_seconds_count{job=\"s05-execution-worker\"}[5m]))) and on() ((up{job=\"s05-execution-worker\"} and (timestamp(up{job=\"s05-execution-worker\"}) > time() - 30)) == 1)",
+          "legendFormat": "{{outcome}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "description": "Provider call outcome. Compare with the separately committed S05 execution transition."
     }
   ],
   "templating": {

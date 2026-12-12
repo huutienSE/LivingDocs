@@ -1,16 +1,26 @@
 package com.livingdocs.analysis.client;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.livingdocs.analysis.adapter.DurableSemanticAssessmentAdapter;
 import com.livingdocs.analysis.adapter.S01UserAccessContextClient;
 import com.livingdocs.analysis.config.C2Properties;
 import com.livingdocs.analysis.mapper.C2RequestMapper;
+import com.livingdocs.analysis.model.ControlledDraftWorkflow.Claim;
+import com.livingdocs.analysis.model.ControlledDraftWorkflow.Scope;
+import com.livingdocs.analysis.model.ControlledDraftWorkflow.State;
+import com.livingdocs.analysis.model.ControlledDraftWorkflow.Work;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class C2TransportPolicyTest {
@@ -90,6 +100,33 @@ class C2TransportPolicyTest {
         nullUriProps.setIdentityBaseUrl(null);
         assertThatThrownBy(() -> new S01UserAccessContextClient(nullUriProps, JSON))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void indexSyncSendsTheSameCanonicalUuidOnEachAttempt() {
+        URI s05 = URI.create("https://s05.internal.example");
+        Scope scope = new Scope(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        UUID executionId = UUID.randomUUID();
+        Work work = new Work(new Claim(scope, UUID.randomUUID(), UUID.randomUUID()), "attempt",
+                executionId, UUID.randomUUID(), Instant.now().plusSeconds(60), null, State.INDEXING,
+                null, null, 1);
+        var keys = new ArrayList<String>();
+        var client = new C2SnapshotClient(baseProperties("https://s01.internal.example"), MAPPER) {
+            @Override
+            public JsonNode workflow(URI base, Scope actualScope, WorkflowCall call, UUID resource,
+                                     String idempotencyKey, JsonNode body) {
+                assertThat(base).isEqualTo(s05);
+                assertThat(actualScope).isEqualTo(scope);
+                assertThat(call).isEqualTo(WorkflowCall.INDEX);
+                keys.add(idempotencyKey);
+                return JSON.createObjectNode().put("status", "QUEUED");
+            }
+        };
+        var adapter = new DurableSemanticAssessmentAdapter(client, JSON, s05.toString());
+        var query = JSON.createObjectNode();
+        adapter.index(work, query);
+        adapter.index(work, query);
+        assertThat(keys).containsExactly(executionId.toString(), executionId.toString());
     }
 
     private static C2Properties baseProperties(String baseUrl) {

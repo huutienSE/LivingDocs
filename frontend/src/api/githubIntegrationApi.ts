@@ -135,6 +135,93 @@ export interface WorkspaceRepositoryConnectionListView {
   totalElements: number;
 }
 
+export interface SourceDiffFileView {
+  path: string;
+  previousPath: string | null;
+  status: string;
+  additions: number;
+  deletions: number;
+  blobSha: string | null;
+  patch: string | null;
+  patchTruncated: boolean;
+}
+
+export interface PullRequestSummaryView {
+  number: number;
+  title: string;
+  state: string;
+  headRef: string;
+  headSha: string;
+  baseRef: string;
+  baseSha: string;
+  authorLogin: string | null;
+  updatedAt: string | null;
+  draft: boolean;
+}
+
+export interface PullRequestListView {
+  repositoryConnectionId: string;
+  state: string;
+  page: number;
+  size: number;
+  hasMore: boolean;
+  items: PullRequestSummaryView[];
+}
+
+export interface PullRequestDetailView {
+  repositoryConnectionId: string;
+  number: number;
+  title: string;
+  state: string;
+  headRef: string;
+  headSha: string;
+  baseRef: string;
+  baseSha: string;
+  authorLogin: string | null;
+  updatedAt: string | null;
+  draft: boolean;
+  additions: number;
+  deletions: number;
+  changedFiles: number;
+  filesTruncated: boolean;
+  files: SourceDiffFileView[];
+}
+
+export interface CommitSummaryView {
+  sha: string;
+  shortSha: string;
+  messageHeadline: string;
+  authorName: string | null;
+  authorLogin: string | null;
+  committedAt: string | null;
+  parentShas: string[];
+}
+
+export interface CommitListView {
+  repositoryConnectionId: string;
+  ref: string;
+  page: number;
+  size: number;
+  hasMore: boolean;
+  items: CommitSummaryView[];
+}
+
+export interface CommitDetailView {
+  repositoryConnectionId: string;
+  sha: string;
+  shortSha: string;
+  messageHeadline: string;
+  authorName: string | null;
+  authorLogin: string | null;
+  committedAt: string | null;
+  parentShas: string[];
+  additions: number;
+  deletions: number;
+  totalFiles: number;
+  filesTruncated: boolean;
+  files: SourceDiffFileView[];
+}
+
 /**
  * Reads GitHub App requirements and transient authorization status for a workspace (API-046).
  */
@@ -277,4 +364,94 @@ export async function listAllWorkspaceRepositoryConnections(
     }
   }
   return collected;
+}
+
+/**
+ * Lists pull requests for a connected workspace repository (API-053).
+ */
+export async function listRepositoryPullRequests(
+  repositoryId: string,
+  params: { state?: "open" | "closed" | "all"; page?: number; size?: number } = {},
+  signal?: AbortSignal,
+): Promise<PullRequestListView> {
+  const query: Record<string, string | number> = {};
+  if (params.state) {
+    query.state = params.state;
+  }
+  if (params.page !== undefined) {
+    query.page = params.page;
+  }
+  if (params.size !== undefined) {
+    query.size = params.size;
+  }
+  const envelope = await requestEnvelope<PullRequestListView>({
+    method: "GET",
+    url: `/api/v1/repositories/${encodeURIComponent(repositoryId)}/pull-requests`,
+    params: Object.keys(query).length > 0 ? query : undefined,
+    signal,
+  });
+  return envelope.data;
+}
+
+/**
+ * Reads pull request detail and bounded changed file diffs (API-054).
+ */
+export async function getRepositoryPullRequest(
+  repositoryId: string,
+  prNumber: number,
+  includeFiles = true,
+  signal?: AbortSignal,
+): Promise<PullRequestDetailView> {
+  const envelope = await requestEnvelope<PullRequestDetailView>({
+    method: "GET",
+    url: `/api/v1/repositories/${encodeURIComponent(repositoryId)}/pull-requests/${prNumber}`,
+    params: { includeFiles },
+    signal,
+  });
+  return envelope.data;
+}
+
+/**
+ * Lists commits for a tracked branch or ref on a connected repository (API-055).
+ */
+export async function listRepositoryCommits(
+  repositoryId: string,
+  params: { ref?: string; page?: number; size?: number } = {},
+  signal?: AbortSignal,
+): Promise<CommitListView> {
+  const query: Record<string, string | number> = {};
+  if (params.ref && params.ref.trim()) {
+    query.ref = params.ref.trim();
+  }
+  if (params.page !== undefined) {
+    query.page = params.page;
+  }
+  if (params.size !== undefined) {
+    query.size = params.size;
+  }
+  const envelope = await requestEnvelope<CommitListView>({
+    method: "GET",
+    url: `/api/v1/repositories/${encodeURIComponent(repositoryId)}/commits`,
+    params: Object.keys(query).length > 0 ? query : undefined,
+    signal,
+  });
+  return envelope.data;
+}
+
+/**
+ * Reads single commit detail and bounded changed file diffs via ?sha= (API-055).
+ */
+export async function getRepositoryCommit(
+  repositoryId: string,
+  sha: string,
+  includeFiles = true,
+  signal?: AbortSignal,
+): Promise<CommitDetailView> {
+  const envelope = await requestEnvelope<CommitDetailView>({
+    method: "GET",
+    url: `/api/v1/repositories/${encodeURIComponent(repositoryId)}/commits`,
+    params: { sha, includeFiles },
+    signal,
+  });
+  return envelope.data;
 }

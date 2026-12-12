@@ -123,6 +123,12 @@ public class S01FreshAuthorizationClient {
     }
 
     @Transactional(propagation = Propagation.NEVER)
+    public String issueSourceContentToken(DocumentDraftSourceResolver.Scope scope, String correlationId) {
+        return issueScopedToken(scope, correlationId, "livingdocs-s02-internal", "source:content",
+                S02DocumentSourcePathInspector.CONTENT_PATH);
+    }
+
+    @Transactional(propagation = Propagation.NEVER)
     public String issueRevalidationToken(DocumentVersion version, String correlationId) {
         var scope = new DocumentDraftSourceResolver.Scope(version.tenantId(), version.workspaceId(),
                 version.repositoryConnectionId());
