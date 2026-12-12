@@ -1,51 +1,90 @@
 #!/usr/bin/env python3
-"""LIV-135: kiem tra dashboard Grafana provision tu repo.
-
-- JSON hop le, uid/title duy nhat.
-- Moi panel dung datasource uid "prometheus" (khop provisioning/datasources).
-- Khong query nao group/filter theo nhan chua ID (tenantId, userId, documentId, ...).
-"""
+"""Validate the provisioned dashboard JSON and optionally parse each query in Prometheus."""
+import argparse
 import json
-import pathlib
+from pathlib import Path
 import re
-import sys
+from urllib.error import URLError
+from urllib.parse import urlencode
+from urllib.request import urlopen
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-DASH_DIR = ROOT / "infrastructure" / "monitoring" / "grafana" / "dashboards"
-FORBIDDEN = re.compile(r"\b(tenant_?id|user_?id|document_?id|workspace_?id|job_?id|correlation_?id|source_?sha)\b", re.I)
+ROOT = Path(__file__).resolve().parents[1]
+DASHBOARD_DIR = ROOT / "infrastructure" / "monitoring" / "grafana" / "dashboards"
+FORBIDDEN_LABEL = re.compile(
+    r"\b((tenant|user|document|workspace|repository|repo|delivery|job|execution|correlation|event)_?id"
+    r"|(?:source_?|head_?|base_?)?sha|token|password|authorization|prompt)\b",
+    re.IGNORECASE,
+)
+PROMETHEUS = "prometheus"
 
 
-def main() -> int:
-    errors, uids = [], set()
-    files = sorted(DASH_DIR.glob("*.json"))
+def expand_macros(expression):
+    for variable, value in (("$__range", "1h"), ("$__rate_interval", "1m"), ("$__interval", "15s")):
+        expression = expression.replace(variable, value)
+    return expression
+
+
+def validate_query(endpoint, expression):
+    query = urlencode({"query": expand_macros(expression)})
+    with urlopen(f"{endpoint.rstrip('/')}/api/v1/query?{query}", timeout=5) as response:
+        if json.load(response)["status"] != "success":
+            raise ValueError("query failed")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prometheus-url", help="parse actual PromQL through this Prometheus")
+    args = parser.parse_args()
+    errors, uids, titles = [], set(), set()
+    files = sorted(DASHBOARD_DIR.glob("*.json"))
     if not files:
-        errors.append(f"no dashboards in {DASH_DIR}")
+        errors.append(f"no dashboards in {DASHBOARD_DIR}")
+
     for path in files:
         try:
-            dash = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            errors.append(f"{path.name}: invalid JSON ({exc})")
+            dashboard = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            errors.append(f"{path.name}: invalid JSON ({error})")
             continue
-        uid = dash.get("uid")
-        if not uid or uid in uids:
-            errors.append(f"{path.name}: missing or duplicate uid {uid!r}")
-        uids.add(uid)
-        for panel in dash.get("panels", []):
+        for key, seen in (("uid", uids), ("title", titles)):
+            value = dashboard.get(key)
+            if not value or value in seen:
+                errors.append(f"{path.name}: missing or duplicate {key} {value!r}")
+            seen.add(value)
+
+        panels = dashboard.get("panels", [])
+        panel_ids = set()
+        for panel in panels:
+            where = f"{path.name}/{panel.get('title', '?')}"
+            panel_id = panel.get("id")
+            if panel_id is None or panel_id in panel_ids:
+                errors.append(f"{where}: missing or duplicate panel id")
+            panel_ids.add(panel_id)
             if panel.get("type") in ("text", "row"):
                 continue
-            if panel.get("datasource", {}).get("uid") != "prometheus":
-                errors.append(f"{path.name}: panel {panel.get('title')!r} datasource is not 'prometheus'")
-            for target in panel.get("targets", []):
+            if panel.get("datasource", {}).get("uid") != PROMETHEUS:
+                errors.append(f"{where}: expected dashboard datasource {PROMETHEUS}")
+            targets = panel.get("targets", [])
+            if not targets:
+                errors.append(f"{where}: expected at least one query")
+            for target in targets:
+                if target.get("datasource", {}).get("uid", PROMETHEUS) != PROMETHEUS:
+                    errors.append(f"{where}: expected query datasource {PROMETHEUS}")
                 expr = target.get("expr", "")
-                if not expr.strip():
-                    errors.append(f"{path.name}: panel {panel.get('title')!r} has an empty query")
-                if FORBIDDEN.search(expr):
-                    errors.append(f"{path.name}: panel {panel.get('title')!r} uses an ID label: {expr}")
-        print(f"OK {path.name}: {len(dash.get('panels', []))} panels")
-    for err in errors:
-        print(f"ERROR {err}", file=sys.stderr)
-    return 1 if errors else 0
+                if not expr.strip() or FORBIDDEN_LABEL.search(expr):
+                    errors.append(f"{where}: empty query or prohibited label")
+                    continue
+                if args.prometheus_url:
+                    try:
+                        validate_query(args.prometheus_url, expr)
+                    except (URLError, TimeoutError, ValueError) as error:
+                        errors.append(f"{where}: Prometheus rejected the query ({error})")
+        print(f"CHECKED {path.name}: {len(panels)} panels")
+
+    for error in errors:
+        print(f"ERROR {error}")
+    return bool(errors)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())
