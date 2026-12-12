@@ -58,7 +58,7 @@ class TemplatePatchApiIntegrationTest extends PostgresTestSupport {
                 "formattingRules", Map.of("headingStyle", "ATX", "strictLinks", true)));
 
         // ETag preconditions & validation
-        assertThat(patch(templateId, null, null, patchBody).statusCode()).isEqualTo(428);
+        assertThat(patch(templateId, null, null, patchBody).statusCode()).isEqualTo(401);
         assertThat(patch(templateId, leadToken, null, patchBody).statusCode()).isEqualTo(428);
         assertThat(patch(templateId, leadToken, "W/\"bad\"", patchBody).statusCode()).isEqualTo(400);
         assertThat(patch(templateId, leadToken, "\"" + templateId + ":version-99\"", patchBody).statusCode())
