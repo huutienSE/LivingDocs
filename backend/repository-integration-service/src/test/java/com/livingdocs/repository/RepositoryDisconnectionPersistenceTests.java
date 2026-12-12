@@ -3,21 +3,32 @@ package com.livingdocs.repository;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.livingdocs.RepositoryIntegrationServiceApplication;
+import com.livingdocs.client.GitHubInstallationTokenProvider;
+import com.livingdocs.client.GitHubSourceClient;
 import com.livingdocs.exception.RepositoryConnectionException;
 import com.livingdocs.exception.SourceApiError;
 import com.livingdocs.exception.SourceApiException;
+import com.livingdocs.model.RepositoryConnectionAccessLevel;
 import com.livingdocs.model.RepositoryConnectionError;
+import com.livingdocs.model.RepositoryConnectionStatus;
 import com.livingdocs.model.RepositoryDisconnectOutcome;
 import com.livingdocs.model.RepositoryDisconnectResult;
+import com.livingdocs.model.SourceRequestDeadline;
 import com.livingdocs.model.SourceScope;
 import com.livingdocs.service.RepositoryBindingService;
+import com.livingdocs.service.WebhookAdmissionService;
+import com.livingdocs.service.impl.SourceRequestExecutor;
+import com.livingdocs.service.impl.WebhookFoundationImpl;
+import com.livingdocs.webhook.PreparedWebhook;
 import com.livingdocs.webhook.VerifiedWebhookParser;
+import com.livingdocs.webhook.WebhookClassifier;
 import com.livingdocs.webhook.WebhookFoundation;
+import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.time.Instant;
-import java.util.ArrayList;
+import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -26,18 +37,23 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import tools.jackson.databind.json.JsonMapper;
 
 /** Real PostgreSQL 17 + Flyway V13 + ld_s02_app RLS tests for RepositoryDisconnectionStore and webhook fanout. */
 @SpringBootTest(
         classes = RepositoryIntegrationServiceApplication.class,
-        properties = "spring.config.import=")
+        properties = {
+                "spring.config.import=",
+                "livingdocs.source.lookup.github-ready-statuses=CONNECTED"
+        })
 @ActiveProfiles("db")
 class RepositoryDisconnectionPersistenceTests {
 
@@ -81,10 +97,25 @@ class RepositoryDisconnectionPersistenceTests {
     private VerifiedWebhookParser webhookParser;
 
     @Autowired
-    private DataSource dataSource;
+    private RepositoryConnectionListStore listStore;
 
     @Autowired
-    private JsonMapper json;
+    private TrackedBranchStore trackedBranchStore;
+
+    @Autowired
+    private EffectiveTriggerPolicyStore policyStore;
+
+    @Autowired
+    private WebhookAdmissionService webhookAdmission;
+
+    @Autowired
+    private SourceRequestExecutor sourceRequestExecutor;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private DataSource dataSource;
 
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
@@ -114,6 +145,7 @@ class RepositoryDisconnectionPersistenceTests {
         SeededRepo repoB = seedRepositoryConnection(tenant, wsCore, githubId, "987655", "acme/billing-sdk", "ACTIVE");
         SeededRepo repoA2 = seedRepositoryConnection(tenant, wsAnalytics, githubId, "987654", "acme/payment-api", "ACTIVE");
         seedTrackedBranch(tenant, repoA.id(), "refs/heads/main");
+        String revBeforeDisconnect = readConfigRevision(tenant, repoA.id());
 
         RepositoryDisconnectResult first = store.disconnect(
                 tenant, wsCore, repoA.id(), actor, "Move payment-api to another workspace", "corr-disc-1");
@@ -141,10 +173,29 @@ class RepositoryDisconnectionPersistenceTests {
         assertEquals("ACTIVE", readRepoStatus(tenant, repoA2.id()));
         assertTrue(isTrackedBranchActive(tenant, repoA.id(), "refs/heads/main"));
 
-        // Exactly 1 append-only REPOSITORY_DISCONNECT audit row recorded
-        assertEquals(1, countDisconnectAudits(tenant, repoA.id(), "ACTIVE", "DISCONNECTED"));
+        // Exactly 1 append-only REPOSITORY_DISCONNECT audit row recorded with actor, scope, reason, correlation, revisions
+        assertAuditRecorded(
+                tenant, wsCore, repoA.id(), actor,
+                "Move payment-api to another workspace", "corr-disc-1",
+                revBeforeDisconnect, first.getConfigRevision(),
+                "ACTIVE", "DISCONNECTED");
 
-        // Immediate effect: binding verify throws 409 CONNECTION_INACTIVE & JpaConnectionLookup sees inactive
+        // Immediate effect across API-048, binding verify, source lookup, and API-057/058
+        var adminPage = listStore.findPage(tenant, wsCore, RepositoryConnectionAccessLevel.ADMIN, Set.of(), 0, 20);
+        assertEquals(2L, adminPage.getTotalElements());
+        assertTrue(adminPage.getItems().stream()
+                .anyMatch(item -> repoA.id().equals(item.getRepositoryConnectionId())
+                        && RepositoryConnectionStatus.DISCONNECTED.equals(item.getStatus())));
+
+        var consumerPage = listStore.findPage(
+                tenant, wsCore, RepositoryConnectionAccessLevel.CONSUMER, Set.of(repoA.id(), repoB.id()), 0, 20);
+        assertEquals(1L, consumerPage.getTotalElements());
+        assertEquals(repoB.id(), consumerPage.getItems().getFirst().getRepositoryConnectionId());
+
+        RepositoryConnectionException trackedEx = assertThrows(RepositoryConnectionException.class,
+                () -> trackedBranchStore.read(tenant, repoA.id()));
+        assertEquals(RepositoryConnectionError.REPOSITORY_NOT_FOUND, trackedEx.getError());
+
         SourceApiException bindingEx = assertThrows(SourceApiException.class,
                 () -> bindingService.verify(new SourceScope(tenant, wsCore), repoA.id()));
         assertEquals(SourceApiError.CONNECTION_INACTIVE, bindingEx.getError());
@@ -234,6 +285,46 @@ class RepositoryDisconnectionPersistenceTests {
     }
 
     @Test
+    void concurrentDisconnectAndTrackedBranchReplaceDoNotDeadlockOrLoseDisconnect() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        UUID workspace = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+        UUID githubId = seedGithubConnection(tenant, "9006", "CONNECTED");
+        SeededRepo repo = seedRepositoryConnection(tenant, workspace, githubId, "2002", "acme/race-tb", "ACTIVE");
+
+        var txTemplate = new TransactionTemplate(transactionManager);
+        var executor = Executors.newFixedThreadPool(2);
+        var gate = new CountDownLatch(1);
+        try {
+            Future<RepositoryDisconnectResult> disconnectFuture = executor.submit(() -> {
+                gate.await(5, TimeUnit.SECONDS);
+                return store.disconnect(tenant, workspace, repo.id(), actor, "Race disconnect", "corr-tb-race-1");
+            });
+            Future<String> replaceOutcomeFuture = executor.submit(() -> {
+                gate.await(5, TimeUnit.SECONDS);
+                try {
+                    txTemplate.executeWithoutResult(status -> trackedBranchStore.replace(
+                            tenant, repo.id(), repo.configRevision(), List.of("refs/heads/main"), actor, "corr-tb-race-2"));
+                    return "REPLACED";
+                } catch (RepositoryConnectionException ex) {
+                    return ex.getError().name();
+                }
+            });
+            gate.countDown();
+
+            RepositoryDisconnectResult disconnectResult = disconnectFuture.get(10, TimeUnit.SECONDS);
+            String replaceOutcome = replaceOutcomeFuture.get(10, TimeUnit.SECONDS);
+            assertEquals(RepositoryDisconnectOutcome.DISCONNECTED, disconnectResult.getOutcome());
+            assertTrue(Set.of("REPLACED", "REPOSITORY_NOT_FOUND", "CONFIG_CHANGED").contains(replaceOutcome),
+                    "Unexpected replace outcome: " + replaceOutcome);
+            assertEquals("DISCONNECTED", readRepoStatus(tenant, repo.id()));
+            assertEquals(1, countDisconnectAudits(tenant, repo.id(), "ACTIVE", "DISCONNECTED"));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void webhookFoundationSkipsStaleInactiveDirectoryEntryWithoutBreakingIgnoredOutcome() throws Exception {
         UUID tenant = UUID.randomUUID();
         UUID workspace = UUID.randomUUID();
@@ -262,24 +353,122 @@ class RepositoryDisconnectionPersistenceTests {
         mac.init(new javax.crypto.spec.SecretKeySpec(secret, "HmacSHA256"));
         String signature = "sha256=" + java.util.HexFormat.of().formatHex(mac.doFinal(raw));
 
-        var payload = webhookParser.parse(raw, signature, "push", UUID.randomUUID().toString(), secret);
+        String deliveryId = UUID.randomUUID().toString();
+        var payload = webhookParser.parse(raw, signature, "push", deliveryId, secret);
 
         List<WebhookFoundation.Proposal> proposals = webhookFoundation.prepare(payload);
         assertTrue(proposals.isEmpty());
+
+        var ignored = webhookAdmission.admit(
+                new PreparedWebhook(
+                        proposals,
+                        new SourceRequestDeadline(Duration.ofSeconds(8), System::nanoTime),
+                        deliveryId,
+                        payload.event()),
+                UUID.randomUUID());
+        assertEquals(WebhookAdmissionService.Outcome.IGNORED, ignored.outcome());
+        assertEquals(0, ignored.acceptedCount());
     }
 
-    private String jdbcUrl() {
-        return DATABASE != null ? DATABASE.getJdbcUrl() : System.getenv("DB_URL");
+    @Test
+    void webhookFanoutSkipsDisconnectedRepoAndAdmitsActiveSiblingWorkspace() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        UUID wsCore = UUID.randomUUID();
+        UUID wsAnalytics = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+
+        UUID githubId = seedGithubConnection(tenant, "9005", "CONNECTED");
+        SeededRepo repoA = seedRepositoryConnection(tenant, wsCore, githubId, "3002", "acme/fanout", "ACTIVE");
+        SeededRepo repoA2 = seedRepositoryConnection(tenant, wsAnalytics, githubId, "3002", "acme/fanout", "ACTIVE");
+        seedTrackedBranch(tenant, repoA.id(), "refs/heads/main");
+        seedTrackedBranch(tenant, repoA2.id(), "refs/heads/main");
+        seedRepositoryPolicy(tenant, repoA2.id());
+
+        store.disconnect(tenant, wsCore, repoA.id(), actor, "Disconnect ws-Core only", "corr-fanout-disc");
+        // Simulate stale directory entry for repoA to exercise WebhookFoundationImpl + WebhookAdmissionService defense-in-depth
+        insertStaleWebhookDirectoryRow(tenant, wsCore, repoA.id(), "9005", "3002");
+
+        String shaBefore = "1111111111111111111111111111111111111111";
+        String shaAfter = "2222222222222222222222222222222222222222";
+        byte[] raw = """
+                {
+                  "installation": { "id": 9005 },
+                  "repository": { "id": 3002 },
+                  "ref": "refs/heads/main",
+                  "created": false,
+                  "deleted": false,
+                  "forced": false,
+                  "before": "%s",
+                  "after": "%s"
+                }
+                """.formatted(shaBefore, shaAfter).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] secret = "test-webhook-secret".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(new javax.crypto.spec.SecretKeySpec(secret, "HmacSHA256"));
+        String signature = "sha256=" + java.util.HexFormat.of().formatHex(mac.doFinal(raw));
+        String deliveryId = UUID.randomUUID().toString();
+        var payload = webhookParser.parse(raw, signature, "push", deliveryId, secret);
+
+        var tokens = Mockito.mock(GitHubInstallationTokenProvider.class);
+        var access = Mockito.mock(GitHubInstallationTokenProvider.RepositoryAccess.class);
+        Mockito.when(access.getFullName()).thenReturn("acme/fanout");
+        Mockito.when(tokens.openRepository(Mockito.any(), Mockito.eq("9005"), Mockito.eq("3002"), Mockito.any(), Mockito.any()))
+                .thenReturn(access);
+
+        var github = Mockito.mock(GitHubSourceClient.class);
+        var commit = Mockito.mock(GitHubSourceClient.CommitObservation.class);
+        Mockito.when(commit.getSha()).thenReturn(shaAfter);
+        Mockito.when(github.readBranch(access, "refs/heads/main")).thenReturn(java.util.Optional.of(commit));
+
+        var foundation = new WebhookFoundationImpl(
+                webhookDirectory,
+                trackedBranchStore,
+                policyStore,
+                tokens,
+                github,
+                connectionLookup,
+                new WebhookClassifier(),
+                sourceRequestExecutor);
+
+        List<WebhookFoundation.Proposal> proposals = foundation.prepare(payload);
+        assertEquals(1, proposals.size());
+        assertEquals(repoA2.id(), proposals.getFirst().binding().repository());
+
+        var admitted = webhookAdmission.admit(
+                new PreparedWebhook(
+                        proposals,
+                        new SourceRequestDeadline(Duration.ofSeconds(8), System::nanoTime),
+                        deliveryId,
+                        payload.event()),
+                UUID.randomUUID());
+        assertEquals(WebhookAdmissionService.Outcome.ACCEPTED, admitted.outcome());
+        assertEquals(1, admitted.acceptedCount());
+        assertEquals(0, countWebhookRowsForRepo(tenant, "webhook_occurrences", repoA.id()));
+        assertEquals(0, countWebhookRowsForRepo(tenant, "repository_event_outbox", repoA.id()));
+        assertEquals(1, countWebhookRowsForRepo(tenant, "webhook_occurrences", repoA2.id()));
+        assertEquals(1, countWebhookRowsForRepo(tenant, "repository_event_outbox", repoA2.id()));
+    }
+
+    private Connection appConnection(UUID tenant) throws SQLException {
+        Connection conn = dataSource.getConnection();
+        conn.setAutoCommit(false);
+        try (var rls = conn.prepareStatement("SELECT set_config('app.tenant_id', ?, true)")) {
+            rls.setString(1, tenant.toString());
+            rls.execute();
+        }
+        return conn;
+    }
+
+    private Connection migratorConnection() throws SQLException {
+        String jdbcUrl = DATABASE != null ? DATABASE.getJdbcUrl() : System.getenv("DB_URL");
+        String migratorUser = DATABASE != null ? "ld_s02_migrator" : System.getenv("FLYWAY_USERNAME");
+        String migratorPass = DATABASE != null ? "test-only" : System.getenv("FLYWAY_PASSWORD");
+        return DriverManager.getConnection(jdbcUrl, migratorUser, migratorPass);
     }
 
     private UUID seedGithubConnection(UUID tenant, String installationRef, String status) throws SQLException {
         UUID id = UUID.randomUUID();
-        try (var conn = DriverManager.getConnection(jdbcUrl(), "ld_s02_app", "test-only")) {
-            conn.setAutoCommit(false);
-            try (var rls = conn.prepareStatement("SELECT set_config('app.tenant_id', ?, false)")) {
-                rls.setString(1, tenant.toString());
-                rls.execute();
-            }
+        try (var conn = appConnection(tenant)) {
             try (var ps = conn.prepareStatement("""
                      INSERT INTO repository.github_connections
                          (github_connection_id, tenant_id, external_installation_ref, credential_ref, status, connected_at)
@@ -300,12 +489,7 @@ class RepositoryDisconnectionPersistenceTests {
     private SeededRepo seedRepositoryConnection(
             UUID tenant, UUID workspace, UUID githubId, String externalRepoId, String fullName, String status) throws SQLException {
         UUID id = UUID.randomUUID();
-        try (var conn = DriverManager.getConnection(jdbcUrl(), "ld_s02_app", "test-only")) {
-            conn.setAutoCommit(false);
-            try (var rls = conn.prepareStatement("SELECT set_config('app.tenant_id', ?, false)")) {
-                rls.setString(1, tenant.toString());
-                rls.execute();
-            }
+        try (var conn = appConnection(tenant)) {
             try (var ps = conn.prepareStatement("""
                      INSERT INTO repository.repository_connections
                          (repository_connection_id, tenant_id, workspace_id, github_connection_id,
@@ -341,7 +525,7 @@ class RepositoryDisconnectionPersistenceTests {
     }
 
     private void seedTrackedBranch(UUID tenant, UUID repoId, String refName) throws SQLException {
-        try (var conn = DriverManager.getConnection(jdbcUrl(), "ld_s02_migrator", "test-only");
+        try (var conn = migratorConnection();
              var ps = conn.prepareStatement("""
                      INSERT INTO repository.tracked_branches (tenant_id, repository_connection_id, ref_name, active)
                      VALUES (?, ?, ?, true)
@@ -353,14 +537,21 @@ class RepositoryDisconnectionPersistenceTests {
         }
     }
 
+    private void seedRepositoryPolicy(UUID tenant, UUID repoId) throws SQLException {
+        try (var conn = migratorConnection();
+             var ps = conn.prepareStatement("""
+                     INSERT INTO repository.trigger_policy_revisions (tenant_id, scope_type, scope_ref, revision, rules)
+                     VALUES (?, 'REPOSITORY', ?, 1, CAST('{"prVerification":"MANDATORY","commitAutomation":true,"mergeAutomation":true}' AS jsonb))
+                     """)) {
+            ps.setObject(1, tenant);
+            ps.setObject(2, repoId);
+            ps.executeUpdate();
+        }
+    }
+
     private void insertStaleWebhookDirectoryRow(
             UUID tenant, UUID workspace, UUID repoId, String installationRef, String externalRepoId) throws SQLException {
-        try (var conn = DriverManager.getConnection(jdbcUrl(), "ld_s02_app", "test-only")) {
-            conn.setAutoCommit(false);
-            try (var rls = conn.prepareStatement("SELECT set_config('app.tenant_id', ?, false)")) {
-                rls.setString(1, tenant.toString());
-                rls.execute();
-            }
+        try (var conn = appConnection(tenant)) {
             try (var ps = conn.prepareStatement("""
                      INSERT INTO repository.webhook_binding_directory
                          (tenant_id, workspace_id, repository_connection_id, external_installation_ref, external_repo_id)
@@ -379,7 +570,7 @@ class RepositoryDisconnectionPersistenceTests {
     }
 
     private String readGithubStatus(UUID tenant, UUID githubId) throws SQLException {
-        try (var conn = DriverManager.getConnection(jdbcUrl(), "ld_s02_migrator", "test-only");
+        try (var conn = migratorConnection();
              var ps = conn.prepareStatement("""
                      SELECT status FROM repository.github_connections
                      WHERE tenant_id = ? AND github_connection_id = ?
@@ -394,7 +585,7 @@ class RepositoryDisconnectionPersistenceTests {
     }
 
     private String readRepoStatus(UUID tenant, UUID repoId) throws SQLException {
-        try (var conn = DriverManager.getConnection(jdbcUrl(), "ld_s02_migrator", "test-only");
+        try (var conn = migratorConnection();
              var ps = conn.prepareStatement("""
                      SELECT status FROM repository.repository_connections
                      WHERE tenant_id = ? AND repository_connection_id = ?
@@ -408,8 +599,26 @@ class RepositoryDisconnectionPersistenceTests {
         }
     }
 
+    private String readConfigRevision(UUID tenant, UUID repoId) throws SQLException {
+        try (var conn = migratorConnection();
+             var ps = conn.prepareStatement("""
+                     SELECT concat('v1:', r.config_revision, ':', g.config_revision)
+                     FROM repository.repository_connections r
+                     JOIN repository.github_connections g
+                       ON g.tenant_id = r.tenant_id AND g.github_connection_id = r.github_connection_id
+                     WHERE r.tenant_id = ? AND r.repository_connection_id = ?
+                     """)) {
+            ps.setObject(1, tenant);
+            ps.setObject(2, repoId);
+            try (var rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getString(1);
+            }
+        }
+    }
+
     private boolean isTrackedBranchActive(UUID tenant, UUID repoId, String refName) throws SQLException {
-        try (var conn = DriverManager.getConnection(jdbcUrl(), "ld_s02_migrator", "test-only");
+        try (var conn = migratorConnection();
              var ps = conn.prepareStatement("""
                      SELECT active FROM repository.tracked_branches
                      WHERE tenant_id = ? AND repository_connection_id = ? AND ref_name = ?
@@ -425,11 +634,7 @@ class RepositoryDisconnectionPersistenceTests {
     }
 
     private int countDisconnectAudits(UUID tenant, UUID repoId, String statusBefore, String statusAfter) throws SQLException {
-        try (var conn = DriverManager.getConnection(jdbcUrl(), "ld_s02_app", "test-only")) {
-            try (var rls = conn.prepareStatement("SELECT set_config('app.tenant_id', ?, false)")) {
-                rls.setString(1, tenant.toString());
-                rls.execute();
-            }
+        try (var conn = appConnection(tenant)) {
             try (var ps = conn.prepareStatement("""
                      SELECT count(*) FROM repository.repository_connection_audits
                      WHERE tenant_id = ? AND repository_connection_id = ?
@@ -445,6 +650,56 @@ class RepositoryDisconnectionPersistenceTests {
                     rs.next();
                     return rs.getInt(1);
                 }
+            }
+        }
+    }
+
+    private void assertAuditRecorded(
+            UUID tenant,
+            UUID workspace,
+            UUID repoId,
+            UUID actor,
+            String reason,
+            String correlationId,
+            String revBefore,
+            String revAfter,
+            String statusBefore,
+            String statusAfter) throws SQLException {
+        try (var conn = appConnection(tenant);
+             var ps = conn.prepareStatement("""
+                     SELECT workspace_id, actor_identity_id, reason, correlation_id,
+                            config_revision_before, config_revision_after, status_before, status_after
+                     FROM repository.repository_connection_audits
+                     WHERE tenant_id = ? AND repository_connection_id = ?
+                       AND action = 'REPOSITORY_DISCONNECT'
+                       AND outcome = 'DISCONNECTED'
+                     """)) {
+            ps.setObject(1, tenant);
+            ps.setObject(2, repoId);
+            try (var rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                assertEquals(workspace, rs.getObject(1, UUID.class));
+                assertEquals(actor, rs.getObject(2, UUID.class));
+                assertEquals(reason, rs.getString(3));
+                assertEquals(correlationId, rs.getString(4));
+                assertEquals(revBefore, rs.getString(5));
+                assertEquals(revAfter, rs.getString(6));
+                assertEquals(statusBefore, rs.getString(7));
+                assertEquals(statusAfter, rs.getString(8));
+                assertFalse(rs.next(), "Expected exactly 1 disconnect audit row");
+            }
+        }
+    }
+
+    private int countWebhookRowsForRepo(UUID tenant, String table, UUID repoId) throws SQLException {
+        try (var conn = appConnection(tenant);
+             var ps = conn.prepareStatement(
+                     "SELECT count(*) FROM repository." + table + " WHERE tenant_id = ? AND repository_connection_id = ?")) {
+            ps.setObject(1, tenant);
+            ps.setObject(2, repoId);
+            try (var rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
             }
         }
     }

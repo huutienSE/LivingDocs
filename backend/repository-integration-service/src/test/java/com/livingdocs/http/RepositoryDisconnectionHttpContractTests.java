@@ -15,7 +15,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.livingdocs.RepositoryIntegrationServiceApplication;
+import com.livingdocs.exception.GitHubAuthorizationException;
 import com.livingdocs.exception.RepositoryConnectionException;
+import com.livingdocs.model.GitHubAuthorizationError;
 import com.livingdocs.model.RepositoryConnectionError;
 import com.livingdocs.model.RepositoryDisconnectOutcome;
 import com.livingdocs.model.RepositoryDisconnectResult;
@@ -289,6 +291,7 @@ class RepositoryDisconnectionHttpContractTests {
         for (var error : new RepositoryConnectionError[] {
                 RepositoryConnectionError.FORBIDDEN_SCOPE,
                 RepositoryConnectionError.REPOSITORY_NOT_FOUND,
+                RepositoryConnectionError.CONFIG_CHANGED,
                 RepositoryConnectionError.AUTHORIZATION_SERVICE_UNAVAILABLE,
                 RepositoryConnectionError.REPOSITORY_PERSISTENCE_UNAVAILABLE
         }) {
@@ -303,6 +306,18 @@ class RepositoryDisconnectionHttpContractTests {
                     .andExpect(jsonPath("$.code").value(error.name()))
                     .andExpect(jsonPath("$.correlationId").value("liv158-err-" + error.name()));
         }
+
+        Mockito.reset(service);
+        when(service.disconnect(any()))
+                .thenThrow(new GitHubAuthorizationException(GitHubAuthorizationError.AUTHORIZATION_CONTEXT_UNAVAILABLE));
+        mvc.perform(post(ENDPOINT)
+                        .header("Authorization", "Bearer " + validUserJwt())
+                        .header("X-Correlation-ID", "liv158-err-deadline"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("REPOSITORY_PERSISTENCE_UNAVAILABLE"))
+                .andExpect(jsonPath("$.correlationId").value("liv158-err-deadline"));
     }
 
     @Test
@@ -311,8 +326,10 @@ class RepositoryDisconnectionHttpContractTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/v1/repositories/{repositoryId}/disconnections'].post.operationId")
                         .value("api050_post"))
+                .andExpect(jsonPath("$.paths['/api/v1/repositories/{repositoryId}/disconnections'].post.requestBody.required")
+                        .doesNotExist())
                 .andExpect(jsonPath("$.components.schemas.RepositoryDisconnectRequest").exists())
-                .andExpect(jsonPath("$.components.schemas.RepositoryDisconnectionView").exists());
+                .andExpect(jsonPath("$.components.schemas.RepositoryDisconnectionView.required").isArray());
     }
 
     private static String validUserJwt() throws Exception {

@@ -104,6 +104,29 @@ class RepositoryDisconnectionServiceTests {
                 () -> service.disconnect(new RepositoryDisconnectCommand(actor, repoId, null, "corr-mismatch")));
         assertEquals(RepositoryConnectionError.FORBIDDEN_SCOPE, mismatch.getError());
 
+        when(authority.tenant(actor, "corr-unavail-1"))
+                .thenThrow(new RepositoryConnectionException(RepositoryConnectionError.AUTHORIZATION_SERVICE_UNAVAILABLE));
+        var s01DownOnTenant = assertThrows(RepositoryConnectionException.class,
+                () -> service.disconnect(new RepositoryDisconnectCommand(actor, repoId, null, "corr-unavail-1")));
+        assertEquals(RepositoryConnectionError.AUTHORIZATION_SERVICE_UNAVAILABLE, s01DownOnTenant.getError());
+
+        when(authority.tenant(actor, "corr-unavail-2")).thenReturn(tenantId);
+        when(authority.authorize(actor, workspaceId, "corr-unavail-2"))
+                .thenThrow(new RepositoryConnectionException(RepositoryConnectionError.AUTHORIZATION_SERVICE_UNAVAILABLE));
+        var s01DownOnAuthorize = assertThrows(RepositoryConnectionException.class,
+                () -> service.disconnect(new RepositoryDisconnectCommand(actor, repoId, null, "corr-unavail-2")));
+        assertEquals(RepositoryConnectionError.AUTHORIZATION_SERVICE_UNAVAILABLE, s01DownOnAuthorize.getError());
+
+        when(authority.tenant(actor, "corr-null-tenant")).thenReturn(null);
+        var nullTenant = assertThrows(RepositoryConnectionException.class,
+                () -> service.disconnect(new RepositoryDisconnectCommand(actor, repoId, null, "corr-null-tenant")));
+        assertEquals(RepositoryConnectionError.FORBIDDEN_SCOPE, nullTenant.getError());
+
+        var unauth = assertThrows(RepositoryConnectionException.class,
+                () -> service.disconnect(new RepositoryDisconnectCommand(
+                        new GitHubAuthorizationUser(actorId, "  "), repoId, null, "corr-unauth")));
+        assertEquals(RepositoryConnectionError.UNAUTHENTICATED, unauth.getError());
+
         verify(store, never()).disconnect(any(), any(), any(), any(), any(), any());
     }
 }
