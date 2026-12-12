@@ -518,7 +518,7 @@
     "method": "GET",
     "path": "/api/v1/analysis-jobs/{jobId}",
     "business": "Trạng thái analysis job",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -527,7 +527,7 @@
     "method": "GET",
     "path": "/api/v1/repositories/{repositoryId}/analysis-jobs",
     "business": "Danh sách analysis jobs",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -545,7 +545,7 @@
     "method": "GET",
     "path": "/api/v1/analysis-jobs/{jobId}/evidence",
     "business": "Analysis evidence",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -554,7 +554,7 @@
     "method": "GET",
     "path": "/api/v1/repositories/{repositoryId}/drift-issues",
     "business": "Drift issues",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -563,7 +563,7 @@
     "method": "GET",
     "path": "/api/v1/drift-issues/{driftIssueId}",
     "business": "Drift issue detail",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -581,7 +581,7 @@
     "method": "GET",
     "path": "/api/v1/drift-issues/{driftIssueId}/evidence",
     "business": "Drift evidence",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -671,7 +671,7 @@
     "method": "POST",
     "path": "/internal/v1/revalidation/impact",
     "business": "Source revalidation impact",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": false
   },
   {

@@ -1,0 +1,16 @@
+{
+  "mutations": [
+    {"schemaVersion": 1},
+    {"eventType": "DOCUMENT_APPROVED"},
+    {"eventId": "invalid"},
+    {"publishedAt": "yesterday"},
+    {"boundSourceSha": "0000000000000000000000000000000000000000"},
+    {"documentVersion": 0},
+    {"aggregateRevision": 0},
+    {"targetKind": "PR"},
+    {"targetRef": "42"},
+    {"targetKind": "TRACKED_BRANCH"},
+    {"sourceLinks": [{"sourcePath": "src/Order.java"}]},
+    {"content": "unexpected"}
+  ]
+}

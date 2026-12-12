@@ -54,9 +54,9 @@ paths:
         - S03 Public
       operationId: api078_get
       summary: Trạng thái analysis job
-      description: 'LD-API-001 API-078. Trạng thái: PROPOSED (LIV-126) — contract đề xuất theo schema S03 V1, controller thuộc LIV-127; nghiệm thu runtime qua LIV-125. Cần quyền ANALYSIS_READ trên repository. Job không tồn tại hoặc thuộc tenant/repository khác đều trả 404, không lộ sự tồn tại.'
+      description: 'LD-API-001 API-078. Trạng thái: IMPLEMENTED. Cần quyền ANALYSIS_READ trên repository. Job không tồn tại hoặc thuộc tenant/repository khác đều trả 404, không lộ sự tồn tại.'
       x-api-id: API-078
-      x-contract-state: PROPOSED
+      x-contract-state: IMPLEMENTED
       x-gateway-exposure: public
       responses:
         '200':
@@ -107,9 +107,9 @@ paths:
         - S03 Public
       operationId: api079_get
       summary: Danh sách analysis jobs
-      description: 'LD-API-001 API-079. Trạng thái: PROPOSED (LIV-126) — controller thuộc LIV-127; nghiệm thu runtime qua LIV-125. Cần quyền ANALYSIS_READ trên repository. Sắp xếp createdAt giảm dần.'
+      description: 'LD-API-001 API-079. Trạng thái: IMPLEMENTED. Cần quyền ANALYSIS_READ trên repository. Sắp xếp createdAt giảm dần.'
       x-api-id: API-079
-      x-contract-state: PROPOSED
+      x-contract-state: IMPLEMENTED
       x-gateway-exposure: public
       responses:
         '200':
@@ -233,9 +233,9 @@ paths:
         - S03 Public
       operationId: api081_get
       summary: Analysis evidence
-      description: 'LD-API-001 API-081. Trạng thái: PROPOSED (LIV-126) — controller thuộc LIV-127; nghiệm thu runtime qua LIV-125. Cần quyền ANALYSIS_READ. Trả kết luận theo từng finding của job, gồm cả NO_IMPACT (không phải drift). Không trả source code thô. `location` được map từ evidence_payload; shape chi tiết do owner S03 xác nhận khi implement.'
+      description: 'LD-API-001 API-081. Trạng thái: IMPLEMENTED. Cần quyền ANALYSIS_READ. Trả kết luận theo từng finding của job, gồm cả NO_IMPACT (không phải drift). Không trả source code thô. `location` được map từ evidence_payload; shape chi tiết do owner S03 xác nhận khi implement.'
       x-api-id: API-081
-      x-contract-state: PROPOSED
+      x-contract-state: IMPLEMENTED
       x-gateway-exposure: public
       responses:
         '200':
@@ -314,9 +314,9 @@ paths:
         - S03 Public
       operationId: api082_get
       summary: Danh sách drift issues
-      description: 'LD-API-001 API-082. Trạng thái: PROPOSED (LIV-128) — controller thuộc LIV-127; nghiệm thu runtime qua LIV-125. Cần quyền DRIFT_READ trên repository. Sắp xếp lastObservedAt giảm dần. Repository ngoài scope/tenant trả 404, không lộ sự tồn tại.'
+      description: 'LD-API-001 API-082. Trạng thái: IMPLEMENTED. Cần quyền DRIFT_READ trên repository. Sắp xếp lastObservedAt giảm dần. Repository ngoài scope/tenant trả 404, không lộ sự tồn tại.'
       x-api-id: API-082
-      x-contract-state: PROPOSED
+      x-contract-state: IMPLEMENTED
       x-gateway-exposure: public
       responses:
         '200':
@@ -417,9 +417,9 @@ paths:
         - S03 Public
       operationId: api083_get
       summary: Chi tiết drift issue
-      description: 'LD-API-001 API-083. Trạng thái: PROPOSED (LIV-128) — controller thuộc LIV-127; nghiệm thu runtime qua LIV-125. Cần quyền DRIFT_READ. Issue không tồn tại hoặc thuộc tenant/repository khác đều trả 404, không lộ sự tồn tại. Không trả binding_id, claim_id, canonical_subject_key, issue_identity_key.'
+      description: 'LD-API-001 API-083. Trạng thái: IMPLEMENTED. Cần quyền DRIFT_READ. Issue không tồn tại hoặc thuộc tenant/repository khác đều trả 404, không lộ sự tồn tại. Không trả binding_id, claim_id, canonical_subject_key, issue_identity_key.'
       x-api-id: API-083
-      x-contract-state: PROPOSED
+      x-contract-state: IMPLEMENTED
       x-gateway-exposure: public
       responses:
         '200':
@@ -515,9 +515,9 @@ paths:
         - S03 Public
       operationId: api085_get
       summary: Evidence của drift issue
-      description: 'LD-API-001 API-085. Trạng thái: PROPOSED (LIV-128) — controller thuộc LIV-127; nghiệm thu runtime qua LIV-125. Cần quyền DRIFT_READ. Trả các quan sát theo thời gian (MISMATCH_DETECTED, MISMATCH_ANALYZED, CONSISTENCY_REVERTED) gắn với SHA và phiên bản tài liệu; không trả source code thô. `location` map từ evidence_payload, shape chi tiết do owner S03 xác nhận khi implement.'
+      description: 'LD-API-001 API-085. Trạng thái: IMPLEMENTED. Cần quyền DRIFT_READ. Trả các quan sát theo thời gian (MISMATCH_DETECTED, MISMATCH_ANALYZED, CONSISTENCY_REVERTED, DOCUMENT_PUBLISHED_RESOLVED) gắn với SHA và phiên bản tài liệu; không trả source code thô. `location` map từ evidence_payload, shape chi tiết do owner S03 xác nhận khi implement.'
       x-api-id: API-085
-      x-contract-state: PROPOSED
+      x-contract-state: IMPLEMENTED
       x-gateway-exposure: public
       responses:
         '200':
@@ -893,32 +893,26 @@ paths:
         - S03 Internal
       operationId: api097_post
       summary: Source revalidation impact
-      description: 'LD-API-001 API-097. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
-        có controller/CI và xác nhận owner.'
+      description: Read-only impact for workload:s04 with revalidation:impact on this repository. Only VERIFIED and NO_RELEVANT_IMPACT together allow resuming review.
       x-api-id: API-097
-      x-contract-state: INTERNAL_CANDIDATE
+      x-contract-state: IMPLEMENTED
       x-gateway-exposure: not-enabled
-      responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
         - serviceAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/CandidateObject'
+            schema: {$ref: '#/components/schemas/RevalidationImpactRequest'}
+      responses:
+        '200':
+          description: Impact of the pinned comparison
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RevalidationImpactApiResponse'}
+        '400': *id001
+        '401': *id001
+        '403': *id001
   /internal/v1/analysis-jobs/{jobId}/outcome:
     get:
       tags:
@@ -971,6 +965,57 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    RevalidationImpactRequest:
+      type: object
+      required: [tenantId, workspaceId, repositoryConnectionId, documentId, documentVersionId, targetKind, targetRef, boundSha, currentHeadSha, sourceLinks, correlationId]
+      properties:
+        tenantId: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        repositoryConnectionId: {type: string, format: uuid}
+        documentId: {type: string, format: uuid}
+        documentVersionId: {type: string, format: uuid}
+        targetKind: {type: string, enum: [PULL_REQUEST, TRACKED_BRANCH]}
+        targetRef: {type: string, maxLength: 512, description: 'refs/pull/{N}/head or refs/heads/{branch}'}
+        boundSha: {type: string, pattern: '^(?!0{40}$)[0-9a-f]{40}$'}
+        currentHeadSha: {type: string, pattern: '^(?!0{40}$)[0-9a-f]{40}$'}
+        correlationId: {type: string, pattern: '^[A-Za-z0-9._:-]{1,128}$'}
+        sourceLinks:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [sourceLinkId, sourcePath]
+            properties:
+              sourceLinkId: {type: string, format: uuid}
+              sourcePath: {type: string, minLength: 1, maxLength: 1024}
+              symbol: {type: string, nullable: true, maxLength: 255}
+              sectionRef: {type: string, nullable: true, maxLength: 255}
+    RevalidationEvidenceRef:
+      type: object
+      required: [sourcePath, impactOutcome, driftClassification]
+      properties:
+        sourcePath: {type: string}
+        symbol: {type: string, nullable: true}
+        impactOutcome: {type: string, enum: [ACTIONABLE, NO_IMPACT, INCONCLUSIVE]}
+        driftClassification: {type: string}
+    RevalidationImpactResponse:
+      type: object
+      required: [outcome, evaluatedHeadSha, evidenceStatus, reasonCode, evidenceRefs]
+      properties:
+        outcome: {type: string, enum: [NO_RELEVANT_IMPACT, RELEVANT_IMPACT, INCONCLUSIVE]}
+        evaluatedHeadSha: {type: string, pattern: '^[0-9a-f]{40}$'}
+        evidenceStatus: {type: string, enum: [VERIFIED, PARTIAL, REJECTED]}
+        reasonCode: {type: string}
+        evidenceRefs:
+          type: array
+          items: {$ref: '#/components/schemas/RevalidationEvidenceRef'}
+    RevalidationImpactApiResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [REVALIDATION_IMPACT_EVALUATED]}
+        message: {type: string}
+        data: {$ref: '#/components/schemas/RevalidationImpactResponse'}
     Problem:
       type: object
       description: RFC 9457 Problem Details + extension code/correlationId.
@@ -1070,7 +1115,7 @@ components:
         - RETRY_PENDING
     AnalysisJobView:
       type: object
-      description: PROPOSED (LIV-126) — map từ intelligence.analysis_jobs. Không lộ current_attempt_id, lease_expires_at, external_job_key, row_version.
+      description: Map từ intelligence.analysis_jobs. Không lộ current_attempt_id, lease_expires_at, external_job_key, row_version.
       required:
         - jobId
         - repositoryId
@@ -1206,7 +1251,7 @@ components:
           minimum: 1
     AnalysisFindingView:
       type: object
-      description: PROPOSED (LIV-126) — map từ intelligence.analysis_findings.
+      description: Map từ intelligence.analysis_findings.
       required:
         - findingId
         - unitDisposition
@@ -1323,7 +1368,7 @@ components:
         - CRITICAL
     DriftIssueView:
       type: object
-      description: PROPOSED (LIV-128) — map từ intelligence.drift_issues. Không lộ binding_id, claim_id, canonical_subject_key, issue_identity_key, row_version.
+      description: Map từ intelligence.drift_issues. Không lộ binding_id, claim_id, canonical_subject_key, issue_identity_key, row_version.
       required:
         - driftIssueId
         - repositoryId
@@ -1438,7 +1483,7 @@ components:
           $ref: '#/components/schemas/DriftIssuePage'
     DriftEvidenceView:
       type: object
-      description: PROPOSED (LIV-128) — map từ intelligence.drift_evidence + analysis_findings.
+      description: Map từ intelligence.drift_evidence + analysis_findings.
       required:
         - findingId
         - observationKind
@@ -1453,12 +1498,14 @@ components:
         findingId:
           type: string
           format: uuid
+          nullable: true
         observationKind:
           type: string
           enum:
             - MISMATCH_DETECTED
             - MISMATCH_ANALYZED
             - CONSISTENCY_REVERTED
+            - DOCUMENT_PUBLISHED_RESOLVED
         evaluatedTargetSha:
           type: string
         documentVersion:
@@ -1472,6 +1519,7 @@ components:
           type: string
           enum:
             - ACTIONABLE
+            - RESOLVED
             - NO_IMPACT
             - INCONCLUSIVE
         evidenceStatus:

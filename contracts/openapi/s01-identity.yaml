@@ -1865,6 +1865,16 @@ paths:
                   tenantId: 11111111-1111-4111-8111-111111111111
                   workspaceId: 22222222-2222-4222-8222-222222222222
                   repositoryConnectionId: 33333333-3333-4333-8333-333333333333
+              s04RevalidationImpact:
+                summary: S04 validates impact through S03 API-097
+                value:
+                  audience: livingdocs-s03-internal
+                  operation: revalidation:impact
+                  method: POST
+                  path: /internal/v1/revalidation/impact
+                  tenantId: 11111111-1111-4111-8111-111111111111
+                  workspaceId: 22222222-2222-4222-8222-222222222222
+                  repositoryConnectionId: 33333333-3333-4333-8333-333333333333
               s03DocumentMappingLookup:
                 summary: S03 resolves document links for changed source paths
                 value:
@@ -3302,7 +3312,7 @@ components:
       required: [audience, operation, method, path, tenantId]
       properties:
         audience: {type: string}
-        operation: {type: string}
+        operation: {type: string, description: 'revalidation:impact requires s04, livingdocs-s03-internal, POST /internal/v1/revalidation/impact and active repository scope without actor claims.'}
         method: {type: string, enum: [POST, GET], description: 'GET is limited to S05 execution status and result.'}
         path: {type: string}
         tenantId: {type: string, format: uuid}
