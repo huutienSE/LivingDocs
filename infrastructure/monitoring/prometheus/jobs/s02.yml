@@ -1,0 +1,9 @@
+# The base Compose listener is HTTP. The TLS overlay supplies a replacement job.
+scrape_configs:
+  - job_name: repository-integration-service
+    scheme: http
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["repository-integration-service:9093"]
+        labels:
+          service: s02
