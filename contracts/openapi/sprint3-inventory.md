@@ -35,9 +35,9 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-046 | S02 | `GET` | `/api/v1/integrations/github/authorization` | IN_PROGRESS | Allowlist (JWT) |
 | API-047 | S02 | `POST` | `/api/v1/workspaces/{workspaceId}/repository-connections` | IN_PROGRESS | Allowlist (JWT) |
 | API-048 | S02 | `GET` | `/api/v1/workspaces/{workspaceId}/repository-connections` | IN_PROGRESS | Allowlist (JWT) |
-| API-049 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/connection` | CANDIDATE | Allowlist (JWT) |
+| API-049 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/connection` | IN_PROGRESS | Allowlist (JWT) |
 | API-050 | S02 | `POST` | `/api/v1/repositories/{repositoryId}/disconnections` | IN_PROGRESS | Allowlist (JWT) |
-| API-051 | S02 | `POST` | `/api/v1/repositories/{repositoryId}/reauthorizations` | CANDIDATE | Allowlist (JWT) |
+| API-051 | S02 | `POST` | `/api/v1/repositories/{repositoryId}/reauthorizations` | IN_PROGRESS | Allowlist (JWT) |
 | API-052 | S02 | `POST` | `/api/v1/repositories/{repositoryId}/resyncs` | CANDIDATE | Allowlist (JWT) |
 | API-053 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/pull-requests` | CANDIDATE | Allowlist (JWT) |
 | API-054 | S02 | `GET` | `/api/v1/repositories/{repositoryId}/pull-requests/{prNumber}` | CANDIDATE | Allowlist (JWT) |

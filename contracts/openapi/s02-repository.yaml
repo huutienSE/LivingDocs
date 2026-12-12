@@ -2832,26 +2832,13 @@ paths:
       tags:
         - S02 Public
       operationId: api049_get
-      summary: Tình trạng repository connection
-      description: 'LD-API-001 API-049. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Get repository connection status and ownership
+      description: >-
+        Returns stored repository connection status, ownership scope, and metadata projected by caller tier
+        (Consumer vs Admin) under S01 read authority and PostgreSQL RLS. Does not trigger Grants or live GitHub calls.
       x-api-id: API-049
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
-      responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RepositoryConnectionView'
-        '400': &id001
-          $ref: '#/components/responses/Problem'
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
         - bearerAuth: []
       parameters:
@@ -2861,7 +2848,41 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
+      responses:
+        '200':
+          description: Stored repository connection status and ownership projection.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepositoryConnectionDetailApiResponse'
+        '400': &id001
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '405':
+          $ref: '#/components/responses/Problem'
+        '406':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      x-error-codes:
+        - INVALID_REQUEST
+        - UNAUTHENTICATED
+        - REPOSITORY_NOT_FOUND
+        - METHOD_NOT_ALLOWED
+        - NOT_ACCEPTABLE
+        - USER_TOKEN_TRUST_UNAVAILABLE
+        - AUTHORIZATION_SERVICE_UNAVAILABLE
+        - REPOSITORY_PERSISTENCE_UNAVAILABLE
   /api/v1/repositories/{repositoryId}/disconnections:
     post:
       tags:
@@ -2998,25 +3019,14 @@ paths:
       tags:
         - S02 Public
       operationId: api051_post
-      summary: Ủy quyền lại GitHub
-      description: 'LD-API-001 API-051. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Reauthorize a repository connection with GitHub
+      description: >-
+        Verifies Workspace-level S01 REPOSITORY_CONNECT permission and GitHub App repository access
+        against the immutable externalRepoId, transitions the connection to ACTIVE, advances config_revision
+        and binding_revision, consumes the authorization context, and records an append-only audit entry.
       x-api-id: API-051
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
-      responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
         - bearerAuth: []
       parameters:
@@ -3026,13 +3036,71 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              $ref: '#/components/schemas/RepositoryReauthorizeRequest'
+      responses:
+        '200':
+          description: Repository connection verified and reauthorized.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepositoryReauthorizationApiResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '405':
+          $ref: '#/components/responses/Problem'
+        '406':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      x-error-codes:
+        - INVALID_REQUEST
+        - UNAUTHENTICATED
+        - FORBIDDEN_SCOPE
+        - GITHUB_INSUFFICIENT_PERMISSIONS
+        - REPOSITORY_NOT_FOUND
+        - AUTHORIZATION_CONTEXT_NOT_FOUND
+        - METHOD_NOT_ALLOWED
+        - NOT_ACCEPTABLE
+        - AUTHORIZATION_CONTEXT_EXPIRED
+        - AUTHORIZATION_CONTEXT_CONSUMED
+        - AUTHORIZATION_CONTEXT_NOT_READY
+        - AUTHORIZATION_CONFIGURATION_CHANGED
+        - GITHUB_REAUTHORIZATION_REQUIRED
+        - INSTALLATION_SELECTION_CHANGED
+        - REPOSITORY_SELECTION_CHANGED
+        - GITHUB_INSTALLATION_SUSPENDED
+        - REPOSITORY_IDENTITY_MISMATCH
+        - CONFIG_CHANGED
+        - PAYLOAD_TOO_LARGE
+        - UNSUPPORTED_MEDIA_TYPE
+        - USER_TOKEN_TRUST_UNAVAILABLE
+        - AUTHORIZATION_SERVICE_UNAVAILABLE
+        - GITHUB_VERIFICATION_UNAVAILABLE
+        - REPOSITORY_PERSISTENCE_UNAVAILABLE
   /api/v1/repositories/{repositoryId}/resyncs:
     post:
       tags:
@@ -4935,6 +5003,7 @@ components:
           type: string
           format: uuid
           pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
         installationId:
           type: string
           pattern: ^[1-9][0-9]{0,18}$
@@ -5178,6 +5247,214 @@ components:
           type: integer
           format: int64
           minimum: 0
+    RepositoryReauthorizeRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - authorizationContextId
+      - installationId
+      - installationPage
+      - githubRepositoryId
+      - repositoryPage
+      properties:
+        authorizationContextId:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
+        installationId:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        installationPage:
+          type: integer
+          minimum: 1
+        githubRepositoryId:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        repositoryPage:
+          type: integer
+          minimum: 1
+    RepositoryReauthorizationView:
+      type: object
+      additionalProperties: false
+      description: Typed repository reauthorization response view (excludes credentials/tokens).
+      required:
+      - repositoryConnectionId
+      - workspaceId
+      - githubConnectionId
+      - externalRepoId
+      - status
+      - configRevision
+      - bindingRevision
+      - updatedAt
+      properties:
+        repositoryConnectionId:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        githubConnectionId:
+          type: string
+          format: uuid
+        externalRepoId:
+          type: string
+        repositoryFullName:
+          type: string
+          nullable: true
+        defaultBranch:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+          - ACTIVE
+        configRevision:
+          type: string
+        bindingRevision:
+          type: integer
+          format: int64
+        updatedAt:
+          type: string
+          format: date-time
+    RepositoryReauthorizationApiResponse:
+      allOf:
+      - $ref: '#/components/schemas/ApiResponseBase'
+      - type: object
+        required:
+        - data
+        properties:
+          code:
+            type: string
+            enum:
+            - REPOSITORY_CONNECTION_REAUTHORIZED
+          data:
+            $ref: '#/components/schemas/RepositoryReauthorizationView'
+    RepositoryConnectionDetailView:
+      type: object
+      additionalProperties: false
+      description: Consumer projection for API-049 repository connection detail (omits admin-only operational fields).
+      required:
+      - repositoryConnectionId
+      - workspaceId
+      - externalRepoId
+      - status
+      - configRevision
+      - verificationMode
+      - createdAt
+      - updatedAt
+      properties:
+        repositoryConnectionId:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        externalRepoId:
+          type: string
+        repositoryFullName:
+          type: string
+          nullable: true
+        githubOwner:
+          type: string
+          nullable: true
+        defaultBranch:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - REAUTHORIZATION_REQUIRED
+          - DISCONNECTED
+        configRevision:
+          type: string
+        verificationMode:
+          type: string
+          enum:
+          - STORED_STATE
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AdminRepositoryConnectionDetailView:
+      type: object
+      additionalProperties: false
+      description: Administrator projection for API-049 repository connection detail.
+      required:
+      - repositoryConnectionId
+      - workspaceId
+      - githubConnectionId
+      - externalRepoId
+      - status
+      - configRevision
+      - verificationMode
+      - createdAt
+      - updatedAt
+      properties:
+        repositoryConnectionId:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        githubConnectionId:
+          type: string
+          format: uuid
+        externalRepoId:
+          type: string
+        repositoryFullName:
+          type: string
+          nullable: true
+        githubOwner:
+          type: string
+          nullable: true
+        defaultBranch:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - REAUTHORIZATION_REQUIRED
+          - DISCONNECTED
+        configRevision:
+          type: string
+        verificationMode:
+          type: string
+          enum:
+          - STORED_STATE
+        disconnectedAt:
+          type: string
+          format: date-time
+          nullable: true
+        disconnectReason:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    RepositoryConnectionDetailApiResponse:
+      allOf:
+      - $ref: '#/components/schemas/ApiResponseBase'
+      - type: object
+        required:
+        - data
+        properties:
+          code:
+            type: string
+            enum:
+            - REPOSITORY_CONNECTION_READ
+          data:
+            oneOf:
+            - $ref: '#/components/schemas/RepositoryConnectionDetailView'
+            - $ref: '#/components/schemas/AdminRepositoryConnectionDetailView'
     RepositoryConnectionListApiResponse:
       allOf:
       - $ref: '#/components/schemas/ApiResponseBase'
