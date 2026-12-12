@@ -25,6 +25,12 @@ public record DocumentVersion(UUID id, UUID tenantId, UUID documentId, UUID work
                 revision, sourceTargetKind, sourceTargetRef, sourceConfigRevision, null, null, null, null);
     }
 
+    public DocumentVersion withSourceSha(String sha) {
+        return new DocumentVersion(id, tenantId, documentId, workspaceId, repositoryConnectionId, sha,
+                state, reviewStage, revision, sourceTargetKind, sourceTargetRef, sourceConfigRevision,
+                sourceComparisonSha, sourceCapturedAt, creatorActorRef, initiatedByIdentityId);
+    }
+
     public DocumentVersion reviewed(ReviewAction action) {
         return new DocumentVersion(id, tenantId, documentId, workspaceId, repositoryConnectionId,
                 sourceSha, action == ReviewAction.PASS ? DocumentState.IN_REVIEW : DocumentState.DRAFT,

@@ -1,5 +1,7 @@
 package com.livingdocs.document.repository;
 
+import com.livingdocs.document.exception.SourceEvidenceInsufficientException;
+import com.livingdocs.document.model.DocumentVersion;
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,6 +51,29 @@ public class DocumentSourceLinkRepository {
                 """).setParameter("tenant", tenantId).setParameter("document", documentId)
                 .setParameter("version", versionId).getResultList();
         return rows.isEmpty() ? null : (String) rows.getFirst();
+    }
+
+    public record VersionLink(UUID sourceLinkId, String sourcePath, String symbol, String sectionRef) {}
+
+    public List<VersionLink> byVersion(DocumentVersion version) {
+        List<?> rows = entityManager.createNativeQuery("""
+                SELECT source_link_id, source_path, symbol, section_ref, repository_connection_id
+                FROM document.source_links
+                WHERE tenant_id=:tenant AND document_id=:document AND document_version_id=:version
+                ORDER BY source_link_id
+                """).setParameter("tenant", version.tenantId()).setParameter("document", version.documentId())
+                .setParameter("version", version.id()).getResultList();
+        var links = new ArrayList<VersionLink>();
+        for (Object item : rows) {
+            Object[] row = (Object[]) item;
+            if (!version.repositoryConnectionId().equals(row[4]) || ((String) row[1]).isBlank()
+                    || (row[2] != null && ((String) row[2]).isBlank())
+                    || (row[3] != null && ((String) row[3]).isBlank())) {
+                throw new SourceEvidenceInsufficientException();
+            }
+            links.add(new VersionLink((UUID) row[0], (String) row[1], (String) row[2], (String) row[3]));
+        }
+        return links;
     }
 
     public List<Link> byDocument(UUID tenantId, UUID documentId) {

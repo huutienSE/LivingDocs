@@ -28,7 +28,7 @@ public class DocumentVersionEntity {
     private int versionNo;
     @Column(name = "template_version_id", updatable = false)
     private UUID templateVersionId;
-    @Column(name = "source_sha", length = 128, updatable = false)
+    @Column(name = "source_sha", length = 128)
     private String sourceSha;
     @Column(name = "source_target_kind", length = 32, updatable = false)
     private String sourceTargetKind;
@@ -83,6 +83,12 @@ public class DocumentVersionEntity {
 
     @Column(name = "published_at")
     private Instant publishedAt;
+
+    public void restoreCheckpoint(DocumentState restored, ReviewStage stage, String verifiedSha) {
+        if (state != DocumentState.NEEDS_REVALIDATION) throw new IllegalStateException("No stale checkpoint");
+        sourceSha = verifiedSha;
+        review(restored, stage);
+    }
 
     public void recordPublishTransition(DocumentState next, Instant publishedAt) {
         review(next, null);

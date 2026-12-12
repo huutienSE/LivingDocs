@@ -118,11 +118,25 @@ public class S01FreshAuthorizationClient {
 
     @Transactional(propagation = Propagation.NEVER)
     public String issueSourceResolveToken(DocumentDraftSourceResolver.Scope scope, String correlationId) {
+        return issueScopedToken(scope, correlationId, "livingdocs-s02-internal", "source:resolve",
+                S02DocumentDraftSourceResolver.RESOLVE_PATH);
+    }
+
+    @Transactional(propagation = Propagation.NEVER)
+    public String issueRevalidationToken(DocumentVersion version, String correlationId) {
+        var scope = new DocumentDraftSourceResolver.Scope(version.tenantId(), version.workspaceId(),
+                version.repositoryConnectionId());
+        return issueScopedToken(scope, correlationId, "livingdocs-s03-internal", "revalidation:impact",
+                S03RevalidationClient.PATH);
+    }
+
+    private String issueScopedToken(DocumentDraftSourceResolver.Scope scope, String correlationId,
+                                    String audience, String operation, String path) {
         if (tokenEndpoint == null || secretPath == null) throw unavailable();
         try {
             var issuance = json.createObjectNode()
-                    .put("audience", "livingdocs-s02-internal").put("operation", "source:resolve")
-                    .put("method", "POST").put("path", S02DocumentDraftSourceResolver.RESOLVE_PATH)
+                    .put("audience", audience).put("operation", operation)
+                    .put("method", "POST").put("path", path)
                     .put("tenantId", scope.tenantId().toString()).put("workspaceId", scope.workspaceId().toString())
                     .put("repositoryConnectionId", scope.repositoryConnectionId().toString());
             return issueToken(issuance, correlationId);

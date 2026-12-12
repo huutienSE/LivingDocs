@@ -35,10 +35,15 @@ springdoc:
     enabled: ${S04_OPENAPI_ENABLED:false}
     version: OPENAPI_3_0
   packages-to-scan: com.livingdocs.document.controller
-  paths-to-match: /api/v1/document-versions/*,/api/v1/documents/*/versions,/api/v1/documents/*,/api/v1/documents/*/source-links,/internal/v1/documents/source-links/lookup,/api/v1/document-versions/*/staff-decisions,/api/v1/document-versions/*/submit,/api/v1/review-queue,/api/v1/document-versions/*/review-context,/api/v1/document-versions/*/review-history,/api/v1/document-versions/*/review-comments,/api/v1/document-versions/*/staff-edits,/api/v1/document-versions/*/content,/api/v1/document-versions/*/evidence,/api/v1/workspaces/*/documents,/api/v1/workspaces/*/collections,/api/v1/approval-queue,/api/v1/document-versions/*/approval-context,/api/v1/document-versions/*/manager-decisions,/api/v1/document-versions/*/approval-history,/api/v1/document-versions/*/publish
+  paths-to-match: /api/v1/document-versions/*,/api/v1/documents/*/versions,/api/v1/documents/*,/api/v1/documents/*/source-links,/internal/v1/documents/source-links/lookup,/api/v1/document-versions/*/staff-decisions,/api/v1/document-versions/*/submit,/api/v1/review-queue,/api/v1/document-versions/*/review-context,/api/v1/document-versions/*/review-history,/api/v1/document-versions/*/review-comments,/api/v1/document-versions/*/staff-edits,/api/v1/document-versions/*/content,/api/v1/document-versions/*/evidence,/api/v1/workspaces/*/documents,/api/v1/workspaces/*/collections,/api/v1/approval-queue,/api/v1/document-versions/*/approval-context,/api/v1/document-versions/*/manager-decisions,/api/v1/document-versions/*/approval-history,/api/v1/document-versions/*/publish,/api/v1/document-versions/*/revalidations
   override-with-generic-response: false
 
 livingdocs:
+  revalidation:
+    enabled: ${LIVINGDOCS_REVALIDATION_ENABLED:false}
+  s03:
+    revalidation-uri: ${S03_REVALIDATION_URI:}
+    allow-insecure-http: ${LIVINGDOCS_S03_ALLOW_INSECURE_HTTP:false}
   source:
     enabled: ${S04_SOURCE_VALIDATION_ENABLED:false}
     service-token-uri: ${S01_SOURCE_SERVICE_TOKEN_URI:}
