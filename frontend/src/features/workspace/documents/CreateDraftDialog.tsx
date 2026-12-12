@@ -379,14 +379,13 @@ export function CreateDraftDialog({
                 Source Target:
               </span>
               <div
-                role="tablist"
+                role="group"
                 aria-label="Source target kind"
                 className="inline-grid grid-cols-2 gap-0.5 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-0.5"
               >
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={targetKind === "TRACKED_BRANCH"}
+                  aria-pressed={targetKind === "TRACKED_BRANCH"}
                   onClick={() => switchTargetKind("TRACKED_BRANCH")}
                   className={`rounded-[3px] px-3 py-1 text-xs font-medium transition-colors ${
                     targetKind === "TRACKED_BRANCH"
@@ -398,8 +397,7 @@ export function CreateDraftDialog({
                 </button>
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={targetKind === "PR"}
+                  aria-pressed={targetKind === "PR"}
                   onClick={() => switchTargetKind("PR")}
                   className={`rounded-[3px] px-3 py-1 text-xs font-medium transition-colors ${
                     targetKind === "PR"

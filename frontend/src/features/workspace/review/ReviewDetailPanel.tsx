@@ -406,7 +406,6 @@ export function ReviewDetailPanel({ versionId, canReview = true }: ReviewDetailP
         {/* Left: Underline Subtabs (Draft Content / Compare vs Baseline / Source Diff / Comments / Minor Edit / History) */}
         <Card>
           <div
-            role="tablist"
             aria-label="Review inspection tabs"
             className="flex items-center gap-1 overflow-x-auto border-b border-[var(--border-hairline)] px-4"
           >
@@ -434,8 +433,7 @@ export function ReviewDetailPanel({ versionId, canReview = true }: ReviewDetailP
               <button
                 key={tab.id}
                 type="button"
-                role="tab"
-                aria-selected={activeTab === tab.id}
+                aria-pressed={activeTab === tab.id}
                 onClick={() => setActiveTab(tab.id)}
                 className={`whitespace-nowrap border-b-2 px-3 py-2.5 text-[13px] transition-colors ${
                   activeTab === tab.id
