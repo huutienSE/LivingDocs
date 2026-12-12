@@ -54,6 +54,10 @@ public class TemplateController {
     private final TemplateService service;
     private final StaffReadAccessResolver authority;
 
+    /**
+     * API-138: Lists active WORKSPACE and shared TENANT templates with optional kind filter.
+     * Flow: JWT -> StaffReadAccessResolver.resolve -> TemplateServiceImpl.list -> RLS query.
+     */
     @GetMapping(value = "/api/v1/workspaces/{workspaceId}/templates", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "api138_get", summary = "List active Documentation Templates in Workspace and Tenant scope")
     @ApiResponse(responseCode = "200", description = "Paged template list", useReturnTypeSchema = true,
@@ -66,6 +70,7 @@ public class TemplateController {
             @AuthenticationPrincipal Jwt jwt,
             HttpServletRequest request) {
         requireKnownListParams(request);
+        // [Reused: StaffReadAccessResolver.resolve] Fail-closed S01 API-038 access context lookup.
         var actor = authority.resolve(jwt, correlation(request));
         var result = service.list(workspaceId, page, size, kind, actor);
         return ResponseEntity.ok()

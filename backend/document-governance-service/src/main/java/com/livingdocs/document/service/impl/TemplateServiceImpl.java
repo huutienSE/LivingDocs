@@ -4,16 +4,81 @@ import com.livingdocs.document.dto.request.TemplateCreateRequest;
 import com.livingdocs.document.dto.request.TemplatePatchRequest;
 import com.livingdocs.document.dto.response.TemplateListPage;
 import com.livingdocs.document.dto.response.TemplateView;
+import com.livingdocs.document.entity.DocumentTemplateVersionEntity;
+import com.livingdocs.document.exception.ReviewErrorCode;
+import com.livingdocs.document.exception.TemplateException;
+import com.livingdocs.document.mapper.TemplateMapper;
 import com.livingdocs.document.model.S01AccessContext;
+import com.livingdocs.document.repository.DocumentTemplateJpaRepository;
+import com.livingdocs.document.repository.DocumentTemplateVersionJpaRepository;
+import com.livingdocs.document.repository.DocumentVersionRepository;
+import com.livingdocs.document.security.TemplatePolicy;
 import com.livingdocs.document.service.TemplateService;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+/**
+ * Orchestrates Documentation Template read and write flows (API-138..141) with S01 fail-closed
+ * authorization, PostgreSQL tenant RLS, and append-only template version history.
+ */
 @Service
 public class TemplateServiceImpl implements TemplateService {
+    private final TransactionTemplate reads;
+    private final TransactionTemplate writes;
+    private final DocumentVersionRepository tenantContext;
+    private final DocumentTemplateJpaRepository templates;
+    private final DocumentTemplateVersionJpaRepository versions;
+    private final TemplateMapper mapper;
+
+    public TemplateServiceImpl(
+            PlatformTransactionManager transactionManager,
+            DocumentVersionRepository tenantContext,
+            DocumentTemplateJpaRepository templates,
+            DocumentTemplateVersionJpaRepository versions,
+            TemplateMapper mapper) {
+        this.reads = new TransactionTemplate(transactionManager);
+        this.reads.setReadOnly(true);
+        this.writes = new TransactionTemplate(transactionManager);
+        this.tenantContext = tenantContext;
+        this.templates = templates;
+        this.versions = versions;
+        this.mapper = mapper;
+    }
+
     @Override
+    @Transactional(propagation = Propagation.NEVER)
     public TemplateListPage list(UUID workspaceId, int page, int size, String kind, S01AccessContext actor) {
-        throw new UnsupportedOperationException("Slice 1 not yet implemented");
+        if (!TemplatePolicy.canReadWorkspace(actor, workspaceId)) {
+            throw new TemplateException(ReviewErrorCode.TEMPLATE_FORBIDDEN,
+                    "Workspace template read permission required.");
+        }
+        String normalizedKind = (kind == null || kind.isBlank()) ? null : kind.strip();
+        return reads.execute(status -> {
+            // [Reused: DocumentVersionRepository.setTenant/setQueryTimeout] Activate PostgreSQL RLS and query timeout.
+            tenantContext.setTenant(actor.tenantId());
+            tenantContext.setQueryTimeout();
+            var result = templates.findActiveLibrary(actor.tenantId(), workspaceId, normalizedKind,
+                    PageRequest.of(page, size));
+            if (result.isEmpty()) {
+                return new TemplateListPage(java.util.List.of(), page, size, result.getTotalElements());
+            }
+            var ids = result.getContent().stream().map(t -> t.getId()).toList();
+            Map<UUID, DocumentTemplateVersionEntity> latestByTemplate = versions
+                    .findLatestVersionsForTemplates(actor.tenantId(), ids).stream()
+                    .collect(Collectors.toMap(DocumentTemplateVersionEntity::getTemplateId, Function.identity()));
+            var items = result.getContent().stream()
+                    .map(t -> mapper.toSummary(t, latestByTemplate.get(t.getId())))
+                    .toList();
+            return new TemplateListPage(items, page, size, result.getTotalElements());
+        });
     }
 
     @Override
