@@ -97,6 +97,11 @@ export interface DocumentVersionPage {
   totalElements: number;
 }
 
+export interface DraftSourceLinkInput {
+  sourcePath: string;
+  symbol?: string | null;
+}
+
 export interface CreateDraftPayload {
   content: string;
   contentFormat?: ContentFormat;
@@ -105,6 +110,29 @@ export interface CreateDraftPayload {
   targetRef: string;
   explicitSha?: string | null;
   sourceRelationship: DraftSourceRelationship;
+  sourceLinks?: DraftSourceLinkInput[];
+}
+
+export interface DocumentSourceLinkView {
+  id: string;
+  documentId: string;
+  documentVersionId: string;
+  sourcePath: string;
+  symbol: string | null;
+  sectionRef: string | null;
+}
+
+export type SourceLinkCompleteness = "COMPLETE" | "UNMAPPED" | "INCOMPLETE";
+
+export interface ReplaceDocumentSourceLinksPayload {
+  documentVersionId: string;
+  completeness: SourceLinkCompleteness;
+  links: Array<{
+    documentVersionId: string;
+    sourcePath: string;
+    symbol?: string | null;
+    sectionRef?: string | null;
+  }>;
 }
 
 export interface DocumentDraftCreatedResponse {
@@ -214,18 +242,22 @@ export async function createDraft(
   payload: CreateDraftPayload,
   idempotencyKey = createIdempotencyKey(),
 ): Promise<DocumentDraftCreatedResponse> {
+  const body: Record<string, unknown> = {
+    content: payload.content,
+    contentFormat: payload.contentFormat ?? "MARKDOWN",
+    templateVersionId: payload.templateVersionId ?? null,
+    targetKind: payload.targetKind,
+    targetRef: payload.targetRef,
+    explicitSha: payload.explicitSha || null,
+    sourceRelationship: payload.sourceRelationship,
+  };
+  if (payload.sourceLinks && payload.sourceLinks.length > 0) {
+    body.sourceLinks = payload.sourceLinks;
+  }
   const envelope = await requestEnvelope<DocumentDraftCreatedResponse>({
     method: "POST",
     url: `/api/v1/documents/${documentId}/versions`,
-    data: {
-      content: payload.content,
-      contentFormat: payload.contentFormat ?? "MARKDOWN",
-      templateVersionId: payload.templateVersionId ?? null,
-      targetKind: payload.targetKind,
-      targetRef: payload.targetRef,
-      explicitSha: payload.explicitSha || null,
-      sourceRelationship: payload.sourceRelationship,
-    },
+    data: body,
     idempotencyKey,
   });
   return envelope.data;
@@ -304,4 +336,34 @@ export async function submitForReview(
     data: envelope.data,
     etag: envelope.etag,
   };
+}
+
+/**
+ * Lists explicit source file links recorded on a document across versions (API-103).
+ */
+export async function getDocumentSourceLinks(
+  documentId: string,
+  signal?: AbortSignal,
+): Promise<DocumentSourceLinkView[]> {
+  const envelope = await requestEnvelope<DocumentSourceLinkView[]>({
+    method: "GET",
+    url: `/api/v1/documents/${documentId}/source-links`,
+    signal,
+  });
+  return envelope.data;
+}
+
+/**
+ * Replaces and verifies explicit source file links for an exact Draft version (API-170).
+ */
+export async function replaceDocumentSourceLinks(
+  documentId: string,
+  payload: ReplaceDocumentSourceLinksPayload,
+): Promise<DocumentSourceLinkView[]> {
+  const envelope = await requestEnvelope<DocumentSourceLinkView[]>({
+    method: "PUT",
+    url: `/api/v1/documents/${documentId}/source-links`,
+    data: payload,
+  });
+  return envelope.data;
 }
