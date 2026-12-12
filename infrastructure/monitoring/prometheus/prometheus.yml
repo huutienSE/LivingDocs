@@ -8,6 +8,9 @@ global:
 rule_files:
   - /etc/prometheus/alerts.yml
 
+scrape_config_files:
+  - /etc/livingdocs-prometheus-jobs/*.yml
+
 scrape_configs:
   - job_name: prometheus
     static_configs:
@@ -28,13 +31,6 @@ scrape_configs:
       - targets: ["identity-organization-service:9092"]
         labels:
           service: s01
-
-  - job_name: repository-integration-service
-    metrics_path: /actuator/prometheus
-    static_configs:
-      - targets: ["repository-integration-service:9093"]
-        labels:
-          service: s02
 
   - job_name: source-intelligence-service
     metrics_path: /actuator/prometheus
@@ -58,19 +54,14 @@ scrape_configs:
         labels:
           service: s05
 
+  # Runtime target files express which opt-in workers are expected to be running.
   - job_name: s05-index-worker
-    metrics_path: /metrics
-    static_configs:
-      - targets: ["s05-index-worker:8001"]
-        labels:
-          service: s05
+    file_sd_configs:
+      - files: ["/etc/livingdocs-prometheus-runtime/s05-index-targets*.json"]
 
   - job_name: s05-execution-worker
-    metrics_path: /metrics
-    static_configs:
-      - targets: ["s05-execution-worker:8002"]
-        labels:
-          service: s05
+    file_sd_configs:
+      - files: ["/etc/livingdocs-prometheus-runtime/s05-execution-targets*.json"]
 
   - job_name: postgres-exporter
     static_configs:
