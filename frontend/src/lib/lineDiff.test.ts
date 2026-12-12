@@ -68,6 +68,17 @@ describe("lineDiff utilities", () => {
       symbol: undefined,
     });
 
+    const withEncodedSpacesAndPlus = parseFileEvidenceRef(
+      `urn:livingdocs:s04:repository-connection:55555555-5555-4555-8555-555555555555:commit:${sha}:path:docs%2Fapi+v2%2Bnotes.md:blob:${blob}:symbol:handle+refund`,
+    );
+    expect(withEncodedSpacesAndPlus).toEqual({
+      repositoryConnectionId: "55555555-5555-4555-8555-555555555555",
+      commitSha: sha,
+      path: "docs/api v2+notes.md",
+      blobSha: blob,
+      symbol: "handle refund",
+    });
+
     expect(parseFileEvidenceRef("refs/heads/main")).toBeNull();
   });
 });

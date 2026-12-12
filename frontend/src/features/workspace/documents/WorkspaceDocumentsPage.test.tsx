@@ -576,7 +576,7 @@ describe("WorkspaceDocumentsPage", () => {
     expect(await screen.findByText(/\+@PostMapping\("\/v2\/refunds"\)/)).toBeInTheDocument();
 
     // Open 2-pane Create Draft dialog, pick file diff checkbox, and verify sourceLinks payload
-    await user.click(screen.getByRole("button", { name: "New Draft" }));
+    await user.click(screen.getAllByRole("button", { name: "New Draft" })[0]);
     const fileCheckbox = await screen.findByRole("checkbox", {
       name: "Link file src/main/java/com/acme/payments/RefundController.java",
     });
@@ -636,5 +636,138 @@ describe("WorkspaceDocumentsPage", () => {
     expect(
       await screen.findByText("Document metadata is read-only in this workspace view."),
     ).toBeInTheDocument();
+  }, 20_000);
+
+  it("keeps Create Draft anchored to branch HEAD while inspecting an older commit diff", async () => {
+    const HEAD_SHA = "c".repeat(40);
+    const OLDER_SHA = "d".repeat(40);
+
+    vi.spyOn(authoringApi, "getDocument").mockResolvedValue({
+      documentId: DOC_ID,
+      workspaceId: WS_ID,
+      collectionId: COL_ID,
+      repositoryConnectionId: REPO_ID,
+      title: "Payments API Guide",
+      ownershipRef: DEV_ID,
+      status: "ACTIVE",
+      createdAt: "2026-12-05T03:00:00Z",
+      updatedAt: "2026-12-12T10:00:00Z",
+      latestVersionId: null,
+    });
+
+    vi.spyOn(authoringApi, "getDocumentVersions").mockResolvedValue({
+      documentId: DOC_ID,
+      items: [],
+      page: 0,
+      size: 20,
+      totalElements: 0,
+    });
+
+    vi.spyOn(githubIntegrationApi, "listRepositoryCommits").mockResolvedValue({
+      repositoryConnectionId: REPO_ID,
+      ref: "refs/heads/main",
+      page: 0,
+      size: 15,
+      hasMore: false,
+      items: [
+        {
+          sha: HEAD_SHA,
+          shortSha: HEAD_SHA.slice(0, 7),
+          messageHeadline: "feat(head): latest branch commit",
+          authorName: "Alice",
+          authorLogin: "alice",
+          committedAt: "2026-12-12T11:00:00Z",
+          parentShas: [OLDER_SHA],
+        },
+        {
+          sha: OLDER_SHA,
+          shortSha: OLDER_SHA.slice(0, 7),
+          messageHeadline: "fix(old): earlier branch commit",
+          authorName: "Bob",
+          authorLogin: "bob",
+          committedAt: "2026-12-11T10:00:00Z",
+          parentShas: [],
+        },
+      ],
+    });
+
+    const getCommitSpy = vi
+      .spyOn(githubIntegrationApi, "getRepositoryCommit")
+      .mockImplementation(async (_repoId, sha) => ({
+        repositoryConnectionId: REPO_ID,
+        sha,
+        shortSha: sha.slice(0, 7),
+        messageHeadline:
+          sha === OLDER_SHA ? "fix(old): earlier branch commit" : "feat(head): latest branch commit",
+        authorName: sha === OLDER_SHA ? "Bob" : "Alice",
+        authorLogin: sha === OLDER_SHA ? "bob" : "alice",
+        committedAt: "2026-12-12T10:00:00Z",
+        parentShas: [],
+        additions: 2,
+        deletions: 1,
+        totalFiles: 1,
+        filesTruncated: false,
+        files: [
+          {
+            path: sha === OLDER_SHA ? "src/OldFile.java" : "src/HeadFile.java",
+            previousPath: null,
+            status: "modified",
+            additions: 2,
+            deletions: 1,
+            blobSha: "e".repeat(40),
+            patch:
+              sha === OLDER_SHA
+                ? "@@ -1,1 +1,1 @@\n-old\n+older-diff-line"
+                : "@@ -1,1 +1,1 @@\n-head\n+head-diff-line",
+            patchTruncated: false,
+          },
+        ],
+      }));
+
+    const createDraftSpy = vi.spyOn(authoringApi, "createDraft").mockResolvedValue({
+      versionId: VER_ID,
+      documentId: DOC_ID,
+      versionNo: 1,
+      state: "DRAFT",
+      revision: 1,
+      sourceSha: HEAD_SHA,
+      createdAt: "2026-12-12T11:05:00Z",
+    });
+
+    const user = await signInAuthor();
+
+    await user.type(screen.getByLabelText("Open document by ID"), DOC_ID);
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    expect(await screen.findByRole("heading", { name: "Payments API Guide" })).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole("button", { name: "New Draft" })[0]);
+    expect(await screen.findByText("HEAD")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("checkbox", { name: "Link file src/HeadFile.java" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /fix\(old\): earlier branch commit/i }));
+    expect(
+      await screen.findByRole("checkbox", { name: "Link file src/OldFile.java" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(/\+older-diff-line/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        /Viewing historical commit dddddddd for reference\. Draft creation remains anchored to branch HEAD \(cccccccc\)\./i,
+      ),
+    ).toBeInTheDocument();
+    expect(getCommitSpy).toHaveBeenCalledWith(REPO_ID, OLDER_SHA, true, expect.any(AbortSignal));
+
+    await user.click(screen.getByRole("button", { name: "Create Draft" }));
+
+    expect(createDraftSpy).toHaveBeenCalledWith(
+      DOC_ID,
+      expect.objectContaining({
+        targetKind: "TRACKED_BRANCH",
+        targetRef: "refs/heads/main",
+        explicitSha: HEAD_SHA,
+      }),
+      expect.any(String),
+    );
   }, 20_000);
 });
