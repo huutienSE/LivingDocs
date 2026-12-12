@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { describeError } from "@/api/client/problem";
 import {
   listDriftIssues,
@@ -46,9 +46,17 @@ export function DriftIssuesPage() {
     workspaceId: string;
     repositoryId: string;
   }>();
+  const [searchParams] = useSearchParams();
+  const requestedIssueId = searchParams.get("issueId")?.trim() ?? "";
   const { accessContext } = useAuth();
   const [filters, setFilters] = React.useState<DriftFilterValues>({});
-  const [selectedId, setSelectedId] = React.useState("");
+  const [selectedId, setSelectedId] = React.useState(requestedIssueId);
+
+  React.useEffect(() => {
+    if (requestedIssueId) {
+      setSelectedId(requestedIssueId);
+    }
+  }, [requestedIssueId]);
   const grant = accessContext?.workspaceGrants.find((g) => g.workspaceId === workspaceId);
   const canRead = Boolean(grant?.permissions.includes("DRIFT_READ"));
 

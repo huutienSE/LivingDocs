@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { describeError, isEndpointNotImplemented } from "@/api/client/problem";
 import { listAllWorkspaceRepositoryConnections } from "@/api/githubIntegrationApi";
 import {
@@ -53,6 +53,8 @@ type DriftTab = "issues" | "policy" | "entities";
  */
 export function WorkspaceDriftHubPage() {
   const { workspaceId = "" } = useParams<{ workspaceId: string }>();
+  const [searchParams] = useSearchParams();
+  const requestedIssueId = searchParams.get("issueId")?.trim() ?? "";
   const { accessContext } = useAuth();
   const queryClient = useQueryClient();
 
@@ -62,7 +64,14 @@ export function WorkspaceDriftHubPage() {
 
   const [activeTab, setActiveTab] = React.useState<DriftTab>("issues");
   const [selectedRepoId, setSelectedRepoId] = React.useState("");
-  const [selectedIssueId, setSelectedIssueId] = React.useState("");
+  const [selectedIssueId, setSelectedIssueId] = React.useState(requestedIssueId);
+
+  React.useEffect(() => {
+    if (requestedIssueId) {
+      setSelectedIssueId(requestedIssueId);
+      setActiveTab("issues");
+    }
+  }, [requestedIssueId]);
   const [stateFilter, setStateFilter] = React.useState<DriftIssueState | "">("");
   const [severityFilter, setSeverityFilter] = React.useState<FindingSeverity | "">("");
   const [targetFilter, setTargetFilter] = React.useState<AnalysisTargetKind | "">("");
