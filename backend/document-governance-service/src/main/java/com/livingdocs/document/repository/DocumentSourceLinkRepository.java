@@ -1,8 +1,11 @@
 package com.livingdocs.document.repository;
 
+import com.livingdocs.document.model.DraftSourceTargetKind;
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -38,6 +41,36 @@ public class DocumentSourceLinkRepository {
                 """).setParameter("tenant", tenantId).setParameter("document", documentId)
                 .setParameter("version", versionId).getResultList();
         return rows.isEmpty() ? null : (String) rows.getFirst();
+    }
+
+    public VersionSource versionSource(UUID tenantId, UUID documentId, UUID versionId) {
+        List<?> rows = entityManager.createNativeQuery("""
+                select state, source_target_kind, source_target_ref, source_sha
+                from document.document_versions
+                where tenant_id=:tenant and document_id=:document and document_version_id=:version
+                """).setParameter("tenant", tenantId).setParameter("document", documentId)
+                .setParameter("version", versionId).getResultList();
+        if (rows.isEmpty()) return null;
+        Object[] row = (Object[]) rows.getFirst();
+        String state = (String) row[0];
+        String kindRaw = (String) row[1];
+        DraftSourceTargetKind kind = null;
+        if (kindRaw != null) {
+            try { kind = DraftSourceTargetKind.valueOf(kindRaw); } catch (IllegalArgumentException ignored) {}
+        }
+        return new VersionSource(state, kind, (String) row[2], (String) row[3]);
+    }
+
+    public Set<String> evidenceSourceRefs(UUID tenantId, UUID versionId) {
+        List<?> rows = entityManager.createNativeQuery("""
+                select source_ref from document.document_evidence_refs
+                where tenant_id=:tenant and document_version_id=:version and source_ref is not null
+                """).setParameter("tenant", tenantId).setParameter("version", versionId).getResultList();
+        Set<String> refs = new HashSet<>();
+        for (Object item : rows) {
+            if (item instanceof String s) refs.add(s);
+        }
+        return refs;
     }
 
     public List<Link> byDocument(UUID tenantId, UUID documentId) {
@@ -143,6 +176,12 @@ public class DocumentSourceLinkRepository {
         return links;
     }
 
+    public record VersionSource(String state, DraftSourceTargetKind targetKind, String targetRef, String sourceSha) {
+        public boolean hasSourceBinding() {
+            return targetKind != null && targetRef != null && !targetRef.isBlank()
+                    && sourceSha != null && !sourceSha.isBlank();
+        }
+    }
     public record DocumentContext(UUID repositoryConnectionId, UUID workspaceId, String status) {}
     public record Link(UUID id, UUID documentId, UUID documentVersionId, String sourcePath,
                        String symbol, String sectionRef) {}

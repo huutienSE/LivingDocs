@@ -12,7 +12,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import lombok.Getter;
 import tools.jackson.databind.JsonNode;
@@ -22,6 +26,7 @@ import tools.jackson.databind.JsonNode;
         requiredProperties = {"content", "targetKind", "targetRef", "sourceRelationship"})
 public final class DocumentDraftRequest {
     public static final int MAX_CONTENT_BYTES = 256 * 1024;
+    public static final int MAX_SOURCE_LINKS = 50;
 
     @NotBlank
     @Schema(description = "Non-blank initial content, stored verbatim. Maximum 262144 UTF-8 bytes.")
@@ -40,6 +45,10 @@ public final class DocumentDraftRequest {
     private final String explicitSha;
     @NotNull
     private final DraftSourceRelationship sourceRelationship;
+    @Schema(nullable = true, description = "Optional verified repository source file links to persist alongside the draft.")
+    private final List<SourceLinkInput> sourceLinks;
+
+    public record SourceLinkInput(String sourcePath, String symbol) {}
 
     @JsonCreator(mode = JsonCreator.Mode.PROPERTIES)
     public DocumentDraftRequest(
@@ -49,7 +58,8 @@ public final class DocumentDraftRequest {
             @JsonProperty("targetKind") JsonNode targetKind,
             @JsonProperty("targetRef") JsonNode targetRef,
             @JsonProperty("explicitSha") JsonNode explicitSha,
-            @JsonProperty("sourceRelationship") JsonNode sourceRelationship) {
+            @JsonProperty("sourceRelationship") JsonNode sourceRelationship,
+            @JsonProperty("sourceLinks") JsonNode sourceLinks) {
         this.content = text(content, "content");
         String format = text(contentFormat, "contentFormat");
         this.contentFormat = format == null ? ContentFormat.MARKDOWN : parseEnum(ContentFormat.class, format);
@@ -60,6 +70,7 @@ public final class DocumentDraftRequest {
         String sha = text(explicitSha, "explicitSha");
         this.explicitSha = sha == null ? null : sha.toLowerCase(Locale.ROOT);
         this.sourceRelationship = parseEnum(DraftSourceRelationship.class, text(sourceRelationship, "sourceRelationship"));
+        this.sourceLinks = parseSourceLinks(sourceLinks);
 
         validateContent(this.content);
         if (!this.targetKind.accepts(this.targetRef) || !StandardCharsets.UTF_8.newEncoder().canEncode(this.targetRef)) {
@@ -67,6 +78,55 @@ public final class DocumentDraftRequest {
         }
         if (sha != null && !isCommitSha(sha)) {
             throw invalid("Explicit SHA must be a non-zero 40-digit hexadecimal commit SHA.");
+        }
+    }
+
+    private static List<SourceLinkInput> parseSourceLinks(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return List.of();
+        }
+        if (!node.isArray() || node.size() > MAX_SOURCE_LINKS) {
+            throw invalid("sourceLinks must be an array of at most " + MAX_SOURCE_LINKS + " entries.");
+        }
+        List<SourceLinkInput> parsed = new ArrayList<>(node.size());
+        Set<String> unique = new HashSet<>();
+        for (JsonNode entry : node) {
+            if (entry == null || !entry.isObject()) {
+                throw invalid("Each sourceLinks item must be an object.");
+            }
+            for (String field : entry.propertyNames()) {
+                if (!"sourcePath".equals(field) && !"symbol".equals(field)) {
+                    throw invalid("Unknown property in sourceLinks item: " + field);
+                }
+            }
+            String path = text(entry.get("sourcePath"), "sourcePath");
+            validatePath(path);
+            String symbol = text(entry.get("symbol"), "symbol");
+            if (symbol != null) {
+                symbol = symbol.isBlank() ? null : symbol;
+                if (symbol != null && (symbol.length() > 255 || symbol.indexOf('\0') >= 0
+                        || !StandardCharsets.UTF_8.newEncoder().canEncode(symbol))) {
+                    throw invalid("Source symbol must be valid UTF-8 text of at most 255 characters.");
+                }
+            }
+            if (!unique.add(path + "\u0000" + symbol)) {
+                throw invalid("Duplicate sourceLinks entry for path: " + path);
+            }
+            parsed.add(new SourceLinkInput(path, symbol));
+        }
+        return List.copyOf(parsed);
+    }
+
+    private static void validatePath(String path) {
+        if (path == null || path.isBlank() || path.length() > 1024 || path.startsWith("/")
+                || path.indexOf('\\') >= 0 || path.indexOf('\0') >= 0
+                || !StandardCharsets.UTF_8.newEncoder().canEncode(path)) {
+            throw invalid("Source path is invalid.");
+        }
+        for (String segment : path.split("/", -1)) {
+            if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment)) {
+                throw invalid("Source path is invalid.");
+            }
         }
     }
 

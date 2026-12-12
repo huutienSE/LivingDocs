@@ -346,7 +346,7 @@ paths:
       x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
       summary: Replace explicit source links for an exact Draft version
-      description: Requires fresh DOCUMENT_AUTHOR authority; version-scoped replacement, completeness assessment and audit are atomic. Historical version mappings remain immutable.
+      description: Requires fresh DOCUMENT_AUTHOR authority; version-scoped replacement, completeness assessment and audit are atomic. When source inspection is configured and links are supplied for a Draft bound to a source commit, S04 verifies each path via S02 API-071 (mode=INSPECT_PATHS) and appends verified MANUAL_DRAFT_SOURCE_FILE evidence refs. Historical version mappings remain immutable.
       security:
         - bearerAuth: []
       parameters:
@@ -388,7 +388,12 @@ paths:
         '403': *id001
         '404': *id001
         '409': *id001
-        '422': *id001
+        '422':
+          description: Invalid source mapping or unverified source path at resolved commit (SOURCE_PATH_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /api/v1/documents/{documentId}/versions:
     get:
       tags:
@@ -561,6 +566,9 @@ paths:
           content: *draftProblem
         '415':
           description: Unsupported media type
+          content: *draftProblem
+        '422':
+          description: One or more sourceLinks paths do not exist or are unreadable at the resolved commit (SOURCE_PATH_NOT_FOUND)
           content: *draftProblem
         '500':
           description: Persistence failure
@@ -4341,6 +4349,26 @@ components:
           type: string
           enum: [CODE_RELATED, INDEPENDENT]
           description: Whether the content describes code or only records repository context.
+        sourceLinks:
+          type: array
+          nullable: true
+          maxItems: 50
+          description: Optional repository file links verified via S02 API-071 (INSPECT_PATHS) at the resolved commit and stored with MANUAL_DRAFT_SOURCE_FILE evidence.
+          items:
+            $ref: '#/components/schemas/DraftSourceLinkInput'
+    DraftSourceLinkInput:
+      type: object
+      additionalProperties: false
+      required: [sourcePath]
+      properties:
+        sourcePath:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        symbol:
+          type: string
+          nullable: true
+          maxLength: 255
     DocumentDraftCreatedApiResponse:
       type: object
       required: [code, message, data]
