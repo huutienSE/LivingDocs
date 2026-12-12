@@ -2,160 +2,203 @@ openapi: 3.0.3
 info:
   title: LivingDocs S05 AI Service
   version: 0.1.0
-  description: S05 /health đã được triển khai. AI internal APIs từ LD-API-001 vẫn là CANDIDATE; chưa chứng minh execution
-    runtime, không công khai qua Gateway.
+  description: Scoped Published context and durable LLM execution APIs for the S03 workload.
 x-livingdocs-source: LD-API-001 v0.4 / LIV-133
 paths:
   /internal/v1/ai/executions:
     post:
       tags:
-        - S05 Internal
+      - S05 Internal
+      summary: Admit a durable AI execution
       operationId: api164_post
-      summary: AI execution internal
-      description: 'LD-API-001 API-164. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
-        có controller/CI và xác nhận owner.'
-      x-api-id: API-164
-      x-contract-state: INTERNAL_CANDIDATE
-      x-gateway-exposure: not-enabled
-      responses:
-        '202':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': &id001
-          $ref: '#/components/responses/Problem'
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
-        - serviceAuth: []
+      - serviceAuth: []
       parameters:
-        - name: Idempotency-Key
-          in: header
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-          description: Đổi payload với cùng key trả 409. Scope của key phải do owner xác nhận.
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9._:-]+$
+          title: Idempotency-Key
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              $ref: '#/components/schemas/ExecutionRequest'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExecutionView'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+        '200':
+          description: Terminal execution replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExecutionView'
+      description: Same ID, key and original payload replay the current execution; conflicting identity returns
+        409.
+      x-api-id: API-164
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: not-enabled
   /internal/v1/ai/executions/{executionId}:
     get:
       tags:
-        - S05 Internal
+      - S05 Internal
+      summary: Read execution status
       operationId: api165_get
-      summary: AI execution status internal
-      description: 'LD-API-001 API-165. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
-        có controller/CI và xác nhận owner.'
-      x-api-id: API-165
-      x-contract-state: INTERNAL_CANDIDATE
-      x-gateway-exposure: not-enabled
+      security:
+      - serviceAuth: []
+      parameters:
+      - name: executionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Executionid
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - serviceAuth: []
-      parameters:
-        - name: executionId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+                $ref: '#/components/schemas/ExecutionView'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      description: Scoped receipt, including safe terminal disposition and retry count.
+      x-api-id: API-165
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: not-enabled
   /internal/v1/ai/executions/{executionId}/result:
     get:
       tags:
-        - S05 Internal
+      - S05 Internal
+      summary: Read verified structured result
       operationId: api166_get
-      summary: AI execution result internal
-      description: 'LD-API-001 API-166. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
-        có controller/CI và xác nhận owner.'
-      x-api-id: API-166
-      x-contract-state: INTERNAL_CANDIDATE
-      x-gateway-exposure: not-enabled
+      security:
+      - serviceAuth: []
+      parameters:
+      - name: executionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Executionid
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
-      security:
-        - serviceAuth: []
-      parameters:
-        - name: executionId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+                $ref: '#/components/schemas/ExecutionResult'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      description: SUCCEEDED and INCONCLUSIVE can return structured results. Changed scope or Published snapshot
+        is denied.
+      x-api-id: API-166
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: not-enabled
   /internal/v1/ai/executions/{executionId}/cancel:
     post:
       tags:
-        - S05 Internal
+      - S05 Internal
+      summary: Cancel a pending execution
       operationId: api167_post
-      summary: Cancel execution internal
-      description: 'LD-API-001 API-167. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
-        có controller/CI và xác nhận owner.'
-      x-api-id: API-167
-      x-contract-state: INTERNAL_CANDIDATE
-      x-gateway-exposure: not-enabled
-      responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
-        - serviceAuth: []
+      - serviceAuth: []
       parameters:
-        - name: executionId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+      - name: executionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Executionid
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              $ref: '#/components/schemas/Cancellation'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExecutionView'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      description: Cancellation fences late results. An already completed execution remains terminal.
+      x-api-id: API-167
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: not-enabled
   /internal/v1/ai/context/retrieval:
     post:
       tags:
@@ -536,8 +579,815 @@ components:
           type: string
         correlationId:
           type: string
-    CandidateObject:
+    Assessment:
+      properties:
+        candidateId:
+          type: string
+          maxLength: 128
+          minLength: 1
+          pattern: ^[A-Za-z0-9._:-]+$
+          title: Candidateid
+        documentId:
+          type: string
+          format: uuid
+          title: Documentid
+        documentVersionId:
+          type: string
+          format: uuid
+          title: Documentversionid
+        documentBoundSha:
+          type: string
+          pattern: ^[0-9a-f]{40}$
+          title: Documentboundsha
+        bindingId:
+          type: string
+          maxLength: 128
+          minLength: 1
+          pattern: ^[A-Za-z0-9._:-]+$
+          title: Bindingid
+        claimId:
+          type: string
+          maxLength: 128
+          minLength: 1
+          pattern: ^[A-Za-z0-9._:-]+$
+          title: Claimid
+        sectionPath:
+          items:
+            type: string
+            maxLength: 160
+            minLength: 1
+          type: array
+          maxItems: 6
+          title: Sectionpath
+        verdict:
+          type: string
+          enum:
+          - BEHAVIOR_MISMATCH
+          - BEHAVIOR_CONSISTENT
+          - INCONCLUSIVE
+          title: Verdict
+        reasonCode:
+          title: Reasoncode
+          type: string
+          nullable: true
+        rationale:
+          title: Rationale
+          type: string
+          nullable: true
+        groundedClaims:
+          items:
+            $ref: '#/components/schemas/GroundedClaim'
+          type: array
+          title: Groundedclaims
+        sourceFacts:
+          items:
+            $ref: '#/components/schemas/SourceFact'
+          type: array
+          title: Sourcefacts
+        contextRefs:
+          items:
+            $ref: '#/components/schemas/Citation'
+          type: array
+          title: Contextrefs
+        confidence:
+          $ref: '#/components/schemas/Confidence'
+        suggestion:
+          nullable: true
+          allOf:
+          - $ref: '#/components/schemas/SectionReplacement'
+      additionalProperties: false
       type: object
-      additionalProperties: true
-      description: 'CHƯA CHỐT: shape DTO dự kiến theo LD-API-001; service owner phải thay bằng properties/required
-        cụ thể trước khi tuyên bố contract stable. Không dùng làm client codegen chính thức.'
+      required:
+      - candidateId
+      - documentId
+      - documentVersionId
+      - documentBoundSha
+      - bindingId
+      - claimId
+      - sectionPath
+      - verdict
+      - groundedClaims
+      - sourceFacts
+      - contextRefs
+      - confidence
+      title: Assessment
+    Cancellation:
+      properties:
+        reason:
+          type: string
+          enum:
+          - CALLER_CANCELLED
+          - SOURCE_SUPERSEDED
+          - CALLER_DEADLINE
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - reason
+      title: Cancellation
+    Candidate:
+      properties:
+        documentId:
+          type: string
+          format: uuid
+          title: Documentid
+        documentVersionId:
+          type: string
+          format: uuid
+          title: Documentversionid
+        candidateId:
+          type: string
+          maxLength: 128
+          minLength: 1
+          pattern: ^[A-Za-z0-9._:-]+$
+          title: Candidateid
+        sectionPath:
+          items:
+            type: string
+            maxLength: 160
+            minLength: 1
+          type: array
+          maxItems: 6
+          title: Sectionpath
+        bindingId:
+          type: string
+          maxLength: 128
+          minLength: 1
+          pattern: ^[A-Za-z0-9._:-]+$
+          title: Bindingid
+        claimId:
+          type: string
+          maxLength: 128
+          minLength: 1
+          pattern: ^[A-Za-z0-9._:-]+$
+          title: Claimid
+        documentBoundSha:
+          type: string
+          pattern: ^[0-9a-f]{40}$
+          title: Documentboundsha
+        sourceFacts:
+          items:
+            $ref: '#/components/schemas/SourceFact'
+          type: array
+          maxItems: 8
+          minItems: 1
+          title: Sourcefacts
+      additionalProperties: false
+      type: object
+      required:
+      - documentId
+      - documentVersionId
+      - candidateId
+      - sectionPath
+      - bindingId
+      - claimId
+      - documentBoundSha
+      - sourceFacts
+      title: Candidate
+    Citation:
+      properties:
+        chunkId:
+          type: string
+          format: uuid
+          title: Chunkid
+        documentId:
+          type: string
+          format: uuid
+          title: Documentid
+        documentVersionId:
+          type: string
+          format: uuid
+          title: Documentversionid
+        contentRevisionId:
+          type: string
+          format: uuid
+          title: Contentrevisionid
+        sourceSha:
+          type: string
+          pattern: ^[0-9a-f]{40}$
+          title: Sourcesha
+        contentHash:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          title: Contenthash
+        snapshotFingerprint:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          title: Snapshotfingerprint
+        sectionPath:
+          items:
+            type: string
+            maxLength: 160
+            minLength: 1
+          type: array
+          maxItems: 6
+          title: Sectionpath
+        chunkOrdinal:
+          type: integer
+          title: Chunkordinal
+        embeddingModelVersion:
+          type: string
+          title: Embeddingmodelversion
+        similarity:
+          title: Similarity
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          nullable: true
+      additionalProperties: false
+      type: object
+      required:
+      - chunkId
+      - documentId
+      - documentVersionId
+      - contentRevisionId
+      - sourceSha
+      - contentHash
+      - snapshotFingerprint
+      - sectionPath
+      - chunkOrdinal
+      - embeddingModelVersion
+      - similarity
+      title: Citation
+    Confidence:
+      properties:
+        score:
+          title: Score
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          nullable: true
+        band:
+          type: string
+          enum:
+          - HIGH
+          - MEDIUM
+          - LOW
+          - NOT_EVALUATED
+          title: Band
+        policyVersion:
+          type: string
+          title: Policyversion
+        groundingMatch:
+          title: Groundingmatch
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          nullable: true
+        semanticSimilarity:
+          title: Semanticsimilarity
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          nullable: true
+        modelSelfScore:
+          title: Modelselfscore
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          nullable: true
+        reasonCodes:
+          items:
+            type: string
+          type: array
+          title: Reasoncodes
+      additionalProperties: false
+      type: object
+      required:
+      - score
+      - band
+      - policyVersion
+      - groundingMatch
+      - semanticSimilarity
+      - modelSelfScore
+      - reasonCodes
+      title: Confidence
+    ExecutionRequest:
+      properties:
+        scope:
+          $ref: '#/components/schemas/Scope'
+        executionId:
+          type: string
+          format: uuid
+          title: Executionid
+        jobId:
+          type: string
+          format: uuid
+          title: Jobid
+        attemptId:
+          type: string
+          maxLength: 128
+          minLength: 1
+          pattern: ^[A-Za-z0-9._:-]+$
+          title: Attemptid
+        taskKind:
+          type: string
+          enum:
+          - SEMANTIC_ASSESSMENT
+          - DOCUMENT_UPDATE_SUGGESTION
+          title: Taskkind
+        deadlineAt:
+          type: string
+          format: date-time
+          title: Deadlineat
+        providerAttemptBudget:
+          type: integer
+          maximum: 4.0
+          minimum: 1.0
+          title: Providerattemptbudget
+        sourceBinding:
+          $ref: '#/components/schemas/SourceBinding'
+        candidates:
+          items:
+            $ref: '#/components/schemas/Candidate'
+          type: array
+          maxItems: 4
+          minItems: 1
+          title: Candidates
+      additionalProperties: false
+      type: object
+      required:
+      - scope
+      - executionId
+      - jobId
+      - attemptId
+      - taskKind
+      - deadlineAt
+      - providerAttemptBudget
+      - sourceBinding
+      - candidates
+      title: ExecutionRequest
+    ExecutionResult:
+      properties:
+        executionId:
+          type: string
+          format: uuid
+          title: Executionid
+        jobId:
+          type: string
+          format: uuid
+          title: Jobid
+        attemptId:
+          type: string
+          maxLength: 128
+          minLength: 1
+          pattern: ^[A-Za-z0-9._:-]+$
+          title: Attemptid
+        taskKind:
+          type: string
+          enum:
+          - SEMANTIC_ASSESSMENT
+          - DOCUMENT_UPDATE_SUGGESTION
+          title: Taskkind
+        scope:
+          $ref: '#/components/schemas/Scope'
+        sourceBinding:
+          $ref: '#/components/schemas/SourceBinding'
+        outcome:
+          type: string
+          enum:
+          - ASSESSED
+          - INCONCLUSIVE
+          title: Outcome
+        assessments:
+          items:
+            $ref: '#/components/schemas/Assessment'
+          type: array
+          title: Assessments
+        publishedTargets:
+          items:
+            $ref: '#/components/schemas/PublishedStamp'
+          type: array
+          title: Publishedtargets
+        provider:
+          type: string
+          title: Provider
+          default: OLLAMA_LOCAL
+          enum:
+          - OLLAMA_LOCAL
+        model:
+          type: string
+          title: Model
+        modelDigest:
+          type: string
+          title: Modeldigest
+        promptVersion:
+          type: string
+          title: Promptversion
+        schemaVersion:
+          type: string
+          title: Schemaversion
+        dataPolicyVersion:
+          type: string
+          title: Datapolicyversion
+        chunkingVersion:
+          type: string
+          title: Chunkingversion
+        embeddingModelVersion:
+          type: string
+          title: Embeddingmodelversion
+        providerDurationMs:
+          title: Providerdurationms
+          type: integer
+          nullable: true
+        providerTiming:
+          nullable: true
+          allOf:
+          - $ref: '#/components/schemas/ProviderTiming'
+        completedAt:
+          type: string
+          format: date-time
+          title: Completedat
+      additionalProperties: false
+      type: object
+      required:
+      - executionId
+      - jobId
+      - attemptId
+      - taskKind
+      - scope
+      - sourceBinding
+      - outcome
+      - assessments
+      - publishedTargets
+      - model
+      - modelDigest
+      - promptVersion
+      - schemaVersion
+      - dataPolicyVersion
+      - chunkingVersion
+      - embeddingModelVersion
+      - completedAt
+      title: ExecutionResult
+    ExecutionState:
+      type: string
+      enum:
+      - QUEUED
+      - RUNNING
+      - SUCCEEDED
+      - INCONCLUSIVE
+      - BLOCKED
+      - FAILED
+      - TIMED_OUT
+      - CANCELLED
+      - STALE
+      title: ExecutionState
+    ExecutionView:
+      properties:
+        executionId:
+          type: string
+          format: uuid
+          title: Executionid
+        jobId:
+          type: string
+          format: uuid
+          title: Jobid
+        attemptId:
+          type: string
+          maxLength: 128
+          minLength: 1
+          pattern: ^[A-Za-z0-9._:-]+$
+          title: Attemptid
+        taskKind:
+          type: string
+          enum:
+          - SEMANTIC_ASSESSMENT
+          - DOCUMENT_UPDATE_SUGGESTION
+          title: Taskkind
+        status:
+          $ref: '#/components/schemas/ExecutionState'
+        attempts:
+          type: integer
+          title: Attempts
+        deadlineAt:
+          type: string
+          format: date-time
+          title: Deadlineat
+        createdAt:
+          type: string
+          format: date-time
+          title: Createdat
+        startedAt:
+          title: Startedat
+          type: string
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          title: Updatedat
+        finishedAt:
+          title: Finishedat
+          type: string
+          format: date-time
+          nullable: true
+        reasonCode:
+          title: Reasoncode
+          type: string
+          nullable: true
+        correlationId:
+          type: string
+          format: uuid
+          title: Correlationid
+      additionalProperties: false
+      type: object
+      required:
+      - executionId
+      - jobId
+      - attemptId
+      - taskKind
+      - status
+      - attempts
+      - deadlineAt
+      - createdAt
+      - startedAt
+      - updatedAt
+      - finishedAt
+      - reasonCode
+      - correlationId
+      title: ExecutionView
+    GroundedClaim:
+      properties:
+        evidenceId:
+          type: string
+          maxLength: 128
+          minLength: 1
+          pattern: ^[A-Za-z0-9._:-]+$
+          title: Evidenceid
+        chunkId:
+          type: string
+          format: uuid
+          title: Chunkid
+        observedValue:
+          type: string
+          maxLength: 400
+          minLength: 1
+          title: Observedvalue
+        documentQuote:
+          type: string
+          maxLength: 400
+          minLength: 1
+          title: Documentquote
+      additionalProperties: false
+      type: object
+      required:
+      - evidenceId
+      - chunkId
+      - observedValue
+      - documentQuote
+      title: GroundedClaim
+    ProviderTiming:
+      properties:
+        totalMs:
+          title: Totalms
+          type: integer
+          nullable: true
+        loadMs:
+          title: Loadms
+          type: integer
+          nullable: true
+        promptEvalMs:
+          title: Promptevalms
+          type: integer
+          nullable: true
+        generationMs:
+          title: Generationms
+          type: integer
+          nullable: true
+        promptTokens:
+          title: Prompttokens
+          type: integer
+          nullable: true
+        generatedTokens:
+          title: Generatedtokens
+          type: integer
+          nullable: true
+      additionalProperties: false
+      type: object
+      title: ProviderTiming
+    PublishedStamp:
+      properties:
+        documentId:
+          type: string
+          format: uuid
+          title: Documentid
+        documentVersionId:
+          type: string
+          format: uuid
+          title: Documentversionid
+        contentRevisionId:
+          title: Contentrevisionid
+          type: string
+          format: uuid
+          nullable: true
+        snapshotFingerprint:
+          title: Snapshotfingerprint
+          type: string
+          nullable: true
+        sourceSha:
+          title: Sourcesha
+          type: string
+          pattern: ^[0-9a-f]{40}$
+          nullable: true
+      additionalProperties: false
+      type: object
+      required:
+      - documentId
+      - documentVersionId
+      - contentRevisionId
+      - snapshotFingerprint
+      - sourceSha
+      title: PublishedStamp
+    SectionReplacement:
+      properties:
+        operation:
+          type: string
+          title: Operation
+          default: REPLACE_SECTION
+          enum:
+          - REPLACE_SECTION
+        baseDocumentVersionId:
+          type: string
+          format: uuid
+          title: Basedocumentversionid
+        baseContentRevisionId:
+          type: string
+          format: uuid
+          title: Basecontentrevisionid
+        baseContentHash:
+          type: string
+          title: Basecontenthash
+        sectionPath:
+          items:
+            type: string
+            maxLength: 160
+            minLength: 1
+          type: array
+          maxItems: 6
+          title: Sectionpath
+        baseChunkId:
+          type: string
+          format: uuid
+          title: Basechunkid
+        baseChunkOrdinal:
+          type: integer
+          title: Basechunkordinal
+        baseSectionSha256:
+          type: string
+          title: Basesectionsha256
+        replacementMarkdown:
+          type: string
+          title: Replacementmarkdown
+      additionalProperties: false
+      type: object
+      required:
+      - baseDocumentVersionId
+      - baseContentRevisionId
+      - baseContentHash
+      - sectionPath
+      - baseChunkId
+      - baseChunkOrdinal
+      - baseSectionSha256
+      - replacementMarkdown
+      title: SectionReplacement
+    SourceBinding:
+      properties:
+        targetKind:
+          type: string
+          enum:
+          - TRACKED_BRANCH
+          - PULL_REQUEST
+          title: Targetkind
+        targetRef:
+          type: string
+          maxLength: 255
+          minLength: 1
+          title: Targetref
+        headSha:
+          type: string
+          pattern: ^[0-9a-f]{40}$
+          title: Headsha
+        comparisonSha:
+          title: Comparisonsha
+          type: string
+          pattern: ^[0-9a-f]{40}$
+          nullable: true
+        prBaseSha:
+          title: Prbasesha
+          type: string
+          pattern: ^[0-9a-f]{40}$
+          nullable: true
+        bindingRevision:
+          type: integer
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+          title: Bindingrevision
+          minimum: 0.0
+          maximum: 9.223372036854776e+18
+        policyRevision:
+          type: integer
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+          title: Policyrevision
+          minimum: 0.0
+          maximum: 9.223372036854776e+18
+        configRevision:
+          type: string
+          pattern: ^v1:[1-9][0-9]*:[1-9][0-9]*$
+          title: Configrevision
+        targetGeneration:
+          type: integer
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+          title: Targetgeneration
+          minimum: 0.0
+          maximum: 9.223372036854776e+18
+      additionalProperties: false
+      type: object
+      required:
+      - targetKind
+      - targetRef
+      - headSha
+      - bindingRevision
+      - policyRevision
+      - configRevision
+      - targetGeneration
+      title: SourceBinding
+    SourceFact:
+      properties:
+        evidenceId:
+          type: string
+          maxLength: 128
+          minLength: 1
+          pattern: ^[A-Za-z0-9._:-]+$
+          title: Evidenceid
+        path:
+          type: string
+          maxLength: 256
+          minLength: 1
+          title: Path
+        symbol:
+          type: string
+          maxLength: 256
+          minLength: 1
+          title: Symbol
+        facet:
+          type: string
+          enum:
+          - METHOD_SIGNATURE
+          - API_ROUTE
+          - HTTP_METHOD
+          - LITERAL_VALUE
+          - BEHAVIOR
+          title: Facet
+        before:
+          nullable: true
+          allOf:
+          - $ref: '#/components/schemas/SourceSide'
+        after:
+          nullable: true
+          allOf:
+          - $ref: '#/components/schemas/SourceSide'
+      additionalProperties: false
+      type: object
+      required:
+      - evidenceId
+      - path
+      - symbol
+      - facet
+      title: SourceFact
+    SourceSide:
+      properties:
+        sha:
+          type: string
+          pattern: ^[0-9a-f]{40}$
+          title: Sha
+        value:
+          type: string
+          maxLength: 400
+          minLength: 1
+          title: Value
+        signature:
+          title: Signature
+          type: string
+          maxLength: 400
+          minLength: 1
+          nullable: true
+        startLine:
+          title: Startline
+          type: integer
+          maximum: 1000000.0
+          minimum: 1.0
+          nullable: true
+        endLine:
+          title: Endline
+          type: integer
+          maximum: 1000000.0
+          minimum: 1.0
+          nullable: true
+      additionalProperties: false
+      type: object
+      required:
+      - sha
+      - value
+      title: SourceSide

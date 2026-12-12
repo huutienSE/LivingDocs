@@ -1803,9 +1803,14 @@ paths:
         Source and document-mapping tokens require a fresh ACTIVE S02 repository binding and at least one
         ACTIVE, S02-VERIFIED RepositoryGrant for its exact binding revision, active tenant/workspace and
         active recipient. Independent grants remain valid when another grant is revoked. Tokens bind
-        audience, operation, POST path, tenant, workspace and connection, and include binding_revision
+        audience, operation, exact HTTP method and path, tenant, workspace and connection, and include binding_revision
         and authz_revision from the authorization read. TTL is 60 seconds. Read failures deny issuance;
         an already issued token does not prove immediate revocation at a later execution boundary.
+      x-execution-workload-operations:
+        - {caller: s03, audience: livingdocs-s05-internal, operation: 'ai:execution:create', method: POST, path: /internal/v1/ai/executions}
+        - {caller: s03, audience: livingdocs-s05-internal, operation: 'ai:execution:status', method: GET, path: '/internal/v1/ai/executions/{executionId}'}
+        - {caller: s03, audience: livingdocs-s05-internal, operation: 'ai:execution:result', method: GET, path: '/internal/v1/ai/executions/{executionId}/result'}
+        - {caller: s03, audience: livingdocs-s05-internal, operation: 'ai:execution:cancel', method: POST, path: '/internal/v1/ai/executions/{executionId}/cancel'}
       x-context-workload-operations:
         - {caller: s03, audience: livingdocs-s05-internal, operation: 'ai:index-sync', method: POST, path: /internal/v1/ai/index-sync}
         - {caller: s03, audience: livingdocs-s05-internal, operation: 'ai:context:retrieve', method: POST, path: /internal/v1/ai/context/retrieval}
@@ -3298,7 +3303,7 @@ components:
       properties:
         audience: {type: string}
         operation: {type: string}
-        method: {type: string, enum: [POST]}
+        method: {type: string, enum: [POST, GET], description: 'GET is limited to S05 execution status and result.'}
         path: {type: string}
         tenantId: {type: string, format: uuid}
         workspaceId: {type: string, format: uuid, nullable: true}

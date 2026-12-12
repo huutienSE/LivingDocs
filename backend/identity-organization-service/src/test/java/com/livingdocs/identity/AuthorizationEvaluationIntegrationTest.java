@@ -31,6 +31,7 @@ import java.security.MessageDigest;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -746,6 +747,37 @@ class AuthorizationEvaluationIntegrationTest {
         }
         admin().update("UPDATE identity.repository_grants SET status='REVOKED', ended_at=now() WHERE tenant_id=?", tenant);
         expectResolveDenied("s05", request);
+    }
+
+    @Test void executionTokenRequiresExactMethodPathWorkloadAndFreshGrant() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        var request = resolveTokenRequest(tenant).put("audience", "livingdocs-s05-internal");
+        String prefix = "/internal/v1/ai/executions";
+        String execution = prefix + "/" + UUID.randomUUID();
+        Map<String, String> paths = Map.of("create", prefix, "status", execution,
+                "result", execution + "/result", "cancel", execution + "/cancel");
+        List<String> operations = paths.keySet().stream().map(name -> "ai:execution:" + name).toList();
+        String hash = new BCryptPasswordEncoder().encode("test-workload-secret");
+        Files.writeString(REGISTRY, json.writeValueAsString(List.of(
+                Map.of("id", "s03", "secretHash", hash, "audiences", List.of("livingdocs-s05-internal"),
+                        "operations", operations, "tenantIds", List.of(tenant.toString())),
+                Map.of("id", "s05", "secretHash", hash, "audiences", List.of("livingdocs-s05-internal"),
+                        "operations", operations, "tenantIds", List.of(tenant.toString())))));
+        for (var entry : paths.entrySet()) {
+            String method = Set.of("status", "result").contains(entry.getKey()) ? "GET" : "POST";
+            request.put("operation", "ai:execution:" + entry.getKey()).put("path", entry.getValue()).put("method", method);
+            var result = mvc.perform(requestSourceToken("s03", request)).andExpect(status().isOk()).andReturn();
+            var claims = SignedJWT.parse(json.readTree(result.getResponse().getContentAsString())
+                    .at("/data/accessToken").asText()).getJWTClaimsSet();
+            assertThat(claims.getStringClaim("http_method")).isEqualTo(method);
+            assertThat(claims.getStringClaim("http_path")).isEqualTo(entry.getValue());
+            expectResolveDenied("s05", request);
+            expectResolveDenied("s03", request.deepCopy().put("method", "GET".equals(method) ? "POST" : "GET"));
+            expectResolveDenied("s03", request.deepCopy().put("path", prefix + "/{executionId}"));
+            expectResolveDenied("s03", request.deepCopy().put("path", entry.getValue() + "/"));
+        }
+        admin().update("UPDATE identity.repository_grants SET status='REVOKED', ended_at=now() WHERE tenant_id=?", tenant);
+        expectResolveDenied("s03", request);
     }
 
     @Test void bindingRevisionMismatchUnavailableOrRevocationDuringLookupNeverIssuesToken() throws Exception {

@@ -323,7 +323,7 @@ public class C2DocumentMappingAdapter implements DocumentMappingPort {
 				&& page.getMappingFingerprint().matches("[0-9a-f]{64}")
 				&& page.getEvaluatedVersionCount() != null
 				&& page.getEvaluatedVersionCount() >= 0
-				&& ("COMPLETE".equals(page.getStatus()) || "INCOMPLETE".equals(page.getStatus()));
+				&& ("COMPLETE".equals(page.getStatus()) || "PARTIAL".equals(page.getStatus()));
 	}
 
 	private static boolean isValidMatch(MappingMatch match, List<String> requestedBatch) {
