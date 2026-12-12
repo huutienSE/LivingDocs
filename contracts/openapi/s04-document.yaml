@@ -1926,7 +1926,7 @@ paths:
         Final Approval or API-039 fresh authorization; API-124 enforces those.'
       x-api-id: API-122
       x-contract-state: IN_PROGRESS
-      x-gateway-exposure: public
+      x-gateway-exposure: not-enabled
       parameters:
         - name: page
           in: query
@@ -2001,7 +2001,7 @@ paths:
         MANAGER_APPROVAL. ETag is the If-Match value for API-124.'
       x-api-id: API-123
       x-contract-state: IN_PROGRESS
-      x-gateway-exposure: public
+      x-gateway-exposure: not-enabled
       parameters:
         - name: versionId
           in: path
@@ -2793,6 +2793,52 @@ paths:
             type: string
             format: uuid
             description: 'CANDIDATE: xác nhận format với owner từng service.'
+  /api/v1/templates/{templateId}/versions:
+    get:
+      tags:
+        - S04 Public
+      operationId: api144_get
+      summary: Template version history
+      description: "IN_PROGRESS: Workspace-scoped template version history; implementation pending contract owner review."
+      x-api-id: API-144
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: templateId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Template version history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemplateVersionSuccessResponse'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '422': *id001
   /internal/v1/document-candidates:
     post:
       tags:
@@ -5066,3 +5112,51 @@ components:
         attachedAt:
           type: string
           format: date-time
+
+    TemplateVersionSuccessResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          enum: [TEMPLATE_VERSIONS_LOADED]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/TemplateVersionPage'
+    TemplateVersionPage:
+      type: object
+      additionalProperties: false
+      required: [templateId, items, page, size, totalElements]
+      properties:
+        templateId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [templateVersionId, versionNo, publishedAt]
+            properties:
+              templateVersionId:
+                type: string
+                format: uuid
+              versionNo:
+                type: integer
+                minimum: 1
+              publishedAt:
+                type: string
+                format: date-time
+                nullable: true
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
