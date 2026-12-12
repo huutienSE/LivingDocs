@@ -139,7 +139,8 @@ services:
   source-intelligence-service:
     profiles: ["services"]
     build:
-      context: ../../backend/source-intelligence-service
+      context: ../..
+      dockerfile: backend/source-intelligence-service/Dockerfile
     environment:
       SERVER_PORT: "8083"
       SPRING_PROFILES_ACTIVE: db
@@ -157,6 +158,9 @@ services:
       LIVINGDOCS_C2_REPOSITORY_BASE_URL: ${S03_REPOSITORY_BASE_URL:-http://repository-integration-service:8082}
       LIVINGDOCS_C2_DOCUMENT_BASE_URL: ${S03_DOCUMENT_BASE_URL:-http://document-governance-service:8084}
       LIVINGDOCS_C2_SECRET_PATH: /run/secrets/s03/s03.secret
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:19092}
+      LIVINGDOCS_S03_CONSUMER_ENABLED: "${LIVINGDOCS_S03_CONSUMER_ENABLED:-false}"
+      LIVINGDOCS_S03_WORKER_ENABLED: "${LIVINGDOCS_S03_WORKER_ENABLED:-false}"
       # Local Compose network only; deployed environments must use HTTPS.
       LIVINGDOCS_C2_ALLOW_INSECURE_HTTP: "${S03_C2_ALLOW_INSECURE_HTTP:-true}"
       LIVINGDOCS_C2_TIMEOUT: ${S03_C2_TIMEOUT:-10s}
@@ -378,20 +382,62 @@ services:
     profiles: ["platform"]
     ports:
       - "127.0.0.1:${AI_SERVICE_HOST_PORT:-8000}:8000"
-    environment:
+    environment: &s05-context-environment
       PYTHONUNBUFFERED: "1"
-      OLLAMA_BASE_URL: http://ollama:11434
-      VECTOR_DB_HOST: postgres
+      OLLAMA_BASE_URL: ${S05_OLLAMA_BASE_URL:-http://ollama:11434}
+      VECTOR_DB_HOST: ${S05_DB_HOST:-postgres}
       VECTOR_DB_PORT: "5432"
       VECTOR_DB_NAME: ${FLOW2_S05_DB_NAME:-livingdocs_ai}
       VECTOR_DB_USER: ${FLOW2_S05_DB_USER:-ld_s05_app}
       VECTOR_DB_PASSWORD: ${FLOW2_S05_APP_PASSWORD:-}
+      S05_INDEX_ENABLED: "${S05_INDEX_ENABLED:-false}"
+      S05_LOCAL_HTTP_ALLOWED: "${S05_LOCAL_HTTP_ALLOWED:-false}"
+      S05_DB_SSLMODE: ${S05_DB_SSLMODE:-verify-full}
+      S05_DB_CA_PATH: ${S05_DB_CA_PATH:-}
+      S05_TRUST_CA_PATH: ${S05_TRUST_CA_PATH:-}
+      S05_S01_ISSUER: ${JWT_ISSUER_URI:-urn:livingdocs:s01}
+      S05_S01_BASE_URL: ${S05_S01_BASE_URL:-http://identity-organization-service:8081}
+      S05_S01_JWKS_URI: ${S05_S01_JWKS_URI:-http://identity-organization-service:8081/.well-known/jwks.json}
+      S05_S04_BASE_URL: ${S05_S04_BASE_URL:-http://document-governance-service:8084}
+      S05_WORKLOAD_SECRET_PATH: /run/secrets/s05/s05.secret
+      S05_BGE_MODEL_DIGEST: ${S05_BGE_MODEL_DIGEST:-}
+    volumes: &s05-context-secrets
+      - ${S05_WORKLOAD_SECRETS_DIR:-../../../livingdocs-s05-secrets}:/run/secrets/s05:ro
     healthcheck:
       test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)" ]
       interval: 10s
       timeout: 5s
       start_period: 10s
       retries: 5
+
+  s05-index-worker:
+    image: ${S05_INDEX_IMAGE:-livingdocs-ai-service}
+    profiles: ["s05-index"]
+    command: ["python", "-m", "app.index_worker"]
+    restart: "on-failure:3"
+    environment:
+      <<: *s05-context-environment
+      VECTOR_DB_USER: ld_s05_index_worker
+      VECTOR_DB_PASSWORD: ${FLOW2_S05_INDEX_WORKER_PASSWORD:-}
+    volumes: *s05-context-secrets
+    expose: ["8001"]
+
+  s05-flyway:
+    image: redgate/flyway:13.14.0
+    platform: ${S05_FLYWAY_PLATFORM:-linux/amd64}
+    profiles: ["s05-index"]
+    command: ["migrate"]
+    environment:
+      FLYWAY_URL: ${S05_FLYWAY_URL:-jdbc:postgresql://postgres:5432/livingdocs_ai?sslmode=verify-full}
+      FLYWAY_USER: ld_s05_migrator
+      FLYWAY_PASSWORD: ${FLOW2_S05_MIGRATOR_PASSWORD:-}
+      FLYWAY_DEFAULT_SCHEMA: ai
+      FLYWAY_SCHEMAS: ai
+      FLYWAY_CREATE_SCHEMAS: "false"
+      FLYWAY_CLEAN_DISABLED: "true"
+    volumes:
+      - ../../ai-service/migrations:/flyway/sql:ro
+      - ${S05_WORKLOAD_SECRETS_DIR:-../../../livingdocs-s05-secrets}:/run/secrets/s05:ro
 
   ollama:
     profiles: ["ai"]

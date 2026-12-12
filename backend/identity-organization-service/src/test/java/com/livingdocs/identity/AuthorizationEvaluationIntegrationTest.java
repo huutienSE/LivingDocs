@@ -712,6 +712,42 @@ class AuthorizationEvaluationIntegrationTest {
         expectResolveDenied("s03", request);
     }
 
+    @Test void s05OperationsRequireExactWorkloadAndPreserveBackgroundAuthority() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        var request = resolveTokenRequest(tenant);
+        String hash = new BCryptPasswordEncoder().encode("test-workload-secret");
+        Files.writeString(REGISTRY, json.writeValueAsString(List.of(
+                Map.of("id", "s03", "secretHash", hash, "audiences",
+                        List.of("livingdocs-s05-internal", "livingdocs-s04-internal"),
+                        "operations", List.of("ai:index-sync", "ai:context:retrieve", "document-context:read"),
+                        "tenantIds", List.of(tenant.toString())),
+                Map.of("id", "s05", "secretHash", hash, "audiences",
+                        List.of("livingdocs-s04-internal", "livingdocs-s05-internal"),
+                        "operations", List.of("document-context:read", "ai:index-sync", "ai:context:retrieve"),
+                        "tenantIds", List.of(tenant.toString())))));
+        for (String operation : List.of("ai:index-sync", "ai:context:retrieve", "document-context:read")) {
+            boolean context = operation.equals("document-context:read");
+            String caller = context ? "s05" : "s03";
+            String path = switch (operation) {
+                case "ai:index-sync" -> "/internal/v1/ai/index-sync";
+                case "ai:context:retrieve" -> "/internal/v1/ai/context/retrieval";
+                default -> "/internal/v1/documents/context";
+            };
+            request.put("operation", operation).put("path", path)
+                    .put("audience", context ? "livingdocs-s04-internal" : "livingdocs-s05-internal");
+            var result = mvc.perform(requestSourceToken(caller, request)).andExpect(status().isOk()).andReturn();
+            var claims = SignedJWT.parse(json.readTree(result.getResponse().getContentAsString())
+                    .at("/data/accessToken").asText()).getJWTClaimsSet();
+            assertThat(claims.getSubject()).isEqualTo("workload:" + caller);
+            assertThat(claims.getLongClaim("binding_revision")).isEqualTo(1L);
+            assertThat(claims.getLongClaim("authz_revision")).isPositive();
+            expectResolveDenied(context ? "s03" : "s05", request);
+            expectResolveDenied(caller, request.deepCopy().put("path", "/internal/v1/source/validate"));
+        }
+        admin().update("UPDATE identity.repository_grants SET status='REVOKED', ended_at=now() WHERE tenant_id=?", tenant);
+        expectResolveDenied("s05", request);
+    }
+
     @Test void bindingRevisionMismatchUnavailableOrRevocationDuringLookupNeverIssuesToken() throws Exception {
         UUID tenant = UUID.randomUUID();
         writeSourceWorkloads(tenant, List.of("source:resolve"));

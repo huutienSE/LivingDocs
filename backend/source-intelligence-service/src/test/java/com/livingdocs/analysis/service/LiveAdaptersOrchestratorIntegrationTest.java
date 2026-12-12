@@ -2,11 +2,16 @@ package com.livingdocs.analysis.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.livingdocs.analysis.diff.StructuralDiffInput.Intent;
-import com.livingdocs.analysis.impact.ImpactClassifier.TargetKind;
-import com.livingdocs.analysis.service.DriftAnalysisOrchestratorService.AnalyzeTargetCommand;
-import com.livingdocs.analysis.service.DriftAnalysisOrchestratorService.OrchestrationResult;
-import com.livingdocs.analysis.service.DriftAnalysisOrchestratorService.OrchestrationStatus;
+import com.livingdocs.analysis.client.C2SnapshotClient;
+import com.livingdocs.analysis.kafka.C1RepositoryEventDecoder;
+import com.livingdocs.analysis.kafka.C1RepositoryEventDecoder.Coordinates;
+import com.livingdocs.analysis.kafka.C1RepositoryEventDecoder.Event;
+import com.livingdocs.analysis.port.SourceAuthorityPort;
+import com.livingdocs.analysis.port.ScopeAuthorizationPort;
+import com.livingdocs.analysis.port.ScopeAuthorizationPort.WorkerScopeRequest;
+import com.livingdocs.analysis.repository.AnalysisWorkerStore;
+import com.livingdocs.analysis.service.impl.AnalysisJobWorker;
+import io.micrometer.core.instrument.MeterRegistry;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -27,13 +32,12 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -63,6 +67,7 @@ class LiveAdaptersOrchestratorIntegrationTest {
 	private static final String ISSUER = "urn:livingdocs:s01";
 	private static final String AUDIENCE = "livingdocs-api";
 	private static final String SHA_BEFORE = "b".repeat(40);
+	private static final String PR_BASE_TIP = "e".repeat(40);
 	private static final String SHA_AFTER = "a".repeat(40);
 	private static final String FINGERPRINT = "f".repeat(64);
 	private static final String MAPPING_FP = "c".repeat(64);
@@ -167,72 +172,34 @@ class LiveAdaptersOrchestratorIntegrationTest {
 	@LocalServerPort
 	int port;
 
-	@Autowired
-	DriftAnalysisOrchestratorService orchestrator;
+    @Autowired DriftAnalysisOrchestratorService orchestrator;
+    @Autowired RepositoryEventAdmissionService admission;
+    @Autowired AnalysisWorkerStore jobs;
+    @Autowired C2SnapshotClient sourceClient;
+    @Autowired SourceAuthorityPort authority;
+    @Autowired ScopeAuthorizationPort scopeAuthorization;
+    @Autowired MeterRegistry metrics;
 
-	private final HttpClient http = HttpClient.newHttpClient();
+    private final HttpClient http = HttpClient.newHttpClient();
 
-	@Test
-	void runsLiveAdaptersEndToEndFromOrchestratorToPersistedReadEndpoints() throws Exception {
-		// Scenario A: PR target where a linked Java file was removed -> ANALYZED (REFERENTIAL)
-		MODE.set("removed");
-		UUID job1Id = UUID.randomUUID();
-		OrchestrationResult removedRes = orchestrator.executeAnalysis(new AnalyzeTargetCommand(
-				job1Id,
-				"workload:s03",
-				TENANT_ID,
-				WORKSPACE_ID,
-				REPO_ID,
-				"ext-live-removed-" + job1Id,
-				"attempt-1",
-				Instant.now().plusSeconds(300),
-				TargetKind.PULL_REQUEST,
-				"refs/pull/42/head",
-				Intent.REVISION_COMPARISON,
-				Optional.of(SHA_BEFORE),
-				SHA_AFTER,
-				"v1:1:1",
-				true,
-				List.of(),
-				false,
-				Duration.ofSeconds(5),
-				Optional.empty(),
-				Optional.empty()));
+    @Test
+    void runsDurableWorkerThroughAdaptersToPersistedReadEndpoints() throws Exception {
+        var worker = new AnalysisJobWorker(jobs, sourceClient, authority, orchestrator, metrics, 300, 4);
+        String userJwt = signUserToken();
+        MODE.set("removed");
+        UUID job1Id = admit("PULL_REQUEST", "refs/pull/42/head", PR_BASE_TIP, 1);
+        assertThat(JSON.readTree(get("/api/v1/analysis-jobs/" + job1Id, userJwt).body())
+                .path("data").path("status").asString()).isEqualTo("QUEUED");
+        worker.runOnce();
 
-		assertThat(removedRes.status()).isEqualTo(OrchestrationStatus.APPLIED_CURRENT);
-		assertThat(removedRes.persistOutcome()).isPresent();
-		assertThat(removedRes.persistOutcome().get().issuesOpened()).isEqualTo(1);
+        MODE.set("modified");
+        UUID job2Id = admit("TRACKED_BRANCH", "refs/heads/main", SHA_BEFORE, 2);
+        worker.runOnce();
+        assertThat(JSON.readTree(get("/api/v1/analysis-jobs/" + job2Id, userJwt).body())
+                .path("data").path("status").asString()).isEqualTo("COMPLETED");
+        assertThat(get("/api/v1/repositories/" + REPO_ID + "/analysis-jobs?status=COMPLETED", userJwt).statusCode())
+                .isEqualTo(200);
 
-		// Scenario B: Tracked branch body-only modification with S05 unavailable -> DETECTED issue
-		MODE.set("modified");
-		UUID job2Id = UUID.randomUUID();
-		OrchestrationResult modifiedRes = orchestrator.executeAnalysis(new AnalyzeTargetCommand(
-				job2Id,
-				"workload:s03",
-				TENANT_ID,
-				WORKSPACE_ID,
-				REPO_ID,
-				"ext-live-modified-" + job2Id,
-				"attempt-1",
-				Instant.now().plusSeconds(300),
-				TargetKind.TRACKED_BRANCH,
-				"refs/heads/main",
-				Intent.REVISION_COMPARISON,
-				Optional.of(SHA_BEFORE),
-				SHA_AFTER,
-				"v1:1:1",
-				true,
-				List.of(),
-				true,
-				Duration.ofSeconds(5),
-				Optional.empty(),
-				Optional.empty()));
-
-		assertThat(modifiedRes.status()).isEqualTo(OrchestrationStatus.APPLIED_CURRENT);
-		assertThat(modifiedRes.persistOutcome()).isPresent();
-		assertThat(modifiedRes.persistOutcome().get().issuesOpened()).isEqualTo(1);
-
-		String userJwt = signUserToken();
 
 		// Query persisted job & evidence through public HTTP read endpoints
 		var job1Http = get("/api/v1/analysis-jobs/" + job1Id, userJwt);
@@ -257,6 +224,73 @@ class LiveAdaptersOrchestratorIntegrationTest {
 		assertThat(issueEv.statusCode()).isEqualTo(200);
 		assertThat(JSON.readTree(issueEv.body()).path("data").path("items").size()).isGreaterThanOrEqualTo(1);
 	}
+
+    @Test
+    void expiredWorkerClaimRecoversSameJobAndRecordsInitialAssessmentWithoutBaseline() throws Exception {
+        MODE.set("initial");
+        UUID id = admit("TRACKED_BRANCH", "refs/heads/initial-baseline", null, 3);
+        var first = jobs.claim(1, 4).orElseThrow();
+        assertThat(first.jobId()).isEqualTo(id);
+        var original = scopeRequest(first, "workload:s03", Set.of("s03:analysis:execute"));
+        assertThat(scopeAuthorization.verifyWorkerScope(original).isAuthorized()).isTrue();
+        assertThat(scopeAuthorization.verifyWorkerScope(scopeRequest(first, "workload:s04",
+                Set.of("s03:analysis:execute"))).isAuthorized()).isFalse();
+        assertThat(scopeAuthorization.verifyWorkerScope(scopeRequest(first, "workload:s03",
+                Set.of("authorization:evaluate"))).isAuthorized()).isFalse();
+        Thread.sleep(1200);
+        assertThat(scopeAuthorization.verifyWorkerScope(original).isAuthorized()).isFalse();
+        var worker = new AnalysisJobWorker(jobs, sourceClient, authority, orchestrator, metrics, 300, 4);
+        worker.runOnce();
+        String userJwt = signUserToken();
+        var job = JSON.readTree(get("/api/v1/analysis-jobs/" + id, userJwt).body()).path("data");
+        assertThat(job.path("status").asString()).isEqualTo("COMPLETED");
+        assertThat(job.path("overallOutcome").asString()).isEqualTo("INCONCLUSIVE");
+        assertThat(job.path("safeDiagnostics").get(0).path("reasonCode").asString())
+                .isEqualTo("INITIAL_SNAPSHOT_BASELINE_UNAVAILABLE");
+        assertThat(scopeAuthorization.verifyWorkerScope(original).isAuthorized()).isFalse();
+    }
+
+    @Test
+    void staleGenerationAndChangedPolicyCannotApplyWorkerEffects() throws Exception {
+        var worker = new AnalysisJobWorker(jobs, sourceClient, authority, orchestrator, metrics, 300, 2);
+        MODE.set("stale");
+        UUID stale = admit("TRACKED_BRANCH", "refs/heads/older", SHA_BEFORE, 4);
+        worker.runOnce();
+        MODE.set("config-changed");
+        UUID policyChanged = admit("TRACKED_BRANCH", "refs/heads/config-changed", SHA_BEFORE, 5);
+        worker.runOnce();
+        String userJwt = signUserToken();
+        for (UUID id : List.of(stale, policyChanged)) {
+            var job = JSON.readTree(get("/api/v1/analysis-jobs/" + id, userJwt).body()).path("data");
+            assertThat(job.path("status").asString()).isEqualTo("SUPPRESSED");
+            assertThat(job.path("overallOutcome").asString()).isNotEqualTo("NO_IMPACT");
+            var evidence = JSON.readTree(get("/api/v1/analysis-jobs/" + id + "/evidence", userJwt).body());
+            assertThat(evidence.path("data").path("items").size()).isZero();
+        }
+    }
+
+    private static WorkerScopeRequest scopeRequest(AnalysisWorkerStore.Claim claim, String principal,
+                                                   Set<String> capabilities) {
+        return new WorkerScopeRequest(principal, claim.tenantId(), claim.workspaceId(), claim.repositoryId(),
+                claim.externalKey(), claim.attemptId(), capabilities, claim.jobId());
+    }
+
+    private UUID admit(String kind, String targetRef, String baseSha, long offset) {
+        Map<String, Object> source = new LinkedHashMap<>();
+        source.put("targetGeneration", 12);
+        if ("PULL_REQUEST".equals(kind)) {
+            source.put("pullRequest", Map.of("baseRef", "refs/heads/main", "headRepository",
+                    Map.of("providerRepositoryId", "123")));
+        }
+        String immutableFacts = JSON.writeValueAsString(Map.of(
+                "scope", Map.of("bindingRevision", 1, "policyRevision", 1, "repository",
+                        Map.of("providerRepositoryId", "123")),
+                "source", source));
+        String key = C1RepositoryEventDecoder.sha256((kind + offset).getBytes(StandardCharsets.UTF_8));
+        return admission.admit(new Event(UUID.randomUUID(), UUID.randomUUID(), "fixture-delivery", TENANT_ID,
+                WORKSPACE_ID, REPO_ID, kind, targetRef, baseSha, SHA_AFTER, key, key, key, immutableFacts,
+                new Coordinates(C1RepositoryEventDecoder.TOPIC, 0, offset)));
+    }
 
 	private HttpResponse<String> get(String path, String jwt) throws Exception {
 		return http.send(
@@ -329,6 +363,10 @@ class LiveAdaptersOrchestratorIntegrationTest {
 			return;
 		}
 		if (path.equals("/internal/v1/source/validate")) {
+            if ("config-changed".equals(MODE.get())) {
+                problem(exchange, 409, "CONFIG_CHANGED");
+                return;
+            }
 			ok(exchange, "SOURCE_VALIDATED", Map.ofEntries(
 					Map.entry("validationStatus", "PASS"),
 					Map.entry("reason", "CURRENT"),
@@ -341,6 +379,7 @@ class LiveAdaptersOrchestratorIntegrationTest {
 					Map.entry("validatedHeadSha", SHA_AFTER),
 					Map.entry("configRevision", "v1:1:1"),
 					Map.entry("sourceRevision", "12"),
+                    Map.entry("eventAuthorityVerified", !req.path("eventAuthority").isMissingNode()),
 					Map.entry("checkedAt", Instant.now().toString()),
 					Map.entry("expiresAt", Instant.now().plusSeconds(120).toString())));
 			return;
@@ -356,8 +395,11 @@ class LiveAdaptersOrchestratorIntegrationTest {
 			data.put("resolvedSha", SHA_AFTER);
 			data.put("configRevision", "v1:1:1");
 			data.put("sourceRevision", "12");
-			data.put("targetGeneration", 1L);
-			data.put("baseSha", SHA_BEFORE);
+			data.put("targetGeneration", "stale".equals(MODE.get()) ? 13L : 12L);
+            data.put("baseRepositoryId", "123");
+            data.put("sourceRepositoryId", "123");
+            data.put("baseRef", "refs/heads/main");
+			data.put("baseSha", "PR".equals(req.path("targetKind").asString()) ? PR_BASE_TIP : SHA_BEFORE);
 			data.put("mergeBaseSha", SHA_BEFORE);
 			data.put("snapshotFingerprint", FINGERPRINT);
 			ok(exchange, "SOURCE_RESOLVED", data);
@@ -386,9 +428,11 @@ class LiveAdaptersOrchestratorIntegrationTest {
 						Map.entry("targetKind", req.path("targetKind").asString()),
 						Map.entry("targetRef", req.path("targetRef").asString()),
 						Map.entry("headSha", SHA_AFTER),
-						Map.entry("baseSha", SHA_BEFORE),
+						Map.entry("baseSha", removedMode ? PR_BASE_TIP : SHA_BEFORE),
+                        Map.entry("mergeBaseSha", SHA_BEFORE),
+                        Map.entry("sourceRepositoryId", "123"),
 						Map.entry("configRevision", "v1:1:1"),
-						Map.entry("targetGeneration", 1L),
+						Map.entry("targetGeneration", 12L),
 						Map.entry("snapshotFingerprint", FINGERPRINT),
 						Map.entry("completeness", "COMPLETE"),
 						Map.entry("page", 0),

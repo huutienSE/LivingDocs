@@ -21,6 +21,7 @@ public enum SuccessCode {
     WORKSPACE_DOCUMENTS_LOADED("WORKSPACE_DOCUMENTS_LOADED", "Workspace documents loaded"),
     DOCUMENT_SOURCE_LINKS_LOADED("DOCUMENT_SOURCE_LINKS_LOADED", "Document source links loaded"),
     DOCUMENT_SOURCE_LINKS_UPDATED("DOCUMENT_SOURCE_LINKS_UPDATED", "Document source links updated"),
+    DOCUMENT_CONTEXT_LOADED("DOCUMENT_CONTEXT_LOADED", "Published document context loaded"),
     DOCUMENT_SOURCE_LINKS_MATCHED("DOCUMENT_SOURCE_LINKS_MATCHED", "Document source links matched"),
     COLLECTIONS_LOADED("COLLECTIONS_LOADED", "Collections loaded"),
     COLLECTION_CREATED("COLLECTION_CREATED", "Collection created"),

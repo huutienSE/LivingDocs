@@ -237,7 +237,7 @@ class LoginIntegrationTest {
     }
 
     @Test
-    void unimplementedCandidateRouteRequiresJwtAndReturns404ForAuthenticatedIdentity() throws Exception {
+    void profileRouteRequiresJwtAndReturnsProfileForAuthenticatedIdentity() throws Exception {
         mockMvc.perform(get("/api/v1/users/me"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string("Content-Type", MediaType.APPLICATION_PROBLEM_JSON_VALUE))
@@ -252,9 +252,9 @@ class LoginIntegrationTest {
                 .andReturn().getResponse().getContentAsString(), "$.data.accessToken");
 
         mockMvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + token))
-                .andExpect(status().isNotFound())
-                .andExpect(header().string("Content-Type", MediaType.APPLICATION_PROBLEM_JSON_VALUE))
-                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("USER_PROFILE_LOADED"));
     }
 
     private static String json(String email, String password) {

@@ -12,9 +12,11 @@ import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import java.time.Instant;
 import java.util.List;
 
 @Configuration
@@ -39,24 +41,34 @@ public class ReviewSecurityConfiguration {
     SecurityFilterChain mappingServiceChain(HttpSecurity http, ApiProblems problems,
             @org.springframework.beans.factory.annotation.Qualifier("mappingServiceJwtDecoder") JwtDecoder decoder)
             throws Exception {
-        return http.securityMatcher("/internal/v1/documents/source-links/lookup")
+        return http.securityMatcher("/internal/v1/documents/source-links/lookup", "/internal/v1/documents/context")
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(a -> a.anyRequest().hasAuthority("document-mapping:lookup"))
+                .authorizeHttpRequests(a -> a
+                        .requestMatchers(HttpMethod.POST, "/internal/v1/documents/source-links/lookup").hasAuthority("document-mapping:lookup")
+                        .requestMatchers(HttpMethod.POST, "/internal/v1/documents/context").hasAuthority("document-context:read")
+                        .anyRequest().denyAll())
                 .exceptionHandling(e -> e.authenticationEntryPoint((request, response, error) ->
                         problems.write(request, response, ReviewErrorCode.UNAUTHENTICATED, "Service token required."))
                         .accessDeniedHandler((request, response, error) -> problems.write(request, response,
                                 ReviewErrorCode.REVIEW_FORBIDDEN, "Service operation denied.")))
                 .oauth2ResourceServer(o -> o.jwt(j -> j.decoder(decoder).jwtAuthenticationConverter(jwt -> {
-                    if (!"workload:s03".equals(jwt.getSubject())
-                            || !"document-mapping:lookup".equals(jwt.getClaimAsString("operation"))
+                    String operation = jwt.getClaimAsString("operation");
+                    String path = jwt.getClaimAsString("http_path");
+                    boolean mapping = "workload:s03".equals(jwt.getSubject())
+                            && "document-mapping:lookup".equals(operation)
+                            && "/internal/v1/documents/source-links/lookup".equals(path);
+                    boolean context = "workload:s05".equals(jwt.getSubject())
+                            && "document-context:read".equals(operation)
+                            && "/internal/v1/documents/context".equals(path)
+                            && jwt.getExpiresAt() != null && Instant.now().isBefore(jwt.getExpiresAt());
+                    if (!(mapping || context)
                             || !"POST".equals(jwt.getClaimAsString("http_method"))
-                            || !"/internal/v1/documents/source-links/lookup".equals(jwt.getClaimAsString("http_path"))
                             || jwt.hasClaim("action") || jwt.hasClaim("actor_token_sha256")) {
                         throw new BadCredentialsException("Invalid mapping service identity");
                     }
                     return new JwtAuthenticationToken(jwt,
-                            List.of(new SimpleGrantedAuthority("document-mapping:lookup")));
+                            List.of(new SimpleGrantedAuthority(operation)));
                 }))).build();
     }
 

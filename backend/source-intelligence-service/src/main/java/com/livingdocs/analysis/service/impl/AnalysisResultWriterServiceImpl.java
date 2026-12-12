@@ -229,7 +229,13 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 				.findForUpdateByTarget(tenantId, repoId, ctx.targetKind().name(), ctx.targetRef())
 				.orElseThrow(() -> new IllegalStateException("Expected locked target fence row"));
 
-		Instant underLockNow = clock.instant();
+		Instant underLockNow = job.getEventAuthority() == null ? clock.instant() : databaseNow();
+        if (job.getEventAuthority() != null && (!job.hasActiveLeaseFor(ctx.attemptId(), underLockNow)
+                || receipt.sourceRevision() != jobCtx.eventAuthority().targetGeneration()
+                || jsonMapper.readTree(job.getEventAuthority()).path("source").path("targetGeneration")
+                    .asLong() != receipt.sourceRevision())) {
+            throw new StaleAttemptException("Durable job generation or lease no longer matches the current attempt");
+        }
 		if (!receipt.expiresAt().isAfter(underLockNow)) {
 			// Receipt expired while waiting on target lock: defer safely without initializing/advancing fence!
 			job.markDeferredUnknownCurrentness(procStatus, overallOutcome, evidenceStatus, coverageJson, diagnosticsJson, underLockNow);
@@ -265,6 +271,9 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 			job.markAppliedCurrent(ctx.attemptId(), receipt.sourceRevision(), procStatus, overallOutcome,
 					evidenceStatus, coverageJson, diagnosticsJson, underLockNow);
 		}
+        if (job.getEventAuthority() != null && !job.hasActiveLeaseFor(ctx.attemptId(), databaseNow())) {
+            throw new StaleAttemptException("Durable job lease expired during result persistence");
+        }
 		jobRepository.saveAndFlush(job);
 
 		boolean checkpointEligible = !command.pendingSemanticReconcile()
@@ -284,6 +293,27 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 				checkpointEligible);
 	}
 
+    private boolean matchesAdmittedAuthority(AnalysisJobEntity job,
+                                               com.livingdocs.analysis.model.RepositoryEventAuthority expected) {
+        var facts = jsonMapper.readTree(job.getEventAuthority());
+        var scope = facts.path("scope");
+        var source = facts.path("source");
+        var pr = source.path("pullRequest");
+        String providerId = scope.path("repository").path("providerRepositoryId").asString();
+        String sourceId = pr.isMissingNode() ? providerId : pr.path("headRepository").path("providerRepositoryId").asString();
+        return scope.path("bindingRevision").asLong() == expected.bindingRevision()
+                && scope.path("policyRevision").asLong() == expected.policyRevision()
+                && source.path("targetGeneration").asLong() == expected.targetGeneration()
+                && Objects.equals(providerId, expected.providerRepositoryId())
+                && Objects.equals(sourceId, expected.sourceRepositoryId())
+                && (pr.isMissingNode() || Objects.equals(pr.path("baseRef").asString(), expected.prBaseRef()));
+    }
+
+    private Instant databaseNow() {
+        return jdbcTemplate.queryForObject("SELECT clock_timestamp()",
+                (rs, row) -> rs.getTimestamp(1).toInstant());
+    }
+
 	private AnalysisJobEntity acquireAndValidateJob(
 			AuthorizedJobWriteContext jobCtx,
 			AssessmentContext ctx,
@@ -293,6 +323,7 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 			Instant now) {
 		Optional<AnalysisJobEntity> existingOpt = jobRepository.findForUpdateByExternalKey(tenantId, ctx.jobId());
 		if (existingOpt.isEmpty()) {
+            if (jobCtx.eventAuthority() != null) throw new StaleAttemptException("Durable job claim is missing");
 			if (!jobCtx.leaseExpiresAt().isAfter(now)) {
 				throw new StaleAttemptException("Initial attempt lease is already expired for job " + ctx.jobId());
 			}
@@ -332,6 +363,15 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 
 		AnalysisJobEntity existing = existingOpt
 				.orElseThrow(() -> new IllegalStateException("Expected locked analysis job row for " + ctx.jobId()));
+        boolean durable = existing.getEventAuthority() != null;
+        if (durable && (jobCtx.eventAuthority() == null || !existing.getJobId().equals(jobCtx.jobId())
+                || !"CLAIMED".equals(existing.getStatus()) || !existing.hasActiveLeaseFor(ctx.attemptId(), databaseNow())
+                || !matchesAdmittedAuthority(existing, jobCtx.eventAuthority()))) {
+            throw new StaleAttemptException("Durable job lease is no longer active");
+        }
+        if (!durable && jobCtx.eventAuthority() != null) throw new StaleAttemptException("Expected a durable job");
+        var before = jobCtx.eventAuthority() != null && ctx.targetKind().name().equals("PULL_REQUEST")
+                ? Optional.of(jobCtx.eventAuthority().prBaseSha()) : ctx.comparisonBeforeSha();
 		if (!AnalysisJobSupport.coreBindingMatches(
 				existing,
 				workspaceId,
@@ -339,7 +379,7 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 				ctx.targetKind(),
 				ctx.targetRef(),
 				ctx.intent(),
-				ctx.comparisonBeforeSha(),
+				before,
 				ctx.authoritativeTargetSha(),
 				ctx.configVersion().orElse(null),
 				ctx.whitespaceOnlyNoImpactPolicyEnabled())) {
@@ -351,7 +391,7 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 		}
 
 		Instant lockNow = clock.instant();
-		boolean reclaimed = AnalysisJobSupport.ensureActiveOrReclaimLease(
+		boolean reclaimed = !durable && AnalysisJobSupport.ensureActiveOrReclaimLease(
 				existing, ctx.attemptId(), jobCtx.leaseExpiresAt(), lockNow);
 		String incomingManifestId = ctx.scopeManifest().map(ScopeManifestRef::manifestId).orElse(null);
 		String incomingCompleteness = ctx.declaredScopeCompleteness().name();

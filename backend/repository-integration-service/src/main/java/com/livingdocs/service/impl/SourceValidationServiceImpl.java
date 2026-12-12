@@ -139,8 +139,12 @@ public class SourceValidationServiceImpl implements SourceValidationService {
                     : Observation.present(Long.toString(commit.getSourceRepositoryId()), commit.getSha(),
                     commit.getBaseRef(), commit.getBaseSha(), commit.getHeadRef(), commit.getMergeBaseSha());
             SourceRequestDeadline.check();
-            var written = observations.writeObservation(target, authorityId, request.expectedConfigRevision(),
-                    read.getObservationVersion(), observation, scope.serviceTokenExpiresAt(), scope.bindingRevision());
+            var written = request.eventAuthority() == null
+                    ? observations.writeObservation(target, authorityId, request.expectedConfigRevision(),
+                        read.getObservationVersion(), observation, scope.serviceTokenExpiresAt(), scope.bindingRevision())
+                    : observations.writeEventObservation(target, authorityId, request.expectedConfigRevision(),
+                        read.getObservationVersion(), observation, scope.serviceTokenExpiresAt(), scope.bindingRevision(),
+                        request.eventAuthority());
             scope.requireActiveIdentity(clock);
             SourceRequestDeadline.check();
             if (written.getOutcome() != JpaSourceObservationStore.Outcome.ACCEPTED) {
@@ -192,7 +196,20 @@ public class SourceValidationServiceImpl implements SourceValidationService {
         return request.repositoryConnectionId() != null && request.targetKind() != null
                 && request.targetKind().isValidRef(request.targetRef())
                 && hasText(request.expectedConfigRevision()) && request.expectedConfigRevision().length() <= 255
-                && validSha(request.expectedHeadSha());
+                && validSha(request.expectedHeadSha()) && validEventAuthority(request);
+    }
+
+    private static boolean validEventAuthority(SourceValidationRequest request) {
+        var event = request.eventAuthority();
+        if (event == null) return true;
+        if (event.bindingRevision() < 1 || event.policyRevision() < 1 || event.targetGeneration() < 1
+                || !hasText(event.providerRepositoryId()) || !hasText(event.sourceRepositoryId())) return false;
+        if (request.targetKind() == TargetKind.PR) {
+            return TargetKind.BRANCH.isValidRef(event.prBaseRef())
+                    && validSha(event.prBaseSha()) && validSha(event.prMergeBaseSha());
+        }
+        return event.prBaseRef() == null && event.prBaseSha() == null && event.prMergeBaseSha() == null;
+
     }
 
     private static boolean validSha(String sha) {

@@ -87,7 +87,9 @@ public class C2SourceAuthorityAdapter implements SourceAuthorityPort {
 				null,
 				request.targetSha());
 		try {
-			ValidationReceiptDto dto = c2Client.validate(target, request.targetSha(), request.configRevision());
+			ValidationReceiptDto dto = request.eventAuthority() == null
+                    ? c2Client.validate(target, request.targetSha(), request.configRevision())
+                    : c2Client.validate(target, request.targetSha(), request.configRevision(), request.eventAuthority());
 			return mapValidationReceipt(request, dto);
 		} catch (DependencyFailure failure) {
 			return mapValidationFailure(failure);
@@ -132,8 +134,10 @@ public class C2SourceAuthorityAdapter implements SourceAuthorityPort {
 			String repoStr = request.repositoryConnectionId().toString();
 			String afterSha = request.authoritativeTargetSha();
 			SnapshotRef afterRef = new SnapshotRef(repoStr, afterSha);
-			Optional<SnapshotRef> beforeRefOpt = request.comparisonBeforeSha()
-					.map(sha -> new SnapshotRef(repoStr, sha));
+			Optional<String> comparisonSha = request.eventAuthority() != null
+                    && request.targetKind() == TargetKind.PULL_REQUEST
+                    ? Optional.of(request.eventAuthority().prMergeBaseSha()) : request.comparisonBeforeSha();
+            Optional<SnapshotRef> beforeRefOpt = comparisonSha.map(sha -> new SnapshotRef(repoStr, sha));
 
 			List<SnapshotPair> pairs = new ArrayList<>();
 			List<SnapshotProof> proofs = new ArrayList<>();
@@ -211,7 +215,7 @@ public class C2SourceAuthorityAdapter implements SourceAuthorityPort {
 						request.targetKind(),
 						request.targetRef(),
 						request.intent(),
-						request.comparisonBeforeSha(),
+						comparisonSha,
 						afterSha,
 						reportedEligibleCount));
 			}
@@ -272,6 +276,11 @@ public class C2SourceAuthorityAdapter implements SourceAuthorityPort {
 					Optional.of("INVALID_SOURCE_REVISION"));
 		}
 
+        if (request.eventAuthority() != null && (!Boolean.TRUE.equals(dto.getEventAuthorityVerified())
+                || sourceRevision != request.eventAuthority().targetGeneration())) {
+            return new CurrentnessCheckResult(CurrentnessVerdict.UNKNOWN, Optional.empty(),
+                    Optional.of("EVENT_AUTHORITY_PROOF_INVALID"));
+        }
 		ValidationReceipt receipt = new ValidationReceipt(
 				dto.getValidationId(),
 				dto.getTenantId(),
@@ -324,6 +333,14 @@ public class C2SourceAuthorityAdapter implements SourceAuthorityPort {
 		if (canonical.targetKind() != request.targetKind() || !canonical.targetRef().equals(request.targetRef())) {
 			return "S02_SNAPSHOT_TARGET_MISMATCH";
 		}
+        if (request.eventAuthority() != null
+                && (!Objects.equals(request.eventAuthority().targetGeneration(), snapshot.getTargetGeneration())
+                    || !Objects.equals(request.eventAuthority().providerRepositoryId(), snapshot.getBaseRepositoryId())
+                    || !Objects.equals(request.eventAuthority().sourceRepositoryId(), snapshot.getSourceRepositoryId())
+                    || (request.targetKind() == TargetKind.PULL_REQUEST
+                        && !Objects.equals(request.eventAuthority().prMergeBaseSha(), snapshot.getMergeBaseSha())))) {
+            return "S02_EVENT_SNAPSHOT_MISMATCH";
+        }
 		if (request.targetKind() == TargetKind.PULL_REQUEST && request.comparisonBeforeSha().isPresent()
 				&& !Objects.equals(request.comparisonBeforeSha().get(), snapshot.getBaseSha())) {
 			return "S02_PR_BASE_SHA_MISMATCH";
@@ -341,6 +358,12 @@ public class C2SourceAuthorityAdapter implements SourceAuthorityPort {
 				|| !Objects.equals(expectedPage, page.getPage())
 				|| !Objects.equals(snapshot.getSnapshotFingerprint(), page.getSnapshotFingerprint())
 				|| !Objects.equals(snapshot.getConfigRevision(), page.getConfigRevision())
+                || (request.eventAuthority() != null
+                    && (!Objects.equals(snapshot.getTargetGeneration(), page.getTargetGeneration())
+                        || !Objects.equals(request.eventAuthority().sourceRepositoryId(), page.getSourceRepositoryId())
+                        || !Objects.equals(request.comparisonBeforeSha().orElse(null), page.getBaseSha())
+                        || (request.targetKind() == TargetKind.PULL_REQUEST
+                            && !Objects.equals(request.eventAuthority().prMergeBaseSha(), page.getMergeBaseSha()))))
 				|| !request.authoritativeTargetSha().equalsIgnoreCase(Objects.toString(page.getHeadSha(), ""))
 				|| page.getTotalFiles() == null
 				|| page.getTotalFiles() < 0

@@ -58,7 +58,7 @@ public class WebhookFoundationImpl implements WebhookFoundation {
             var access=tokens.openRepository(scope,connection.installationRef(),connection.externalRepoId(),
                     connection.credentialRef(),connection.configRevision());
             String ref, head=null, base=null, baseRef=null, sourceRepository=connection.externalRepoId();
-            String headFullName=null;
+            String headFullName=null, headRef=null, mergeBaseSha=null;
             TargetKind kind;
             long expectedVersion;
             boolean force=false, invalidate=deleted;
@@ -98,6 +98,8 @@ public class WebhookFoundationImpl implements WebhookFoundation {
                 baseRef="refs/heads/"+pr.path("base").path("ref").asString("");
                 sourceRepository=VerifiedWebhookParser.id(pr.path("head").path("repo").path("id"));
                 headFullName=observed.getHeadRepositoryFullName();
+                headRef=observed.getHeadRef();
+                mergeBaseSha=observed.getMergeBaseSha();
                 if (!head.equals(observed.getSha()) || !base.equals(observed.getBaseSha()) || !baseRef.equals(observed.getBaseRef())
                         || !sourceRepository.equals(Long.toString(observed.getSourceRepositoryId()))) continue;
                 if (!connection.trackedBranches().contains(baseRef)) {
@@ -125,7 +127,7 @@ public class WebhookFoundationImpl implements WebhookFoundation {
                     ? RepositoryIdentity.fromFullName(sourceRepository, headFullName) : null;
             result.add(new Proposal(binding,kind,ref,invalidate?null:intent,base,head,baseRef,sourceRepository,force,invalidate,
                     connection.configRevision(),connection.bindingRevision(),policy.revision(),expectedVersion,Instant.now().plusSeconds(5),
-                    connection.githubConnectionId(),repoIdentity,headRepoIdentity));
+                    connection.githubConnectionId(),repoIdentity,headRepoIdentity,headRef,mergeBaseSha));
         }
         return List.copyOf(result);
     }

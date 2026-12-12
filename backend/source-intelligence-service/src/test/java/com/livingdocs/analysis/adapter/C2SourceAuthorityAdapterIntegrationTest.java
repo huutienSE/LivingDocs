@@ -109,6 +109,12 @@ class C2SourceAuthorityAdapterIntegrationTest {
 		assertThat(stale.verdict()).isEqualTo(CurrentnessVerdict.STALE);
 		assertThat(stale.reasonCode()).contains("STALE_SHA");
 
+        scenario = "validate_race";
+        CurrentnessCheckResult competingObservation = adapter.validateCurrentness(new CurrentnessCheckRequest(
+				tenantId, workspaceId, repoId, TargetKind.TRACKED_BRANCH, "refs/heads/main", SHA_AFTER, "v1:1:1"));
+        assertThat(competingObservation.verdict()).isEqualTo(CurrentnessVerdict.UNKNOWN);
+        assertThat(competingObservation.reasonCode()).contains("SOURCE_OBSERVATION_CONFLICT");
+
 		scenario = "validate_expired";
 		CurrentnessCheckResult expired = adapter.validateCurrentness(new CurrentnessCheckRequest(
 				tenantId, workspaceId, repoId, TargetKind.PULL_REQUEST, "refs/pull/42/head", SHA_AFTER, "v1:1:1"));
@@ -228,6 +234,11 @@ class C2SourceAuthorityAdapterIntegrationTest {
 				problem(exchange, 409, "STALE_SHA");
 				return;
 			}
+            if (scenario.equals("validate_race")) {
+                problem(exchange, 409, "SOURCE_OBSERVATION_CONFLICT");
+                return;
+            }
+
 			Instant expiresAt = scenario.equals("validate_expired")
 					? FIXED_NOW.minusSeconds(10)
 					: FIXED_NOW.plusSeconds(30);
