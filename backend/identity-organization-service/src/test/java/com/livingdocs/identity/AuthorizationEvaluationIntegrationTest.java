@@ -559,10 +559,12 @@ class AuthorizationEvaluationIntegrationTest {
         assertThat(validationClaims.getStringClaim("operation")).isEqualTo("source:validate");
     }
 
-    @Test void s03ReceivesScopedValidationAndContentTokensOnlyWhenRegistryAllowsThem() throws Exception {
+    @Test void s03AndS04ReceiveScopedValidationAndContentTokensOnlyWhenRegistryAllowsThem() throws Exception {
         UUID tenant = UUID.randomUUID();
         String hash = new BCryptPasswordEncoder().encode("test-workload-secret");
         Files.writeString(REGISTRY, json.writeValueAsString(List.of(
+                Map.of("id", "s02", "secretHash", hash, "audiences", List.of("livingdocs-s02-internal"),
+                        "operations", List.of("source:content"), "tenantIds", List.of(tenant.toString())),
                 Map.of("id", "s03", "secretHash", hash, "audiences", List.of("livingdocs-s02-internal"),
                         "operations", List.of("source:validate", "source:content"),
                         "tenantIds", List.of(tenant.toString())),
@@ -573,11 +575,22 @@ class AuthorizationEvaluationIntegrationTest {
         mvc.perform(requestSourceToken("s03", request)).andExpect(status().isOk());
         request.put("operation", "source:content").put("path", "/internal/v1/source/content");
         mvc.perform(requestSourceToken("s03", request)).andExpect(status().isOk());
-        expectResolveDenied("s04", request);
+        var s04Response = mvc.perform(requestSourceToken("s04", request)).andExpect(status().isOk()).andReturn();
+        var s04Claims = SignedJWT.parse(json.readTree(s04Response.getResponse().getContentAsString())
+                .at("/data/accessToken").asText()).getJWTClaimsSet();
+        assertThat(s04Claims.getSubject()).isEqualTo("workload:s04");
+        assertThat(s04Claims.getStringClaim("operation")).isEqualTo("source:content");
+        assertThat(s04Claims.getStringClaim("http_path")).isEqualTo("/internal/v1/source/content");
+        assertThat(s04Claims.getLongClaim("binding_revision")).isEqualTo(1L);
+        expectResolveDenied("s02", request);
+        expectResolveDenied("s04", request.deepCopy().put("path", "/internal/v1/source/resolve"));
         expectResolveDenied("s03", request.deepCopy().put("path", "/internal/v1/source/resolve"));
         expectResolveDenied("s03", request.deepCopy().put("method", "GET"));
         expectResolveDenied("s03", request.deepCopy().put("repositoryConnectionId", UUID.randomUUID().toString())
                 .put("tenantId", UUID.randomUUID().toString()));
+        // s04 is denied when source:content is absent from its workload registry operations.
+        writeSourceWorkloads(tenant, List.of("source:resolve", "source:validate"));
+        expectResolveDenied("s04", request);
     }
 
     @Test void s03MappingTokenRequiresFreshActiveRepositoryBinding() throws Exception {
