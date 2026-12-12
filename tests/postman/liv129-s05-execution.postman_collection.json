@@ -1,0 +1,646 @@
+{
+  "info": {
+    "name": "LIV-129 S05 durable LLM execution",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "C3 execution lifecycle",
+      "item": [
+        {
+          "name": "Durable execution admission",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const method = \"POST\";",
+                  "const path = pm.variables.replaceIn(\"/internal/v1/ai/executions\");",
+                  "const scope = JSON.parse(pm.environment.get(\"scope\"));",
+                  "const credential = pm.environment.get(\"s03Basic\");",
+                  "pm.sendRequest({",
+                  "  url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "  method: \"POST\",",
+                  "  header: { Authorization: credential, \"Content-Type\": \"application/json\" },",
+                  "  body: { mode: \"raw\", raw: JSON.stringify({",
+                  "    audience: \"livingdocs-s05-internal\", operation: \"ai:execution:create\", method, path, ...scope",
+                  "  }) }",
+                  "}, (error, response) => {",
+                  "  pm.test(\"S01 issues the exact scoped workload JWT\", () => {",
+                  "    pm.expect(error).to.equal(null);",
+                  "    pm.expect(response.code).to.equal(200);",
+                  "    pm.expect(response.json().code).to.equal(\"SERVICE_TOKEN_ISSUED\");",
+                  "  });",
+                  "  if (!error && response.code === 200) pm.variables.set(\"executionJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+                  "const result = pm.response.json();",
+                  "pm.test(\"Accepted the pinned execution\", () => { pm.expect(result.executionId).to.equal(pm.environment.get(\"executionId\")); pm.expect([\"QUEUED\",\"RUNNING\"]).to.include(result.status); });",
+                  "pm.environment.set(\"pollCount\", \"0\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{executionJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/executions",
+            "body": {
+              "mode": "raw",
+              "raw": "{{executionPayload}}"
+            }
+          }
+        },
+        {
+          "name": "Poll execution status",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const method = \"GET\";",
+                  "const path = pm.variables.replaceIn(\"/internal/v1/ai/executions/{{executionId}}\");",
+                  "const scope = JSON.parse(pm.environment.get(\"scope\"));",
+                  "const credential = pm.environment.get(\"s03Basic\");",
+                  "pm.sendRequest({",
+                  "  url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "  method: \"POST\",",
+                  "  header: { Authorization: credential, \"Content-Type\": \"application/json\" },",
+                  "  body: { mode: \"raw\", raw: JSON.stringify({",
+                  "    audience: \"livingdocs-s05-internal\", operation: \"ai:execution:status\", method, path, ...scope",
+                  "  }) }",
+                  "}, (error, response) => {",
+                  "  pm.test(\"S01 issues the exact scoped workload JWT\", () => {",
+                  "    pm.expect(error).to.equal(null);",
+                  "    pm.expect(response.code).to.equal(200);",
+                  "    pm.expect(response.json().code).to.equal(\"SERVICE_TOKEN_ISSUED\");",
+                  "  });",
+                  "  if (!error && response.code === 200) pm.variables.set(\"executionJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const result = pm.response.json();",
+                  "const pending = [\"QUEUED\", \"RUNNING\"].includes(result.status);",
+                  "const count = Number(pm.environment.get(\"pollCount\")) + 1;",
+                  "pm.environment.set(\"pollCount\", String(count));",
+                  "const deadline = Date.parse(JSON.parse(pm.environment.get(\"executionPayload\")).deadlineAt);",
+                  "const canPoll = count < 350 && Date.now() < deadline + 5000;",
+                  "if (pending && canPoll) pm.execution.setNextRequest(pm.info.requestName);",
+                  "if (!pending || !canPoll) pm.test(\"Expected terminal disposition\", () => {",
+                  "    pm.expect(result.status, result.reasonCode).to.equal(",
+                  "        pm.environment.get(\"expectedOutcome\") === \"ASSESSED\" ? \"SUCCEEDED\" : \"INCONCLUSIVE\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{executionJwt}}"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/executions/{{executionId}}"
+          }
+        },
+        {
+          "name": "Read verified execution result",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const method = \"GET\";",
+                  "const path = pm.variables.replaceIn(\"/internal/v1/ai/executions/{{executionId}}/result\");",
+                  "const scope = JSON.parse(pm.environment.get(\"scope\"));",
+                  "const credential = pm.environment.get(\"s03Basic\");",
+                  "pm.sendRequest({",
+                  "  url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "  method: \"POST\",",
+                  "  header: { Authorization: credential, \"Content-Type\": \"application/json\" },",
+                  "  body: { mode: \"raw\", raw: JSON.stringify({",
+                  "    audience: \"livingdocs-s05-internal\", operation: \"ai:execution:result\", method, path, ...scope",
+                  "  }) }",
+                  "}, (error, response) => {",
+                  "  pm.test(\"S01 issues the exact scoped workload JWT\", () => {",
+                  "    pm.expect(error).to.equal(null);",
+                  "    pm.expect(response.code).to.equal(200);",
+                  "    pm.expect(response.json().code).to.equal(\"SERVICE_TOKEN_ISSUED\");",
+                  "  });",
+                  "  if (!error && response.code === 200) pm.variables.set(\"executionJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const result = pm.response.json();",
+                  "pm.test(\"Result matches exact execution and Published version\", () => {",
+                  "    const original = JSON.parse(pm.environment.get(\"executionPayload\"));",
+                  "    pm.expect(result.executionId).to.equal(original.executionId);",
+                  "    pm.expect(result.jobId).to.equal(original.jobId);",
+                  "    pm.expect(result.attemptId).to.equal(original.attemptId);",
+                  "    pm.expect(result.sourceBinding).to.deep.equal(original.sourceBinding);",
+                  "    pm.expect(result.outcome).to.equal(pm.environment.get(\"expectedOutcome\"));",
+                  "    pm.expect(result.modelDigest).to.equal(pm.environment.get(\"modelDigest\"));",
+                  "    pm.expect(result.assessments[0].documentVersionId).to.equal(original.candidates[0].documentVersionId);",
+                  "});",
+                  "pm.test(\"Assessed result has source evidence, document citations and inference timing\", () => {",
+                  "    if (pm.environment.get(\"requireInference\") === \"true\") pm.expect(result.providerDurationMs).to.be.above(0);",
+                  "    if (result.outcome === \"ASSESSED\") {",
+                  "        pm.expect(result.providerDurationMs).to.be.above(0);",
+                  "        for (const assessment of result.assessments) {",
+                  "            pm.expect(assessment.groundedClaims.length).to.be.above(0);",
+                  "            pm.expect(assessment.contextRefs.length).to.be.above(0);",
+                  "        }",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{executionJwt}}"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/executions/{{executionId}}/result"
+          }
+        },
+        {
+          "name": "Replay the same terminal execution",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const method = \"POST\";",
+                  "const path = pm.variables.replaceIn(\"/internal/v1/ai/executions\");",
+                  "const scope = JSON.parse(pm.environment.get(\"scope\"));",
+                  "const credential = pm.environment.get(\"s03Basic\");",
+                  "pm.sendRequest({",
+                  "  url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "  method: \"POST\",",
+                  "  header: { Authorization: credential, \"Content-Type\": \"application/json\" },",
+                  "  body: { mode: \"raw\", raw: JSON.stringify({",
+                  "    audience: \"livingdocs-s05-internal\", operation: \"ai:execution:create\", method, path, ...scope",
+                  "  }) }",
+                  "}, (error, response) => {",
+                  "  pm.test(\"S01 issues the exact scoped workload JWT\", () => {",
+                  "    pm.expect(error).to.equal(null);",
+                  "    pm.expect(response.code).to.equal(200);",
+                  "    pm.expect(response.json().code).to.equal(\"SERVICE_TOKEN_ISSUED\");",
+                  "  });",
+                  "  if (!error && response.code === 200) pm.variables.set(\"executionJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const result = pm.response.json();",
+                  "pm.test(\"Same execution identity\", () => pm.expect(result.executionId).to.equal(pm.environment.get(\"executionId\")));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{executionJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/executions",
+            "body": {
+              "mode": "raw",
+              "raw": "{{executionPayload}}"
+            }
+          }
+        },
+        {
+          "name": "Key collision with changed request",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const changed = JSON.parse(pm.environment.get(\"executionPayload\")); changed.attemptId = \"changed-attempt\"; pm.variables.set(\"changedExecutionPayload\", JSON.stringify(changed));",
+                  "const method = \"POST\";",
+                  "const path = pm.variables.replaceIn(\"/internal/v1/ai/executions\");",
+                  "const scope = JSON.parse(pm.environment.get(\"scope\"));",
+                  "const credential = pm.environment.get(\"s03Basic\");",
+                  "pm.sendRequest({",
+                  "  url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "  method: \"POST\",",
+                  "  header: { Authorization: credential, \"Content-Type\": \"application/json\" },",
+                  "  body: { mode: \"raw\", raw: JSON.stringify({",
+                  "    audience: \"livingdocs-s05-internal\", operation: \"ai:execution:create\", method, path, ...scope",
+                  "  }) }",
+                  "}, (error, response) => {",
+                  "  pm.test(\"S01 issues the exact scoped workload JWT\", () => {",
+                  "    pm.expect(error).to.equal(null);",
+                  "    pm.expect(response.code).to.equal(200);",
+                  "    pm.expect(response.json().code).to.equal(\"SERVICE_TOKEN_ISSUED\");",
+                  "  });",
+                  "  if (!error && response.code === 200) pm.variables.set(\"executionJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "const result = pm.response.json();",
+                  "pm.test(\"Identity conflict\", () => pm.expect(result.code).to.equal(\"EXECUTION_IDENTITY_CONFLICT\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{executionJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/executions",
+            "body": {
+              "mode": "raw",
+              "raw": "{{changedExecutionPayload}}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cancellation and isolation",
+      "item": [
+        {
+          "name": "Admit separate cancellable task",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const method = \"POST\";",
+                  "const path = pm.variables.replaceIn(\"/internal/v1/ai/executions\");",
+                  "const scope = JSON.parse(pm.environment.get(\"scope\"));",
+                  "const credential = pm.environment.get(\"s03Basic\");",
+                  "pm.sendRequest({",
+                  "  url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "  method: \"POST\",",
+                  "  header: { Authorization: credential, \"Content-Type\": \"application/json\" },",
+                  "  body: { mode: \"raw\", raw: JSON.stringify({",
+                  "    audience: \"livingdocs-s05-internal\", operation: \"ai:execution:create\", method, path, ...scope",
+                  "  }) }",
+                  "}, (error, response) => {",
+                  "  pm.test(\"S01 issues the exact scoped workload JWT\", () => {",
+                  "    pm.expect(error).to.equal(null);",
+                  "    pm.expect(response.code).to.equal(200);",
+                  "    pm.expect(response.json().code).to.equal(\"SERVICE_TOKEN_ISSUED\");",
+                  "  });",
+                  "  if (!error && response.code === 200) pm.variables.set(\"executionJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+                  "const result = pm.response.json();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{executionJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{cancelKey}}"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/executions",
+            "body": {
+              "mode": "raw",
+              "raw": "{{cancelPayload}}"
+            }
+          }
+        },
+        {
+          "name": "Cancel the pending execution",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const method = \"POST\";",
+                  "const path = pm.variables.replaceIn(\"/internal/v1/ai/executions/{{cancelExecutionId}}/cancel\");",
+                  "const scope = JSON.parse(pm.environment.get(\"scope\"));",
+                  "const credential = pm.environment.get(\"s03Basic\");",
+                  "pm.sendRequest({",
+                  "  url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "  method: \"POST\",",
+                  "  header: { Authorization: credential, \"Content-Type\": \"application/json\" },",
+                  "  body: { mode: \"raw\", raw: JSON.stringify({",
+                  "    audience: \"livingdocs-s05-internal\", operation: \"ai:execution:cancel\", method, path, ...scope",
+                  "  }) }",
+                  "}, (error, response) => {",
+                  "  pm.test(\"S01 issues the exact scoped workload JWT\", () => {",
+                  "    pm.expect(error).to.equal(null);",
+                  "    pm.expect(response.code).to.equal(200);",
+                  "    pm.expect(response.json().code).to.equal(\"SERVICE_TOKEN_ISSUED\");",
+                  "  });",
+                  "  if (!error && response.code === 200) pm.variables.set(\"executionJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const result = pm.response.json();",
+                  "pm.test(\"Cancelled execution\", () => pm.expect(result.status).to.equal(\"CANCELLED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{executionJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/executions/{{cancelExecutionId}}/cancel",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"CALLER_CANCELLED\"}"
+            }
+          }
+        },
+        {
+          "name": "Cancellation replay",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const method = \"POST\";",
+                  "const path = pm.variables.replaceIn(\"/internal/v1/ai/executions/{{cancelExecutionId}}/cancel\");",
+                  "const scope = JSON.parse(pm.environment.get(\"scope\"));",
+                  "const credential = pm.environment.get(\"s03Basic\");",
+                  "pm.sendRequest({",
+                  "  url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "  method: \"POST\",",
+                  "  header: { Authorization: credential, \"Content-Type\": \"application/json\" },",
+                  "  body: { mode: \"raw\", raw: JSON.stringify({",
+                  "    audience: \"livingdocs-s05-internal\", operation: \"ai:execution:cancel\", method, path, ...scope",
+                  "  }) }",
+                  "}, (error, response) => {",
+                  "  pm.test(\"S01 issues the exact scoped workload JWT\", () => {",
+                  "    pm.expect(error).to.equal(null);",
+                  "    pm.expect(response.code).to.equal(200);",
+                  "    pm.expect(response.json().code).to.equal(\"SERVICE_TOKEN_ISSUED\");",
+                  "  });",
+                  "  if (!error && response.code === 200) pm.variables.set(\"executionJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const result = pm.response.json();",
+                  "pm.test(\"First reason is immutable\", () => pm.expect(result.reasonCode).to.equal(\"CALLER_CANCELLED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{executionJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/executions/{{cancelExecutionId}}/cancel",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"SOURCE_SUPERSEDED\"}"
+            }
+          }
+        },
+        {
+          "name": "Cancelled result unavailable",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const method = \"GET\";",
+                  "const path = pm.variables.replaceIn(\"/internal/v1/ai/executions/{{cancelExecutionId}}/result\");",
+                  "const scope = JSON.parse(pm.environment.get(\"scope\"));",
+                  "const credential = pm.environment.get(\"s03Basic\");",
+                  "pm.sendRequest({",
+                  "  url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "  method: \"POST\",",
+                  "  header: { Authorization: credential, \"Content-Type\": \"application/json\" },",
+                  "  body: { mode: \"raw\", raw: JSON.stringify({",
+                  "    audience: \"livingdocs-s05-internal\", operation: \"ai:execution:result\", method, path, ...scope",
+                  "  }) }",
+                  "}, (error, response) => {",
+                  "  pm.test(\"S01 issues the exact scoped workload JWT\", () => {",
+                  "    pm.expect(error).to.equal(null);",
+                  "    pm.expect(response.code).to.equal(200);",
+                  "    pm.expect(response.json().code).to.equal(\"SERVICE_TOKEN_ISSUED\");",
+                  "  });",
+                  "  if (!error && response.code === 200) pm.variables.set(\"executionJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "const result = pm.response.json();",
+                  "pm.test(\"Fenced cancelled result\", () => pm.expect(result.code).to.equal(\"EXECUTION_RESULT_UNAVAILABLE\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{executionJwt}}"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/executions/{{cancelExecutionId}}/result"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cross-scope workload denial",
+      "item": [
+        {
+          "name": "Another valid scope cannot read execution",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const method = \"GET\";",
+                  "const path = pm.variables.replaceIn(\"/internal/v1/ai/executions/{{executionId}}\");",
+                  "const scope = JSON.parse(pm.environment.get(\"foreignScope\"));",
+                  "const credential = pm.environment.get(\"s03Basic\");",
+                  "pm.sendRequest({",
+                  "  url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "  method: \"POST\",",
+                  "  header: { Authorization: credential, \"Content-Type\": \"application/json\" },",
+                  "  body: { mode: \"raw\", raw: JSON.stringify({",
+                  "    audience: \"livingdocs-s05-internal\", operation: \"ai:execution:status\", method, path, ...scope",
+                  "  }) }",
+                  "}, (error, response) => {",
+                  "  pm.test(\"S01 issues the exact scoped workload JWT\", () => {",
+                  "    pm.expect(error).to.equal(null);",
+                  "    pm.expect(response.code).to.equal(200);",
+                  "    pm.expect(response.json().code).to.equal(\"SERVICE_TOKEN_ISSUED\");",
+                  "  });",
+                  "  if (!error && response.code === 200) pm.variables.set(\"executionJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "const result = pm.response.json();",
+                  "pm.test(\"No existence or content disclosure\", () => pm.expect(result.code).to.equal(\"EXECUTION_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{executionJwt}}"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/executions/{{executionId}}"
+          }
+        }
+      ]
+    }
+  ]
+}

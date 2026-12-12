@@ -36,7 +36,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "up{job!=\"prometheus\"}",
+          "instant": true,
+          "range": false,
+          "expr": "(up and (timestamp(up) > time() - 30)) and on(job, instance) up{job!=\"prometheus\"}",
           "legendFormat": "{{job}}",
           "refId": "A"
         }
@@ -108,13 +110,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "process_cpu_usage",
+          "expr": "(process_cpu_usage) and on(job, instance) ((up and (timestamp(up) > time() - 30)) == 1)",
           "legendFormat": "{{job}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {"spanNulls": false},
           "unit": "percentunit"
         },
         "overrides": []
@@ -153,13 +156,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (job) (jvm_memory_used_bytes{area=\"heap\"}) / sum by (job) (jvm_memory_max_bytes{area=\"heap\"} > 0)",
+          "expr": "sum by (job) ((jvm_memory_used_bytes{area=\"heap\"}) and on(job, instance) ((up and (timestamp(up) > time() - 30)) == 1)) / sum by (job) ((jvm_memory_max_bytes{area=\"heap\"} > 0) and on(job, instance) ((up and (timestamp(up) > time() - 30)) == 1))",
           "legendFormat": "{{job}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {"spanNulls": false},
           "unit": "percentunit"
         },
         "overrides": []
@@ -198,13 +202,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (job) (jvm_memory_used_bytes{area=\"heap\"})",
+          "expr": "sum by (job) ((jvm_memory_used_bytes{area=\"heap\"}) and on(job, instance) ((up and (timestamp(up) > time() - 30)) == 1))",
           "legendFormat": "{{job}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {"spanNulls": false},
           "unit": "bytes"
         },
         "overrides": []
@@ -243,13 +248,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (job) (rate(jvm_gc_pause_seconds_sum[5m]))",
+          "expr": "sum by (job) ((rate(jvm_gc_pause_seconds_sum[5m])) and on(job, instance) ((up and (timestamp(up) > time() - 30)) == 1))",
           "legendFormat": "{{job}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {"spanNulls": false},
           "unit": "s"
         },
         "overrides": []
@@ -288,13 +294,13 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "jvm_threads_live_threads",
+          "expr": "(jvm_threads_live_threads) and on(job, instance) ((up and (timestamp(up) > time() - 30)) == 1)",
           "legendFormat": "{{job}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
-        "defaults": {},
+        "defaults": {"custom": {"spanNulls": false}},
         "overrides": []
       },
       "options": {
@@ -331,7 +337,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "process_uptime_seconds",
+          "instant": true,
+          "range": false,
+          "expr": "(process_uptime_seconds) and on(job, instance) ((up and (timestamp(up) > time() - 30)) == 1)",
           "legendFormat": "{{job}}",
           "refId": "A"
         }

@@ -73,7 +73,7 @@ describe("AnalysisJobsPage (LIV-126)", () => {
 
   it("shows the real job id, target SHA and lifecycle status for the repository", async () => {
     const list = vi.spyOn(intelligenceApi, "listAnalysisJobs").mockResolvedValue({
-      items: [job({ status: "CLAIMED", overallOutcome: null, processingStatus: null, evidenceStatus: null })],
+      items: [job({ status: "QUEUED", overallOutcome: null, processingStatus: null, evidenceStatus: null })],
       page: 0,
       size: 20,
       totalElements: 1,
@@ -84,7 +84,7 @@ describe("AnalysisJobsPage (LIV-126)", () => {
     expect(list).toHaveBeenCalledWith(REPO_ID, { page: 0, size: 20 });
     expect(screen.getByText("11111111")).toBeInTheDocument();
     expect(screen.getByText("01234567")).toBeInTheDocument();
-    expect(screen.getByText("Claimed")).toBeInTheDocument();
+    expect(screen.getByText("Queued")).toBeInTheDocument();
   });
 
   it("renders a NO_IMPACT job as 'no drift' with its evidence", async () => {
@@ -123,6 +123,31 @@ describe("AnalysisJobsPage (LIV-126)", () => {
     expect(await screen.findByText("src/main/java/com/example/OrderService.java")).toBeInTheDocument();
     expect(screen.getAllByText("Không có drift (no impact)").length).toBeGreaterThan(0);
     expect(screen.getByText("Severity not evaluated")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["PREVIEW", "PR preview", null, false],
+    ["DRAFT_CREATED", "Draft Created", "44444444-4444-4444-8444-444444444444", true],
+  ] as const)("shows scoped AI workflow result for %s", async (state, label, draftVersionId, needsAttention) => {
+    vi.spyOn(intelligenceApi, "listAnalysisJobs").mockResolvedValue({
+      items: [job()], page: 0, size: 20, totalElements: 1,
+    });
+    vi.spyOn(intelligenceApi, "getAnalysisJob").mockResolvedValue(job({
+      aiWorkflow: {
+        state, draftVersionId, needsAttention, reason: null, confidenceBand: "MEDIUM",
+        verdict: "BEHAVIOR_MISMATCH", executionId: "55555555-5555-4555-8555-555555555555",
+      },
+    }));
+    vi.spyOn(intelligenceApi, "getAnalysisJobEvidence").mockResolvedValue({
+      jobId: JOB_ID, overallOutcome: "INCONCLUSIVE", evidenceStatus: "VERIFIED", items: [],
+    });
+    renderPage();
+
+    await userEvent.setup().click(await screen.findByText("11111111"));
+
+    expect(await screen.findByText(new RegExp(label, "i"))).toBeInTheDocument();
+    if (needsAttention) expect(screen.getByText("Needs Attention")).toBeInTheDocument();
+    else expect(screen.queryByText("Controlled Draft")).not.toBeInTheDocument();
   });
 
   it("does not call the API without ANALYSIS_READ", () => {

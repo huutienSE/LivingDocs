@@ -15,10 +15,10 @@ interface Props extends ComponentProps<typeof ProvisioningDecisionForm> {
 export function ProvisioningRequestDetailPanel({ headingRef, onCreationResult, ...formProps }: Props) {
   const { item } = formProps;
   return <Card className="min-w-0 overflow-hidden" aria-label="Request details">
-    <div className="border-b border-[var(--border-hairline)] px-4 py-3.5">
+    <div className="border-b border-[var(--border-hairline)] px-5 py-4">
       <h2 ref={headingRef} tabIndex={-1} className="text-sm font-semibold">Request details</h2>
     </div>
-    <div className="space-y-5 p-4">
+    <div className="space-y-5 p-5">
       <div><Lozenge tone={item.status === "APPROVED" ? "accent" : statusTone(item.status)}>{formatStatusLabel(item.status)}</Lozenge>
         <h3 className="mt-2 break-words text-lg font-semibold">{item.organizationName}</h3></div>
       <dl className="space-y-3.5 text-[13px]">

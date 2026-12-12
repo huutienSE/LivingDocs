@@ -65,8 +65,9 @@ public class StaffMinorEditServiceImpl implements StaffMinorEditService {
                 throw StaffEditException.changed();
             if(current.getRevisionNo()==Integer.MAX_VALUE)throw StaffEditException.scope();
             UUID contentId=UUID.randomUUID();Instant at=Instant.now().truncatedTo(ChronoUnit.MICROS);
-            var next=mapper.content(contentId,actor.tenantId(),id,current.getRevisionNo()+1,
-                    "urn:livingdocs:s04:content-revision:"+contentId,base.edited(),current.getContentFormat(),actor.identityId(),at);
+            var next=DocumentContentRevisionEntity.attributed(contentId,actor.tenantId(),id,current.getRevisionNo()+1,
+                    "urn:livingdocs:s04:content-revision:"+contentId,base.edited(),current.getContentFormat(),at,
+                    current.getId(),RevisionAttribution.human(actor.identityId()));
             contents.saveAndFlush(next);
             var after=scopes.contentEdited(before);
             var metadata=new LinkedHashMap<String,Object>();

@@ -102,6 +102,33 @@ class GatewayRoutingIntegrationTest {
     }
 
     @Test
+    void routesAllFourUserAccountApisToS01AndRequiresJwt() {
+        String profile = "/api/v1/users/me";
+        String preferences = profile + "/notification-preferences";
+        client.get().uri(profile).exchange().expectStatus().isUnauthorized();
+        client.patch().uri(profile).bodyValue("{\"displayName\":\"Alice\"}")
+                .exchange().expectStatus().isUnauthorized();
+        client.get().uri(preferences).exchange().expectStatus().isUnauthorized();
+        client.patch().uri(preferences).bodyValue("{\"emailEnabled\":false}")
+                .exchange().expectStatus().isUnauthorized();
+
+        client.get().uri(profile).headers(headers -> headers.setBearerAuth("routing-token"))
+                .header("X-Correlation-ID", "liv204-api007").exchange().expectStatus().isOk()
+                .expectBody(String.class).isEqualTo("S01|GET|" + profile + "|liv204-api007");
+        client.patch().uri(profile).headers(headers -> headers.setBearerAuth("routing-token"))
+                .header("X-Correlation-ID", "liv204-api008").bodyValue("{\"displayName\":\"Alice\"}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).isEqualTo("S01|PATCH|" + profile + "|liv204-api008");
+        client.get().uri(preferences).headers(headers -> headers.setBearerAuth("routing-token"))
+                .header("X-Correlation-ID", "liv204-api009").exchange().expectStatus().isOk()
+                .expectBody(String.class).isEqualTo("S01|GET|" + preferences + "|liv204-api009");
+        client.patch().uri(preferences).headers(headers -> headers.setBearerAuth("routing-token"))
+                .header("X-Correlation-ID", "liv204-api010").bodyValue("{\"emailEnabled\":false}")
+                .exchange().expectStatus().isOk()
+                .expectBody(String.class).isEqualTo("S01|PATCH|" + preferences + "|liv204-api010");
+    }
+
+    @Test
     void routesPlatformQueueDecisionsAndProvisioningWithJwt() {
         String queue = "/api/v1/platform/tenant-provisioning-requests";
         String decision = queue + "/22222222-2222-4222-8222-222222222222/decisions";

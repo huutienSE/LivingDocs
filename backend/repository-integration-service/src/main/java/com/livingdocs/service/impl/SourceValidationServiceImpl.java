@@ -120,6 +120,11 @@ public class SourceValidationServiceImpl implements SourceValidationService {
                 if (commit == null || !validSha(commit.getSha()) || commit.getSourceRepositoryId() <= 0) {
                     return result(validationId, scope, request, ValidationReason.INVALID_SOURCE, null, checkedAt, expiresAt);
                 }
+                if (request.targetKind() == TargetKind.PR && (!validSha(commit.getBaseSha())
+                        || !validSha(commit.getMergeBaseSha()) || !TargetKind.BRANCH.isValidRef(commit.getBaseRef())
+                        || !TargetKind.BRANCH.isValidRef(commit.getHeadRef()))) {
+                    return result(validationId, scope, request, ValidationReason.SOURCE_UNAVAILABLE, null, checkedAt, expiresAt);
+                }
                 if (!Long.toString(commit.getQueriedRepositoryId()).equals(authorityId)
                         || (request.targetKind() == TargetKind.BRANCH
                         && commit.getQueriedRepositoryId() != commit.getSourceRepositoryId())) {
@@ -132,10 +137,14 @@ public class SourceValidationServiceImpl implements SourceValidationService {
             var target = new SourceTargetKey(scope, request.repositoryConnectionId(), request.targetKind(), request.targetRef());
             Observation observation = absent ? Observation.absent()
                     : Observation.present(Long.toString(commit.getSourceRepositoryId()), commit.getSha(),
-                    commit.getBaseRef(), commit.getBaseSha());
+                    commit.getBaseRef(), commit.getBaseSha(), commit.getHeadRef(), commit.getMergeBaseSha());
             SourceRequestDeadline.check();
-            var written = observations.writeObservation(target, authorityId, request.expectedConfigRevision(),
-                    read.getObservationVersion(), observation, scope.serviceTokenExpiresAt());
+            var written = request.eventAuthority() == null
+                    ? observations.writeObservation(target, authorityId, request.expectedConfigRevision(),
+                        read.getObservationVersion(), observation, scope.serviceTokenExpiresAt(), scope.bindingRevision())
+                    : observations.writeEventObservation(target, authorityId, request.expectedConfigRevision(),
+                        read.getObservationVersion(), observation, scope.serviceTokenExpiresAt(), scope.bindingRevision(),
+                        request.eventAuthority());
             scope.requireActiveIdentity(clock);
             SourceRequestDeadline.check();
             if (written.getOutcome() != JpaSourceObservationStore.Outcome.ACCEPTED) {
@@ -187,7 +196,20 @@ public class SourceValidationServiceImpl implements SourceValidationService {
         return request.repositoryConnectionId() != null && request.targetKind() != null
                 && request.targetKind().isValidRef(request.targetRef())
                 && hasText(request.expectedConfigRevision()) && request.expectedConfigRevision().length() <= 255
-                && validSha(request.expectedHeadSha());
+                && validSha(request.expectedHeadSha()) && validEventAuthority(request);
+    }
+
+    private static boolean validEventAuthority(SourceValidationRequest request) {
+        var event = request.eventAuthority();
+        if (event == null) return true;
+        if (event.bindingRevision() < 1 || event.policyRevision() < 1 || event.targetGeneration() < 1
+                || !hasText(event.providerRepositoryId()) || !hasText(event.sourceRepositoryId())) return false;
+        if (request.targetKind() == TargetKind.PR) {
+            return TargetKind.BRANCH.isValidRef(event.prBaseRef())
+                    && validSha(event.prBaseSha()) && validSha(event.prMergeBaseSha());
+        }
+        return event.prBaseRef() == null && event.prBaseSha() == null && event.prMergeBaseSha() == null;
+
     }
 
     private static boolean validSha(String sha) {

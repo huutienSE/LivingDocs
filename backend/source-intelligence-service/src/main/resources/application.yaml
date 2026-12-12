@@ -3,6 +3,16 @@ spring:
     name: source-intelligence-service
   config:
     import: "optional:file:./.env[.properties]"
+  kafka:
+    consumer:
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      max-poll-records: 1
+      key-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+    listener:
+      ack-mode: manual_immediate
+      missing-topics-fatal: true
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:}
 
@@ -11,5 +21,28 @@ server:
 
 management:
   endpoints:
-    exposure:
-      include: health, info
+    web:
+      exposure:
+        include: health,prometheus
+  # LIV-135: Compose dat MANAGEMENT_SERVER_PORT (S01 9092, S02 9093, S03 9094, S04 9095).
+  # Khong dat thi actuator van o business port nhu cu, nhung /actuator/prometheus bi chan o do.
+  metrics:
+    tags:
+      application: source-intelligence-service
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+livingdocs:
+  s03:
+    document-consumer:
+      topic: ${LIVINGDOCS_S03_DOCUMENT_TOPIC:livingdocs.document.events.v1}
+      group-id: ${LIVINGDOCS_S03_DOCUMENT_GROUP_ID:livingdocs.s03.document-events.v1}
+  security:
+    issuer-uri: ${JWT_ISSUER_URI:}
+    jwk-set-uri: ${JWT_JWK_SET_URI:}
+    audience: ${JWT_AUDIENCE:}
+
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_API_DOCS_ENABLED:false}

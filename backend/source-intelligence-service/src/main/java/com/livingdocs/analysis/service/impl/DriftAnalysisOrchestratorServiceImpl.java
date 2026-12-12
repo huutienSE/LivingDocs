@@ -1,5 +1,9 @@
 package com.livingdocs.analysis.service.impl;
 
+import com.livingdocs.analysis.ast.SpringRouteFacts;
+import com.livingdocs.analysis.evidence.SourceEvidenceMapper.Coverage;
+import java.util.UUID;
+import com.livingdocs.analysis.model.ControlledDraftWorkflow;
 import com.livingdocs.analysis.ast.JavaParseResult.SourceRange;
 import com.livingdocs.analysis.diff.StructuralDiff;
 import com.livingdocs.analysis.diff.StructuralDiff.SideRole;
@@ -172,7 +176,7 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 				command.repositoryConnectionId(),
 				command.externalJobKey(),
 				command.attemptId(),
-				WORKER_CAPABILITIES));
+				WORKER_CAPABILITIES, command.jobId()));
 		if (authDecision.status() == DecisionStatus.DENIED) {
 			return deniedResult(authDecision.denyReasonCode().or(() -> Optional.of("WORKER_SCOPE_DENIED")));
 		}
@@ -227,7 +231,7 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 				command.targetKind(),
 				command.targetRef(),
 				command.authoritativeTargetSha(),
-				command.configRevision()));
+				command.configRevision(), command.eventAuthority()));
 		if (preCheck.verdict() == CurrentnessVerdict.DENIED) {
 			return deniedResult(preCheck.reasonCode().or(() -> Optional.of("PREFLIGHT_SCOPE_DENIED")));
 		}
@@ -266,7 +270,7 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 				command.intent(),
 				command.comparisonBeforeSha(),
 				command.authoritativeTargetSha(),
-				command.configRevision()));
+				command.configRevision(), command.eventAuthority()));
 		if (resolved.status() == ResolutionStatus.DENIED) {
 			return deniedResult(resolved.unavailableOrDenyReason().or(() -> Optional.of("SNAPSHOT_SCOPE_DENIED")));
 		}
@@ -301,7 +305,7 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 				command.attemptId(),
 				Optional.of(command.configRevision()),
 				command.authoritativeTargetSha(),
-				command.comparisonBeforeSha(),
+				command.analysisBeforeSha(),
 				command.intent(),
 				declaredScopeCompleteness,
 				command.whitespaceOnlyNoImpactPolicyEnabled(),
@@ -363,7 +367,7 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 				command.targetKind(),
 				command.targetRef(),
 				command.authoritativeTargetSha(),
-				command.configRevision()));
+				command.configRevision(), command.eventAuthority()));
 		if (postCheck.verdict() == CurrentnessVerdict.DENIED) {
 			return deniedResult(postCheck.reasonCode().or(() -> Optional.of("POSTCHECK_SCOPE_DENIED")));
 		}
@@ -382,11 +386,11 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 		};
 
 		PersistAnalysisOutcome persistOutcome = writerService.applyResult(new PersistAnalysisCommand(
-				new AuthorizedJobWriteContext(command.jobId(), command.leaseExpiresAt(), ctx, true),
+				new AuthorizedJobWriteContext(command.jobId(), command.leaseExpiresAt(), ctx, true, command.eventAuthority()),
 				proof,
 				finalEvidence,
 				clock.instant(),
-				pendingSemanticReconcile));
+				pendingSemanticReconcile, seed(command, resolved, candidates, finalEvidence)));
 
 		// 9. Map Writer Outcome & Checkpoint Decision.
 		OrchestrationStatus status = switch (persistOutcome.status()) {
@@ -441,7 +445,11 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 			}
 
 			Instant lockNow = clock.instant();
-			AnalysisJobSupport.ensureActiveOrReclaimLease(job, command.attemptId(), command.leaseExpiresAt(), lockNow);
+            if (job.getEventAuthority() != null && (!job.getJobId().equals(command.jobId())
+                    || !"CLAIMED".equals(job.getStatus()) || !job.hasActiveLeaseFor(command.attemptId(), lockNow))) {
+                throw new com.livingdocs.analysis.model.AnalysisPersistenceModels.StaleAttemptException("Worker lease lost");
+            }
+            AnalysisJobSupport.ensureActiveOrReclaimLease(job, command.attemptId(), command.leaseExpiresAt(), lockNow);
 
 			long observedRev = preCheck.receipt().map(ValidationReceipt::sourceRevision).orElse(-1L);
 			String evStatus = job.getEvidenceStatus() != null ? job.getEvidenceStatus() : "REJECTED";
@@ -507,7 +515,8 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 				&& r.targetKind() == command.targetKind()
 				&& Objects.equals(r.targetRef(), command.targetRef())
 				&& Objects.equals(r.validatedHeadSha(), command.authoritativeTargetSha())
-				&& Objects.equals(r.configRevision(), command.configRevision());
+				&& Objects.equals(r.configRevision(), command.configRevision())
+                && (command.eventAuthority() == null || r.sourceRevision() == command.eventAuthority().targetGeneration());
 	}
 
 	private static boolean validatePinnedSnapshots(AnalyzeTargetCommand command, ResolvedSnapshotsResult resolved) {
@@ -518,7 +527,7 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 					|| m.targetKind() != command.targetKind()
 					|| !command.targetRef().equals(m.targetRef())
 					|| m.intent() != command.intent()
-					|| !command.comparisonBeforeSha().equals(m.comparisonBeforeSha())
+					|| !command.analysisBeforeSha().equals(m.comparisonBeforeSha())
 					|| !command.authoritativeTargetSha().equals(m.authoritativeTargetSha())) {
 				return false;
 			}
@@ -539,7 +548,7 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 					return false;
 				}
 				Side before = pair.beforeSide().get();
-				String expectedBeforeSha = command.comparisonBeforeSha().orElseThrow();
+				String expectedBeforeSha = command.analysisBeforeSha().orElseThrow();
 				if (!repoStr.equals(before.snapshot().repository())
 						|| !expectedBeforeSha.equals(before.snapshot().sha())) {
 					return false;
@@ -564,7 +573,7 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 			}
 			if (proof.sideRole() == SideRole.BEFORE) {
 				if (command.intent() != Intent.REVISION_COMPARISON
-						|| !command.comparisonBeforeSha().map(s -> s.equals(proofSha)).orElse(false)) {
+						|| !command.analysisBeforeSha().map(s -> s.equals(proofSha)).orElse(false)) {
 					return false;
 				}
 			} else if (proof.sideRole() == SideRole.AFTER || proof.sideRole() == SideRole.TARGET) {
@@ -675,6 +684,42 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 			}
 		}
 		return List.copyOf(candidates);
+	}
+
+	private static ControlledDraftWorkflow.Seed seed(AnalyzeTargetCommand command, ResolvedSnapshotsResult resolved,
+			List<SemanticCandidate> candidates, EvidenceResult evidence) {
+		if (command.eventAuthority() == null || command.analysisBeforeSha().isEmpty()) return null;
+		var source = new ControlledDraftWorkflow.Source(command.targetKind(), command.targetRef(),
+				command.authoritativeTargetSha(), command.analysisBeforeSha().get(),
+				command.configRevision(), command.eventAuthority());
+		if (!evidence.coverage().map(Coverage::completeCoverage).orElse(false)) {
+			return new ControlledDraftWorkflow.Seed(source, List.of(), "INCOMPLETE_DETERMINISTIC_COVERAGE");
+		}
+		var verified = new LinkedHashSet<ControlledDraftWorkflow.Candidate>();
+		for (SemanticCandidate candidate : candidates) {
+			if (candidate.groundedDocumentRefs().stream().distinct().count() != 1
+					|| !candidate.claimId().equals("link:" + candidate.bindingId())) continue;
+			String symbol = String.join(".", candidate.symbolKey().ownerTypes()) + "." + candidate.symbolKey().name();
+			if (!symbol.matches("[A-Za-z_$][A-Za-z0-9_$.]{1,160}")) continue;
+			var binding = UUID.fromString(candidate.bindingId());
+			for (var pair : resolved.snapshotPairs()) {
+				SpringRouteFacts.changedRoute(pair, candidate.path(), candidate.symbolKey()).ifPresent(change -> {
+					if (!source.comparisonSha().equals(change.before().sha()) || !source.headSha().equals(change.after().sha())) return;
+					String identity = AnalysisHashing.sha256LengthPrefixed(List.of(candidate.documentId(),
+							candidate.documentVersion(), binding.toString(), candidate.path(), symbol, change.before().value(),
+							change.after().value()));
+					var fact = new ControlledDraftWorkflow.Fact("route:" + identity, candidate.path(), symbol, "API_ROUTE",
+							change.before(), change.after());
+					verified.add(new ControlledDraftWorkflow.Candidate("candidate:" + identity,
+							UUID.fromString(candidate.documentId()), UUID.fromString(candidate.documentVersion()),
+							candidate.documentBoundSha(), binding, candidate.claimId(), change.method(), fact));
+				});
+			}
+		}
+		// PR3 handles one unambiguous, grounded replacement per source occurrence.
+		return verified.size() == 1 ? new ControlledDraftWorkflow.Seed(source, List.copyOf(verified), null)
+				: new ControlledDraftWorkflow.Seed(source, List.of(), verified.isEmpty()
+						? "NO_VERIFIED_ROUTE_CHANGE" : "AMBIGUOUS_ROUTE_CANDIDATES");
 	}
 
 	private SemanticExecutionResult invokeOrReconcileSemantic(

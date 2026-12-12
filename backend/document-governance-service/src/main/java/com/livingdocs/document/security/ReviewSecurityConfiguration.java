@@ -12,9 +12,11 @@ import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import java.time.Instant;
 import java.util.List;
 
 @Configuration
@@ -39,24 +41,43 @@ public class ReviewSecurityConfiguration {
     SecurityFilterChain mappingServiceChain(HttpSecurity http, ApiProblems problems,
             @org.springframework.beans.factory.annotation.Qualifier("mappingServiceJwtDecoder") JwtDecoder decoder)
             throws Exception {
-        return http.securityMatcher("/internal/v1/documents/source-links/lookup")
+        return http.securityMatcher("/internal/v1/documents/source-links/lookup", "/internal/v1/documents/context",
+                        "/internal/v1/document-candidates", "/internal/v1/document-candidates/*")
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(a -> a.anyRequest().hasAuthority("document-mapping:lookup"))
+                .authorizeHttpRequests(a -> a
+                        .requestMatchers(HttpMethod.POST, "/internal/v1/documents/source-links/lookup").hasAuthority("document-mapping:lookup")
+                        .requestMatchers(HttpMethod.POST, "/internal/v1/documents/context").hasAuthority("document-context:read")
+                        .requestMatchers(HttpMethod.POST, "/internal/v1/document-candidates").hasAuthority("document-candidate:write")
+                        .requestMatchers(HttpMethod.GET, "/internal/v1/document-candidates/*").hasAuthority("document-candidate:read")
+                        .anyRequest().denyAll())
                 .exceptionHandling(e -> e.authenticationEntryPoint((request, response, error) ->
                         problems.write(request, response, ReviewErrorCode.UNAUTHENTICATED, "Service token required."))
                         .accessDeniedHandler((request, response, error) -> problems.write(request, response,
                                 ReviewErrorCode.REVIEW_FORBIDDEN, "Service operation denied.")))
                 .oauth2ResourceServer(o -> o.jwt(j -> j.decoder(decoder).jwtAuthenticationConverter(jwt -> {
-                    if (!"workload:s03".equals(jwt.getSubject())
-                            || !"document-mapping:lookup".equals(jwt.getClaimAsString("operation"))
-                            || !"POST".equals(jwt.getClaimAsString("http_method"))
-                            || !"/internal/v1/documents/source-links/lookup".equals(jwt.getClaimAsString("http_path"))
+                    String operation = jwt.getClaimAsString("operation");
+                    String path = jwt.getClaimAsString("http_path");
+                    boolean mapping = "workload:s03".equals(jwt.getSubject())
+                            && "document-mapping:lookup".equals(operation)
+                            && "/internal/v1/documents/source-links/lookup".equals(path);
+                    boolean context = "workload:s05".equals(jwt.getSubject())
+                            && "document-context:read".equals(operation)
+                            && "/internal/v1/documents/context".equals(path)
+                            && jwt.getExpiresAt() != null && Instant.now().isBefore(jwt.getExpiresAt());
+                    boolean candidateWrite = "workload:s03".equals(jwt.getSubject())
+                            && "document-candidate:write".equals(operation)
+                            && "/internal/v1/document-candidates".equals(path);
+                    boolean candidateRead = "workload:s03".equals(jwt.getSubject())
+                            && "document-candidate:read".equals(operation) && path != null
+                            && path.matches("/internal/v1/document-candidates/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+                    if (!(mapping || context || candidateWrite || candidateRead)
+                            || !(candidateRead ? "GET" : "POST").equals(jwt.getClaimAsString("http_method"))
                             || jwt.hasClaim("action") || jwt.hasClaim("actor_token_sha256")) {
                         throw new BadCredentialsException("Invalid mapping service identity");
                     }
                     return new JwtAuthenticationToken(jwt,
-                            List.of(new SimpleGrantedAuthority("document-mapping:lookup")));
+                            List.of(new SimpleGrantedAuthority(operation)));
                 }))).build();
     }
 
@@ -88,7 +109,8 @@ public class ReviewSecurityConfiguration {
     @Bean
     @Order(2)
     SecurityFilterChain securityFilterChain(HttpSecurity http, ApiProblems problems,
-            @org.springframework.beans.factory.annotation.Qualifier("jwtDecoder") JwtDecoder accessDecoder) throws Exception {
+            @org.springframework.beans.factory.annotation.Qualifier("jwtDecoder") JwtDecoder accessDecoder,
+            org.springframework.core.env.Environment environment) throws Exception {
         var entryPoint = (AuthenticationEntryPoint) (request, response, exception) -> {
             response.setHeader("WWW-Authenticate", "Bearer");
             problems.write(request, response, ReviewErrorCode.UNAUTHENTICATED, "A valid access token is required.");
@@ -96,14 +118,21 @@ public class ReviewSecurityConfiguration {
         return http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers(new ManagementScrapeRequestMatcher(environment)).permitAll() // LIV-135
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/v3/api-docs", "/v3/api-docs.yaml").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/workspaces/{workspaceId}/collections").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/workspaces/{workspaceId}/collections").authenticated()
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/workspaces/{workspaceId}/templates").authenticated()
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/workspaces/{workspaceId}/templates").authenticated()
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/templates/{templateId}").authenticated()
+                        .requestMatchers(org.springframework.http.HttpMethod.PATCH, "/api/v1/templates/{templateId}").authenticated()
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/workspaces/{workspaceId}/documents").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/workspaces/{workspaceId}/documents").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/documents/{documentId}/versions").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/documents/{documentId}", "/api/v1/documents/{documentId}/versions").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/documents/{documentId}/source-links").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.PUT, "/api/v1/documents/{documentId}/source-links").authenticated()
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/document-versions/{versionId}/revalidations").authenticated()
                         .requestMatchers("/api/v1/document-versions/**", "/api/v1/review-queue").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/approval-queue").authenticated()
                         .anyRequest().denyAll())

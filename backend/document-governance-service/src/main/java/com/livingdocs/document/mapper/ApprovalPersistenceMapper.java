@@ -13,7 +13,8 @@ import org.mapstruct.ReportingPolicy;
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.ERROR)
 public interface ApprovalPersistenceMapper {
     @Mapping(target = "newEntity", ignore = true)
-    ApprovalDecisionEntity toEntity(ManagerDecision decision, String evidenceRefsJson, String responseSnapshot);
+    ApprovalDecisionEntity toEntity(ManagerDecision decision, String evidenceRefsJson, String responseSnapshot,
+            UUID approvedContentRevisionId, String approvedContentHashAlgorithm, String approvedContentHash);
 
     @Mapping(target = "evidenceRefs", source = "evidenceRefs")
     ManagerDecision toModel(ApprovalDecisionEntity entity, List<UUID> evidenceRefs);

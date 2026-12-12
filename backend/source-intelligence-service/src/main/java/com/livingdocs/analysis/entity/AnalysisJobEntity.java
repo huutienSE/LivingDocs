@@ -66,11 +66,15 @@ public class AnalysisJobEntity {
 	@Column(name = "status", nullable = false, length = 32)
 	private String status;
 
-	@Column(name = "current_attempt_id", nullable = false, length = 128)
+	@Column(name = "current_attempt_id", length = 128)
 	private String currentAttemptId;
 
-	@Column(name = "lease_expires_at", nullable = false)
+	@Column(name = "lease_expires_at")
 	private Instant leaseExpiresAt;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "event_authority", columnDefinition = "jsonb", insertable = false, updatable = false)
+    private String eventAuthority;
 
 	@Column(name = "result_disposition", nullable = false, length = 48)
 	private String resultDisposition;
@@ -155,7 +159,7 @@ public class AnalysisJobEntity {
 	}
 
 	public boolean hasActiveLeaseFor(String attemptId, Instant now) {
-		return Objects.equals(this.currentAttemptId, attemptId) && this.leaseExpiresAt.isAfter(now);
+		return Objects.equals(this.currentAttemptId, attemptId) && this.leaseExpiresAt != null && this.leaseExpiresAt.isAfter(now);
 	}
 
 	public void claimRetryAttempt(String newAttemptId, Instant newLeaseExpiresAt, Instant now) {

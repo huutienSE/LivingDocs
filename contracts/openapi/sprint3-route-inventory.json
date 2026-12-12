@@ -59,7 +59,7 @@
     "method": "GET",
     "path": "/api/v1/users/me",
     "business": "Hồ sơ người dùng",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -68,7 +68,25 @@
     "method": "PATCH",
     "path": "/api/v1/users/me",
     "business": "Sửa hồ sơ",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-009",
+    "service": "S01",
+    "method": "GET",
+    "path": "/api/v1/users/me/notification-preferences",
+    "business": "Notification preferences của người dùng",
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-010",
+    "service": "S01",
+    "method": "PATCH",
+    "path": "/api/v1/users/me/notification-preferences",
+    "business": "Cập nhật notification preferences của người dùng",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -392,7 +410,7 @@
     "method": "GET",
     "path": "/api/v1/repositories/{repositoryId}/pull-requests",
     "business": "Danh sách PR",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -401,7 +419,7 @@
     "method": "GET",
     "path": "/api/v1/repositories/{repositoryId}/pull-requests/{prNumber}",
     "business": "Chi tiết PR",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -410,7 +428,7 @@
     "method": "GET",
     "path": "/api/v1/repositories/{repositoryId}/commits",
     "business": "Commits đã ingest",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -455,8 +473,8 @@
     "method": "POST",
     "path": "/integrations/github/webhooks",
     "business": "Nhận GitHub HMAC webhook",
-    "state": "BLOCKED_SECURITY",
-    "gatewayEnabled": false
+    "state": "IMPLEMENTED",
+    "gatewayEnabled": true
   },
   {
     "apiId": "API-069",
@@ -500,7 +518,7 @@
     "method": "GET",
     "path": "/api/v1/analysis-jobs/{jobId}",
     "business": "Trạng thái analysis job",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -509,7 +527,7 @@
     "method": "GET",
     "path": "/api/v1/repositories/{repositoryId}/analysis-jobs",
     "business": "Danh sách analysis jobs",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -527,7 +545,7 @@
     "method": "GET",
     "path": "/api/v1/analysis-jobs/{jobId}/evidence",
     "business": "Analysis evidence",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -536,7 +554,7 @@
     "method": "GET",
     "path": "/api/v1/repositories/{repositoryId}/drift-issues",
     "business": "Drift issues",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -545,7 +563,7 @@
     "method": "GET",
     "path": "/api/v1/drift-issues/{driftIssueId}",
     "business": "Drift issue detail",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -563,7 +581,7 @@
     "method": "GET",
     "path": "/api/v1/drift-issues/{driftIssueId}/evidence",
     "business": "Drift evidence",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -653,7 +671,7 @@
     "method": "POST",
     "path": "/internal/v1/revalidation/impact",
     "business": "Source revalidation impact",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": false
   },
   {
@@ -671,7 +689,7 @@
     "method": "GET",
     "path": "/api/v1/workspaces/{workspaceId}/documents",
     "business": "Danh sách documents",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -806,7 +824,7 @@
     "method": "POST",
     "path": "/api/v1/document-versions/{versionId}/revalidations",
     "business": "Yêu cầu source revalidation",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
@@ -1004,7 +1022,7 @@
     "method": "GET",
     "path": "/api/v1/workspaces/{workspaceId}/templates",
     "business": "Danh sách Templates",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -1013,7 +1031,7 @@
     "method": "POST",
     "path": "/api/v1/workspaces/{workspaceId}/templates",
     "business": "Tạo Template",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -1022,7 +1040,16 @@
     "method": "GET",
     "path": "/api/v1/templates/{templateId}",
     "business": "Template detail",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-141",
+    "service": "S04",
+    "method": "PATCH",
+    "path": "/api/v1/templates/{templateId}",
+    "business": "Sửa Template sections và format rules",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -1031,7 +1058,7 @@
     "method": "POST",
     "path": "/internal/v1/document-candidates",
     "business": "Materialize Draft internal",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -1040,7 +1067,7 @@
     "method": "GET",
     "path": "/internal/v1/document-candidates/{operationId}",
     "business": "Candidate result internal",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -1049,7 +1076,7 @@
     "method": "POST",
     "path": "/internal/v1/documents/context",
     "business": "Authorized document context internal",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -1067,7 +1094,7 @@
     "method": "POST",
     "path": "/internal/v1/ai/executions",
     "business": "AI execution internal",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -1076,7 +1103,7 @@
     "method": "GET",
     "path": "/internal/v1/ai/executions/{executionId}",
     "business": "AI execution status internal",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -1085,7 +1112,7 @@
     "method": "GET",
     "path": "/internal/v1/ai/executions/{executionId}/result",
     "business": "AI execution result internal",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -1094,7 +1121,7 @@
     "method": "POST",
     "path": "/internal/v1/ai/executions/{executionId}/cancel",
     "business": "Cancel execution internal",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -1103,7 +1130,7 @@
     "method": "POST",
     "path": "/internal/v1/ai/context/retrieval",
     "business": "Retrieve AI context internal",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -1112,7 +1139,7 @@
     "method": "POST",
     "path": "/internal/v1/ai/index-sync",
     "business": "AI index sync internal",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {

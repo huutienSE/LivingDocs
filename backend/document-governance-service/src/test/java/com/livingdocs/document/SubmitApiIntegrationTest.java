@@ -48,6 +48,7 @@ class SubmitApiIntegrationTest extends PostgresTestSupport {
         sql("INSERT INTO document.document_versions(document_version_id,tenant_id,document_id,version_no,state,source_sha,creator_actor_ref,source_target_kind,source_target_ref,source_config_revision,source_captured_at) VALUES (?,?,?,1,'DRAFT',?,'fixture','TRACKED_BRANCH','refs/heads/main','1',CURRENT_TIMESTAMP)",f.version,f.tenant,f.doc,bound?"a".repeat(40):null);
         sql("INSERT INTO document.document_evidence_refs(tenant_id,document_version_id,evidence_type,artifact_ref) VALUES (?,?,'CONTENT','test://draft')",f.tenant,f.version);
         sql("INSERT INTO document.content_revisions(tenant_id,document_version_id,revision_no,content_ref,editor_identity_id) VALUES (?,?,1,'test://content',?)",f.tenant,f.version,f.actor);
+        ProvenanceTestFixtures.human(f.version,f.actor);
         context(f,f.tenant,f.workspace,"DEVELOPER",true); return f;
     }
     static void context(Draft f,UUID tenant,UUID ws,String role,boolean permission){CONTEXT.put(f.actor,Map.of("code","ACCESS_CONTEXT_LOADED","data",Map.of("identityId",f.actor,"tenantId",tenant,"authzRevision",1,"evaluatedAt",Instant.now().toString(),"workspaceGrants",List.of(Map.of("workspaceId",ws,"roles",List.of(role),"permissions",permission?List.of("WORKSPACE_VIEW","DOCUMENT_AUTHOR"):List.of("WORKSPACE_VIEW"),"repositoryIds",f.repo==null?List.of():List.of(f.repo))))));}

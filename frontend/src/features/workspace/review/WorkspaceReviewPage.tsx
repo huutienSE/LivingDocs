@@ -1,7 +1,7 @@
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
-import { FolderOpen, RefreshCw } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Link, useParams } from "react-router-dom";
 import type { DriftSeverity } from "@/api/authoringApi";
@@ -131,7 +131,7 @@ export function WorkspaceReviewPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-[var(--text-primary)]">Staff Review</h1>
@@ -166,7 +166,7 @@ export function WorkspaceReviewPage() {
       ) : null}
 
       <Card>
-        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle>Review Queue ({queueQuery.data?.totalElements ?? 0})</CardTitle>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -196,11 +196,6 @@ export function WorkspaceReviewPage() {
                 <option value="CRITICAL">Critical</option>
               </Select>
             </div>
-
-            <Button size="sm" onClick={() => void queueQuery.refetch()}>
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Refresh Queue
-            </Button>
           </div>
         </CardHeader>
 
@@ -237,7 +232,7 @@ export function WorkspaceReviewPage() {
                       key={item.versionId}
                       onClick={() => setSelectedVersionId(item.versionId)}
                       className={`cursor-pointer ${
-                        selected ? "bg-[var(--accent-tint)]" : ""
+                        selected ? "bg-[var(--bg-selected)]" : ""
                       }`}
                     >
                       <TableCell className="font-medium text-[var(--text-primary)]">

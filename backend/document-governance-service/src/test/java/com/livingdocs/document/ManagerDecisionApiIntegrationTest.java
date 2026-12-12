@@ -23,6 +23,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -84,6 +86,7 @@ class ManagerDecisionApiIntegrationTest extends PostgresTestSupport {
                 f.author.toString(), f.author);
         execute("INSERT INTO document.content_revisions(tenant_id,document_version_id,revision_no,content_ref,editor_identity_id) VALUES (?,?,1,'s3://draft/1',?)",
                 f.tenant, f.version, f.author);
+        ProvenanceTestFixtures.human(f.version, f.author);
         execute("INSERT INTO document.document_evidence_refs(document_evidence_id,tenant_id,document_version_id,evidence_type,source_ref) VALUES (?,?,?,'SOURCE','git://sha/" + SHA_A + "')",
                 f.evidence, f.tenant, f.version);
         ReviewSourceValidationTestConfiguration.HEADS.put(f.repository, SHA_A);
@@ -341,6 +344,61 @@ class ManagerDecisionApiIntegrationTest extends PostgresTestSupport {
         problem(decide(f4.version, token(f4.manager), "{\"decision\":\"FINAL_APPROVE\"}", "self-minor-editor", VersionEtags.format(f4.version, 0)),
                 403, "SELF_APPROVAL_FORBIDDEN");
         assertThat(snapshot(f4.version)).isEqualTo(before4);
+    }
+
+    @Test void aiInitiatorInRevisionHistoryCannotFinalApprove() throws Exception {
+        var f = fixture();
+        execute("UPDATE document.document_versions SET origin='AI_GENERATED' WHERE document_version_id=?", f.version);
+        execute("UPDATE document.content_revisions SET origin='AI_GENERATED',actor_kind='AI_EXECUTION',actor_ref='s05:execution:42',initiated_by_identity_id=?,human_contributors=CAST(? AS jsonb) WHERE document_version_id=?",
+                f.manager, "[\"" + f.manager + "\"]", f.version);
+        problem(decide(f.version, token(f.manager), "{\"decision\":\"FINAL_APPROVE\"}", "ai-self", VersionEtags.format(f.version, 0)),
+                403, "SELF_APPROVAL_FORBIDDEN");
+    }
+
+    @Test void finalApprovalHistoryBindsTheExactContentRevisionAndHash() throws Exception {
+        var f = fixture();
+        execute("UPDATE document.document_versions SET origin='HUMAN_AUTHORED' WHERE document_version_id=?", f.version);
+        execute("""
+                UPDATE document.content_revisions SET content_text='hello',content_format='TEXT',origin='HUMAN_AUTHORED',
+                  actor_kind='IDENTITY',actor_ref=?,initiated_by_identity_id=?,human_contributors=CAST(? AS jsonb),
+                  provenance_verified=true,identity_verified=true,hash_algorithm='LD-CONTENT-v1/SHA-256',
+                  content_hash='8160ea49a71bd6afc22f616124b93fb3a7a79b474d43d6886044d07fb7743855'
+                WHERE document_version_id=?
+                """, f.author.toString(), f.author, "[\"" + f.author + "\"]", f.version);
+        data(decide(f.version, token(f.manager), "{\"decision\":\"FINAL_APPROVE\"}", "exact-content", VersionEtags.format(f.version, 0)));
+        var response = get("/api/v1/document-versions/" + f.version + "/approval-history", token(f.manager));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        var approval = json.readTree(response.body()).at("/data/items/0");
+        assertThat(approval.path("approvedContentRevisionId").asString()).isNotBlank();
+        assertThat(approval.path("approvedContentHash").asString())
+                .isEqualTo("8160ea49a71bd6afc22f616124b93fb3a7a79b474d43d6886044d07fb7743855");
+        assertThat(approval.path("approvedContentHashAlgorithm").asString()).isEqualTo("LD-CONTENT-v1/SHA-256");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing-ai-initiator", "missing-ai-evidence", "unlinked-external"})
+    void finalApprovalFailsClosedForIncompleteOrAmbiguousProvenance(String scenario) throws Exception {
+        var f = fixture();
+        boolean external = scenario.equals("unlinked-external");
+        String origin = external ? "EXTERNAL_GIT_IMPORT" : "AI_GENERATED";
+        var evidence = external ? Map.of("sourceChangeRef", "s02:change:42", "repositoryConnectionId", f.repository.toString(),
+                "commitSha", SHA_A, "blobSha", SHA_B, "sourcePath", "docs/design.md", "externalActorRef", "github:42",
+                "importerIdentityId", f.author.toString())
+                : Map.of("aiExecutionRef", "s05:execution:42", "provider", "fixture", "model", "fixture-model",
+                "modelVersion", "v1", "promptVersion", "p1", "configVersion", "c1");
+        execute("UPDATE document.document_versions SET origin=? WHERE document_version_id=?", origin, f.version);
+        execute("""
+                UPDATE document.content_revisions SET origin=?,actor_kind=?,actor_ref=?,editor_identity_id=NULL,
+                  initiated_by_identity_id=?,human_contributors=CAST(? AS jsonb),provenance_evidence=CAST(? AS jsonb),identity_verified=?
+                WHERE document_version_id=?
+                """, origin, external ? "EXTERNAL_PRINCIPAL" : "AI_EXECUTION", external ? "github:42" : "s05:execution:42",
+                scenario.equals("missing-ai-initiator") ? null : f.author,
+                scenario.equals("missing-ai-initiator") ? "[]" : "[\"" + f.author + "\"]",
+                scenario.equals("missing-ai-evidence") ? "{}" : json.writeValueAsString(evidence), !external, f.version);
+        String before = snapshot(f.version);
+        problem(decide(f.version, token(f.manager), "{\"decision\":\"FINAL_APPROVE\"}",
+                scenario, VersionEtags.format(f.version, 0)), 409, "PROVENANCE_INCOMPLETE");
+        assertThat(snapshot(f.version)).isEqualTo(before);
     }
 
     @Test

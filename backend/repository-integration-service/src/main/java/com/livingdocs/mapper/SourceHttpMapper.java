@@ -6,6 +6,7 @@ import com.livingdocs.model.SourceResolveRequest;
 import com.livingdocs.model.SourceResolveResult;
 import com.livingdocs.model.SourceValidationRequest;
 import com.livingdocs.model.SourceValidationResult;
+import com.livingdocs.service.SourceContentService;
 import java.util.UUID;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -13,14 +14,22 @@ import org.mapstruct.ReportingPolicy;
 
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.ERROR)
 public interface SourceHttpMapper {
+    @Mapping(target = "targetKind", expression = "java(request.getTargetKind().toDomain())")
+    SourceContentService.Request toDomain(SourceContentHttpRequest request);
+
     default SourceResolveRequest toDomain(SourceResolveHttpRequest request) {
         return new SourceResolveRequest(UUID.fromString(request.getRepositoryConnectionId()), request.getTargetKind().toDomain(),
                 request.getTargetRef(), request.getExplicitSha());
     }
 
     default SourceValidationRequest toDomain(SourceValidateHttpRequest request) {
+        var event = request.getEventAuthority();
+        var authority = event == null ? null : new SourceValidationRequest.EventAuthority(
+                event.getBindingRevision(), event.getPolicyRevision(), event.getTargetGeneration(),
+                event.getProviderRepositoryId(), event.getSourceRepositoryId(), event.getPrBaseRef(),
+                event.getPrBaseSha(), event.getPrMergeBaseSha());
         return new SourceValidationRequest(UUID.fromString(request.getRepositoryConnectionId()), request.getTargetKind().toDomain(),
-                request.getTargetRef(), request.getBoundHeadSha(), request.getConfigRevision());
+                request.getTargetRef(), request.getBoundHeadSha(), request.getConfigRevision(), authority);
     }
 
     @Mapping(target = "tenantId", expression = "java(result.scope().tenantId())")
@@ -35,6 +44,11 @@ public interface SourceHttpMapper {
     @Mapping(target = "sourceRepositoryId", expression = "java(result.sourceRepositoryId())")
     @Mapping(target = "baseRef", expression = "java(result.baseRef())")
     @Mapping(target = "baseSha", expression = "java(result.baseSha())")
+    @Mapping(target = "targetState", expression = "java(result.targetState())")
+    @Mapping(target = "baseRepositoryId", expression = "java(result.baseRepositoryId())")
+    @Mapping(target = "headRef", expression = "java(result.headRef())")
+    @Mapping(target = "mergeBaseSha", expression = "java(result.mergeBaseSha())")
+    @Mapping(target = "snapshotFingerprint", expression = "java(result.snapshotFingerprint())")
     SourceSnapshotView toSnapshot(SourceResolveResult result);
 
     @Mapping(target = "validationStatus", constant = "PASS")
@@ -50,5 +64,6 @@ public interface SourceHttpMapper {
     @Mapping(target = "sourceRevision", expression = "java(result.sourceRevision())")
     @Mapping(target = "checkedAt", expression = "java(result.checkedAt())")
     @Mapping(target = "expiresAt", expression = "java(result.expiresAt())")
+    @Mapping(target = "eventAuthorityVerified", ignore = true)
     SourceValidationReceipt toReceipt(SourceValidationResult result);
 }

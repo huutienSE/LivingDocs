@@ -24,6 +24,8 @@ export const queryKeys = {
     page === undefined
       ? (["documents", documentId, "versions"] as const)
       : (["documents", documentId, "versions", page, size] as const),
+  documentSourceLinks: (documentId: string) =>
+    ["documents", documentId, "source-links"] as const,
   documentVersion: (versionId: string) => ["document-versions", versionId] as const,
   documentEvidence: (versionId: string, page?: number, size?: number) =>
     page === undefined
@@ -92,6 +94,35 @@ export const queryKeys = {
     ] as const,
   workspaceRepositoryConnections: (workspaceId: string) =>
     ["workspaces", workspaceId, "repository-connections"] as const,
+  userProfile: (identityId: string) => ["users", "me", identityId] as const,
+  tenantDetails: (tenantId: string) => ["tenants", tenantId, "details"] as const,
+  workspaceDetails: (workspaceId: string) => ["workspaces", workspaceId, "details"] as const,
+  workspaceCollections: (workspaceId: string) => ["workspaces", workspaceId, "collections"] as const,
+  workspaceTemplates: (workspaceId: string) => ["workspaces", workspaceId, "templates"] as const,
+  workspaceKnowledge: (workspaceId: string, query: string) =>
+    ["workspaces", workspaceId, "knowledge", query] as const,
+  workspaceLinkedEntities: (workspaceId: string) =>
+    ["workspaces", workspaceId, "linked-code-entities"] as const,
+  repoTrackedBranches: (repositoryId: string) =>
+    ["repositories", repositoryId, "tracked-branches"] as const,
+  repoPullRequests: (repositoryId: string) =>
+    ["repositories", repositoryId, "pull-requests"] as const,
+  repoPullRequestsList: (repositoryId: string, state: string, page = 0, size = 20) =>
+    ["repositories", repositoryId, "pull-requests", state, page, size] as const,
+  repoPullRequestDetail: (repositoryId: string, prNumber: number, includeFiles = true) =>
+    ["repositories", repositoryId, "pull-requests", prNumber, includeFiles] as const,
+  repoCommits: (repositoryId: string) =>
+    ["repositories", repositoryId, "commits"] as const,
+  repoCommitsList: (repositoryId: string, ref: string, page = 0, size = 20) =>
+    ["repositories", repositoryId, "commits", ref, page, size] as const,
+  repoCommitDetail: (repositoryId: string, sha: string, includeFiles = true) =>
+    ["repositories", repositoryId, "commits", "detail", sha, includeFiles] as const,
+  repoDriftPolicy: (repositoryId: string) =>
+    ["repositories", repositoryId, "drift-policy"] as const,
+  repoCodeEntities: (repositoryId: string) =>
+    ["repositories", repositoryId, "code-entities"] as const,
+  repoDependencies: (repositoryId: string) =>
+    ["repositories", repositoryId, "dependencies"] as const,
 };
 
 export async function invalidateGrantLists(client: QueryClient, tenantId: string, workspaceId: string) {

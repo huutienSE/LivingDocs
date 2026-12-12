@@ -119,6 +119,8 @@ curl.exe -i http://127.0.0.1:8084/actuator/health
 
 Mong đợi cả ba trả HTTP 200 và `{"status":"UP"}`.
 
+Khi chạy bằng Docker Compose, actuator nằm trên management port riêng (LIV-135): S01 `9092`, S02 `9093`, S03 `9094`, S04 `9095`, ví dụ `curl -i http://127.0.0.1:9092/actuator/health`. Chạy jar/`spring-boot:run` mà không đặt `MANAGEMENT_SERVER_PORT` thì health vẫn ở business port như trên.
+
 Trong startup log cần có profile `db` và port đúng với `.env`.
 
 ## 5. Xác minh Flyway migrations

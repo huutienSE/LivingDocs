@@ -61,7 +61,7 @@ public class SourceController {
         checkTarget(body.getTargetKind(), body.getTargetRef());
         var request = mapper.toDomain(body);
         var result = resolver.resolve(identity.authorize(request.repositoryConnectionId()), request);
-        requireCurrent(result.reason());
+        if (!"ABSENT".equals(result.targetState())) requireCurrent(result.reason());
         log.atInfo().addKeyValue("operation", "resolve").addKeyValue("outcome", "CURRENT").log("Source request completed");
         return ResponseEntity.ok(SuccessResponse.of(SuccessCode.SOURCE_RESOLVED, mapper.toSnapshot(result)));
     }
@@ -80,32 +80,54 @@ public class SourceController {
                                                                           SourceServiceAuthentication identity) {
         checkTarget(body.getTargetKind(), body.getTargetRef());
         var request = mapper.toDomain(body);
+        boolean candidate = identity.getAuthorities().stream()
+                .anyMatch(authority -> "source:candidate-validate".equals(authority.getAuthority()));
+        if (candidate && (!"workload:s04".equals(identity.getName()) || request.eventAuthority() == null
+                || !"TRACKED_BRANCH".equals(body.getTargetKind().name()))) {
+            throw new SourceApiException(SourceApiError.FORBIDDEN_SCOPE);
+        }
+        if (!candidate && request.eventAuthority() != null && !"s03".equals(identity.getName())
+                && !"workload:s03".equals(identity.getName())) {
+            throw new SourceApiException(SourceApiError.FORBIDDEN_SCOPE);
+        }
+        if (candidate) {
+            var event = request.eventAuthority();
+            request = new com.livingdocs.model.SourceValidationRequest(request.repositoryConnectionId(),
+                    request.targetKind(), request.targetRef(), request.expectedHeadSha(), request.expectedConfigRevision(),
+                    new com.livingdocs.model.SourceValidationRequest.EventAuthority(event.bindingRevision(),
+                            event.policyRevision(), event.targetGeneration(), event.providerRepositoryId(),
+                            event.sourceRepositoryId(), event.prBaseRef(), event.prBaseSha(), event.prMergeBaseSha(), true));
+        }
         var result = validator.validate(identity.authorize(request.repositoryConnectionId()), request);
         requireCurrent(result.reason());
         if (result.validationStatus() != ValidationStatus.PASS) throw new SourceApiException(SourceApiError.INTERNAL_ERROR);
         if (!Instant.now().isBefore(result.expiresAt())) throw new SourceApiException(SourceApiError.VALIDATION_EXPIRED);
         log.atInfo().addKeyValue("operation", "validate").addKeyValue("outcome", "CURRENT")
                 .addKeyValue("validationId", result.validationId()).log("Source request completed");
-        return ResponseEntity.ok(SuccessResponse.of(SuccessCode.SOURCE_VALIDATED, mapper.toReceipt(result)));
+        var receipt = mapper.toReceipt(result);
+        if (request.eventAuthority() != null) receipt.setEventAuthorityVerified(true);
+        return ResponseEntity.ok(SuccessResponse.of(SuccessCode.SOURCE_VALIDATED, receipt));
     }
 
-    // API-071 (C2): S03 gọi để lấy danh sách file thay đổi hoặc nội dung code
-    // tại các SHA được ghim; trả PARTIAL nếu chưa đủ bằng chứng so sánh.
-    // chủ yếu phục vụ cho s03 để tiến hành phân tích nội dung code thay đổi
+    // API-071 (C2 & S04 evidence): S03 gọi để lấy danh sách file thay đổi/nội dung code;
+    // S04 chỉ được phép gọi mode INSPECT_PATHS để kiểm tra sự tồn tại của path tại headSha.
     @PostMapping(value = "/content", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(operationId = "api071_post", summary = "Read exact source comparison and bounded content",
-            description = "S03 workload only. Incomplete comparison is explicitly PARTIAL and cannot prove no impact.",
+    @Operation(operationId = "api071_post", summary = "Read exact source comparison, bounded content, or path availability",
+            description = "workload:s03 supports MANIFEST, FILE, and INSPECT_PATHS; workload:s04 is restricted to INSPECT_PATHS. Incomplete comparison is explicitly PARTIAL and cannot prove no impact.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(schema = @Schema(implementation = SourceContentHttpRequest.class),
                             examples = @ExampleObject(value = """
-                                    {"repositoryConnectionId":"33333333-3333-4333-8333-333333333333","targetKind":"TRACKED_BRANCH","targetRef":"refs/heads/main","headSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","baseSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","mode":"MANIFEST","page":0,"size":50}
+                                    {"repositoryConnectionId":"33333333-3333-4333-8333-333333333333","targetKind":"TRACKED_BRANCH","targetRef":"refs/heads/main","headSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","baseSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","targetGeneration":1,"configRevision":"v1:1:1","snapshotFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","mode":"MANIFEST","page":0,"size":50}
                                     """))))
     public ResponseEntity<SuccessResponse<SourceContentService.Result>> content(
             @Valid @RequestBody SourceContentHttpRequest body, SourceServiceAuthentication identity) {
         checkTarget(body.getTargetKind(), body.getTargetRef());
-        var request = new SourceContentService.Request(body.getRepositoryConnectionId(),
-                body.getTargetKind().toDomain(), body.getTargetRef(), body.getHeadSha(), body.getBaseSha(),
-                body.getMode(), body.getPage(), body.getSize(), body.getBeforePath(), body.getAfterPath());
+        var request = mapper.toDomain(body);
+        String caller = identity.getName();
+        if (request.mode() != SourceContentHttpRequest.Mode.INSPECT_PATHS
+                && ("s04".equals(caller) || "workload:s04".equals(caller))) {
+            throw new SourceApiException(SourceApiError.FORBIDDEN_SCOPE);
+        }
         var result = content.read(identity.authorize(request.repositoryConnectionId()), request);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(SuccessResponse.of(SuccessCode.SOURCE_CONTENT_READ, result));

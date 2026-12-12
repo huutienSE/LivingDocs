@@ -115,7 +115,8 @@ class ReviewContextApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test void legacyRefsAreNotInventedContentAndMissingOptionalDataIsNull() throws Exception {
-        var f = readable(); var context = data(get(f.version(), token(f)));
+        var f = readable(); ProvenanceTestFixtures.legacy(f.version());
+        var context = data(get(f.version(), token(f)));
         assertThat(context.path("content").isNull()).isTrue(); assertThat(context.path("contentFormat").isNull()).isTrue();
         assertThat(context.path("contentRef").asString()).isEqualTo("test://original-content");
         assertThat(context.path("template").isNull()).isTrue(); assertThat(context.path("baseline").isNull()).isTrue();

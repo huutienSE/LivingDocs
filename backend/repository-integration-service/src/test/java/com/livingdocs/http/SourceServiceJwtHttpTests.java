@@ -2,6 +2,8 @@ package com.livingdocs.http;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -71,6 +73,7 @@ class SourceServiceJwtHttpTests {
 
     private static final String RESOLVE = "/internal/v1/source/resolve";
     private static final String VALIDATE = "/internal/v1/source/validate";
+    private static final String CONTENT = "/internal/v1/source/content";
     private static final String BINDING_VERIFY = "/internal/v1/repository-bindings/verify";
     private static final String ISSUER = "urn:livingdocs:s01";
     private static final String AUDIENCE = "livingdocs-s02-internal";
@@ -118,6 +121,28 @@ class SourceServiceJwtHttpTests {
                 .andExpect(jsonPath("$.data.targetRef").value(REF))
                 .andExpect(jsonPath("$.data.resolvedSha").value(SHA))
                 .andExpect(jsonPath("$.data.configRevision").value("v1:1:1"));
+        verify(resolver).resolve(argThat(actual -> Long.valueOf(1).equals(actual.bindingRevision())), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "zero", "string", "fraction"})
+    void sourceOperationsRequireTheIssuedPositiveBindingRevision(String invalid) throws Exception {
+        var scope = new SourceScope(TENANT, WORKSPACE);
+        when(resolver.resolve(eq(scope), any())).thenReturn(new SourceResolveResult(
+                scope, REPOSITORY, TargetKind.BRANCH, REF, ValidationReason.CURRENT, SHA, "v1:1:1", "1",
+                1L, "123456", null, null));
+        String bearer = token("workload:s03", "source:resolve", RESOLVE, claims -> {
+            switch (invalid) {
+                case "missing" -> claims.claim("binding_revision", null);
+                case "zero" -> claims.claim("binding_revision", 0L);
+                case "string" -> claims.claim("binding_revision", "1");
+                case "fraction" -> claims.claim("binding_revision", 1.5);
+                default -> throw new IllegalArgumentException(invalid);
+            }
+        });
+        request(RESOLVE, bearer, REPOSITORY).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_SERVICE_IDENTITY"));
+        verifyNoInteractions(resolver, validator, content, bindings);
     }
 
     @Test
@@ -213,6 +238,60 @@ class SourceServiceJwtHttpTests {
         verifyNoInteractions(resolver, validator, bindings);
     }
 
+    @Test
+    void s04CanInspectPathsThroughContentApiButCannotReadManifestOrFile() throws Exception {
+        var scope = new SourceScope(TENANT, WORKSPACE);
+        String blob = "b".repeat(40);
+        when(content.read(eq(scope), any())).thenReturn(new SourceContentService.Result(
+                REPOSITORY, TargetKind.BRANCH, REF, SHA, "100", "v1:1:1", null, null, null, 1L,
+                "COMPLETE", 0, 1, 1, false, "0".repeat(64), java.util.List.of(), null, null,
+                java.util.List.of(new SourceContentService.InspectedPath("src/App.java", "AVAILABLE", blob, 42L))));
+
+        String s04Token = token("workload:s04", "source:content", CONTENT, claims -> {});
+        mvc.perform(post(CONTENT).servletPath(CONTENT)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + s04Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"repositoryConnectionId":"%s","targetKind":"TRACKED_BRANCH","targetRef":"%s","headSha":"%s","mode":"INSPECT_PATHS","paths":["src/App.java"]}
+                                """.formatted(REPOSITORY, REF, SHA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SOURCE_CONTENT_READ"))
+                .andExpect(jsonPath("$.data.completeness").value("COMPLETE"))
+                .andExpect(jsonPath("$.data.inspectedPaths[0].path").value("src/App.java"))
+                .andExpect(jsonPath("$.data.inspectedPaths[0].availability").value("AVAILABLE"))
+                .andExpect(jsonPath("$.data.inspectedPaths[0].blobSha").value(blob));
+
+        String base = "b".repeat(40);
+        String fp = "a".repeat(64);
+        mvc.perform(post(CONTENT).servletPath(CONTENT)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + s04Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"repositoryConnectionId":"%s","targetKind":"TRACKED_BRANCH","targetRef":"%s","headSha":"%s","baseSha":"%s","targetGeneration":1,"configRevision":"v1:1:1","snapshotFingerprint":"%s","mode":"MANIFEST","page":0,"size":50}
+                                """.formatted(REPOSITORY, REF, SHA, base, fp)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN_SCOPE"));
+
+        mvc.perform(post(CONTENT).servletPath(CONTENT)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + s04Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"repositoryConnectionId":"%s","targetKind":"TRACKED_BRANCH","targetRef":"%s","headSha":"%s","baseSha":"%s","targetGeneration":1,"configRevision":"v1:1:1","snapshotFingerprint":"%s","mode":"FILE","afterPath":"src/App.java","afterBlobSha":"%s"}
+                                """.formatted(REPOSITORY, REF, SHA, base, fp, blob)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN_SCOPE"));
+
+        String s03Token = token("workload:s03", "source:content", CONTENT, claims -> {});
+        mvc.perform(post(CONTENT).servletPath(CONTENT)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + s03Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"repositoryConnectionId":"%s","targetKind":"TRACKED_BRANCH","targetRef":"%s","headSha":"%s","baseSha":"%s","targetGeneration":1,"configRevision":"v1:1:1","snapshotFingerprint":"%s","mode":"MANIFEST","page":0,"size":50}
+                                """.formatted(REPOSITORY, REF, SHA, base, fp)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SOURCE_CONTENT_READ"));
+    }
+
     private ResultActions bindingRequest(String bearer, UUID tenant, UUID workspace, UUID connection) throws Exception {
         return mvc.perform(post(BINDING_VERIFY).servletPath(BINDING_VERIFY)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
@@ -240,6 +319,7 @@ class SourceServiceJwtHttpTests {
                 .jwtID(UUID.randomUUID().toString()).claim("token_use", "service").claim("operation", operation)
                 .claim("http_method", "POST").claim("http_path", path).claim("tenant_id", TENANT.toString())
                 .claim("workspace_id", WORKSPACE.toString()).claim("repository_connection_id", REPOSITORY.toString());
+        if (operation.startsWith("source:")) claims.claim("binding_revision", 1L);
         customize.accept(claims);
         var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(KEY.getKeyID()).build(), claims.build());
         jwt.sign(new RSASSASigner(KEY));

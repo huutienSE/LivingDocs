@@ -1,6 +1,7 @@
 import { Outlet } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { PlatformEntryLink } from "@/layouts/PlatformEntryLink";
+import { ShellAccountLink } from "@/layouts/ShellAccountLink";
 import { BrandMark } from "@/components/shared/BrandMark";
 import { Lozenge } from "@/components/shared/Lozenge";
 import { Separator } from "@/components/ui/separator";
@@ -25,6 +26,7 @@ export function OnboardingShell() {
         <div className="flex items-center gap-2">
           <Lozenge>{hasTenant ? "No Workspace" : "No Organization"}</Lozenge>
           <PlatformEntryLink />
+          <ShellAccountLink />
           <SignOutButton />
         </div>
       </header>

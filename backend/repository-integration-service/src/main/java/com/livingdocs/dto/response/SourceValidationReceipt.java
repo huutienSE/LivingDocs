@@ -25,6 +25,9 @@ public class SourceValidationReceipt {
     @Schema(pattern = "^[1-9][0-9]{0,18}$") private final String sourceRevision;
     private final Instant checkedAt;
     private final Instant expiresAt;
+    @lombok.Setter
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private Boolean eventAuthorityVerified;
 
     public SourceValidationReceipt(String validationStatus, String reason, UUID validationId, UUID tenantId,
                                     UUID workspaceId, UUID repositoryConnectionId, SourceTargetKind targetKind,

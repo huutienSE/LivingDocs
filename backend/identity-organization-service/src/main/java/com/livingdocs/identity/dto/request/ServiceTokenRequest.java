@@ -12,7 +12,7 @@ import lombok.Setter;
 public class ServiceTokenRequest {
     @NotBlank private String audience; // đích
     @NotBlank private String operation; // tên thao tác nghiệp vụ
-    @NotBlank @Schema(allowableValues = "POST") private String method;
+    @NotBlank @Schema(allowableValues = {"POST", "GET"}, description = "GET is limited to S05 execution status and result") private String method;
     @NotBlank private String path; // endpoint của service đích
     @NotNull private UUID tenantId;
     private UUID workspaceId;

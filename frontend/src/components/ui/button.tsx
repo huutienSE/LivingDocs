@@ -8,13 +8,13 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]",
+          "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]",
         primary:
           "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white hover:border-[var(--accent-hover)] hover:bg-[var(--accent-hover)]",
         dangerOutline:
-          "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--danger-text)] hover:border-[var(--danger-border)] hover:bg-[var(--danger-bg)]",
+          "border-[var(--danger-border)] bg-[var(--bg-surface)] text-[var(--danger-text)] hover:border-[var(--danger-border)] hover:bg-[var(--danger-bg)]",
         ghost:
-          "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]",
+          "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
       },
       size: {
         sm: "h-7 px-2.5 text-xs",

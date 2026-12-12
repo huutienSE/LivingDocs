@@ -3,7 +3,7 @@ import { requestEnvelope } from "@/api/client/envelope";
 // Types mirror contracts/openapi/s03-intelligence.yaml (API-078/079/081, PROPOSED).
 
 export type AnalysisTargetKind = "PULL_REQUEST" | "TRACKED_BRANCH";
-export type AnalysisJobStatus = "CLAIMED" | "COMPLETED" | "SUPPRESSED" | "FAILED" | "RETRY_PENDING";
+export type AnalysisJobStatus = "QUEUED" | "CLAIMED" | "COMPLETED" | "SUPPRESSED" | "FAILED" | "RETRY_PENDING";
 export type AnalysisOutcome = "ACTIONABLE" | "NO_IMPACT" | "INCONCLUSIVE";
 export type AnalysisEvidenceStatus = "VERIFIED" | "PARTIAL" | "REJECTED";
 export type AnalysisResultDisposition =
@@ -25,6 +25,20 @@ export interface SourceBinding {
   comparisonBeforeSha: string | null;
 }
 
+export interface ControlledDraftProgress {
+  state: "PREPARING" | "INDEXING" | "EXECUTING" | "MATERIALIZING" | "PREVIEW" |
+    "DRAFT_CREATED" | "INCONCLUSIVE" | "BLOCKED" | "STALE" | "TIMED_OUT";
+  reason: string | null;
+  executionId: string;
+  draftVersionId: string | null;
+  confidenceBand: "HIGH" | "MEDIUM" | "LOW" | "NOT_EVALUATED" | null;
+  needsAttention: boolean;
+  verdict: "BEHAVIOR_MISMATCH" | "BEHAVIOR_CONSISTENT" | "INCONCLUSIVE" | null;
+}
+
+export const IN_FLIGHT_AI_WORKFLOW_STATES: readonly ControlledDraftProgress["state"][] =
+  ["PREPARING", "INDEXING", "EXECUTING", "MATERIALIZING"];
+
 export interface AnalysisJobView {
   jobId: string;
   repositoryId: string;
@@ -32,6 +46,7 @@ export interface AnalysisJobView {
   sourceBinding: SourceBinding;
   comparisonIntent: "REVISION_COMPARISON" | "INITIAL_ASSESSMENT";
   status: AnalysisJobStatus;
+  aiWorkflow?: ControlledDraftProgress | null;
   resultDisposition: AnalysisResultDisposition;
   processingStatus: AnalysisProcessingStatus | null;
   overallOutcome: AnalysisOutcome | null;
@@ -71,6 +86,7 @@ export interface AnalysisFindingView {
 }
 
 export interface AnalysisJobEvidence {
+  aiWorkflow?: ControlledDraftProgress | null;
   jobId: string;
   overallOutcome: AnalysisOutcome | null;
   evidenceStatus: AnalysisEvidenceStatus | null;
@@ -84,7 +100,7 @@ export interface AnalysisJobListParams {
 }
 
 /** Job statuses that may still change; the UI keeps polling while a job is in one of them. */
-export const IN_FLIGHT_JOB_STATUSES: readonly AnalysisJobStatus[] = ["CLAIMED", "RETRY_PENDING"];
+export const IN_FLIGHT_JOB_STATUSES: readonly AnalysisJobStatus[] = ["QUEUED", "CLAIMED", "RETRY_PENDING"];
 
 /** Loads one analysis job (API-078). */
 export async function getAnalysisJob(jobId: string): Promise<AnalysisJobView> {

@@ -23,7 +23,10 @@ public final class S01SourceServiceIdentityMapper implements SourceServiceIdenti
         } else if (("workload:s03".equals(workload) || "workload:s04".equals(workload))
                 && "source:validate".equals(operation)) {
             path = "/internal/v1/source/validate";
-        } else if ("workload:s03".equals(workload) && "source:content".equals(operation)) {
+        } else if ("workload:s04".equals(workload) && "source:candidate-validate".equals(operation)) {
+            path = "/internal/v1/source/validate";
+        } else if (("workload:s03".equals(workload) || "workload:s04".equals(workload))
+                && "source:content".equals(operation)) {
             path = "/internal/v1/source/content";
         } else {
             throw invalidIdentity();
@@ -34,7 +37,8 @@ public final class S01SourceServiceIdentityMapper implements SourceServiceIdenti
             throw invalidIdentity();
         }
 
-        var scope = new SourceScope(uuidClaim(jwt, "tenant_id"), uuidClaim(jwt, "workspace_id"), jwt.getExpiresAt());
+        Long bindingRevision = "repository-binding:verify".equals(operation) ? null : positiveBindingRevision(jwt);
+        var scope = new SourceScope(uuidClaim(jwt, "tenant_id"), uuidClaim(jwt, "workspace_id"), jwt.getExpiresAt(), bindingRevision);
         return new SourceServiceAuthentication(workload, scope, uuidClaim(jwt, "repository_connection_id"),
                 List.of(new SimpleGrantedAuthority((String) operation)));
     }
@@ -52,6 +56,14 @@ public final class S01SourceServiceIdentityMapper implements SourceServiceIdenti
             throw invalidIdentity();
         }
         throw invalidIdentity();
+    }
+
+    private static long positiveBindingRevision(Jwt jwt) {
+        Object value = jwt.getClaims().get("binding_revision");
+        if (!(value instanceof Integer || value instanceof Long)) throw invalidIdentity();
+        long revision = ((Number) value).longValue();
+        if (revision < 1) throw invalidIdentity();
+        return revision;
     }
 
     private static BadCredentialsException invalidIdentity() {

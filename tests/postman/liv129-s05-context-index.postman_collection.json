@@ -1,0 +1,764 @@
+{
+  "info": {
+    "name": "LIV-129 S05 context index and retrieval",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Real Published positive",
+      "item": [
+        {
+          "name": "S04 metadata pins Published provenance",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.unset(\"requestJwt\");",
+                  "const tokenRequest = { audience: \"livingdocs-s04-internal\", operation: \"document-context:read\", method: \"POST\", path: \"/internal/v1/documents/context\",",
+                  "    tenantId: pm.environment.get(\"tenantId\"), workspaceId: pm.environment.get(\"workspaceId\"),",
+                  "    repositoryConnectionId: pm.environment.get(\"repositoryConnectionId\") };",
+                  "pm.sendRequest({url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "    method: \"POST\", header: {\"Content-Type\":\"application/json\",\"Authorization\":\"Basic \"+pm.environment.get(\"s05Basic\")},",
+                  "    body:{mode:\"raw\",raw:JSON.stringify(tokenRequest)}}, (error, response) => {",
+                  "    pm.test(\"S01 issued a genuine scoped workload token\", () => {",
+                  "        pm.expect(error).to.equal(null);",
+                  "        pm.expect(response.code).to.equal(200);",
+                  "    });",
+                  "    if (response && response.code === 200) pm.variables.set(\"requestJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status matches the expected contract\", () => {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Exact current Published version with no content in metadata\", () => {",
+                  "    const item = pm.response.json().data.items[0];",
+                  "    pm.expect(item.eligibility).to.equal(\"INDEXABLE\");",
+                  "    pm.expect(item.documentVersionId).to.equal(pm.environment.get(\"documentVersionId\"));",
+                  "    pm.expect(item).not.to.have.property(\"text\");",
+                  "    pm.collectionVariables.set(\"contentRevisionId\", item.contentRevisionId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{requestJwt}}"
+              }
+            ],
+            "url": "{{s04BaseUrl}}/internal/v1/documents/context",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"scope\":{\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"},\"documentIds\":[\"{{documentId}}\"],\"view\":\"METADATA\"}"
+            }
+          }
+        },
+        {
+          "name": "Admit durable sync",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.unset(\"requestJwt\");",
+                  "pm.collectionVariables.set(\"syncKey\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "pm.collectionVariables.set(\"pollCount\", 0);",
+                  "const tokenRequest = { audience: \"livingdocs-s05-internal\", operation: \"ai:index-sync\", method: \"POST\", path: \"/internal/v1/ai/index-sync\",",
+                  "    tenantId: pm.environment.get(\"tenantId\"), workspaceId: pm.environment.get(\"workspaceId\"),",
+                  "    repositoryConnectionId: pm.environment.get(\"repositoryConnectionId\") };",
+                  "pm.sendRequest({url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "    method: \"POST\", header: {\"Content-Type\":\"application/json\",\"Authorization\":\"Basic \"+pm.environment.get(\"s03Basic\")},",
+                  "    body:{mode:\"raw\",raw:JSON.stringify(tokenRequest)}}, (error, response) => {",
+                  "    pm.test(\"S01 issued a genuine scoped workload token\", () => {",
+                  "        pm.expect(error).to.equal(null);",
+                  "        pm.expect(response.code).to.equal(200);",
+                  "    });",
+                  "    if (response && response.code === 200) pm.variables.set(\"requestJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status matches the expected contract\", () => {",
+                  "    pm.expect([202]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 202) pm.collectionVariables.set(\"syncId\", pm.response.json().syncId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{requestJwt}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{syncKey}}"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/index-sync",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"scope\":{\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"},\"documentId\":\"{{documentId}}\",\"expectedDocumentVersionId\":\"{{documentVersionId}}\"}"
+            }
+          }
+        },
+        {
+          "name": "Poll durable sync receipt",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.unset(\"requestJwt\");",
+                  "const tokenRequest = { audience: \"livingdocs-s05-internal\", operation: \"ai:index-sync\", method: \"POST\", path: \"/internal/v1/ai/index-sync\",",
+                  "    tenantId: pm.environment.get(\"tenantId\"), workspaceId: pm.environment.get(\"workspaceId\"),",
+                  "    repositoryConnectionId: pm.environment.get(\"repositoryConnectionId\") };",
+                  "pm.sendRequest({url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "    method: \"POST\", header: {\"Content-Type\":\"application/json\",\"Authorization\":\"Basic \"+pm.environment.get(\"s03Basic\")},",
+                  "    body:{mode:\"raw\",raw:JSON.stringify(tokenRequest)}}, (error, response) => {",
+                  "    pm.test(\"S01 issued a genuine scoped workload token\", () => {",
+                  "        pm.expect(error).to.equal(null);",
+                  "        pm.expect(response.code).to.equal(200);",
+                  "    });",
+                  "    if (response && response.code === 200) pm.variables.set(\"requestJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status matches the expected contract\", () => {",
+                  "    pm.expect([200, 202]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200 || pm.response.code === 202) {",
+                  "    const receipt = pm.response.json();",
+                  "    pm.test(\"Replay keeps the original sync and content revision\", () => {",
+                  "        pm.expect(receipt.syncId).to.equal(pm.collectionVariables.get(\"syncId\"));",
+                  "        pm.expect(receipt.contentRevisionId).to.equal(pm.collectionVariables.get(\"contentRevisionId\"));",
+                  "    });",
+                  "    const iteration = Number(pm.collectionVariables.get(\"pollCount\")) + 1;",
+                  "    pm.collectionVariables.set(\"pollCount\", iteration);",
+                  "    if (receipt.status === \"RUNNING\" || receipt.status === \"QUEUED\") {",
+                  "        if (iteration < 60) {",
+                  "            setTimeout(() => {}, 1000);",
+                  "            pm.execution.setNextRequest(\"Poll durable sync receipt\");",
+                  "        } else pm.test(\"Sync reached terminal status within the test budget\", () => pm.expect.fail(\"Pending after 60 polls\"));",
+                  "    } else pm.test(\"Worker indexed authoritative content\", () => pm.expect(receipt.status).to.equal(\"INDEXED\"));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{requestJwt}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{syncKey}}"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/index-sync",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"scope\":{\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"},\"documentId\":\"{{documentId}}\",\"expectedDocumentVersionId\":\"{{documentVersionId}}\"}"
+            }
+          }
+        },
+        {
+          "name": "Retrieve real embeddings with Published provenance",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.unset(\"requestJwt\");",
+                  "const tokenRequest = { audience: \"livingdocs-s05-internal\", operation: \"ai:context:retrieve\", method: \"POST\", path: \"/internal/v1/ai/context/retrieval\",",
+                  "    tenantId: pm.environment.get(\"tenantId\"), workspaceId: pm.environment.get(\"workspaceId\"),",
+                  "    repositoryConnectionId: pm.environment.get(\"repositoryConnectionId\") };",
+                  "pm.sendRequest({url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "    method: \"POST\", header: {\"Content-Type\":\"application/json\",\"Authorization\":\"Basic \"+pm.environment.get(\"s03Basic\")},",
+                  "    body:{mode:\"raw\",raw:JSON.stringify(tokenRequest)}}, (error, response) => {",
+                  "    pm.test(\"S01 issued a genuine scoped workload token\", () => {",
+                  "        pm.expect(error).to.equal(null);",
+                  "        pm.expect(response.code).to.equal(200);",
+                  "    });",
+                  "    if (response && response.code === 200) pm.variables.set(\"requestJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status matches the expected contract\", () => {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Scoped index returns citations from exactly the Published revision\", () => {",
+                  "    const output = pm.response.json();",
+                  "    pm.expect(output.outcome).to.equal(\"MATCHED\");",
+                  "    pm.expect(output.contextRefs.length).to.be.greaterThan(0);",
+                  "    for (const item of output.contextRefs) {",
+                  "        pm.expect(item.documentVersionId).to.equal(pm.environment.get(\"documentVersionId\"));",
+                  "        pm.expect(item.contentRevisionId).to.equal(pm.collectionVariables.get(\"contentRevisionId\"));",
+                  "        pm.expect(item.embeddingModelVersion).to.match(/^bge-m3:latest@sha256:/);",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{requestJwt}}"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/context/retrieval",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"scope\":{\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"},\"targets\":[{\"documentId\":\"{{documentId}}\",\"documentVersionId\":\"{{documentVersionId}}\"}],\"queryText\":{{queryText}},\"topK\":3}"
+            }
+          }
+        },
+        {
+          "name": "Same key and changed payload conflict",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.unset(\"requestJwt\");",
+                  "const tokenRequest = { audience: \"livingdocs-s05-internal\", operation: \"ai:index-sync\", method: \"POST\", path: \"/internal/v1/ai/index-sync\",",
+                  "    tenantId: pm.environment.get(\"tenantId\"), workspaceId: pm.environment.get(\"workspaceId\"),",
+                  "    repositoryConnectionId: pm.environment.get(\"repositoryConnectionId\") };",
+                  "pm.sendRequest({url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "    method: \"POST\", header: {\"Content-Type\":\"application/json\",\"Authorization\":\"Basic \"+pm.environment.get(\"s03Basic\")},",
+                  "    body:{mode:\"raw\",raw:JSON.stringify(tokenRequest)}}, (error, response) => {",
+                  "    pm.test(\"S01 issued a genuine scoped workload token\", () => {",
+                  "        pm.expect(error).to.equal(null);",
+                  "        pm.expect(response.code).to.equal(200);",
+                  "    });",
+                  "    if (response && response.code === 200) pm.variables.set(\"requestJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status matches the expected contract\", () => {",
+                  "    pm.expect([409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Idempotency metadata is scoped to the original payload\", () => pm.expect(pm.response.json().code).to.equal(\"IDEMPOTENCY_KEY_CONFLICT\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{requestJwt}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{syncKey}}"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/index-sync",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"scope\":{\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"},\"documentId\":\"{{documentId}}\",\"expectedDocumentVersionId\":\"11111111-1111-4111-8111-111111111111\"}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Runtime security and Data Gate",
+      "item": [
+        {
+          "name": "Reject missing workload token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status matches the expected contract\", () => {",
+                  "    pm.expect([401]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/context/retrieval",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"scope\":{\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"},\"targets\":[{\"documentId\":\"{{documentId}}\",\"documentVersionId\":\"{{documentVersionId}}\"}],\"queryText\":{{queryText}},\"topK\":3}"
+            }
+          }
+        },
+        {
+          "name": "Reject an index operation token on retrieval",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.unset(\"requestJwt\");",
+                  "const tokenRequest = { audience: \"livingdocs-s05-internal\", operation: \"ai:index-sync\", method: \"POST\", path: \"/internal/v1/ai/index-sync\",",
+                  "    tenantId: pm.environment.get(\"tenantId\"), workspaceId: pm.environment.get(\"workspaceId\"),",
+                  "    repositoryConnectionId: pm.environment.get(\"repositoryConnectionId\") };",
+                  "pm.sendRequest({url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "    method: \"POST\", header: {\"Content-Type\":\"application/json\",\"Authorization\":\"Basic \"+pm.environment.get(\"s03Basic\")},",
+                  "    body:{mode:\"raw\",raw:JSON.stringify(tokenRequest)}}, (error, response) => {",
+                  "    pm.test(\"S01 issued a genuine scoped workload token\", () => {",
+                  "        pm.expect(error).to.equal(null);",
+                  "        pm.expect(response.code).to.equal(200);",
+                  "    });",
+                  "    if (response && response.code === 200) pm.variables.set(\"requestJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status matches the expected contract\", () => {",
+                  "    pm.expect([403]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{requestJwt}}"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/context/retrieval",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"scope\":{\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"},\"targets\":[{\"documentId\":\"{{documentId}}\",\"documentVersionId\":\"{{documentVersionId}}\"}],\"queryText\":{{queryText}},\"topK\":3}"
+            }
+          }
+        },
+        {
+          "name": "Reject mismatched tenant claim",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.unset(\"requestJwt\");",
+                  "const tokenRequest = { audience: \"livingdocs-s05-internal\", operation: \"ai:context:retrieve\", method: \"POST\", path: \"/internal/v1/ai/context/retrieval\",",
+                  "    tenantId: pm.environment.get(\"tenantId\"), workspaceId: pm.environment.get(\"workspaceId\"),",
+                  "    repositoryConnectionId: pm.environment.get(\"repositoryConnectionId\") };",
+                  "pm.sendRequest({url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "    method: \"POST\", header: {\"Content-Type\":\"application/json\",\"Authorization\":\"Basic \"+pm.environment.get(\"s03Basic\")},",
+                  "    body:{mode:\"raw\",raw:JSON.stringify(tokenRequest)}}, (error, response) => {",
+                  "    pm.test(\"S01 issued a genuine scoped workload token\", () => {",
+                  "        pm.expect(error).to.equal(null);",
+                  "        pm.expect(response.code).to.equal(200);",
+                  "    });",
+                  "    if (response && response.code === 200) pm.variables.set(\"requestJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status matches the expected contract\", () => {",
+                  "    pm.expect([403]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{requestJwt}}"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/context/retrieval",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"scope\":{\"tenantId\":\"11111111-1111-4111-8111-111111111111\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"},\"targets\":[{\"documentId\":\"{{documentId}}\",\"documentVersionId\":\"{{documentVersionId}}\"}],\"queryText\":{{queryText}},\"topK\":3}"
+            }
+          }
+        },
+        {
+          "name": "Block credential-shaped query before embedding",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.unset(\"requestJwt\");",
+                  "const tokenRequest = { audience: \"livingdocs-s05-internal\", operation: \"ai:context:retrieve\", method: \"POST\", path: \"/internal/v1/ai/context/retrieval\",",
+                  "    tenantId: pm.environment.get(\"tenantId\"), workspaceId: pm.environment.get(\"workspaceId\"),",
+                  "    repositoryConnectionId: pm.environment.get(\"repositoryConnectionId\") };",
+                  "pm.sendRequest({url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "    method: \"POST\", header: {\"Content-Type\":\"application/json\",\"Authorization\":\"Basic \"+pm.environment.get(\"s03Basic\")},",
+                  "    body:{mode:\"raw\",raw:JSON.stringify(tokenRequest)}}, (error, response) => {",
+                  "    pm.test(\"S01 issued a genuine scoped workload token\", () => {",
+                  "        pm.expect(error).to.equal(null);",
+                  "        pm.expect(response.code).to.equal(200);",
+                  "    });",
+                  "    if (response && response.code === 200) pm.variables.set(\"requestJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status matches the expected contract\", () => {",
+                  "    pm.expect([422]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"No submitted value in response\", () => pm.expect(pm.response.text()).not.to.include(\"test-only-canary\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{requestJwt}}"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/context/retrieval",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"scope\":{\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"},\"targets\":[{\"documentId\":\"{{documentId}}\",\"documentVersionId\":\"{{documentVersionId}}\"}],\"queryText\":\"password: test-only-canary\",\"topK\":3}"
+            }
+          }
+        },
+        {
+          "name": "Gateway denies internal retrieval",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status matches the expected contract\", () => {",
+                  "    pm.expect([401, 403, 404]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayBaseUrl}}/internal/v1/ai/context/retrieval",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"scope\":{\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"},\"targets\":[{\"documentId\":\"{{documentId}}\",\"documentVersionId\":\"{{documentVersionId}}\"}],\"queryText\":{{queryText}},\"topK\":3}"
+            }
+          }
+        },
+        {
+          "name": "S04 metadata keeps content private",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.unset(\"requestJwt\");",
+                  "const tokenRequest = { audience: \"livingdocs-s04-internal\", operation: \"document-context:read\", method: \"POST\", path: \"/internal/v1/documents/context\",",
+                  "    tenantId: pm.environment.get(\"tenantId\"), workspaceId: pm.environment.get(\"workspaceId\"),",
+                  "    repositoryConnectionId: pm.environment.get(\"repositoryConnectionId\") };",
+                  "pm.sendRequest({url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "    method: \"POST\", header: {\"Content-Type\":\"application/json\",\"Authorization\":\"Basic \"+pm.environment.get(\"s05Basic\")},",
+                  "    body:{mode:\"raw\",raw:JSON.stringify(tokenRequest)}}, (error, response) => {",
+                  "    pm.test(\"S01 issued a genuine scoped workload token\", () => {",
+                  "        pm.expect(error).to.equal(null);",
+                  "        pm.expect(response.code).to.equal(200);",
+                  "    });",
+                  "    if (response && response.code === 200) pm.variables.set(\"requestJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status matches the expected contract\", () => {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"No text leaves S04 for METADATA view\", () => pm.expect(pm.response.json().data.items[0]).not.to.have.property(\"text\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{requestJwt}}"
+              }
+            ],
+            "url": "{{s04BaseUrl}}/internal/v1/documents/context",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"scope\":{\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"},\"documentIds\":[\"{{documentId}}\"],\"view\":\"METADATA\"}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Legacy snapshot safe disposition",
+      "item": [
+        {
+          "name": "Admit durable sync",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.unset(\"requestJwt\");",
+                  "pm.collectionVariables.set(\"syncKey\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "pm.collectionVariables.set(\"pollCount\", 0);",
+                  "const tokenRequest = { audience: \"livingdocs-s05-internal\", operation: \"ai:index-sync\", method: \"POST\", path: \"/internal/v1/ai/index-sync\",",
+                  "    tenantId: pm.environment.get(\"tenantId\"), workspaceId: pm.environment.get(\"workspaceId\"),",
+                  "    repositoryConnectionId: pm.environment.get(\"repositoryConnectionId\") };",
+                  "pm.sendRequest({url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "    method: \"POST\", header: {\"Content-Type\":\"application/json\",\"Authorization\":\"Basic \"+pm.environment.get(\"s03Basic\")},",
+                  "    body:{mode:\"raw\",raw:JSON.stringify(tokenRequest)}}, (error, response) => {",
+                  "    pm.test(\"S01 issued a genuine scoped workload token\", () => {",
+                  "        pm.expect(error).to.equal(null);",
+                  "        pm.expect(response.code).to.equal(200);",
+                  "    });",
+                  "    if (response && response.code === 200) pm.variables.set(\"requestJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status matches the expected contract\", () => {",
+                  "    pm.expect([202]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 202) pm.collectionVariables.set(\"syncId\", pm.response.json().syncId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{requestJwt}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{syncKey}}"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/index-sync",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"scope\":{\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"},\"documentId\":\"{{documentId}}\",\"expectedDocumentVersionId\":\"{{documentVersionId}}\"}"
+            }
+          }
+        },
+        {
+          "name": "Poll durable sync receipt",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.unset(\"requestJwt\");",
+                  "const tokenRequest = { audience: \"livingdocs-s05-internal\", operation: \"ai:index-sync\", method: \"POST\", path: \"/internal/v1/ai/index-sync\",",
+                  "    tenantId: pm.environment.get(\"tenantId\"), workspaceId: pm.environment.get(\"workspaceId\"),",
+                  "    repositoryConnectionId: pm.environment.get(\"repositoryConnectionId\") };",
+                  "pm.sendRequest({url: pm.environment.get(\"s01BaseUrl\") + \"/internal/v1/auth/service-tokens\",",
+                  "    method: \"POST\", header: {\"Content-Type\":\"application/json\",\"Authorization\":\"Basic \"+pm.environment.get(\"s03Basic\")},",
+                  "    body:{mode:\"raw\",raw:JSON.stringify(tokenRequest)}}, (error, response) => {",
+                  "    pm.test(\"S01 issued a genuine scoped workload token\", () => {",
+                  "        pm.expect(error).to.equal(null);",
+                  "        pm.expect(response.code).to.equal(200);",
+                  "    });",
+                  "    if (response && response.code === 200) pm.variables.set(\"requestJwt\", response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP status matches the expected contract\", () => {",
+                  "    pm.expect([200, 202]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 200 || pm.response.code === 202) {",
+                  "    const receipt = pm.response.json();",
+                  "    pm.test(\"Replay keeps the original sync and content revision\", () => {",
+                  "        pm.expect(receipt.syncId).to.equal(pm.collectionVariables.get(\"syncId\"));",
+                  "        pm.expect(receipt.contentRevisionId).to.equal(null);",
+                  "    });",
+                  "    const iteration = Number(pm.collectionVariables.get(\"pollCount\")) + 1;",
+                  "    pm.collectionVariables.set(\"pollCount\", iteration);",
+                  "    if (receipt.status === \"RUNNING\" || receipt.status === \"QUEUED\") {",
+                  "        if (iteration < 60) {",
+                  "            setTimeout(() => {}, 1000);",
+                  "            pm.execution.setNextRequest(\"Poll durable sync receipt\");",
+                  "        } else pm.test(\"Sync reached terminal status within the test budget\", () => pm.expect.fail(\"Pending after 60 polls\"));",
+                  "    } else pm.test(\"Worker records the authoritative non-indexable disposition\", () => pm.expect(receipt.status).to.equal(\"REMOVED\"));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{requestJwt}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{syncKey}}"
+              }
+            ],
+            "url": "{{s05BaseUrl}}/internal/v1/ai/index-sync",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"scope\":{\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"},\"documentId\":\"{{documentId}}\",\"expectedDocumentVersionId\":\"{{documentVersionId}}\"}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -58,7 +58,7 @@ export function resolveHomeRoute(ctx: AccessContext): string {
 
 export function resolveTenantHomeRoute(ctx: AccessContext): string {
   if (ctx.tenantId === null) {
-    return "/onboarding";
+    return "/account/requests";
   }
   if (ctx.tenantRoles.includes("TENANT_OWNER")) {
     return "/admin";
@@ -66,7 +66,7 @@ export function resolveTenantHomeRoute(ctx: AccessContext): string {
   if (ctx.workspaceGrants.length > 0) {
     return `/workspaces/${ctx.workspaceGrants[0].workspaceId}`;
   }
-  return "/onboarding";
+  return "/account/requests";
 }
 
 /**

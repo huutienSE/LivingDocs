@@ -1,7 +1,7 @@
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MailPlus, RefreshCw } from "lucide-react";
+import { MailPlus } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { describeError } from "@/api/client/problem";
 import { collectOwnerPages } from "@/api/client/ownerPages";
@@ -88,7 +88,7 @@ export function AdminMembersPage() {
       setInviteOpen(false);
       inviteForm.reset();
       setReceiptNotice(
-        "Invitation request submitted. If an active account matches that email, a pending invitation is now visible on their Onboarding page.",
+        "Invitation request submitted. If an active account matches that email, a pending invitation is now visible on their Invitations & Requests page.",
       );
       return queryClient.invalidateQueries({ queryKey: queryKeys.ownerInvitations(tenantId) });
     },
@@ -165,17 +165,6 @@ export function AdminMembersPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            onClick={() => void Promise.all([membersQuery.refetch(), invitationsQuery.refetch()])}
-            disabled={membersQuery.isFetching || invitationsQuery.isFetching}
-          >
-            <RefreshCw
-              className={membersQuery.isFetching || invitationsQuery.isFetching ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
-              aria-hidden="true"
-            />
-            Refresh
-          </Button>
           <Button
             variant="primary"
             size="sm"
@@ -357,7 +346,7 @@ export function AdminMembersPage() {
               </p>
             ) : (
               <p className="mt-1 text-xs text-[var(--text-muted)]">
-                Invitations appear in the recipient's Onboarding screen once registered.
+                Invitations appear in the recipient's Invitations &amp; Requests page once registered.
               </p>
             )}
           </div>

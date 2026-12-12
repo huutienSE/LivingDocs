@@ -31,7 +31,7 @@ public class WorkloadCredentialRegistry {
 
     public Workload authenticate(String id, String secret) {
         // kiem tra dinh dang
-        if (id == null || secret == null || !id.matches("s0[234]") || secret.isBlank()) {
+        if (id == null || secret == null || !id.matches("s0[2345]") || secret.isBlank()) {
             throw new InvalidWorkloadException();
         }
 

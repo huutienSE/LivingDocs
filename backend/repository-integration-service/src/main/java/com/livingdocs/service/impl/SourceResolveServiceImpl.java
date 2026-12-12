@@ -108,6 +108,11 @@ public class SourceResolveServiceImpl implements SourceResolveService {
                 if (commit == null || !validSha(commit.getSha()) || commit.getSourceRepositoryId() <= 0) {
                     return result(scope, request, ValidationReason.INVALID_SOURCE, null, null);
                 }
+                if (request.targetKind() == TargetKind.PR && (!validSha(commit.getBaseSha())
+                        || !validSha(commit.getMergeBaseSha()) || !TargetKind.BRANCH.isValidRef(commit.getBaseRef())
+                        || !TargetKind.BRANCH.isValidRef(commit.getHeadRef()))) {
+                    return result(scope, request, ValidationReason.SOURCE_UNAVAILABLE, null, null);
+                }
                 if (!Long.toString(commit.getQueriedRepositoryId()).equals(authorityId)
                         || (request.targetKind() == TargetKind.BRANCH
                         && commit.getQueriedRepositoryId() != commit.getSourceRepositoryId())) {
@@ -120,10 +125,10 @@ public class SourceResolveServiceImpl implements SourceResolveService {
             var target = new SourceTargetKey(scope, request.repositoryConnectionId(), request.targetKind(), request.targetRef());
             Observation observation = absent ? Observation.absent() : Observation.present(
                     Long.toString(commit.getSourceRepositoryId()), commit.getSha().toLowerCase(Locale.ROOT),
-                    commit.getBaseRef(), commit.getBaseSha());
+                    commit.getBaseRef(), commit.getBaseSha(), commit.getHeadRef(), commit.getMergeBaseSha());
             SourceRequestDeadline.check();
             var written = observations.writeObservation(target, authorityId, configRevision,
-                    read.getObservationVersion(), observation, scope.serviceTokenExpiresAt());
+                    read.getObservationVersion(), observation, scope.serviceTokenExpiresAt(), scope.bindingRevision());
             scope.requireActiveIdentity(Clock.systemUTC());
             SourceRequestDeadline.check();
             if (written.getOutcome() != JpaSourceObservationStore.Outcome.ACCEPTED) {
@@ -131,7 +136,7 @@ public class SourceResolveServiceImpl implements SourceResolveService {
             }
             var head = written.getHead();
             if (head.getHeadState() == HeadState.ABSENT) {
-                return result(scope, request, ValidationReason.UNKNOWN_REF, null, null);
+                return result(scope, request, ValidationReason.UNKNOWN_REF, head, configRevision);
             }
             ValidationReason reason = request.explicitSha() == null || request.explicitSha().equalsIgnoreCase(head.getHeadSha())
                     ? ValidationReason.CURRENT : ValidationReason.STALE_SHA;
@@ -178,6 +183,9 @@ public class SourceResolveServiceImpl implements SourceResolveService {
                 head == null ? null : Long.toString(head.getSourceRevision()),
                 head == null ? null : head.getTargetGeneration(),
                 head == null ? null : head.getSourceRepositoryId(),
-                head == null ? null : head.getBaseRef(), head == null ? null : head.getBaseSha());
+                head == null ? null : head.getBaseRef(), head == null ? null : head.getBaseSha(),
+                head == null ? null : head.getHeadState().name(), head == null ? null : head.getAuthorityRepositoryId(),
+                head == null ? null : head.getHeadRef(), head == null ? null : head.getMergeBaseSha(),
+                head == null ? null : head.getSnapshotFingerprint());
     }
 }

@@ -5,18 +5,20 @@ import lombok.Getter;
 @Getter
 public final class SourceApiException extends RuntimeException {
     private final SourceApiError error;
+    private final UnavailableReason unavailableReason;
 
     public SourceApiException(SourceApiError error) {
-        this(error, error.getDetail());
+        this(error, error.getDetail(), null);
     }
 
-    private SourceApiException(SourceApiError error, String message) {
+    private SourceApiException(SourceApiError error, String message, UnavailableReason reason) {
         super(message);
         this.error = error;
+        this.unavailableReason = reason;
     }
 
     public static SourceApiException unavailable(UnavailableReason reason) {
-        return new SourceApiException(SourceApiError.SOURCE_UNAVAILABLE, reason.message);
+        return new SourceApiException(SourceApiError.SOURCE_UNAVAILABLE, reason.message, reason);
     }
 
     public boolean isSourceUnavailable() {

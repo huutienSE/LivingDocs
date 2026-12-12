@@ -91,4 +91,9 @@ it("uses the filtered cursor and resets it when the account filters change", asy
   fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
   expect(await screen.findByText("No results")).toBeInTheDocument();
   expect(list).toHaveBeenLastCalledWith({ email: "casey@example.test", status: undefined }, undefined, expect.any(AbortSignal));
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+  await screen.findByRole("link", { name: account.emailMasked });
+  expect((screen.getByLabelText("Exact email") as HTMLInputElement).value).toBe("");
+  expect(list).toHaveBeenCalledWith({ email: undefined, status: undefined }, undefined, expect.any(AbortSignal));
 });

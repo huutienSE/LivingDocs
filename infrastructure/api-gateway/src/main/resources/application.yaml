@@ -49,6 +49,11 @@ spring:
             predicates:
               - Path=/api/v1/users/me,/api/v1/tenants/current,/api/v1/tenants/{tenantId},/api/v1/workspaces/{workspaceId}
               - Method=GET
+          - id: s01-get-api-009-notification-preferences
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/users/me/notification-preferences
+              - Method=GET
           - id: s01-get-api-038-038
             uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
             predicates:
@@ -134,6 +139,11 @@ spring:
             predicates:
               - Path=/api/v1/users/me,/api/v1/tenants/{tenantId},/api/v1/workspaces/{workspaceId}
               - Method=PATCH
+          - id: s01-patch-api-010-notification-preferences
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/users/me/notification-preferences
+              - Method=PATCH
 
           #======================
           #s02
@@ -173,6 +183,13 @@ spring:
             predicates:
               - Path=/api/v1/repositories/{repositoryId}/tracked-branches
               - Method=PUT
+          - id: s02-post-api-068-webhook
+            uri: ${S02_SERVICE_URI:http://127.0.0.1:8082}
+            metadata:
+              response-timeout: 10000
+            predicates:
+              - Path=/integrations/github/webhooks
+              - Method=POST
 
           #s03 ====================
           - id: s03-get-api-078-086
@@ -233,7 +250,7 @@ spring:
           - id: s04-patch-api-102-134
             uri: ${S04_SERVICE_URI:http://127.0.0.1:8084}
             predicates:
-              - Path=/api/v1/documents/{documentId}/metadata,/api/v1/document-versions/{versionId}/content,/api/v1/document-versions/{versionId}/staff-edits,/api/v1/collections/{collectionId}
+              - Path=/api/v1/documents/{documentId}/metadata,/api/v1/document-versions/{versionId}/content,/api/v1/document-versions/{versionId}/staff-edits,/api/v1/collections/{collectionId},/api/v1/templates/{templateId}
               - Method=PATCH
           - id: s04-put-api-170
             uri: ${S04_SERVICE_URI:http://127.0.0.1:8084}
@@ -277,3 +294,5 @@ livingdocs:
       enabled: ${GATEWAY_GITHUB_LOGIN_ENABLED:false}
     google-login:
       enabled: ${GATEWAY_GOOGLE_LOGIN_ENABLED:false}
+    github-webhook:
+      enabled: ${GATEWAY_GITHUB_WEBHOOK_ENABLED:false}

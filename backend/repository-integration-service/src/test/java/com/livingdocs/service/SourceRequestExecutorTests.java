@@ -11,6 +11,22 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SourceRequestExecutorTests {
     @Test
+    void nestedSourceReadsShareTheRemainingBudgetWithoutTakingAnotherSlot() {
+        var nanos = new java.util.concurrent.atomic.AtomicLong();
+        try (var requests = new SourceRequestExecutor(new SourceRequestProperties(Duration.ofSeconds(1)), 1, nanos::get)) {
+            Duration remaining = requests.execute(() -> {
+                nanos.addAndGet(Duration.ofMillis(750).toNanos());
+                return requests.execute(() -> com.livingdocs.model.SourceRequestDeadline.limit(Duration.ofSeconds(2)));
+            });
+            assertEquals(Duration.ofMillis(250), remaining);
+            assertThrows(SourceApiException.class, () -> requests.execute(() -> requests.execute(() -> {
+                nanos.addAndGet(Duration.ofSeconds(2).toNanos());
+                return "late";
+            })));
+        }
+    }
+
+    @Test
     void sequentialCompletedRequestsDoNotExhaustSingleConcurrencySlot() {
         try (var requests = new SourceRequestExecutor(new SourceRequestProperties(Duration.ofSeconds(15)), 1)) {
             for (int i = 0; i < 1000; i++) {

@@ -28,4 +28,5 @@ public class ReviewHistoryItem {
     @Schema(nullable = true, minimum = "0") private final Long previousRevision;
     @Schema(nullable = true, minimum = "0") private final Long newRevision;
     @Schema(nullable = true, minimum = "1") private final Integer contentRevisionNo;
+    @Schema(nullable = true) private final ContentProvenanceView contentProvenance;
 }

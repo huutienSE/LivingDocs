@@ -5,6 +5,8 @@ import com.livingdocs.document.dto.request.ReviewHistoryQuery;
 import com.livingdocs.document.dto.response.ReviewHistoryView;
 import com.livingdocs.document.exception.*;
 import com.livingdocs.document.mapper.ReviewHistoryMapper;
+import com.livingdocs.document.mapper.ContentProvenanceMapper;
+import com.livingdocs.document.model.ReviewHistoryOrigin;
 import com.livingdocs.document.model.S01AccessContext;
 import com.livingdocs.document.repository.*;
 import com.livingdocs.document.security.DocumentReadPolicy;
@@ -22,6 +24,8 @@ public class ReviewHistoryServiceImpl implements ReviewHistoryService {
     private final ReviewHistoryJpaRepository history;
     private final ReviewHistoryProperties properties;
     private final ReviewHistoryMapper mapper;
+    private final ContentProvenanceMapper provenance;
+    private final DocumentContentRevisionJpaRepository contents;
     private final JsonMapper json;
 
     @Override @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -40,7 +44,13 @@ public class ReviewHistoryServiceImpl implements ReviewHistoryService {
         // Scope is current document/version access; no additional audit ACL or hidden row dropping.
         var page = history.findByTenantIdAndVersionId(actor.tenantId(), versionId,
                 PageRequest.of(query.getPage(), size, Sort.by("occurredAt").ascending().and(Sort.by("id").ascending())));
-        return mapper.toView(version, page.getContent().stream().map(row -> mapper.toResponse(row, json)).toList(),
+        var ids = page.getContent().stream().filter(row -> row.getOrigin() == ReviewHistoryOrigin.CONTENT_REVISION)
+                .map(row -> UUID.fromString(row.getId().substring("CONTENT_REVISION:".length()))).toList();
+        var attributions = contents.findAllById(ids).stream().collect(java.util.stream.Collectors.toMap(
+                com.livingdocs.document.entity.DocumentContentRevisionEntity::getId, provenance::toView));
+        return mapper.toView(version, page.getContent().stream().map(row -> mapper.toResponse(row, json,
+                row.getOrigin() == ReviewHistoryOrigin.CONTENT_REVISION
+                        ? attributions.get(UUID.fromString(row.getId().substring("CONTENT_REVISION:".length()))) : null)).toList(),
                 page.getNumber(), page.getSize(), page.getTotalElements());
     }
 }

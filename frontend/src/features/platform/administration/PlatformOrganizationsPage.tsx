@@ -59,7 +59,7 @@ function OrganizationDetails({ id }: { id: string }) {
     label: item.status === "ACTIVE" ? "Suspend organization" : "Reactivate organization",
     apply: (reason: string) => setPlatformTenantStatus(id, item.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE", item.authzRevision, reason),
   }] : [];
-  return <Card className="min-w-0 space-y-3 p-4">
+  return <Card className="min-w-0 space-y-4 p-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-sm font-semibold">Organization details</h2>
       <Link className="text-[var(--accent-hover)] underline" to={base}>Close details</Link>

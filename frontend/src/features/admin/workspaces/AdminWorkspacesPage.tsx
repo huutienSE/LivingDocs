@@ -1,7 +1,7 @@
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderPlus, RefreshCw } from "lucide-react";
+import { FolderPlus } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router-dom";
 import { createIdempotencyKey } from "@/api/client/axiosInstance";
@@ -121,17 +121,6 @@ export function AdminWorkspacesPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            onClick={() => void workspacesQuery.refetch()}
-            disabled={workspacesQuery.isFetching}
-          >
-            <RefreshCw
-              className={workspacesQuery.isFetching ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
-              aria-hidden="true"
-            />
-            Refresh
-          </Button>
           <Button
             variant="primary"
             size="sm"

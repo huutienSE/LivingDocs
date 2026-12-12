@@ -147,7 +147,12 @@ class SourceValidationServiceTests {
     @Test
     void prCanUseAnAuthorizedForkAndAcceptUppercaseExpectedSha() {
         var request = new SourceValidationRequest(REPO, TargetKind.PR, "42", SHA.toUpperCase(), CONFIG);
-        stubObserved(request, commit(123456L, 123457L, SHA));
+        var observation = commit(123456L, 123457L, SHA);
+        when(observation.getBaseRef()).thenReturn("refs/heads/main");
+        when(observation.getHeadRef()).thenReturn("refs/heads/topic");
+        when(observation.getBaseSha()).thenReturn("b".repeat(40));
+        when(observation.getMergeBaseSha()).thenReturn("c".repeat(40));
+        stubObserved(request, observation);
         stubAccepted(request);
         assertEquals(ValidationReason.CURRENT, service.validate(SCOPE, request).reason());
     }
@@ -188,7 +193,7 @@ class SourceValidationServiceTests {
 
         org.mockito.Mockito.reset(github);
         stubObserved(request(), commit(123456L, 123456L, SHA));
-        when(store.writeObservation(any(), eq(AUTHORITY), eq(CONFIG), eq(6L), any(), eq(null)))
+        when(store.writeObservation(any(), eq(AUTHORITY), eq(CONFIG), eq(6L), any(), eq(null), eq(null)))
                 .thenThrow(new DataAccessResourceFailureException(secret));
         assertUnavailable(service.validate(SCOPE, request()), secret);
     }
@@ -241,7 +246,7 @@ class SourceValidationServiceTests {
         var write = mock(WriteResult.class);
         when(write.getOutcome()).thenReturn(JpaSourceObservationStore.Outcome.ACCEPTED);
         when(write.getHead()).thenReturn(head);
-        when(store.writeObservation(eq(target), eq(AUTHORITY), eq(CONFIG), eq(6L), any(), eq(null))).thenReturn(write);
+        when(store.writeObservation(eq(target), eq(AUTHORITY), eq(CONFIG), eq(6L), any(), eq(null), eq(null))).thenReturn(write);
     }
 
     private static CommitObservation commit(long authority, long repository, String sha) {

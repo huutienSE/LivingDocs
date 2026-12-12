@@ -10,7 +10,7 @@ import com.livingdocs.document.entity.DocumentEntity;
 import java.util.UUID;
 import org.mapstruct.*;
 
-@Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.ERROR)
+@Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.ERROR, uses = ContentProvenanceMapper.class)
 public interface DocumentReadMapper {
     @Mapping(target = "versionId", source = "id")
     DocumentVersionSummary summary(DocumentVersionEntity row);
@@ -23,6 +23,9 @@ public interface DocumentReadMapper {
     @Mapping(target = "createdAt", source = "version.createdAt")
     @Mapping(target = "contentRevisionNo", source = "content.revisionNo")
     @Mapping(target = "contentCreatedAt", source = "content.createdAt")
+    @Mapping(target = "initiatedByIdentityId", source = "version.initiatedByIdentityId")
+    @Mapping(target = "versionOrigin", source = "version.origin")
+    @Mapping(target = "contentProvenance", source = "content")
     DocumentVersionDetailsView version(DocumentVersionEntity version,
             DocumentContentRevisionEntity content);
 

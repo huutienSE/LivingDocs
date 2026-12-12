@@ -98,4 +98,7 @@ public class ApprovalDecisionEntity implements Persistable<UUID> {
 
     @Column(name = "decided_at", nullable = false)
     private Instant decidedAt;
+    @Column(name = "approved_content_revision_id") private UUID approvedContentRevisionId;
+    @Column(name = "approved_content_hash_algorithm", length = 40) private String approvedContentHashAlgorithm;
+    @Column(name = "approved_content_hash", length = 64) private String approvedContentHash;
 }

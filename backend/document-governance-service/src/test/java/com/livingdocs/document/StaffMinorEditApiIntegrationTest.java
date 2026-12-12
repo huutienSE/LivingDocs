@@ -98,7 +98,7 @@ class StaffMinorEditApiIntegrationTest extends PostgresTestSupport {
         var f=editable();execute("UPDATE document.document_versions SET state='DRAFT',review_stage=NULL WHERE document_version_id=?",f.version());problem(patch(f),409,"STATE_TRANSITION_FORBIDDEN");
         execute("UPDATE document.document_versions SET state='IN_REVIEW',review_stage='STAFF_REVIEW',source_target_ref=NULL WHERE document_version_id=?",f.version());problem(patch(f),422,"SOURCE_EVIDENCE_INSUFFICIENT");
         execute("UPDATE document.document_versions SET source_target_ref='refs/heads/main' WHERE document_version_id=?",f.version());
-        execute("UPDATE document.content_revisions SET content_text=NULL,content_format=NULL WHERE document_version_id=?",f.version());problem(patch(f),409,"EDIT_SNAPSHOT_UNAVAILABLE");
+        ProvenanceTestFixtures.legacy(f.version());problem(patch(f),409,"EDIT_SNAPSHOT_UNAVAILABLE");
         execute("UPDATE document.documents SET repository_connection_id=NULL WHERE document_id=?",f.document());problem(patch(f),503,"AUTHORIZATION_UNAVAILABLE");assertThat(counts(f)).isEqualTo("0:1:0");
     }
     @Test void freshDenyOutageAndMalformedDecisionDoNotMutate() throws Exception {

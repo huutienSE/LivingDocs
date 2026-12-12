@@ -34,4 +34,7 @@ public class ApprovalHistoryItemView {
     @Schema(nullable = true, minimum = "0", format = "int64")
     private final Long resultingRevision;
     private final List<UUID> evidenceRefs;
+    @Schema(nullable = true) private final UUID approvedContentRevisionId;
+    @Schema(nullable = true) private final String approvedContentHashAlgorithm;
+    @Schema(nullable = true) private final String approvedContentHash;
 }

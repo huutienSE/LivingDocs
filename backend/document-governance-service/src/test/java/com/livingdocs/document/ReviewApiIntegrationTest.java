@@ -67,6 +67,7 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
                 f.version, f.tenant, f.document, "a".repeat(40));
         execute("INSERT INTO document.content_revisions(tenant_id,document_version_id,revision_no,content_ref,editor_identity_id) VALUES (?,?,1,'test://original-content',?)",
                 f.tenant, f.version, f.actor);
+        ProvenanceTestFixtures.human(f.version, f.actor);
         execute("INSERT INTO document.document_evidence_refs(document_evidence_id,tenant_id,document_version_id,evidence_type,source_ref) VALUES (?,?,?,'SOURCE','test://source')",
                 f.evidence, f.tenant, f.version);
         ReviewSourceValidationTestConfiguration.HEADS.put(f.repository, "a".repeat(40));
@@ -203,10 +204,14 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
                 "/api/v1/document-versions/{versionId}/staff-edits",
                 "/api/v1/workspaces/{workspaceId}/documents",
                 "/api/v1/workspaces/{workspaceId}/collections",
+                "/api/v1/workspaces/{workspaceId}/templates",
+                "/api/v1/templates/{templateId}",
                 "/api/v1/documents/{documentId}",
                 "/api/v1/documents/{documentId}/versions",
                 "/api/v1/documents/{documentId}/source-links",
                 "/internal/v1/documents/source-links/lookup",
+                "/internal/v1/document-candidates",
+                "/internal/v1/document-candidates/{operationId}",
                 "/api/v1/document-versions/{versionId}",
                 "/api/v1/document-versions/{versionId}/content",
                 "/api/v1/document-versions/{versionId}/evidence",
@@ -214,7 +219,11 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
                 "/api/v1/document-versions/{versionId}/approval-context",
                 "/api/v1/document-versions/{versionId}/manager-decisions",
                 "/api/v1/document-versions/{versionId}/approval-history",
+                "/api/v1/document-versions/{versionId}/revalidations",
                 "/api/v1/document-versions/{versionId}/publish");
+        var revalidation = runtime.path("paths").path("/api/v1/document-versions/{versionId}/revalidations").path("post");
+        assertThat(revalidation.path("operationId").asString()).isEqualTo("api114_post");
+        assertThat(revalidation.path("responses").propertyNames()).contains("200").doesNotContain("202");
         var actual = runtime.path("paths").path(path).path("post");
         var expected = reviewed.path("paths").path(path).path("post");
         assertThat(actual.path("operationId").asString()).isEqualTo(expected.path("operationId").asString());
@@ -964,7 +973,7 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
                 connection.rollback();
             }
         }
-        assertThat(scalar("SELECT count(*) FROM document.flyway_schema_history WHERE success")).isEqualTo(13L);
-        assertThat(scalar("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='document' AND c.relkind='r' AND c.relrowsecurity")).isEqualTo(18L);
+        assertThat(scalar("SELECT count(*) FROM document.flyway_schema_history WHERE success")).isEqualTo(19L);
+        assertThat(scalar("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='document' AND c.relkind='r' AND c.relrowsecurity")).isEqualTo(23L);
     }
 }

@@ -74,7 +74,7 @@ function AccountDetails({ id, base, adminAccess }: { id: string; base: string; a
       });
     }
   }
-  return <Card className="min-w-0 space-y-3 p-4">
+  return <Card className="min-w-0 space-y-4 p-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-sm font-semibold">Account details</h2>
       <Link className="text-[var(--accent-hover)] underline" to={base}>Close details</Link>

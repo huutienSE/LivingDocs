@@ -4,6 +4,7 @@ import com.livingdocs.analysis.diff.StructuralDiffInput.Intent;
 import com.livingdocs.analysis.impact.ImpactClassifier.CallerExclusion;
 import com.livingdocs.analysis.impact.ImpactClassifier.TargetKind;
 import com.livingdocs.analysis.model.AnalysisPersistenceModels.PersistAnalysisOutcome;
+import com.livingdocs.analysis.model.RepositoryEventAuthority;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -57,9 +58,29 @@ public interface DriftAnalysisOrchestratorService {
 			boolean semanticEvaluationEnabled,
 			Duration semanticTimeout,
 			Optional<String> priorTimedOutSemanticExecutionId,
-			Optional<String> previousCheckpointSha) {
+			Optional<String> previousCheckpointSha,
+            RepositoryEventAuthority eventAuthority) {
 
-		public AnalyzeTargetCommand {
+        public AnalyzeTargetCommand(UUID jobId, String servicePrincipal, UUID tenantId, UUID workspaceId,
+                                    UUID repositoryConnectionId, String externalJobKey, String attemptId,
+                                    Instant leaseExpiresAt, TargetKind targetKind, String targetRef, Intent intent,
+                                    Optional<String> comparisonBeforeSha, String authoritativeTargetSha,
+                                    String configRevision, boolean whitespaceOnlyNoImpactPolicyEnabled,
+                                    List<CallerExclusion> callerExclusions, boolean semanticEvaluationEnabled,
+                                    Duration semanticTimeout, Optional<String> priorTimedOutSemanticExecutionId,
+                                    Optional<String> previousCheckpointSha) {
+            this(jobId, servicePrincipal, tenantId, workspaceId, repositoryConnectionId, externalJobKey, attemptId,
+                    leaseExpiresAt, targetKind, targetRef, intent, comparisonBeforeSha, authoritativeTargetSha,
+                    configRevision, whitespaceOnlyNoImpactPolicyEnabled, callerExclusions, semanticEvaluationEnabled,
+                    semanticTimeout, priorTimedOutSemanticExecutionId, previousCheckpointSha, null);
+        }
+
+        public Optional<String> analysisBeforeSha() {
+            return eventAuthority != null && targetKind == TargetKind.PULL_REQUEST
+                    ? Optional.of(eventAuthority.prMergeBaseSha()) : comparisonBeforeSha;
+        }
+
+        public AnalyzeTargetCommand {
 			Objects.requireNonNull(jobId, "jobId");
 			if (Objects.requireNonNull(servicePrincipal, "servicePrincipal").isBlank()) {
 				throw new IllegalArgumentException("servicePrincipal cannot be blank");

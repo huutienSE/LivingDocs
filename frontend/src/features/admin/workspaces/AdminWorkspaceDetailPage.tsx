@@ -1,22 +1,25 @@
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, RefreshCw, Shield, UserPlus } from "lucide-react";
+import { ArrowLeft, Shield, UserPlus } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Link, useParams } from "react-router-dom";
 import { formatRoleLabel } from "@/api/authApi";
-import { ApiProblemError, describeError } from "@/api/client/problem";
+import { ApiProblemError, describeError, isEndpointNotImplemented } from "@/api/client/problem";
 import { isAuthzErrorRequiringRefresh, queryKeys } from "@/api/queryKeys";
 import { listTenantMembers, type TenantMembership } from "@/api/tenantAdminApi";
 import {
   addWorkspaceMember,
+  fetchWorkspaceDetails,
   fetchWorkspaceRoleCatalog,
   listWorkspaceMembers,
   listWorkspaces,
   replaceWorkspaceRoles,
   revokeWorkspaceMember,
+  updateWorkspaceDetails,
   type WorkspaceMembership,
 } from "@/api/workspaceAdminApi";
+import { Card } from "@/components/ui/card";
 import { useAuth } from "@/auth/AuthProvider";
 import { CopyableId } from "@/components/shared/CopyableId";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -72,11 +75,47 @@ export function AdminWorkspaceDetailPage() {
   const [memberToRevoke, setMemberToRevoke] = React.useState<WorkspaceMembership | null>(null);
   const [pageNotice, setPageNotice] = React.useState<string | null>(null);
   const [pageError, setPageError] = React.useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const [wsNameInput, setWsNameInput] = React.useState("");
+  const [wsStatusInput, setWsStatusInput] = React.useState<"ACTIVE" | "ARCHIVED">("ACTIVE");
+  const [wsSettingsNotice, setWsSettingsNotice] = React.useState<string | null>(null);
+  const [wsSettingsError, setWsSettingsError] = React.useState<string | null>(null);
 
   const workspacesQuery = useQuery({
     queryKey: queryKeys.workspaces(tenantId, 0, 100),
     queryFn: () => listWorkspaces(tenantId, 0, 100),
     enabled: Boolean(tenantId),
+  });
+
+  const wsDetailsQuery = useQuery({
+    queryKey: queryKeys.workspaceDetails(workspaceId),
+    queryFn: ({ signal }) => fetchWorkspaceDetails(workspaceId, signal),
+    enabled: Boolean(workspaceId && settingsOpen),
+    retry: false,
+  });
+
+  const wsSettingsMutation = useMutation({
+    mutationFn: () =>
+      updateWorkspaceDetails(workspaceId, {
+        name: wsNameInput.trim(),
+        status: wsStatusInput,
+      }),
+    onMutate: () => {
+      setWsSettingsNotice(null);
+      setWsSettingsError(null);
+    },
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(queryKeys.workspaceDetails(workspaceId), updated);
+      setWsSettingsNotice("Workspace settings updated.");
+      await queryClient.invalidateQueries({ queryKey: queryKeys.workspaces(tenantId) });
+    },
+    onError: (err) => {
+      setWsSettingsError(
+        isEndpointNotImplemented(err)
+          ? "Workspace settings updates are not enabled in this environment yet."
+          : describeError(err),
+      );
+    },
   });
 
   const membersQuery = useQuery({
@@ -261,6 +300,18 @@ export function AdminWorkspaceDetailPage() {
   );
   const workspaceName = workspaceMeta?.name ?? `Workspace ${shortId(workspaceId)}`;
   const roleCatalog = roleCatalogQuery.data ?? [];
+  const wsSettingsUnavailable =
+    wsDetailsQuery.isError && isEndpointNotImplemented(wsDetailsQuery.error);
+
+  React.useEffect(() => {
+    if (wsDetailsQuery.data) {
+      setWsNameInput(wsDetailsQuery.data.name);
+      setWsStatusInput(wsDetailsQuery.data.status);
+    } else if (workspaceMeta) {
+      setWsNameInput(workspaceMeta.name);
+      setWsStatusInput(workspaceMeta.status === "ARCHIVED" ? "ARCHIVED" : "ACTIVE");
+    }
+  }, [wsDetailsQuery.data, workspaceMeta]);
 
   const toggleRole = (role: string) => {
     setSelectedRoles((prev) =>
@@ -294,26 +345,84 @@ export function AdminWorkspaceDetailPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            onClick={() => {
-              void membersQuery.refetch();
-              void tenantMembersQuery.refetch();
-            }}
-            disabled={membersQuery.isFetching}
-          >
-            <RefreshCw
-              className={membersQuery.isFetching ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
-              aria-hidden="true"
-            />
-            Refresh
-          </Button>
           <Button variant="primary" size="sm" onClick={openAddDialog}>
             <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
             Add Member
           </Button>
+          <Button size="sm" onClick={() => setSettingsOpen((prev) => !prev)}>
+            {settingsOpen ? "Hide Settings" : "Workspace Settings"}
+          </Button>
         </div>
       </div>
+
+      {settingsOpen ? (
+        <Card className="mb-5 space-y-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Workspace Settings</h2>
+            <Lozenge tone={wsStatusInput === "ACTIVE" ? "success" : "neutral"}>
+              {wsStatusInput}
+            </Lozenge>
+          </div>
+
+          {wsSettingsUnavailable ? (
+            <Alert variant="info">
+              Workspace settings editing is not enabled in this environment yet. Current metadata is shown in read-only mode.
+            </Alert>
+          ) : wsDetailsQuery.isError ? (
+            <Alert variant="danger">{describeError(wsDetailsQuery.error)}</Alert>
+          ) : null}
+
+          {wsSettingsError ? <Alert variant="danger">{wsSettingsError}</Alert> : null}
+          {wsSettingsNotice ? <Alert variant="success">{wsSettingsNotice}</Alert> : null}
+
+          <form
+            className="grid max-w-2xl grid-cols-1 gap-3 sm:grid-cols-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!wsNameInput.trim()) {
+                setWsSettingsError("Workspace name is required.");
+                return;
+              }
+              wsSettingsMutation.mutate();
+            }}
+          >
+            <div className="space-y-1">
+              <Label htmlFor="admin-ws-name-input">Workspace Name</Label>
+              <Input
+                id="admin-ws-name-input"
+                value={wsNameInput}
+                onChange={(event) => setWsNameInput(event.target.value)}
+                readOnly={wsSettingsUnavailable}
+                disabled={wsSettingsMutation.isPending}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="admin-ws-status-select">Status</Label>
+              <Select
+                id="admin-ws-status-select"
+                value={wsStatusInput}
+                onChange={(event) =>
+                  setWsStatusInput(event.target.value as "ACTIVE" | "ARCHIVED")
+                }
+                disabled={wsSettingsUnavailable || wsSettingsMutation.isPending}
+              >
+                <option value="ACTIVE">Active</option>
+                <option value="ARCHIVED">Archived</option>
+              </Select>
+            </div>
+            <div className="sm:col-span-2">
+              <Button
+                type="submit"
+                size="sm"
+                variant="primary"
+                disabled={wsSettingsUnavailable || wsDetailsQuery.isPending || wsSettingsMutation.isPending}
+              >
+                {wsSettingsMutation.isPending ? "Saving..." : "Save Workspace Settings"}
+              </Button>
+            </div>
+          </form>
+        </Card>
+      ) : null}
 
       {pageNotice ? (
         <Alert variant="success" className="mb-4">

@@ -1,6 +1,5 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { describeError } from "@/api/client/problem";
 import {
@@ -16,7 +15,6 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { Lozenge } from "@/components/shared/Lozenge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -87,21 +85,15 @@ export function DriftIssuesPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-[var(--text-primary)]">Drift Issues</h1>
-          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            Tài liệu lệch so với mã nguồn của repository <span className="font-mono-meta">{repositoryId.slice(0, 8)}</span>.
-          </p>
-        </div>
-        <Button size="sm" onClick={() => void issuesQuery.refetch()}>
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-          Refresh
-        </Button>
+      <div>
+        <h1 className="text-xl font-semibold text-[var(--text-primary)]">Drift Issues</h1>
+        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+          Tài liệu lệch so với mã nguồn của repository <span className="font-mono-meta">{repositoryId.slice(0, 8)}</span>.
+        </p>
       </div>
 
       <Card>
-        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle>Issues ({issuesQuery.data?.totalElements ?? 0})</CardTitle>
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-1.5">
@@ -175,7 +167,7 @@ export function DriftIssuesPage() {
                   <TableRow
                     key={issue.driftIssueId}
                     onClick={() => setSelectedId(issue.driftIssueId)}
-                    className={`cursor-pointer ${issue.driftIssueId === selectedId ? "bg-[var(--accent-tint)]" : ""}`}
+                    className={`cursor-pointer ${issue.driftIssueId === selectedId ? "bg-[var(--bg-selected)]" : ""}`}
                   >
                     <TableCell><CopyableId value={issue.driftIssueId} /></TableCell>
                     <TableCell className="font-mono-meta text-xs">
