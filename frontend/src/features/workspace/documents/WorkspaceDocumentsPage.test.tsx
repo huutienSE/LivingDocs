@@ -348,4 +348,293 @@ describe("WorkspaceDocumentsPage", () => {
       expect(button).toBeDisabled();
     }
   });
+
+  it("supports 2-pane CreateDraft commit diff selection, Split Source Diff, Compare Versions, and verified Source Links", async () => {
+    const VER_2_ID = "88888888-8888-4888-8888-888888888888";
+    const COMMIT_SHA = "b".repeat(40);
+    const BLOB_SHA = "e".repeat(40);
+
+    vi.spyOn(authoringApi, "getDocument").mockResolvedValue({
+      documentId: DOC_ID,
+      workspaceId: WS_ID,
+      collectionId: COL_ID,
+      repositoryConnectionId: REPO_ID,
+      title: "Payments API Guide",
+      ownershipRef: DEV_ID,
+      status: "ACTIVE",
+      createdAt: "2026-12-05T03:00:00Z",
+      updatedAt: "2026-12-12T10:00:00Z",
+      latestVersionId: VER_2_ID,
+    });
+
+    let storedLinks: authoringApi.DocumentSourceLinkView[] = [
+      {
+        id: "link-1",
+        documentId: DOC_ID,
+        documentVersionId: VER_2_ID,
+        sourcePath: "src/main/java/com/acme/payments/RefundController.java",
+        symbol: "createRefund",
+        sectionRef: null,
+      },
+    ];
+
+    vi.spyOn(authoringApi, "getDocumentVersions").mockResolvedValue({
+      documentId: DOC_ID,
+      items: [
+        {
+          versionId: VER_2_ID,
+          versionNo: 2,
+          state: "DRAFT",
+          reviewStage: null,
+          revision: 1,
+          creatorActorRef: DEV_ID,
+          createdAt: "2026-12-12T10:00:00Z",
+        },
+        {
+          versionId: VER_ID,
+          versionNo: 1,
+          state: "PUBLISHED",
+          reviewStage: null,
+          revision: 4,
+          creatorActorRef: DEV_ID,
+          createdAt: "2026-12-05T03:05:00Z",
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 2,
+    });
+
+    vi.spyOn(authoringApi, "getDocumentVersion").mockImplementation(async (versionId) => {
+      if (versionId === VER_ID) {
+        return {
+          etag: `"${VER_ID}:4"`,
+          data: {
+            versionId: VER_ID,
+            documentId: DOC_ID,
+            versionNo: 1,
+            state: "PUBLISHED",
+            reviewStage: null,
+            revision: 4,
+            creatorActorRef: DEV_ID,
+            initiatedByIdentityId: DEV_ID,
+            createdAt: "2026-12-05T03:05:00Z",
+            templateVersionId: null,
+            sourceSha: "a".repeat(40),
+            sourceTargetKind: "TRACKED_BRANCH",
+            sourceTargetRef: "refs/heads/main",
+            sourceComparisonSha: null,
+            sourceConfigRevision: null,
+            sourceCapturedAt: "2026-12-05T03:05:00Z",
+            content: "# Payments API\n- POST /v1/refunds",
+            contentFormat: "MARKDOWN",
+            contentRef: null,
+            contentRevisionNo: 1,
+            editorIdentityId: DEV_ID,
+            contentCreatedAt: "2026-12-05T03:05:00Z",
+          },
+        };
+      }
+      return {
+        etag: `"${VER_2_ID}:1"`,
+        data: {
+          versionId: VER_2_ID,
+          documentId: DOC_ID,
+          versionNo: 2,
+          state: "DRAFT",
+          reviewStage: null,
+          revision: 1,
+          creatorActorRef: DEV_ID,
+          initiatedByIdentityId: DEV_ID,
+          createdAt: "2026-12-12T10:00:00Z",
+          templateVersionId: null,
+          sourceSha: COMMIT_SHA,
+          sourceTargetKind: "TRACKED_BRANCH",
+          sourceTargetRef: "refs/heads/main",
+          sourceComparisonSha: null,
+          sourceConfigRevision: null,
+          sourceCapturedAt: "2026-12-12T10:00:00Z",
+          content: "# Payments API\n- POST /v2/refunds with X-Request-Key",
+          contentFormat: "MARKDOWN",
+          contentRef: null,
+          contentRevisionNo: 1,
+          editorIdentityId: DEV_ID,
+          contentCreatedAt: "2026-12-12T10:00:00Z",
+        },
+      };
+    });
+
+    vi.spyOn(authoringApi, "getVersionEvidence").mockResolvedValue({
+      versionId: VER_2_ID,
+      sourceBinding: {
+        repositoryConnectionId: REPO_ID,
+        targetKind: "TRACKED_BRANCH",
+        targetRef: "refs/heads/main",
+        headSha: COMMIT_SHA,
+        comparisonSha: null,
+        configRevision: "v1",
+        capturedAt: "2026-12-12T10:00:00Z",
+      },
+      evidence: [
+        {
+          ref: "ev-file-1",
+          kind: "MANUAL_DRAFT_SOURCE_FILE",
+          sourceRef: `urn:livingdocs:s04:repository-connection:${REPO_ID}:commit:${COMMIT_SHA}:path:src%2Fmain%2Fjava%2Fcom%2Facme%2Fpayments%2FRefundController.java:blob:${BLOB_SHA}:symbol:createRefund`,
+          artifactRef: null,
+          attachedAt: "2026-12-12T10:00:00Z",
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+    });
+
+    vi.spyOn(authoringApi, "getDocumentSourceLinks").mockImplementation(async () => storedLinks);
+
+    const replaceLinksSpy = vi
+      .spyOn(authoringApi, "replaceDocumentSourceLinks")
+      .mockImplementationOnce(async () => {
+        throw new ApiProblemError({ status: 422, code: "SOURCE_PATH_NOT_FOUND" });
+      })
+      .mockImplementationOnce(async (_docId, payload) => {
+        storedLinks = payload.links.map((item, idx) => ({
+          id: `link-${idx + 1}`,
+          documentId: DOC_ID,
+          documentVersionId: VER_2_ID,
+          sourcePath: item.sourcePath,
+          symbol: item.symbol ?? null,
+          sectionRef: item.sectionRef ?? null,
+        }));
+        return storedLinks;
+      });
+
+    vi.spyOn(githubIntegrationApi, "listRepositoryCommits").mockResolvedValue({
+      repositoryConnectionId: REPO_ID,
+      ref: "refs/heads/main",
+      page: 0,
+      size: 15,
+      hasMore: false,
+      items: [
+        {
+          sha: COMMIT_SHA,
+          shortSha: COMMIT_SHA.slice(0, 7),
+          messageHeadline: "feat(refunds): enforce X-Request-Key",
+          authorName: "Alice",
+          authorLogin: "alice",
+          committedAt: "2026-12-12T10:00:00Z",
+          parentShas: [],
+        },
+      ],
+    });
+
+    vi.spyOn(githubIntegrationApi, "getRepositoryCommit").mockResolvedValue({
+      repositoryConnectionId: REPO_ID,
+      sha: COMMIT_SHA,
+      shortSha: COMMIT_SHA.slice(0, 7),
+      messageHeadline: "feat(refunds): enforce X-Request-Key",
+      authorName: "Alice",
+      authorLogin: "alice",
+      committedAt: "2026-12-12T10:00:00Z",
+      parentShas: [],
+      additions: 11,
+      deletions: 3,
+      totalFiles: 1,
+      filesTruncated: false,
+      files: [
+        {
+          path: "src/main/java/com/acme/payments/RefundController.java",
+          previousPath: null,
+          status: "modified",
+          additions: 11,
+          deletions: 3,
+          blobSha: BLOB_SHA,
+          patch: "@@ -42,2 +42,3 @@\n-@PostMapping(\"/v1/refunds\")\n+@PostMapping(\"/v2/refunds\")",
+          patchTruncated: false,
+        },
+      ],
+    });
+
+    const createDraftSpy = vi.spyOn(authoringApi, "createDraft").mockResolvedValue({
+      versionId: VER_2_ID,
+      documentId: DOC_ID,
+      versionNo: 2,
+      state: "DRAFT",
+      revision: 1,
+      sourceSha: COMMIT_SHA,
+      createdAt: "2026-12-12T10:00:00Z",
+    });
+
+    const user = await signInAuthor();
+
+    await user.type(screen.getByLabelText("Open document by ID"), DOC_ID);
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    expect(await screen.findByRole("heading", { name: "Payments API Guide" })).toBeInTheDocument();
+
+    // Toggle Split Source Diff in Content Editor
+    await user.click(await screen.findByRole("button", { name: "Split Source Diff" }));
+    expect(await screen.findByText(/Source Changes at bbbbbbb/i)).toBeInTheDocument();
+    expect(await screen.findByText(/\+@PostMapping\("\/v2\/refunds"\)/)).toBeInTheDocument();
+
+    // Open 2-pane Create Draft dialog, pick file diff checkbox, and verify sourceLinks payload
+    await user.click(screen.getByRole("button", { name: "New Draft" }));
+    const fileCheckbox = await screen.findByRole("checkbox", {
+      name: "Link file src/main/java/com/acme/payments/RefundController.java",
+    });
+    await user.click(fileCheckbox);
+    await user.type(
+      screen.getByLabelText("Symbol for src/main/java/com/acme/payments/RefundController.java"),
+      "createRefund",
+    );
+    await user.click(screen.getByRole("button", { name: "Create Draft" }));
+
+    expect(createDraftSpy).toHaveBeenCalledWith(
+      DOC_ID,
+      expect.objectContaining({
+        explicitSha: COMMIT_SHA,
+        sourceLinks: [
+          {
+            sourcePath: "src/main/java/com/acme/payments/RefundController.java",
+            symbol: "createRefund",
+          },
+        ],
+      }),
+      expect.any(String),
+    );
+
+    // Compare Versions tab
+    await user.click(screen.getByRole("button", { name: "Compare Versions" }));
+    expect(await screen.findByText("+1 lines · -1 lines")).toBeInTheDocument();
+    expect(await screen.findByText(/\+ - POST \/v2\/refunds with X-Request-Key/)).toBeInTheDocument();
+
+    // Evidence & Source Links tab: missing path error then successful verification
+    await user.click(screen.getByRole("button", { name: "Evidence & Source Links" }));
+    expect(await screen.findByText("Verified · eeeeeeee")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Repository File Path"), "src/MissingFile.java");
+    await user.click(screen.getByRole("button", { name: "Verify & Save Source Link" }));
+    expect(
+      await screen.findByText(
+        "One or more linked source file paths were not found or cannot be read at the pinned commit.",
+      ),
+    ).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText("Repository File Path"));
+    await user.type(
+      screen.getByLabelText("Repository File Path"),
+      "src/main/java/com/acme/payments/RefundService.java",
+    );
+    await user.click(screen.getByRole("button", { name: "Verify & Save Source Link" }));
+    expect(await screen.findByText("Verified source links saved.")).toBeInTheDocument();
+    expect(replaceLinksSpy).toHaveBeenCalledTimes(2);
+
+    // History & Attribution and Metadata tabs
+    await user.click(screen.getByRole("button", { name: "History & Attribution" }));
+    expect(await screen.findByRole("button", { name: "Selected" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Open" })).toHaveLength(2);
+
+    await user.click(screen.getByRole("button", { name: "Metadata" }));
+    expect(
+      await screen.findByText("Document metadata is read-only in this workspace view."),
+    ).toBeInTheDocument();
+  }, 20_000);
 });
