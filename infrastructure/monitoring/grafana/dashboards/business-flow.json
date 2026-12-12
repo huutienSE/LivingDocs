@@ -36,7 +36,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum(increase(livingdocs_auth_requests_total{flow=\"login\",outcome=\"success\"}[$__range]))) or vector(0)",
+          "instant": true,
+          "range": false,
+          "expr": "(round(sum(increase(livingdocs_auth_requests_total{flow=\"login\",outcome=\"success\"}[$__range])))) and on() ((up{job=\"identity-organization-service\"} and (timestamp(up{job=\"identity-organization-service\"}) > time() - 30)) == 1)",
           "legendFormat": "success",
           "refId": "A"
         }
@@ -78,7 +80,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum(increase(livingdocs_auth_requests_total{flow=\"login\",outcome!=\"success\"}[$__range]))) or vector(0)",
+          "instant": true,
+          "range": false,
+          "expr": "(round(sum(increase(livingdocs_auth_requests_total{flow=\"login\",outcome!=\"success\"}[$__range])))) and on() ((up{job=\"identity-organization-service\"} and (timestamp(up{job=\"identity-organization-service\"}) > time() - 30)) == 1)",
           "legendFormat": "failed",
           "refId": "A"
         }
@@ -134,7 +138,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum(increase(livingdocs_review_decisions_total{stage=\"staff\"}[$__range]))) or vector(0)",
+          "instant": true,
+          "range": false,
+          "expr": "(round(sum(increase(livingdocs_review_decisions_total{stage=\"staff\"}[$__range])))) and on() ((up{job=\"document-governance-service\"} and (timestamp(up{job=\"document-governance-service\"}) > time() - 30)) == 1)",
           "legendFormat": "staff",
           "refId": "A"
         }
@@ -176,7 +182,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum(increase(livingdocs_review_decisions_total{stage=\"manager\"}[$__range]))) or vector(0)",
+          "instant": true,
+          "range": false,
+          "expr": "(round(sum(increase(livingdocs_review_decisions_total{stage=\"manager\"}[$__range])))) and on() ((up{job=\"document-governance-service\"} and (timestamp(up{job=\"document-governance-service\"}) > time() - 30)) == 1)",
           "legendFormat": "manager",
           "refId": "A"
         }
@@ -218,13 +226,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (outcome) (rate(livingdocs_auth_requests_total{flow=\"login\"}[5m])) * 60",
+          "expr": "(sum by (outcome) (rate(livingdocs_auth_requests_total{flow=\"login\"}[5m])) * 60) and on() ((up{job=\"identity-organization-service\"} and (timestamp(up{job=\"identity-organization-service\"}) > time() - 30)) == 1)",
           "legendFormat": "{{outcome}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {"spanNulls": false},
           "unit": "short"
         },
         "overrides": []
@@ -264,13 +273,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (outcome) (rate(livingdocs_auth_requests_total{flow=\"refresh\"}[5m])) * 60",
+          "expr": "(sum by (outcome) (rate(livingdocs_auth_requests_total{flow=\"refresh\"}[5m])) * 60) and on() ((up{job=\"identity-organization-service\"} and (timestamp(up{job=\"identity-organization-service\"}) > time() - 30)) == 1)",
           "legendFormat": "{{outcome}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {"spanNulls": false},
           "unit": "short"
         },
         "overrides": []
@@ -309,7 +319,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum by (decision) (increase(livingdocs_review_decisions_total{stage=\"staff\"}[$__range])))",
+          "expr": "(round(sum by (decision) (increase(livingdocs_review_decisions_total{stage=\"staff\"}[$__range])))) and on() ((up{job=\"document-governance-service\"} and (timestamp(up{job=\"document-governance-service\"}) > time() - 30)) == 1)",
           "legendFormat": "{{decision}}",
           "refId": "A"
         }
@@ -341,7 +351,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum by (decision) (increase(livingdocs_review_decisions_total{stage=\"manager\"}[$__range])))",
+          "expr": "(round(sum by (decision) (increase(livingdocs_review_decisions_total{stage=\"manager\"}[$__range])))) and on() ((up{job=\"document-governance-service\"} and (timestamp(up{job=\"document-governance-service\"}) > time() - 30)) == 1)",
           "legendFormat": "{{decision}}",
           "refId": "A"
         }
@@ -372,7 +382,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum by (stage, decision, from_state, to_state) (increase(livingdocs_review_decisions_total[$__range])))",
+          "expr": "(round(sum by (stage, decision, from_state, to_state) (increase(livingdocs_review_decisions_total[$__range])))) and on() ((up{job=\"document-governance-service\"} and (timestamp(up{job=\"document-governance-service\"}) > time() - 30)) == 1)",
           "legendFormat": "{{stage}} {{decision}}: {{from_state}} → {{to_state}}",
           "refId": "A"
         }

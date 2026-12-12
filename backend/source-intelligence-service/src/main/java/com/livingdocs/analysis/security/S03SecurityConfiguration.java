@@ -1,5 +1,6 @@
 package com.livingdocs.analysis.security;
 
+import com.livingdocs.analysis.config.ManagementEndpointGuardFilter;
 import com.livingdocs.analysis.exception.S03ApiProblems;
 import com.livingdocs.analysis.exception.S03ErrorCode;
 import java.util.List;
@@ -62,6 +63,7 @@ public class S03SecurityConfiguration {
 	SecurityFilterChain securityFilterChain(
 			HttpSecurity http,
 			S03ApiProblems problems,
+			ManagementEndpointGuardFilter managementGuard,
 			@Qualifier("jwtDecoder") JwtDecoder accessDecoder) throws Exception {
 		AuthenticationEntryPoint entryPoint = (request, response, exception) -> {
 			response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
@@ -72,6 +74,9 @@ public class S03SecurityConfiguration {
 				.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.authorizeHttpRequests(a -> a
 						.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+						.requestMatchers(request -> managementGuard.isManagementPort(request)
+								&& HttpMethod.GET.matches(request.getMethod())
+								&& "/actuator/prometheus".equals(request.getRequestURI())).permitAll()
 						.requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs.yaml").authenticated()
 						.requestMatchers(HttpMethod.GET, "/api/v1/analysis-jobs/{jobId}").authenticated()
 						.requestMatchers(HttpMethod.GET, "/api/v1/repositories/{repositoryId}/analysis-jobs").authenticated()
