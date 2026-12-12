@@ -78,6 +78,10 @@ public class TemplateController {
                 .body(SuccessResponse.of(SuccessCode.TEMPLATES_LOADED, result));
     }
 
+    /**
+     * API-139: Creates an ACTIVE workspace template with immutable version 1 and audit.
+     * Flow: JWT -> StaffReadAccessResolver.resolve -> TemplateServiceImpl.create -> TemplateEtags.format.
+     */
     @PostMapping(value = "/api/v1/workspaces/{workspaceId}/templates",
             consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "api139_post", summary = "Create a Documentation Template in Workspace scope")

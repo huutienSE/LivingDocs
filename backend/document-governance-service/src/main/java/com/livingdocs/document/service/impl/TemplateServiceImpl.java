@@ -4,6 +4,7 @@ import com.livingdocs.document.dto.request.TemplateCreateRequest;
 import com.livingdocs.document.dto.request.TemplatePatchRequest;
 import com.livingdocs.document.dto.response.TemplateListPage;
 import com.livingdocs.document.dto.response.TemplateView;
+import com.livingdocs.document.entity.DocumentTemplateEntity;
 import com.livingdocs.document.entity.DocumentTemplateVersionEntity;
 import com.livingdocs.document.exception.ReviewErrorCode;
 import com.livingdocs.document.exception.TemplateException;
@@ -12,18 +13,22 @@ import com.livingdocs.document.model.S01AccessContext;
 import com.livingdocs.document.repository.DocumentTemplateJpaRepository;
 import com.livingdocs.document.repository.DocumentTemplateVersionJpaRepository;
 import com.livingdocs.document.repository.DocumentVersionRepository;
+import com.livingdocs.document.repository.TemplateAuditRepository;
 import com.livingdocs.document.security.TemplatePolicy;
 import com.livingdocs.document.service.TemplateService;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Orchestrates Documentation Template read and write flows (API-138..141) with S01 fail-closed
@@ -36,21 +41,27 @@ public class TemplateServiceImpl implements TemplateService {
     private final DocumentVersionRepository tenantContext;
     private final DocumentTemplateJpaRepository templates;
     private final DocumentTemplateVersionJpaRepository versions;
+    private final TemplateAuditRepository audits;
     private final TemplateMapper mapper;
+    private final JsonMapper json;
 
     public TemplateServiceImpl(
             PlatformTransactionManager transactionManager,
             DocumentVersionRepository tenantContext,
             DocumentTemplateJpaRepository templates,
             DocumentTemplateVersionJpaRepository versions,
-            TemplateMapper mapper) {
+            TemplateAuditRepository audits,
+            TemplateMapper mapper,
+            JsonMapper json) {
         this.reads = new TransactionTemplate(transactionManager);
         this.reads.setReadOnly(true);
         this.writes = new TransactionTemplate(transactionManager);
         this.tenantContext = tenantContext;
         this.templates = templates;
         this.versions = versions;
+        this.audits = audits;
         this.mapper = mapper;
+        this.json = json;
     }
 
     @Override
@@ -103,9 +114,43 @@ public class TemplateServiceImpl implements TemplateService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.NEVER)
     public TemplateView create(UUID workspaceId, TemplateCreateRequest request, S01AccessContext actor,
             String correlationId) {
-        throw new UnsupportedOperationException("Slice 3 not yet implemented");
+        if (!TemplatePolicy.canManageWorkspace(actor, workspaceId)) {
+            throw new TemplateException(ReviewErrorCode.TEMPLATE_FORBIDDEN,
+                    "Technical Lead role in workspace is required to create templates.");
+        }
+        UUID templateId = UUID.randomUUID();
+        UUID versionId = UUID.randomUUID();
+        Instant now = Instant.now();
+        String structureRef = (request.getStructureRef() == null || request.getStructureRef().isBlank())
+                ? "template://" + templateId + "/v1"
+                : request.getStructureRef();
+        String sectionsJson = json.writeValueAsString(request.getSections());
+        String placeholdersJson = json.writeValueAsString(request.getPlaceholders());
+        String rulesJson = json.writeValueAsString(request.getFormattingRules());
+
+        try {
+            return writes.execute(status -> {
+                // [Reused: DocumentVersionRepository.setTenant/setQueryTimeout] Activate PostgreSQL RLS and timeout.
+                tenantContext.setTenant(actor.tenantId());
+                tenantContext.setQueryTimeout();
+                var template = DocumentTemplateEntity.activeWorkspace(
+                        templateId, actor.tenantId(), workspaceId, request.getName(), request.getDocumentType(), now);
+                templates.saveAndFlush(template);
+                var version = DocumentTemplateVersionEntity.create(
+                        versionId, actor.tenantId(), templateId, 1, structureRef,
+                        sectionsJson, placeholdersJson, rulesJson, now);
+                versions.saveAndFlush(version);
+                audits.record(actor.tenantId(), templateId, versionId, "WORKSPACE", workspaceId,
+                        actor.identityId(), "TEMPLATE_CREATED", correlationId);
+                return mapper.toView(template, version);
+            });
+        } catch (DataIntegrityViolationException conflict) {
+            throw new TemplateException(ReviewErrorCode.TEMPLATE_NAME_CONFLICT,
+                    "An active template with this name already exists in the workspace.");
+        }
     }
 
     @Override

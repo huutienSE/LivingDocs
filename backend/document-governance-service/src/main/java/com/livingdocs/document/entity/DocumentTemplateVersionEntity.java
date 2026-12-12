@@ -26,4 +26,21 @@ public class DocumentTemplateVersionEntity {
     private String formattingRulesJson;
     @Column(name = "published_at") private Instant publishedAt;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
+
+    public static DocumentTemplateVersionEntity create(
+            UUID id, UUID tenantId, UUID templateId, int versionNo, String structureRef,
+            String sectionsJson, String placeholdersJson, String formattingRulesJson, Instant now) {
+        var entity = new DocumentTemplateVersionEntity();
+        entity.id = id;
+        entity.tenantId = tenantId;
+        entity.templateId = templateId;
+        entity.versionNo = versionNo;
+        entity.structureRef = structureRef;
+        entity.sectionsJson = sectionsJson;
+        entity.placeholdersJson = placeholdersJson;
+        entity.formattingRulesJson = formattingRulesJson;
+        entity.publishedAt = now;
+        entity.createdAt = now;
+        return entity;
+    }
 }

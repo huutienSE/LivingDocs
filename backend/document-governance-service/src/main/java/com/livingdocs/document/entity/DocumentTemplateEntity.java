@@ -31,4 +31,19 @@ public class DocumentTemplateEntity {
     private Instant createdAt;
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    public static DocumentTemplateEntity activeWorkspace(
+            UUID id, UUID tenantId, UUID workspaceId, String name, String documentType, Instant now) {
+        var entity = new DocumentTemplateEntity();
+        entity.id = id;
+        entity.tenantId = tenantId;
+        entity.scopeType = "WORKSPACE";
+        entity.scopeRef = workspaceId;
+        entity.name = name;
+        entity.documentType = documentType;
+        entity.status = "ACTIVE";
+        entity.createdAt = now;
+        entity.updatedAt = now;
+        return entity;
+    }
 }
