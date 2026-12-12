@@ -1132,49 +1132,51 @@ paths:
       tags:
         - S04 Public
       operationId: api114_post
-      summary: Yêu cầu source revalidation
-      description: 'LD-API-001 API-114. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Revalidate a stale source binding synchronously
+      description: >-
+        Requires NEEDS_REVALIDATION and fresh authorization for the prior checkpoint.
+        Only NO_RELEVANT_IMPACT with VERIFIED evidence restores that checkpoint.
+        RELEVANT_IMPACT leaves the version locked. Inconclusive or unavailable evidence
+        returns 503. Supply the current version ETag. No request body is required.
       x-api-id: API-114
-      x-contract-state: CANDIDATE
+      x-contract-state: IMPLEMENTED
       x-gateway-exposure: public
-      responses:
-        '202':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/JobAccepted'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
         - bearerAuth: []
       parameters:
         - name: versionId
           in: path
           required: true
-          schema:
-            type: string
-            format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
-        - name: Idempotency-Key
+          schema: {type: string, format: uuid}
+        - name: If-Match
           in: header
           required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-          description: Đổi payload với cùng key trả 409. Scope của key phải do owner xác nhận.
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CandidateObject'
+          description: Strong S04 ETag embedding the version UUID and expected revision.
+          schema: {type: string}
+      responses:
+        '200':
+          description: Revalidation recorded with the resulting state and ETag.
+          headers:
+            ETag:
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, data]
+                properties:
+                  code: {type: string, enum: [DOCUMENT_REVALIDATED, DOCUMENT_REVALIDATION_BLOCKED]}
+                  message: {type: string}
+                  data: {$ref: '#/components/schemas/RevalidationResultView'}
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '412': *id001
+        '422': *id001
+        '428': *id001
+        '503': *id001
   /api/v1/review-queue:
     get:
       tags:
@@ -3331,6 +3333,22 @@ components:
         message: {type: string}
         data:
           $ref: '#/components/schemas/PublishedDocumentVersionView'
+    RevalidationResultView:
+      type: object
+      additionalProperties: false
+      required: [revalidationId, documentVersionId, priorStage, resultingState, resultingReviewStage,
+        outcome, evidenceStatus, evaluatedHeadSha, revision, checkedAt]
+      properties:
+        revalidationId: {type: string, format: uuid}
+        documentVersionId: {type: string, format: uuid}
+        priorStage: {type: string, enum: [DRAFT, STAFF_REVIEW, MANAGER_APPROVAL, APPROVED]}
+        resultingState: {type: string, enum: [DRAFT, IN_REVIEW, APPROVED, NEEDS_REVALIDATION]}
+        resultingReviewStage: {type: string, nullable: true, enum: [STAFF_REVIEW, MANAGER_APPROVAL, null]}
+        outcome: {type: string, enum: [NO_RELEVANT_IMPACT, RELEVANT_IMPACT]}
+        evidenceStatus: {type: string, enum: [VERIFIED]}
+        evaluatedHeadSha: {type: string, pattern: '^(?!0{40}$)[0-9a-f]{40}$'}
+        revision: {type: integer, format: int64, minimum: 0}
+        checkedAt: {type: string, format: date-time}
     PublishedDocumentVersionView:
       type: object
       required: [documentId, versionId, state, reviewStage, revision, sourceBinding, publishedAt]

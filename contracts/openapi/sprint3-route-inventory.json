@@ -824,7 +824,7 @@
     "method": "POST",
     "path": "/api/v1/document-versions/{versionId}/revalidations",
     "business": "Yêu cầu source revalidation",
-    "state": "CANDIDATE",
+    "state": "IMPLEMENTED",
     "gatewayEnabled": true
   },
   {
