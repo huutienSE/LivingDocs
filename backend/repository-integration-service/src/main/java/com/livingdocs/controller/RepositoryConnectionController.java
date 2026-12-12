@@ -280,9 +280,23 @@ public class RepositoryConnectionController {
                 body.getRepositoryPage(),
                 correlation);
 
-        RepositoryReauthorizeResult result = requests.execute(
-                GitHubAuthorizationDeadlineFilter.deadline(request),
-                () -> reauthorizationService.reauthorize(command));
+        RepositoryReauthorizeResult result;
+        try {
+            result = requests.execute(
+                    GitHubAuthorizationDeadlineFilter.deadline(request),
+                    () -> reauthorizationService.reauthorize(command));
+        } catch (GitHubAuthorizationException ex) {
+            if (ex.getError() == GitHubAuthorizationError.UNAUTHENTICATED) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.UNAUTHENTICATED);
+            }
+            if (ex.getError() == GitHubAuthorizationError.INVALID_REQUEST) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
+            }
+            if (ex.getError() == GitHubAuthorizationError.FORBIDDEN_SCOPE) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.FORBIDDEN_SCOPE);
+            }
+            throw new RepositoryConnectionException(RepositoryConnectionError.GITHUB_VERIFICATION_UNAVAILABLE);
+        }
 
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())

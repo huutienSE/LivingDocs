@@ -106,8 +106,7 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
                 return;
             }
 
-            if ((request.getQueryString() != null && !request.getQueryString().isEmpty())
-                    || !request.getParameterMap().isEmpty()) {
+            if (request.getQueryString() != null || !request.getParameterMap().isEmpty()) {
                 fail(RepositoryConnectionError.INVALID_REQUEST);
             }
             validateAccept(request);

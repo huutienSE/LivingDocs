@@ -60,6 +60,9 @@ class RepositoryReauthorizationPersistenceTests {
     private RepositoryReauthorizationStore store;
 
     @Autowired
+    private RepositoryDisconnectionStore disconnectionStore;
+
+    @Autowired
     private RepositoryBindingService bindingService;
 
     @Autowired
@@ -175,6 +178,68 @@ class RepositoryReauthorizationPersistenceTests {
         }
     }
 
+    @Test
+    void rejectsDeletedAndHandlesConcurrentNewInstallationAndDisconnectRace() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        UUID wsCore = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+
+        UUID gh1 = seedGithub(tenant, "9004", "github-app://secret/9004", "CONNECTED");
+        UUID deletedRepo = seedRepo(tenant, wsCore, gh1, "987650", "acme/deleted-api", "DELETED");
+        assertTrue(store.findTarget(tenant, deletedRepo).isEmpty());
+        UUID ctxDeleted = seedAuthorizedContext(tenant, wsCore, actor, "12345", "v1");
+        VerifiedRepositoryEvidence deletedEv = new VerifiedRepositoryEvidence(
+                ctxDeleted, 2L, "12345", "v1", Instant.now().plusSeconds(300),
+                "9004", "github-app://secret/9004", "987650", "acme/deleted-api", "main");
+        RepositoryConnectionException deletedEx = assertThrows(RepositoryConnectionException.class, () ->
+                store.reauthorize(tenant, wsCore, deletedRepo, actor, deletedEv, "corr-del"));
+        assertEquals(RepositoryConnectionError.REPOSITORY_NOT_FOUND, deletedEx.getError());
+        assertEquals("AUTHORIZED", readContextStatus(tenant, ctxDeleted));
+
+        // Concurrent reauthorize switching two repos to the same brand-new installationId 9005
+        UUID repoA = seedRepo(tenant, wsCore, gh1, "987651", "acme/repo-a", "DISCONNECTED");
+        UUID repoB = seedRepo(tenant, wsCore, gh1, "987652", "acme/repo-b", "DISCONNECTED");
+        UUID ctxA = seedAuthorizedContext(tenant, wsCore, actor, "12345", "v1");
+        UUID ctxB = seedAuthorizedContext(tenant, wsCore, actor, "12345", "v1");
+        VerifiedRepositoryEvidence evA = new VerifiedRepositoryEvidence(
+                ctxA, 2L, "12345", "v1", Instant.now().plusSeconds(300),
+                "9005", "github-app://secret/9005", "987651", "acme/repo-a", "main");
+        VerifiedRepositoryEvidence evB = new VerifiedRepositoryEvidence(
+                ctxB, 2L, "12345", "v1", Instant.now().plusSeconds(300),
+                "9005", "github-app://secret/9005", "987652", "acme/repo-b", "main");
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch go = new CountDownLatch(1);
+            Future<String> f1 = pool.submit(() -> runConcurrent(ready, go, tenant, wsCore, repoA, actor, evA, "c-new-a"));
+            Future<String> f2 = pool.submit(() -> runConcurrent(ready, go, tenant, wsCore, repoB, actor, evB, "c-new-b"));
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            go.countDown();
+            assertEquals("OK", f1.get(10, TimeUnit.SECONDS));
+            assertEquals("OK", f2.get(10, TimeUnit.SECONDS));
+        }
+
+        // Concurrent reauthorize vs disconnect on repoA completes cleanly without deadlock
+        UUID ctxRace = seedAuthorizedContext(tenant, wsCore, actor, "12345", "v1");
+        VerifiedRepositoryEvidence evRace = new VerifiedRepositoryEvidence(
+                ctxRace, 2L, "12345", "v1", Instant.now().plusSeconds(300),
+                "9005", "github-app://secret/9005", "987651", "acme/repo-a", "main");
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch go = new CountDownLatch(1);
+            Future<String> fReauth = pool.submit(() -> runConcurrent(ready, go, tenant, wsCore, repoA, actor, evRace, "c-race-r"));
+            Future<String> fDisc = pool.submit(() -> {
+                ready.countDown();
+                go.await(5, TimeUnit.SECONDS);
+                disconnectionStore.disconnect(tenant, wsCore, repoA, actor, "concurrent-test", "c-race-d");
+                return "OK";
+            });
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            go.countDown();
+            assertEquals("OK", fReauth.get(10, TimeUnit.SECONDS));
+            assertEquals("OK", fDisc.get(10, TimeUnit.SECONDS));
+        }
+    }
+
     private String runConcurrent(CountDownLatch ready, CountDownLatch go, UUID tenant, UUID ws,
                                  UUID repo, UUID actor, VerifiedRepositoryEvidence ev, String corr) throws Exception {
         ready.countDown();
@@ -189,10 +254,12 @@ class RepositoryReauthorizationPersistenceTests {
 
     private UUID seedGithub(UUID tenantId, String installationRef, String credRef, String status) throws SQLException {
         UUID id = UUID.randomUUID();
-        try (Connection c = dataSource.getConnection();
-             var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, false)")) {
-            ps.setString(1, tenantId.toString());
-            ps.execute();
+        try (Connection c = dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try (var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, true)")) {
+                ps.setString(1, tenantId.toString());
+                ps.execute();
+            }
             try (var ins = c.prepareStatement("""
                     INSERT INTO repository.github_connections
                         (github_connection_id, tenant_id, external_installation_ref, credential_ref, status, connected_at)
@@ -205,6 +272,7 @@ class RepositoryReauthorizationPersistenceTests {
                 ins.setString(5, status);
                 ins.executeUpdate();
             }
+            c.commit();
         }
         return id;
     }
@@ -212,10 +280,12 @@ class RepositoryReauthorizationPersistenceTests {
     private UUID seedRepo(UUID tenantId, UUID workspaceId, UUID githubId,
                           String externalRepoId, String fullName, String status) throws SQLException {
         UUID id = UUID.randomUUID();
-        try (Connection c = dataSource.getConnection();
-             var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, false)")) {
-            ps.setString(1, tenantId.toString());
-            ps.execute();
+        try (Connection c = dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try (var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, true)")) {
+                ps.setString(1, tenantId.toString());
+                ps.execute();
+            }
             try (var ins = c.prepareStatement("""
                     INSERT INTO repository.repository_connections
                         (repository_connection_id, tenant_id, workspace_id, github_connection_id,
@@ -231,6 +301,7 @@ class RepositoryReauthorizationPersistenceTests {
                 ins.setString(7, status);
                 ins.executeUpdate();
             }
+            c.commit();
         }
         return id;
     }
@@ -238,10 +309,12 @@ class RepositoryReauthorizationPersistenceTests {
     private UUID seedAuthorizedContext(UUID tenantId, UUID workspaceId, UUID actorId,
                                        String appId, String appConfigVersion) throws SQLException {
         UUID id = UUID.randomUUID();
-        try (Connection c = dataSource.getConnection();
-             var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, false)")) {
-            ps.setString(1, tenantId.toString());
-            ps.execute();
+        try (Connection c = dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try (var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, true)")) {
+                ps.setString(1, tenantId.toString());
+                ps.execute();
+            }
             try (var ins = c.prepareStatement("""
                     INSERT INTO repository.github_authorization_contexts
                         (context_id, tenant_id, workspace_id, actor_identity_id, app_id, app_config_version,
@@ -258,30 +331,37 @@ class RepositoryReauthorizationPersistenceTests {
                 ins.setString(6, appConfigVersion);
                 ins.executeUpdate();
             }
+            c.commit();
         }
         return id;
     }
 
     private long readBindingRevision(UUID tenantId, UUID repoId) throws SQLException {
-        try (Connection c = dataSource.getConnection();
-             var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, false)")) {
-            ps.setString(1, tenantId.toString());
-            ps.execute();
+        try (Connection c = dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try (var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, true)")) {
+                ps.setString(1, tenantId.toString());
+                ps.execute();
+            }
             try (var q = c.prepareStatement("SELECT binding_revision FROM repository.repository_connections WHERE repository_connection_id = ?")) {
                 q.setObject(1, repoId);
                 try (var rs = q.executeQuery()) {
                     rs.next();
-                    return rs.getLong(1);
+                    long rev = rs.getLong(1);
+                    c.commit();
+                    return rev;
                 }
             }
         }
     }
 
     private String readLatestAuditOutcome(UUID tenantId, UUID repoId) throws SQLException {
-        try (Connection c = dataSource.getConnection();
-             var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, false)")) {
-            ps.setString(1, tenantId.toString());
-            ps.execute();
+        try (Connection c = dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try (var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, true)")) {
+                ps.setString(1, tenantId.toString());
+                ps.execute();
+            }
             try (var q = c.prepareStatement("""
                     SELECT outcome FROM repository.repository_connection_audits
                     WHERE repository_connection_id = ? ORDER BY occurred_at DESC LIMIT 1
@@ -289,37 +369,47 @@ class RepositoryReauthorizationPersistenceTests {
                 q.setObject(1, repoId);
                 try (var rs = q.executeQuery()) {
                     rs.next();
-                    return rs.getString(1);
+                    String outcome = rs.getString(1);
+                    c.commit();
+                    return outcome;
                 }
             }
         }
     }
 
     private String readCredentialRef(UUID tenantId, UUID githubId) throws SQLException {
-        try (Connection c = dataSource.getConnection();
-             var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, false)")) {
-            ps.setString(1, tenantId.toString());
-            ps.execute();
+        try (Connection c = dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try (var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, true)")) {
+                ps.setString(1, tenantId.toString());
+                ps.execute();
+            }
             try (var q = c.prepareStatement("SELECT credential_ref FROM repository.github_connections WHERE github_connection_id = ?")) {
                 q.setObject(1, githubId);
                 try (var rs = q.executeQuery()) {
                     rs.next();
-                    return rs.getString(1);
+                    String ref = rs.getString(1);
+                    c.commit();
+                    return ref;
                 }
             }
         }
     }
 
     private String readContextStatus(UUID tenantId, UUID contextId) throws SQLException {
-        try (Connection c = dataSource.getConnection();
-             var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, false)")) {
-            ps.setString(1, tenantId.toString());
-            ps.execute();
+        try (Connection c = dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try (var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, true)")) {
+                ps.setString(1, tenantId.toString());
+                ps.execute();
+            }
             try (var q = c.prepareStatement("SELECT status FROM repository.github_authorization_contexts WHERE context_id = ?")) {
                 q.setObject(1, contextId);
                 try (var rs = q.executeQuery()) {
                     rs.next();
-                    return rs.getString(1);
+                    String status = rs.getString(1);
+                    c.commit();
+                    return status;
                 }
             }
         }

@@ -1,6 +1,7 @@
 package com.livingdocs.http;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -186,6 +187,27 @@ class RepositoryReauthorizationHttpContractTests {
                 .andExpect(status().isUnsupportedMediaType())
                 .andExpect(jsonPath("$.code").value("UNSUPPORTED_MEDIA_TYPE"));
 
+        mockMvc.perform(post("/api/v1/repositories/00000000-0000-0000-0000-000000000000/reauthorizations")
+                        .header("Authorization", "Bearer " + jwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+        mockMvc.perform(post(PATH + "?extra=1")
+                        .header("Authorization", "Bearer " + jwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+        mockMvc.perform(post(PATH)
+                        .header("Authorization", "Bearer " + jwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"unknown\":1}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
         mockMvc.perform(post(PATH)
                         .header("Authorization", "Bearer " + jwt())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -195,8 +217,19 @@ class RepositoryReauthorizationHttpContractTests {
 
         verifyNoInteractions(service);
 
-        when(service.reauthorize(any()))
-                .thenThrow(new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_IDENTITY_MISMATCH));
+        doThrow(new RepositoryConnectionException(RepositoryConnectionError.FORBIDDEN_SCOPE))
+                .when(service).reauthorize(any());
+        mockMvc.perform(post(PATH)
+                        .header("Authorization", "Bearer " + jwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("FORBIDDEN_SCOPE"));
+
+        doThrow(new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_IDENTITY_MISMATCH))
+                .when(service).reauthorize(any());
         mockMvc.perform(post(PATH)
                         .header("Authorization", "Bearer " + jwt())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -208,7 +241,9 @@ class RepositoryReauthorizationHttpContractTests {
 
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.paths['/api/v1/repositories/{repositoryId}/reauthorizations'].post.operationId").value("api051_post"));
+                .andExpect(jsonPath("$.paths['/api/v1/repositories/{repositoryId}/reauthorizations'].post.operationId").value("api051_post"))
+                .andExpect(jsonPath("$.components.schemas.RepositoryReauthorizeRequest.required").isArray())
+                .andExpect(jsonPath("$.components.schemas.RepositoryReauthorizationView.required").isArray());
     }
 
     private static String jwt() throws Exception {

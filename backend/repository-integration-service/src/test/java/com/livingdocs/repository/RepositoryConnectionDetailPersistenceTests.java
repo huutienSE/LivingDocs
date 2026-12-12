@@ -98,12 +98,12 @@ class RepositoryConnectionDetailPersistenceTests {
 
     private UUID seedGithub(UUID tenantId, String installationRef) throws SQLException {
         UUID id = UUID.randomUUID();
-        try (Connection c = dataSource.getConnection();
-             var ps = c.prepareStatement("""
-                     SELECT set_config('app.tenant_id', ?, false);
-                     """)) {
-            ps.setString(1, tenantId.toString());
-            ps.execute();
+        try (Connection c = dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try (var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, true)")) {
+                ps.setString(1, tenantId.toString());
+                ps.execute();
+            }
             try (var ins = c.prepareStatement("""
                     INSERT INTO repository.github_connections
                         (github_connection_id, tenant_id, external_installation_ref, credential_ref, status, connected_at)
@@ -114,6 +114,7 @@ class RepositoryConnectionDetailPersistenceTests {
                 ins.setString(3, installationRef);
                 ins.executeUpdate();
             }
+            c.commit();
         }
         return id;
     }
@@ -121,10 +122,12 @@ class RepositoryConnectionDetailPersistenceTests {
     private UUID seedRepo(UUID tenantId, UUID workspaceId, UUID githubId,
                           String externalRepoId, String fullName, String status) throws SQLException {
         UUID id = UUID.randomUUID();
-        try (Connection c = dataSource.getConnection();
-             var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, false)")) {
-            ps.setString(1, tenantId.toString());
-            ps.execute();
+        try (Connection c = dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try (var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, true)")) {
+                ps.setString(1, tenantId.toString());
+                ps.execute();
+            }
             try (var ins = c.prepareStatement("""
                     INSERT INTO repository.repository_connections
                         (repository_connection_id, tenant_id, workspace_id, github_connection_id,
@@ -140,15 +143,18 @@ class RepositoryConnectionDetailPersistenceTests {
                 ins.setString(7, status);
                 ins.executeUpdate();
             }
+            c.commit();
         }
         return id;
     }
 
     private int countAudits(UUID tenantId, UUID repoId) throws SQLException {
-        try (Connection c = dataSource.getConnection();
-             var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, false)")) {
-            ps.setString(1, tenantId.toString());
-            ps.execute();
+        try (Connection c = dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try (var ps = c.prepareStatement("SELECT set_config('app.tenant_id', ?, true)")) {
+                ps.setString(1, tenantId.toString());
+                ps.execute();
+            }
             try (var q = c.prepareStatement("""
                     SELECT count(*) FROM repository.repository_connection_audits
                     WHERE tenant_id = ? AND repository_connection_id = ?
@@ -157,7 +163,9 @@ class RepositoryConnectionDetailPersistenceTests {
                 q.setObject(2, repoId);
                 try (var rs = q.executeQuery()) {
                     rs.next();
-                    return rs.getInt(1);
+                    int count = rs.getInt(1);
+                    c.commit();
+                    return count;
                 }
             }
         }

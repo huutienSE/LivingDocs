@@ -1,6 +1,7 @@
 package com.livingdocs.http;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -195,6 +196,11 @@ class RepositoryConnectionDetailHttpContractTests {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 
+        mockMvc.perform(get("/api/v1/repositories/00000000-0000-0000-0000-000000000000/connection")
+                        .header("Authorization", "Bearer " + jwt()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
         mockMvc.perform(get(PATH + "?extra=1")
                         .header("Authorization", "Bearer " + jwt()))
                 .andExpect(status().isBadRequest())
@@ -215,8 +221,8 @@ class RepositoryConnectionDetailHttpContractTests {
 
         verifyNoInteractions(queryService);
 
-        when(queryService.getDetail(any()))
-                .thenThrow(new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_NOT_FOUND));
+        doThrow(new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_NOT_FOUND))
+                .when(queryService).getDetail(any());
         mockMvc.perform(get(PATH)
                         .header("Authorization", "Bearer " + jwt())
                         .accept(MediaType.APPLICATION_JSON))
@@ -224,9 +230,20 @@ class RepositoryConnectionDetailHttpContractTests {
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("REPOSITORY_NOT_FOUND"));
 
+        doThrow(new RepositoryConnectionException(RepositoryConnectionError.AUTHORIZATION_SERVICE_UNAVAILABLE))
+                .when(queryService).getDetail(any());
+        mockMvc.perform(get(PATH)
+                        .header("Authorization", "Bearer " + jwt())
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("AUTHORIZATION_SERVICE_UNAVAILABLE"));
+
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.paths['/api/v1/repositories/{repositoryId}/connection'].get.operationId").value("api049_get"));
+                .andExpect(jsonPath("$.paths['/api/v1/repositories/{repositoryId}/connection'].get.operationId").value("api049_get"))
+                .andExpect(jsonPath("$.components.schemas.RepositoryConnectionDetailView.required").isArray())
+                .andExpect(jsonPath("$.components.schemas.RepositoryConnectionDetailView.properties.verificationMode").exists());
     }
 
     private static String jwt() throws Exception {

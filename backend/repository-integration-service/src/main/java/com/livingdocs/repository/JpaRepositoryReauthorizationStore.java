@@ -1,7 +1,6 @@
 package com.livingdocs.repository;
 
 import com.livingdocs.config.RepositoryConnectionProperties;
-import com.livingdocs.entity.GithubConnectionEntity;
 import com.livingdocs.exception.GitHubAuthorizationException;
 import com.livingdocs.exception.RepositoryConnectionException;
 import com.livingdocs.model.GitHubAuthorizationDeadline;
@@ -49,7 +48,6 @@ public class JpaRepositoryReauthorizationStore implements RepositoryReauthorizat
             RepositoryConnectionStatus.REAUTHORIZATION_REQUIRED,
             RepositoryConnectionStatus.DISCONNECTED);
 
-    private final GithubConnectionRepository githubConnections;
     private final GitHubAuthorizationContextRepository contexts;
     private final EntityManager entityManager;
     private final PlatformTransactionManager transactionManager;
@@ -306,17 +304,23 @@ public class JpaRepositoryReauthorizationStore implements RepositoryReauthorizat
     }
 
     private UUID resolveTargetGithubConnection(UUID tenantId, VerifiedRepositoryEvidence evidence) {
-        var existing = githubConnections.findByTenantIdAndExternalInstallationRef(tenantId, evidence.getInstallationId());
-        if (existing.isPresent()) {
-            return existing.get().getGithubConnectionId();
-        }
-        GithubConnectionEntity created = githubConnections.saveAndFlush(new GithubConnectionEntity(
-                tenantId,
-                evidence.getInstallationId(),
-                evidence.getCredentialRef(),
-                "CONNECTED",
-                Instant.now()));
-        return created.getGithubConnectionId();
+        Object id = entityManager.createNativeQuery("""
+                INSERT INTO repository.github_connections (
+                    github_connection_id, tenant_id, external_installation_ref,
+                    credential_ref, status, connected_at, created_at, updated_at)
+                VALUES (
+                    :id, :tenant, :installation,
+                    :credentialRef, 'CONNECTED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                ON CONFLICT (tenant_id, external_installation_ref) DO UPDATE
+                SET updated_at = CURRENT_TIMESTAMP
+                RETURNING github_connection_id
+                """)
+                .setParameter("id", UUID.randomUUID())
+                .setParameter("tenant", tenantId)
+                .setParameter("installation", evidence.getInstallationId())
+                .setParameter("credentialRef", evidence.getCredentialRef())
+                .getSingleResult();
+        return (UUID) id;
     }
 
     private void consumeAuthorizationContext(
