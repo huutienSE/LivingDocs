@@ -1,5 +1,10 @@
 package com.livingdocs.analysis.kafka;
 
+import com.livingdocs.analysis.impact.ImpactClassifier.TargetKind;
+import com.livingdocs.analysis.model.ControlledDraftWorkflow;
+import com.livingdocs.analysis.model.RepositoryEventAuthority;
+import com.livingdocs.analysis.repository.ControlledDraftWorkRepository;
+import tools.jackson.databind.json.JsonMapper;
 import static com.livingdocs.analysis.kafka.C1RepositoryEventDecoder.GROUP;
 import static com.livingdocs.analysis.kafka.C1RepositoryEventDecoder.TOPIC;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -72,12 +77,12 @@ class RepositoryEventInboxIntegrationTest {
         assertThat(migration.migrate().migrationsExecuted).isEqualTo(2);
         var current = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), "ld_s03_migrator", "test_migrator")
                 .schemas("intelligence").defaultSchema("intelligence").load();
-        assertThat(current.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(current.migrate().migrationsExecuted).isEqualTo(2);
         current.validate();
         assertThat(admin.queryForObject("""
                 SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='intelligence' AND c.relrowsecurity AND c.relkind='r'
-                """, Long.class)).isEqualTo(7);
+                """, Long.class)).isEqualTo(8);
         var ds = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "ld_s03_app", "test_app");
         app = new JdbcTemplate(ds);
         migrator = new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "ld_s03_migrator", "test_migrator"));
@@ -89,6 +94,49 @@ class RepositoryEventInboxIntegrationTest {
         try (var kafka = AdminClient.create(Map.of("bootstrap.servers", KAFKA.getBootstrapServers()))) {
             kafka.createTopics(List.of(new NewTopic(TOPIC, 3, (short) 1))).all().get(15, TimeUnit.SECONDS);
         }
+    }
+
+    @Test
+    void controlledDraftLeaseRecoveryPreservesExecutionAndFencesOldClaim() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        var event = event(tenant, BEFORE, AFTER, 1);
+        var admitted = admission.admit(decode(event));
+        var wire = event.path("scope");
+        var scope = new ControlledDraftWorkflow.Scope(tenant, UUID.fromString(wire.path("workspaceId").asText()),
+                UUID.fromString(wire.path("repositoryConnectionId").asText()));
+        var repo = new ControlledDraftWorkRepository(app, tenants, new JsonMapper(), true, 300);
+        var source = new ControlledDraftWorkflow.Source(TargetKind.TRACKED_BRANCH, "refs/heads/main",
+                AFTER, BEFORE, "v1:1:1", new RepositoryEventAuthority(1, 1, 1, "1", "1", null, null, null));
+        var fact = new ControlledDraftWorkflow.Fact("evidence", "Probe.java", "Probe.route", "API_ROUTE",
+                new ControlledDraftWorkflow.SourceSide(BEFORE, "/old", 3, 3),
+                new ControlledDraftWorkflow.SourceSide(AFTER, "/new", 3, 3));
+        var binding = UUID.randomUUID();
+        var candidate = new ControlledDraftWorkflow.Candidate("candidate", UUID.randomUUID(), UUID.randomUUID(),
+                BEFORE, binding, "link:" + binding, "GET", fact);
+        tenants.writeInTenant(tenant, () -> {
+            var seed = new ControlledDraftWorkflow.Seed(source, List.of(candidate), null);
+            repo.enqueue(scope, admitted, "attempt", seed);
+            repo.enqueue(scope, admitted, "attempt", seed);
+            return null;
+        });
+        assertThat(app.queryForObject("SELECT count(*) FROM intelligence.controlled_draft_work", Long.class)).isZero();
+        var wrongScope = new ControlledDraftWorkflow.Scope(tenant, scope.workspaceId(), UUID.randomUUID());
+        assertThat(tenants.readInTenant(tenant, () -> repo.readback(wrongScope, admitted))).isNull();
+        var claim = repo.claim().orElseThrow();
+        var before = repo.load(claim).orElseThrow();
+        assertThat(repo.claim()).isEmpty();
+        var payload = new JsonMapper().createObjectNode().put("executionId", before.executionId().toString());
+        repo.checkpointExecution(before, payload);
+        var next = repo.claim().orElseThrow();
+        var after = repo.load(next).orElseThrow();
+        assertThat(after.executionId()).isEqualTo(before.executionId());
+        assertThat(after.operationId()).isEqualTo(before.operationId());
+        assertThat(after.execution()).isEqualTo(payload);
+        assertThat(repo.load(claim)).isEmpty();
+        repo.finish(before, ControlledDraftWorkflow.State.STALE, "OLD_LEASE", null, null, null);
+        assertThat(repo.load(next)).isPresent();
+        repo.finish(after, ControlledDraftWorkflow.State.STALE, "TEST_TERMINAL", null, null, null);
+        assertThat(repo.claim()).isEmpty();
     }
 
     @Test

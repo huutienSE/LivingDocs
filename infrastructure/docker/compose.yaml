@@ -165,6 +165,9 @@ services:
       LIVINGDOCS_C2_ALLOW_INSECURE_HTTP: "${S03_C2_ALLOW_INSECURE_HTTP:-true}"
       LIVINGDOCS_C2_TIMEOUT: ${S03_C2_TIMEOUT:-10s}
       LIVINGDOCS_C2_MAX_PAGES: ${S03_C2_MAX_PAGES:-10000}
+      LIVINGDOCS_S03_AI_ENABLED: "${S03_AI_ENABLED:-false}"
+      LIVINGDOCS_S03_AI_S05_BASE_URL: ${S03_S05_BASE_URL:-}
+      LIVINGDOCS_S03_AI_DEADLINE_SECONDS: ${S03_AI_DEADLINE_SECONDS:-300}
       MANAGEMENT_SERVER_PORT: "9094" # LIV-135: actuator/prometheus tach khoi business port
     volumes:
       # Dedicated caller secret only, outside the repository; never S01's signing-key directory.

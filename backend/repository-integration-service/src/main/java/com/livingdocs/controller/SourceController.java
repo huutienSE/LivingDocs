@@ -80,9 +80,23 @@ public class SourceController {
                                                                           SourceServiceAuthentication identity) {
         checkTarget(body.getTargetKind(), body.getTargetRef());
         var request = mapper.toDomain(body);
-        if (request.eventAuthority() != null && !"s03".equals(identity.getName())
+        boolean candidate = identity.getAuthorities().stream()
+                .anyMatch(authority -> "source:candidate-validate".equals(authority.getAuthority()));
+        if (candidate && (!"workload:s04".equals(identity.getName()) || request.eventAuthority() == null
+                || !"TRACKED_BRANCH".equals(body.getTargetKind().name()))) {
+            throw new SourceApiException(SourceApiError.FORBIDDEN_SCOPE);
+        }
+        if (!candidate && request.eventAuthority() != null && !"s03".equals(identity.getName())
                 && !"workload:s03".equals(identity.getName())) {
             throw new SourceApiException(SourceApiError.FORBIDDEN_SCOPE);
+        }
+        if (candidate) {
+            var event = request.eventAuthority();
+            request = new com.livingdocs.model.SourceValidationRequest(request.repositoryConnectionId(),
+                    request.targetKind(), request.targetRef(), request.expectedHeadSha(), request.expectedConfigRevision(),
+                    new com.livingdocs.model.SourceValidationRequest.EventAuthority(event.bindingRevision(),
+                            event.policyRevision(), event.targetGeneration(), event.providerRepositoryId(),
+                            event.sourceRepositoryId(), event.prBaseRef(), event.prBaseSha(), event.prMergeBaseSha(), true));
         }
         var result = validator.validate(identity.authorize(request.repositoryConnectionId()), request);
         requireCurrent(result.reason());

@@ -74,7 +74,7 @@ class ReviewMigrationIntegrationTest extends PostgresTestSupport {
                 insert.setObject(4, actor);
                 insert.executeUpdate();
             }
-            assertThat(config.target("latest").load().migrate().migrationsExecuted).isEqualTo(3);
+            assertThat(config.target("latest").load().migrate().migrationsExecuted).isEqualTo(4);
             try (var rows = sql.executeQuery("""
                     SELECT v.state, v.published_at IS NOT NULL, r.result_status, r.response->>'state', c.name
                     FROM document.publish_receipts r

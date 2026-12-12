@@ -23,7 +23,15 @@ public class SourceValidationRequest {
 
     public record EventAuthority(long bindingRevision, long policyRevision, long targetGeneration,
                                  String providerRepositoryId, String sourceRepositoryId,
-                                 String prBaseRef, String prBaseSha, String prMergeBaseSha) {}
+                                 String prBaseRef, String prBaseSha, String prMergeBaseSha,
+                                 boolean automaticDraftRequired) {
+        public EventAuthority(long bindingRevision, long policyRevision, long targetGeneration,
+                              String providerRepositoryId, String sourceRepositoryId,
+                              String prBaseRef, String prBaseSha, String prMergeBaseSha) {
+            this(bindingRevision, policyRevision, targetGeneration, providerRepositoryId, sourceRepositoryId,
+                    prBaseRef, prBaseSha, prMergeBaseSha, false);
+        }
+    }
 
 }
 

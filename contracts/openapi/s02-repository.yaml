@@ -3600,6 +3600,7 @@ paths:
       summary: Validate bound source head
       description: 'LD-API-001 API-070. Requires an S01 Service JWT for workload:s03 or workload:s04, audience livingdocs-s02-internal
         and operation source:validate. The token binds the method, path, tenant, workspace and repository connection.
+        A dedicated source:candidate-validate S04 token requires TRACKED_BRANCH and exact eventAuthority with an enabled official automation policy.
         Missing JWKS trust denies requests. Maximum request body 16 KiB; unknown/duplicate JSON fields are rejected.'
       x-api-id: API-070
       x-contract-state: IN_PROGRESS

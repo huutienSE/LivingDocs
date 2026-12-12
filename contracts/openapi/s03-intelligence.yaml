@@ -1059,6 +1059,19 @@ components:
           type: string
         analysisKind:
           type: string
+    ControlledDraftReadback:
+      type: object
+      required: [state, executionId, needsAttention]
+      properties:
+        state:
+          type: string
+          enum: [PREPARING, INDEXING, EXECUTING, MATERIALIZING, PREVIEW, DRAFT_CREATED, INCONCLUSIVE, BLOCKED, STALE, TIMED_OUT]
+        reason: {type: string, nullable: true}
+        executionId: {type: string, format: uuid}
+        draftVersionId: {type: string, format: uuid, nullable: true}
+        confidenceBand: {type: string, nullable: true, enum: [HIGH, MEDIUM, LOW, NOT_EVALUATED, null]}
+        needsAttention: {type: boolean}
+        verdict: {type: string, nullable: true, enum: [BEHAVIOR_MISMATCH, BEHAVIOR_CONSISTENT, INCONCLUSIVE, null]}
     AnalysisJobStatus:
       type: string
       enum:
@@ -1084,6 +1097,10 @@ components:
         - createdAt
         - updatedAt
       properties:
+        aiWorkflow:
+          allOf:
+            - $ref: '#/components/schemas/ControlledDraftReadback'
+          nullable: true
         jobId:
           type: string
           format: uuid
@@ -1275,6 +1292,10 @@ components:
       type: object
       required: [jobId, items]
       properties:
+        aiWorkflow:
+          allOf:
+            - $ref: '#/components/schemas/ControlledDraftReadback'
+          nullable: true
         jobId:
           type: string
           format: uuid

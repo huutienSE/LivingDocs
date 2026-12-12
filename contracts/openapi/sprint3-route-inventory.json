@@ -1049,7 +1049,7 @@
     "method": "POST",
     "path": "/internal/v1/document-candidates",
     "business": "Materialize Draft internal",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -1058,7 +1058,7 @@
     "method": "GET",
     "path": "/internal/v1/document-candidates/{operationId}",
     "business": "Candidate result internal",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {

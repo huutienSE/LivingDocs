@@ -32,8 +32,10 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
     private final AuthorityInvariants checks;
 
     private static final String AI_EXECUTIONS_PATH = "/internal/v1/ai/executions";
+    private static final String CANDIDATES_PATH = "/internal/v1/document-candidates";
+    private static final String UUID_PATH = "/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
     private static final String EXECUTION_ID_PATH = AI_EXECUTIONS_PATH
-            + "/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+            + UUID_PATH;
 
     @Override
     public ServiceTokenResponse issue(String basicAuthorization, ServiceTokenRequest request) {
@@ -150,6 +152,19 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
                     && "livingdocs-s04-internal".equals(request.getAudience())
                     && "/internal/v1/documents/context".equals(request.getPath())
                     && backgroundScope(request);
+        } else if ("document-candidate:write".equals(request.getOperation())
+                || "document-candidate:read".equals(request.getOperation())) {
+            allowed &= "s03".equals(workload.id())
+                    && "livingdocs-s04-internal".equals(request.getAudience())
+                    && ("document-candidate:write".equals(request.getOperation())
+                        ? CANDIDATES_PATH.equals(request.getPath())
+                        : request.getPath().matches(CANDIDATES_PATH + UUID_PATH))
+                    && backgroundScope(request);
+        } else if ("source:candidate-validate".equals(request.getOperation())) {
+            allowed &= "s04".equals(workload.id())
+                    && "livingdocs-s02-internal".equals(request.getAudience())
+                    && "/internal/v1/source/validate".equals(request.getPath())
+                    && backgroundScope(request);
         } else allowed = false;
         if (!allowed) throw new WorkloadScopeException();
         if (!"authorization:evaluate".equals(request.getOperation())) {
@@ -166,7 +181,8 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
 
     private static boolean methodAllowed(ServiceTokenRequest request) {
         return switch (request.getOperation()) {
-            case "ai:execution:status", "ai:execution:result" -> "GET".equals(request.getMethod());
+            case "ai:execution:status", "ai:execution:result", "document-candidate:read" ->
+                    "GET".equals(request.getMethod());
             default -> "POST".equals(request.getMethod());
         };
     }

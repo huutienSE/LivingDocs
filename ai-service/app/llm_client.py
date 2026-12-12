@@ -32,6 +32,18 @@ SYSTEM_PROMPT = (
     "Preserve the heading, whitespace and all other text. Omit the replacement if uncertain. "
     "Return only the schema, with a short rationale and no extra claims."
 )
+ROUTE_EVIDENCE_RULE = (
+    "For API_ROUTE facts, before.value and after.value are exact route literals. "
+    "If they differ and one excerpt contains the old route and omits the new route, "
+    "return BEHAVIOR_MISMATCH for that candidate. This exact discrepancy is sufficient evidence. "
+    "Use the old route literal as documentQuote, the new route literal as observedValue, "
+    "and the IDs of the matching excerpt and source fact. "
+    "For a grounded API_ROUTE mismatch, include modelConfidence as a numeric judgment from 0 to 1. "
+    "For DOCUMENT_UPDATE_SUGGESTION with one matching section, also fill replacementMarkdown: "
+    "start with the original Markdown heading and copy all lines verbatim, substituting only before.value with after.value. "
+    "For example, '# Heading\\nGET /old returns status.' becomes '# Heading\\nGET /new returns status.' "
+    "The example is a formatting guide. Never cite its values as evidence. "
+)
 
 
 class OllamaExecutionClient:
@@ -68,6 +80,15 @@ class OllamaExecutionClient:
         prompt = json.dumps({"task": task_kind, "candidates": candidates}, ensure_ascii=False,
                             separators=(",", ":"))
         allowed_text(prompt, MAX_PROMPT_BYTES)
+        system_prompt = SYSTEM_PROMPT
+        provider_schema = ModelOutput.model_json_schema(by_alias=True)
+        if task_kind == "DOCUMENT_UPDATE_SUGGESTION" and any(
+                fact["facet"] == "API_ROUTE" for candidate in candidates for fact in candidate["facts"]):
+            anchor = "Use only the facts and context supplied for that candidate. "
+            system_prompt = system_prompt.replace(anchor, anchor + ROUTE_EVIDENCE_RULE, 1)
+            # Require these keys in the model reply. Their values still allow null.
+            required = provider_schema["$defs"]["ModelAssessment"]["required"]
+            required.extend(field for field in ("modelConfidence", "replacementMarkdown") if field not in required)
         self.check_model(remaining)
         before_send()
         started = monotonic()
@@ -75,9 +96,9 @@ class OllamaExecutionClient:
         try:
             with self.transport.http.stream("POST", self.base + "/api/chat", json={
                 "model": MODEL, "stream": False, "keep_alive": 0,
-                "format": ModelOutput.model_json_schema(by_alias=True),
+                "format": provider_schema,
                 "options": {"temperature": 0.1, "seed": 42, "num_ctx": 8192, "num_predict": 768},
-                "messages": [{"role": "system", "content": SYSTEM_PROMPT},
+                "messages": [{"role": "system", "content": system_prompt},
                              {"role": "user", "content": prompt}],
             }, timeout=httpx.Timeout(remaining(), connect=min(3, remaining()))) as response:
                 if response.status_code == 429 or response.status_code >= 500:

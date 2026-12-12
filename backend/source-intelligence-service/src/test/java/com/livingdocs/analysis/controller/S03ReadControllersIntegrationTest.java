@@ -407,7 +407,25 @@ class S03ReadControllersIntegrationTest {
 		AUTHZ_MODE.set("allow");
 		assertThat(get("/actuator/health", null).statusCode()).isEqualTo(200);
 		assertThat(get("/v3/api-docs", null).statusCode()).isEqualTo(401);
-		assertThat(get("/v3/api-docs", token).statusCode()).isEqualTo(200);
+		var document = get("/v3/api-docs", token);
+		assertThat(document.statusCode()).isEqualTo(200);
+		var openApi = JSON.readTree(document.body());
+		assertThat(responseData(openApi, "/api/v1/analysis-jobs/{jobId}").has("aiWorkflow")).isTrue();
+		assertThat(responseData(openApi, "/api/v1/analysis-jobs/{jobId}/evidence").has("aiWorkflow")).isTrue();
+		assertThat(responseData(openApi, "/api/v1/repositories/{repositoryId}/analysis-jobs").has("page")).isTrue();
+	}
+
+	private static JsonNode responseData(JsonNode api, String path) {
+		var schema = api.path("paths").path(path).path("get").path("responses")
+				.path("200").path("content").path("application/json").path("schema");
+		var envelope = dereference(api, schema);
+		return dereference(api, envelope.path("properties").path("data")).path("properties");
+	}
+
+	private static JsonNode dereference(JsonNode api, JsonNode schema) {
+		String reference = schema.path("$ref").asString("");
+		return reference.isEmpty() ? schema
+				: api.path("components").path("schemas").path(reference.substring(reference.lastIndexOf('/') + 1));
 	}
 
 	private HttpResponse<String> get(String path, String token) throws Exception {
