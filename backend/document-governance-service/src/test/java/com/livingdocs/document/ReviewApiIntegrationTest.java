@@ -219,7 +219,11 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
                 "/api/v1/document-versions/{versionId}/approval-context",
                 "/api/v1/document-versions/{versionId}/manager-decisions",
                 "/api/v1/document-versions/{versionId}/approval-history",
+                "/api/v1/document-versions/{versionId}/revalidations",
                 "/api/v1/document-versions/{versionId}/publish");
+        var revalidation = runtime.path("paths").path("/api/v1/document-versions/{versionId}/revalidations").path("post");
+        assertThat(revalidation.path("operationId").asString()).isEqualTo("api114_post");
+        assertThat(revalidation.path("responses").propertyNames()).contains("200").doesNotContain("202");
         var actual = runtime.path("paths").path(path).path("post");
         var expected = reviewed.path("paths").path(path).path("post");
         assertThat(actual.path("operationId").asString()).isEqualTo(expected.path("operationId").asString());
@@ -969,7 +973,7 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
                 connection.rollback();
             }
         }
-        assertThat(scalar("SELECT count(*) FROM document.flyway_schema_history WHERE success")).isEqualTo(18L);
-        assertThat(scalar("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='document' AND c.relkind='r' AND c.relrowsecurity")).isEqualTo(21L);
+        assertThat(scalar("SELECT count(*) FROM document.flyway_schema_history WHERE success")).isEqualTo(19L);
+        assertThat(scalar("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='document' AND c.relkind='r' AND c.relrowsecurity")).isEqualTo(23L);
     }
 }

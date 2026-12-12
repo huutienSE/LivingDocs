@@ -10,3 +10,4 @@
 !contracts/
 !contracts/events/
 !contracts/events/repository-source-event.v1.schema.json
+!contracts/events/document-published.v1.schema.json

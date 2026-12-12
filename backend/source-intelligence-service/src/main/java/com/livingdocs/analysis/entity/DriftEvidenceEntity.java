@@ -27,7 +27,10 @@ public class DriftEvidenceEntity {
 	@Column(name = "drift_issue_id", nullable = false)
 	private UUID driftIssueId;
 
-	@Column(name = "finding_id", nullable = false)
+	@Column(name = "resolution_event_id")
+	private UUID resolutionEventId;
+
+	@Column(name = "finding_id")
 	private UUID findingId;
 
 	@Column(name = "observation_kind", nullable = false, length = 32)
@@ -50,6 +53,23 @@ public class DriftEvidenceEntity {
 
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
+
+	public static DriftEvidenceEntity resolved(DriftIssueEntity issue, UUID eventId, UUID versionId,
+			String sha, String fingerprint, Instant now) {
+		var evidence = new DriftEvidenceEntity();
+		evidence.driftEvidenceId = UUID.randomUUID();
+		evidence.tenantId = issue.getTenantId();
+		evidence.driftIssueId = issue.getDriftIssueId();
+		evidence.resolutionEventId = Objects.requireNonNull(eventId);
+		evidence.observationKind = "DOCUMENT_PUBLISHED_RESOLVED";
+		evidence.evaluatedTargetSha = sha;
+		evidence.documentVersion = versionId.toString();
+		evidence.documentBoundSha = sha;
+		evidence.contentFingerprint = fingerprint;
+		evidence.observedAt = now;
+		evidence.createdAt = now;
+		return evidence;
+	}
 
 	public DriftEvidenceEntity(
 			UUID driftEvidenceId,

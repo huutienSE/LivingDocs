@@ -7,6 +7,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum SuccessCode {
     STAFF_REVIEW_RECORDED("STAFF_REVIEW_RECORDED", "Staff review decision recorded"),
+    DOCUMENT_REVALIDATED("DOCUMENT_REVALIDATED", "Document checkpoint restored"),
+    DOCUMENT_REVALIDATION_BLOCKED("DOCUMENT_REVALIDATION_BLOCKED", "Source changes require document revision"),
     DOCUMENT_PUBLISHED("DOCUMENT_PUBLISHED", "Document version published"),
     DOCUMENT_SUBMITTED("DOCUMENT_SUBMITTED", "Document submitted for Staff Review"),
     REVIEW_QUEUE_LOADED("REVIEW_QUEUE_LOADED", "Staff review queue loaded"),

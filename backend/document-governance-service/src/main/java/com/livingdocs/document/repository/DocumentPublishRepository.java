@@ -29,8 +29,9 @@ public class DocumentPublishRepository {
 
     public Optional<ApprovalProof> approval(DocumentVersion version) {
         var rows = entities.createNativeQuery("""
+                WITH RECURSIVE proof(decision_id, approver_id, content_id, receipt, revision) AS (
                 SELECT d.approval_decision_id, d.approver_identity_id,
-                       a.metadata->>'contentRevisionId', a.metadata->>'sourceValidation'
+                       a.metadata->>'contentRevisionId', a.metadata->'sourceValidation', d.resulting_revision
                 FROM document.approval_decisions d
                 JOIN document.document_audits a ON a.tenant_id=d.tenant_id
                   AND a.document_version_id=d.document_version_id AND a.workspace_id=:workspace
@@ -39,7 +40,7 @@ public class DocumentPublishRepository {
                   AND a.metadata->>'decisionId'=cast(d.approval_decision_id as text)
                 WHERE d.tenant_id=:tenant AND d.document_version_id=:version
                   AND d.decision='FINAL_APPROVE' AND d.resulting_state='APPROVED'
-                  AND d.resulting_revision=:revision
+                  AND d.resulting_revision<=:revision
                   AND d.round_no=(SELECT max(current.round_no) FROM document.approval_decisions current
                       WHERE current.tenant_id=d.tenant_id AND current.document_version_id=d.document_version_id)
                   AND a.metadata->>'roundNo'=cast(d.round_no as text)
@@ -49,6 +50,32 @@ public class DocumentPublishRepository {
                   AND a.metadata->'authorization'->>'tenantId'=cast(d.tenant_id as text)
                   AND a.metadata->'authorization'->>'workspaceId'=cast(a.workspace_id as text)
                   AND a.metadata->'authorization'->>'repositoryConnectionId'=cast(a.repository_connection_id as text)
+                UNION ALL
+                -- Each extension must prove both consecutive transitions and the original approved content.
+                SELECT p.decision_id, p.approver_id, p.content_id, r.source_receipt, r.resulting_revision
+                FROM proof p
+                JOIN document.revalidation_records r ON r.tenant_id=:tenant AND r.document_version_id=:version
+                  AND r.prior_stage='APPROVED' AND r.prior_revision=p.revision+1
+                  AND r.resulting_revision=p.revision+2 AND r.resulting_revision<=:revision
+                  AND r.outcome='NO_RELEVANT_IMPACT' AND r.evidence_status='VERIFIED'
+                  AND cast(r.content_revision_id as text)=p.content_id
+                  AND lower(r.previous_source_sha)=lower(p.receipt->>'validatedHeadSha')
+                  AND p.receipt->>'versionRevision'=cast(p.revision-1 as text)
+                JOIN document.document_audits stale ON stale.document_audit_id=r.checkpoint_audit_id
+                  AND stale.tenant_id=r.tenant_id AND stale.document_version_id=r.document_version_id
+                  AND stale.workspace_id=:workspace AND stale.repository_connection_id=:repository
+                  AND stale.action='PUBLISH_SOURCE_STALE' AND stale.previous_state='APPROVED'
+                  AND stale.new_state='NEEDS_REVALIDATION' AND stale.source_sha=r.previous_source_sha
+                  AND stale.metadata->>'priorCheckpoint'='APPROVED'
+                  AND stale.metadata->>'approvalDecisionId'=cast(p.decision_id as text)
+                  AND stale.metadata->>'contentRevisionId'=p.content_id
+                  AND stale.metadata->>'previousRevision'=cast(p.revision as text)
+                  AND stale.metadata->>'newRevision'=cast(r.prior_revision as text)
+                  AND stale.metadata->>'targetKind'=r.source_receipt->>'targetKind'
+                  AND stale.metadata->>'targetRef'=r.source_receipt->>'targetRef'
+                  AND stale.metadata->>'configRevision'=r.source_receipt->>'configRevision'
+                )
+                SELECT decision_id, approver_id, content_id, cast(receipt as text) FROM proof WHERE revision=:revision
                 """, Object[].class).setParameter("tenant", version.tenantId()).setParameter("version", version.id())
                 .setParameter("workspace", version.workspaceId()).setParameter("repository", version.repositoryConnectionId())
                 .setParameter("revision", version.revision()).getResultList();
