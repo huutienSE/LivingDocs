@@ -2,9 +2,16 @@ package com.livingdocs.service.impl;
 
 import com.livingdocs.exception.RepositoryConnectionException;
 import com.livingdocs.model.RepositoryConnectionAccessLevel;
+import com.livingdocs.model.RepositoryConnectionDetailQuery;
+import com.livingdocs.model.RepositoryConnectionDetailRecord;
+import com.livingdocs.model.RepositoryConnectionDetailResult;
+import com.livingdocs.model.RepositoryConnectionError;
 import com.livingdocs.model.RepositoryConnectionListQuery;
 import com.livingdocs.model.RepositoryConnectionListResult;
 import com.livingdocs.model.RepositoryConnectionReadAuthorization;
+import com.livingdocs.model.RepositoryConnectionStatus;
+import com.livingdocs.model.S01AccessSnapshot;
+import com.livingdocs.repository.RepositoryConnectionDetailStore;
 import com.livingdocs.repository.RepositoryConnectionListStore;
 import com.livingdocs.service.RepositoryConnectionQueryService;
 import com.livingdocs.service.S01RepositoryConnectionReadAuthority;
@@ -32,6 +39,7 @@ public class RepositoryConnectionQueryServiceImpl implements RepositoryConnectio
 
     private final S01RepositoryConnectionReadAuthority readAuthority;
     private final RepositoryConnectionListStore listStore;
+    private final RepositoryConnectionDetailStore detailStore;
     private final ObjectProvider<MeterRegistry> meterRegistryProvider;
 
     /**
@@ -90,6 +98,64 @@ public class RepositoryConnectionQueryServiceImpl implements RepositoryConnectio
             throw ex;
         } finally {
             recordRequestOutcome(outcome, actorKind);
+        }
+    }
+
+    @Override
+    public RepositoryConnectionDetailResult getDetail(RepositoryConnectionDetailQuery query) {
+        Objects.requireNonNull(query, "query");
+        if (query.getRepositoryConnectionId() == null) {
+            throw new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
+        }
+        String actorKind = "UNKNOWN";
+        String outcome = "ERROR";
+        try {
+            S01AccessSnapshot snapshot;
+            try {
+                // [Reused: S01RepositoryConnectionReadAuthority.readSnapshot] Fresh S01 API-038 call outside DB TX
+                snapshot = readAuthority.readSnapshot(query.getActor(), query.getCorrelationId());
+            } catch (RepositoryConnectionException ex) {
+                if (ex.getError() == RepositoryConnectionError.WORKSPACE_NOT_FOUND) {
+                    throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_NOT_FOUND);
+                }
+                throw ex;
+            }
+
+            RepositoryConnectionDetailRecord record = detailStore.findById(
+                            snapshot.getTenantId(), query.getRepositoryConnectionId())
+                    .orElseThrow(() -> new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_NOT_FOUND));
+
+            RepositoryConnectionReadAuthorization authz;
+            try {
+                authz = readAuthority.authorizeWorkspaceFromSnapshot(
+                        snapshot, query.getActor(), record.getWorkspaceId());
+            } catch (RepositoryConnectionException ex) {
+                if (ex.getError() == RepositoryConnectionError.WORKSPACE_NOT_FOUND) {
+                    throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_NOT_FOUND);
+                }
+                throw ex;
+            }
+            actorKind = authz.getAccessLevel().name();
+
+            if (authz.getAccessLevel() == RepositoryConnectionAccessLevel.CONSUMER) {
+                if (!authz.getAuthorizedRepositoryIds().contains(record.getRepositoryConnectionId())
+                        || !RepositoryConnectionStatus.isConsumerUsable(record.getStatus())) {
+                    throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_NOT_FOUND);
+                }
+            } else if (!RepositoryConnectionStatus.isAdminVisible(record.getStatus())) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_PERSISTENCE_UNAVAILABLE);
+            }
+
+            outcome = "SUCCESS";
+            return new RepositoryConnectionDetailResult(authz.getAccessLevel(), record);
+        } catch (RepositoryConnectionException ex) {
+            outcome = ex.getError().name();
+            throw ex;
+        } finally {
+            MeterRegistry registry = meterRegistryProvider.getIfAvailable();
+            if (registry != null) {
+                registry.counter("api049.requests", "outcome", outcome, "actor_kind", actorKind).increment();
+            }
         }
     }
 

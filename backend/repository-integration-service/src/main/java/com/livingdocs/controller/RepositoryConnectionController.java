@@ -2,8 +2,13 @@ package com.livingdocs.controller;
 
 import com.livingdocs.config.RepositoryConnectionListProperties;
 import com.livingdocs.dto.request.RepositoryConnectRequest;
+import com.livingdocs.dto.request.RepositoryDisconnectRequest;
+import com.livingdocs.dto.request.RepositoryReauthorizeRequest;
+import com.livingdocs.dto.response.RepositoryConnectionDetailView;
 import com.livingdocs.dto.response.RepositoryConnectionListView;
 import com.livingdocs.dto.response.RepositoryConnectionView;
+import com.livingdocs.dto.response.RepositoryDisconnectionView;
+import com.livingdocs.dto.response.RepositoryReauthorizationView;
 import com.livingdocs.dto.response.SuccessResponse;
 import com.livingdocs.exception.GitHubAuthorizationException;
 import com.livingdocs.exception.RepositoryConnectionException;
@@ -13,14 +18,23 @@ import com.livingdocs.model.GitHubAuthorizationUser;
 import com.livingdocs.model.RepositoryConnectCommand;
 import com.livingdocs.model.RepositoryConnectOutcome;
 import com.livingdocs.model.RepositoryConnectResult;
+import com.livingdocs.model.RepositoryConnectionDetailQuery;
+import com.livingdocs.model.RepositoryConnectionDetailResult;
 import com.livingdocs.model.RepositoryConnectionError;
 import com.livingdocs.model.RepositoryConnectionListQuery;
 import com.livingdocs.model.RepositoryConnectionListResult;
+import com.livingdocs.model.RepositoryDisconnectCommand;
+import com.livingdocs.model.RepositoryDisconnectOutcome;
+import com.livingdocs.model.RepositoryDisconnectResult;
+import com.livingdocs.model.RepositoryReauthorizeCommand;
+import com.livingdocs.model.RepositoryReauthorizeResult;
 import com.livingdocs.model.SuccessCode;
 import com.livingdocs.security.GitHubAuthorizationDeadlineFilter;
 import com.livingdocs.security.SourceCorrelationFilter;
 import com.livingdocs.service.RepositoryConnectionQueryService;
 import com.livingdocs.service.RepositoryConnectionService;
+import com.livingdocs.service.RepositoryDisconnectionService;
+import com.livingdocs.service.RepositoryReauthorizationService;
 import com.livingdocs.service.impl.GitHubAuthorizationRequestExecutor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -52,6 +66,8 @@ public class RepositoryConnectionController {
 
     private final RepositoryConnectionService service;
     private final RepositoryConnectionQueryService queryService;
+    private final RepositoryDisconnectionService disconnectionService;
+    private final RepositoryReauthorizationService reauthorizationService;
     private final RepositoryConnectionListProperties listProperties;
     private final RepositoryConnectionMapper mapper;
     private final GitHubAuthorizationRequestExecutor requests;
@@ -144,6 +160,158 @@ public class RepositoryConnectionController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(SuccessResponse.of(SuccessCode.REPOSITORY_CONNECTIONS_LISTED, mapper.toListView(result)));
+    }
+
+    /**
+     * Reads stored status and ownership projection of a single repository connection (API-049):
+     * enforces S01 workspace/grant scope and returns Consumer vs Admin detail view without triggering Grants or live GitHub checks.
+     */
+    @GetMapping(
+            value = "/api/v1/repositories/{repositoryId}/connection",
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(operationId = "api049_get", summary = "Get repository connection status and ownership")
+    public ResponseEntity<SuccessResponse<RepositoryConnectionDetailView>> getDetail(
+            @PathVariable String repositoryId,
+            @AuthenticationPrincipal Jwt jwt,
+            HttpServletRequest request) {
+        var actor = new GitHubAuthorizationUser(UUID.fromString(jwt.getSubject()), jwt.getTokenValue());
+        String correlation = (String) request.getAttribute(SourceCorrelationFilter.ATTRIBUTE);
+        var query = new RepositoryConnectionDetailQuery(
+                actor,
+                UUID.fromString(repositoryId),
+                correlation);
+
+        RepositoryConnectionDetailResult result;
+        try {
+            result = requests.execute(
+                    GitHubAuthorizationDeadlineFilter.deadline(request),
+                    () -> queryService.getDetail(query));
+        } catch (GitHubAuthorizationException ex) {
+            if (ex.getError() == GitHubAuthorizationError.UNAUTHENTICATED) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.UNAUTHENTICATED);
+            }
+            if (ex.getError() == GitHubAuthorizationError.INVALID_REQUEST) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
+            }
+            if (ex.getError() == GitHubAuthorizationError.WORKSPACE_NOT_FOUND) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_NOT_FOUND);
+            }
+            throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_PERSISTENCE_UNAVAILABLE);
+        }
+
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(SuccessResponse.of(SuccessCode.REPOSITORY_CONNECTION_READ, mapper.toDetailView(result)));
+    }
+
+    /**
+     * Controlled repository disconnection (API-050):
+     * transitions repository connection to DISCONNECTED (idempotently), advances revisions,
+     * records append-only audit, and preserves shared GitHub installations and history.
+     */
+    @PostMapping(
+            value = "/api/v1/repositories/{repositoryId}/disconnections",
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(operationId = "api050_post", summary = "Disconnect a repository connection from a Workspace")
+    public ResponseEntity<SuccessResponse<RepositoryDisconnectionView>> disconnect(
+            @PathVariable String repositoryId,
+            @Valid @RequestBody(required = false) RepositoryDisconnectRequest body,
+            @AuthenticationPrincipal Jwt jwt,
+            HttpServletRequest request) {
+        String reason = normalizeReason(body == null ? null : body.getReason());
+        var actor = new GitHubAuthorizationUser(UUID.fromString(jwt.getSubject()), jwt.getTokenValue());
+        String correlation = (String) request.getAttribute(SourceCorrelationFilter.ATTRIBUTE);
+        var command = new RepositoryDisconnectCommand(
+                actor,
+                UUID.fromString(repositoryId),
+                reason,
+                correlation);
+
+        RepositoryDisconnectResult result;
+        try {
+            result = requests.execute(
+                    GitHubAuthorizationDeadlineFilter.deadline(request),
+                    () -> disconnectionService.disconnect(command));
+        } catch (GitHubAuthorizationException ex) {
+            if (ex.getError() == GitHubAuthorizationError.UNAUTHENTICATED) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.UNAUTHENTICATED);
+            }
+            if (ex.getError() == GitHubAuthorizationError.INVALID_REQUEST) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
+            }
+            if (ex.getError() == GitHubAuthorizationError.FORBIDDEN_SCOPE) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.FORBIDDEN_SCOPE);
+            }
+            throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_PERSISTENCE_UNAVAILABLE);
+        }
+
+        SuccessCode code = result.getOutcome() == RepositoryDisconnectOutcome.DISCONNECTED
+                ? SuccessCode.REPOSITORY_CONNECTION_DISCONNECTED
+                : SuccessCode.REPOSITORY_CONNECTION_ALREADY_DISCONNECTED;
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(SuccessResponse.of(code, mapper.toDisconnectionView(result)));
+    }
+
+    /**
+     * Controlled repository reauthorization (API-051):
+     * verifies S01 workspace authority and GitHub App evidence against immutable externalRepoId,
+     * transitions repository connection back to ACTIVE, advances revisions, and records audit.
+     */
+    @PostMapping(
+            value = "/api/v1/repositories/{repositoryId}/reauthorizations",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(operationId = "api051_post", summary = "Reauthorize a repository connection with GitHub")
+    public ResponseEntity<SuccessResponse<RepositoryReauthorizationView>> reauthorize(
+            @PathVariable String repositoryId,
+            @Valid @RequestBody RepositoryReauthorizeRequest body,
+            @AuthenticationPrincipal Jwt jwt,
+            HttpServletRequest request) {
+        var actor = new GitHubAuthorizationUser(UUID.fromString(jwt.getSubject()), jwt.getTokenValue());
+        String correlation = (String) request.getAttribute(SourceCorrelationFilter.ATTRIBUTE);
+        var command = new RepositoryReauthorizeCommand(
+                actor,
+                UUID.fromString(repositoryId),
+                UUID.fromString(body.getAuthorizationContextId()),
+                body.getInstallationId(),
+                body.getInstallationPage(),
+                body.getGithubRepositoryId(),
+                body.getRepositoryPage(),
+                correlation);
+
+        RepositoryReauthorizeResult result;
+        try {
+            result = requests.execute(
+                    GitHubAuthorizationDeadlineFilter.deadline(request),
+                    () -> reauthorizationService.reauthorize(command));
+        } catch (GitHubAuthorizationException ex) {
+            if (ex.getError() == GitHubAuthorizationError.UNAUTHENTICATED) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.UNAUTHENTICATED);
+            }
+            if (ex.getError() == GitHubAuthorizationError.INVALID_REQUEST) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
+            }
+            if (ex.getError() == GitHubAuthorizationError.FORBIDDEN_SCOPE) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.FORBIDDEN_SCOPE);
+            }
+            throw new RepositoryConnectionException(RepositoryConnectionError.GITHUB_VERIFICATION_UNAVAILABLE);
+        }
+
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(SuccessResponse.of(SuccessCode.REPOSITORY_CONNECTION_REAUTHORIZED, mapper.toReauthorizationView(result)));
+    }
+
+    private static String normalizeReason(String rawReason) {
+        if (rawReason == null) {
+            return null;
+        }
+        String trimmed = rawReason.trim();
+        if (trimmed.isEmpty() || trimmed.length() > 500) {
+            throw new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
+        }
+        return trimmed;
     }
 
     private static int parsePage(String rawPage) {

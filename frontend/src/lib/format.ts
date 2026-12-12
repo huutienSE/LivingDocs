@@ -110,6 +110,16 @@ export function formatWorkflowLabel(value: string | null | undefined): string {
       return "Branch";
     case "PR":
       return "Pull Request";
+    case "DOCUMENT_PUBLISHED_RESOLVED":
+      return "Resolved on Publish";
+    case "RESOLVED":
+      return "Resolved";
+    case "NO_RELEVANT_IMPACT":
+      return "No Relevant Impact";
+    case "RELEVANT_IMPACT":
+      return "Relevant Impact";
+    case "DRAFT_CREATED":
+      return "Draft Created";
     default:
       return value
         .toLowerCase()
@@ -133,6 +143,10 @@ export function statusTone(value: string): "success" | "pending" | "danger" | "n
     case "FINAL_APPROVE":
     case "VERIFIED_SUFFICIENT":
     case "AUTHORIZED":
+    case "RESOLVED":
+    case "DOCUMENT_PUBLISHED_RESOLVED":
+    case "NO_RELEVANT_IMPACT":
+    case "DRAFT_CREATED":
       return "success";
     case "PENDING":
     case "IN_REVIEW":
@@ -141,6 +155,12 @@ export function statusTone(value: string): "success" | "pending" | "danger" | "n
     case "USER_AUTHORIZATION_REQUIRED":
     case "AUTHORIZATION_PENDING":
     case "INSTALLATION_SELECTION_REQUIRED":
+    case "INCONCLUSIVE":
+    case "PREVIEW":
+    case "PREPARING":
+    case "INDEXING":
+    case "EXECUTING":
+    case "MATERIALIZING":
       return "pending";
     case "REVOKED":
     case "REJECTED":
@@ -154,6 +174,10 @@ export function statusTone(value: string): "success" | "pending" | "danger" | "n
     case "REJECT":
     case "VERIFIED_INSUFFICIENT":
     case "INSTALLATION_SUSPENDED":
+    case "RELEVANT_IMPACT":
+    case "BLOCKED":
+    case "STALE":
+    case "TIMED_OUT":
       return "danger";
     default:
       return "neutral";

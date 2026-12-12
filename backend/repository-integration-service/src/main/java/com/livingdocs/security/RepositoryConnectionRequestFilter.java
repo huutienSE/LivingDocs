@@ -6,6 +6,7 @@ import com.livingdocs.dto.request.GitHubAuthorizationQuery;
 import com.livingdocs.exception.GitHubAuthorizationException;
 import com.livingdocs.exception.RepositoryConnectionException;
 import com.livingdocs.exception.RepositoryConnectionProblems;
+import com.livingdocs.model.GitHubAuthorizationError;
 import com.livingdocs.model.RepositoryConnectionError;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -25,6 +26,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public final class RepositoryConnectionRequestFilter extends OncePerRequestFilter {
 
     private static final Pattern PATH_PATTERN = Pattern.compile("^/api/v1/workspaces/([^/]+)/repository-connections$");
+    private static final Pattern DETAIL_PATH_PATTERN = Pattern.compile("^/api/v1/repositories/([^/]+)/connection$");
+    private static final Pattern TRACKED_PATH_PATTERN = Pattern.compile("^/api/v1/repositories/([^/]+)/tracked-branches$");
+    private static final Pattern DISCONNECT_PATH_PATTERN = Pattern.compile("^/api/v1/repositories/([^/]+)/disconnections$");
+    private static final Pattern REAUTHORIZE_PATH_PATTERN = Pattern.compile("^/api/v1/repositories/([^/]+)/reauthorizations$");
     private static final Set<String> ALLOWED_GET_QUERY_PARAMS = Set.of("page", "size");
     private final RepositoryConnectionProblems problems;
     private final GitHubAuthorizationProperties authConfig;
@@ -36,7 +41,10 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
         this.problems = problems;
         this.authConfig = authConfig;
         this.bodyGuard = new GitHubAuthorizationBodyGuard(
-                (error, req, res) -> problems.write(RepositoryConnectionError.fromAuthorizationError(error), req, res),
+                (error, req, res) -> problems.write(
+                        mapFilterAuthorizationError(error, req.getRequestURI().endsWith("/disconnections")),
+                        req,
+                        res),
                 io);
     }
 
@@ -47,7 +55,12 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !PATH_PATTERN.matcher(request.getRequestURI()).matches() && !request.getRequestURI().matches("^/api/v1/repositories/[^/]+/tracked-branches$");
+        String uri = request.getRequestURI();
+        return !PATH_PATTERN.matcher(uri).matches()
+                && !DETAIL_PATH_PATTERN.matcher(uri).matches()
+                && !TRACKED_PATH_PATTERN.matcher(uri).matches()
+                && !DISCONNECT_PATH_PATTERN.matcher(uri).matches()
+                && !REAUTHORIZE_PATH_PATTERN.matcher(uri).matches();
     }
 
     @Override
@@ -58,26 +71,54 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
                 fail(RepositoryConnectionError.USER_TOKEN_TRUST_UNAVAILABLE);
             }
             String method = request.getMethod();
-            boolean tracked = request.getRequestURI().contains("/tracked-branches");
-            if (!"GET".equals(method) && !(tracked ? "PUT" : "POST").equals(method)) {
+            String uri = request.getRequestURI();
+            boolean detail = DETAIL_PATH_PATTERN.matcher(uri).matches();
+            boolean tracked = TRACKED_PATH_PATTERN.matcher(uri).matches();
+            boolean disconnect = DISCONNECT_PATH_PATTERN.matcher(uri).matches();
+            boolean reauthorize = REAUTHORIZE_PATH_PATTERN.matcher(uri).matches();
+            if (detail) {
+                if (!"GET".equals(method)) {
+                    fail(RepositoryConnectionError.METHOD_NOT_ALLOWED);
+                }
+            } else if (disconnect || reauthorize) {
+                if (!"POST".equals(method)) {
+                    fail(RepositoryConnectionError.METHOD_NOT_ALLOWED);
+                }
+            } else if (!"GET".equals(method) && !(tracked ? "PUT" : "POST").equals(method)) {
                 fail(RepositoryConnectionError.METHOD_NOT_ALLOWED);
             }
-            Matcher matcher = (tracked ? Pattern.compile("^/api/v1/repositories/([^/]+)/tracked-branches$") : PATH_PATTERN).matcher(request.getRequestURI());
+            Matcher matcher = (detail ? DETAIL_PATH_PATTERN
+                    : tracked ? TRACKED_PATH_PATTERN
+                    : disconnect ? DISCONNECT_PATH_PATTERN
+                    : reauthorize ? REAUTHORIZE_PATH_PATTERN
+                    : PATH_PATTERN).matcher(uri);
             if (!matcher.matches() || !matcher.group(1).matches(GitHubAuthorizationQuery.UUID_PATTERN)) {
                 fail(RepositoryConnectionError.INVALID_REQUEST);
             }
 
             if ("GET".equals(method)) {
                 validateAccept(request);
-                if (tracked && request.getQueryString()!=null) fail(RepositoryConnectionError.INVALID_REQUEST);
-                if (!tracked) validateGetQueryParameters(request);
+                if ((tracked || detail) && request.getQueryString() != null) {
+                    fail(RepositoryConnectionError.INVALID_REQUEST);
+                }
+                if (!tracked && !detail) validateGetQueryParameters(request);
                 chain.doFilter(request, response);
                 return;
             }
 
-            if ((request.getQueryString() != null && !request.getQueryString().isEmpty())
-                    || !request.getParameterMap().isEmpty()) {
+            if (request.getQueryString() != null || !request.getParameterMap().isEmpty()) {
                 fail(RepositoryConnectionError.INVALID_REQUEST);
+            }
+            validateAccept(request);
+            if (disconnect && request.getContentType() == null) {
+                if (request.getContentLengthLong() > 0) {
+                    fail(RepositoryConnectionError.UNSUPPORTED_MEDIA_TYPE);
+                    return;
+                }
+                if (bodyGuard.ready(request, response)) {
+                    chain.doFilter(request, response);
+                }
+                return;
             }
             MediaType contentType;
             try {
@@ -89,7 +130,6 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
             if (contentType == null || !MediaType.APPLICATION_JSON.isCompatibleWith(contentType)) {
                 fail(RepositoryConnectionError.UNSUPPORTED_MEDIA_TYPE);
             }
-            validateAccept(request);
             HttpServletRequest cached = bodyGuard.json(request, response);
             if (cached != null) {
                 chain.doFilter(cached, response);
@@ -97,7 +137,10 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
         } catch (RepositoryConnectionException rejected) {
             problems.write(rejected.getError(), request, response);
         } catch (GitHubAuthorizationException rejected) {
-            problems.write(RepositoryConnectionError.fromAuthorizationError(rejected.getError()), request, response);
+            problems.write(
+                    mapFilterAuthorizationError(rejected.getError(), request.getRequestURI().endsWith("/disconnections")),
+                    request,
+                    response);
         }
     }
 
@@ -146,5 +189,13 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
 
     private static void fail(RepositoryConnectionError error) {
         throw new RepositoryConnectionException(error);
+    }
+
+    private static RepositoryConnectionError mapFilterAuthorizationError(
+            GitHubAuthorizationError error, boolean disconnectEndpoint) {
+        if (disconnectEndpoint && error == GitHubAuthorizationError.AUTHORIZATION_CONTEXT_UNAVAILABLE) {
+            return RepositoryConnectionError.REPOSITORY_PERSISTENCE_UNAVAILABLE;
+        }
+        return RepositoryConnectionError.fromAuthorizationError(error);
     }
 }

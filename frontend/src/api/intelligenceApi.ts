@@ -1,10 +1,10 @@
 import { requestEnvelope } from "@/api/client/envelope";
 
-// Types mirror contracts/openapi/s03-intelligence.yaml (API-078/079/081, PROPOSED).
+// Types mirror contracts/openapi/s03-intelligence.yaml (API-078/079/081, IMPLEMENTED).
 
 export type AnalysisTargetKind = "PULL_REQUEST" | "TRACKED_BRANCH";
 export type AnalysisJobStatus = "QUEUED" | "CLAIMED" | "COMPLETED" | "SUPPRESSED" | "FAILED" | "RETRY_PENDING";
-export type AnalysisOutcome = "ACTIONABLE" | "NO_IMPACT" | "INCONCLUSIVE";
+export type AnalysisOutcome = "ACTIONABLE" | "RESOLVED" | "NO_IMPACT" | "INCONCLUSIVE";
 export type AnalysisEvidenceStatus = "VERIFIED" | "PARTIAL" | "REJECTED";
 export type AnalysisResultDisposition =
   | "PENDING"
@@ -137,10 +137,14 @@ export async function getAnalysisJobEvidence(jobId: string): Promise<AnalysisJob
   return envelope.data;
 }
 
-// ---- Drift issues (API-082/083/085, PROPOSED, LIV-128) ----
+// ---- Drift issues (API-082/083/085, IMPLEMENTED, LIV-128 / LIV-131) ----
 
 export type DriftIssueState = "DETECTED" | "ANALYZED" | "SUGGESTED" | "RESOLVED" | "DISMISSED";
-export type DriftObservationKind = "MISMATCH_DETECTED" | "MISMATCH_ANALYZED" | "CONSISTENCY_REVERTED";
+export type DriftObservationKind =
+  | "MISMATCH_DETECTED"
+  | "MISMATCH_ANALYZED"
+  | "CONSISTENCY_REVERTED"
+  | "DOCUMENT_PUBLISHED_RESOLVED";
 
 export interface DriftIssueView {
   driftIssueId: string;

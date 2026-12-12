@@ -67,7 +67,12 @@ public class GitHubAuthorizationSecurityConfiguration {
                                                      RepositoryConnectionProblems problems,
                                                      GitHubAuthorizationIo io) throws Exception {
         var requestSecurityContext = new org.springframework.security.web.context.RequestAttributeSecurityContextRepository();
-        http.securityMatcher("/api/v1/workspaces/*/repository-connections", "/api/v1/repositories/*/tracked-branches")
+        http.securityMatcher(
+                        "/api/v1/workspaces/*/repository-connections",
+                        "/api/v1/repositories/*/connection",
+                        "/api/v1/repositories/*/tracked-branches",
+                        "/api/v1/repositories/*/disconnections",
+                        "/api/v1/repositories/*/reauthorizations")
                 .csrf(c -> c.disable()).requestCache(c -> c.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .securityContext(s -> s.securityContextRepository(requestSecurityContext))
@@ -91,7 +96,7 @@ public class GitHubAuthorizationSecurityConfiguration {
         http.addFilterBefore(new com.livingdocs.security.GitHubAuthorizationDeadlineFilter(
                 req -> "GET".equals(req.getMethod()) ? listProps.getRequestTimeout() : repoProps.getRequestTimeout(),
                 (r, s) -> problems.write(
-                        "GET".equals(r.getMethod())
+                        ("GET".equals(r.getMethod()) || r.getRequestURI().endsWith("/disconnections"))
                                 ? RepositoryConnectionError.REPOSITORY_PERSISTENCE_UNAVAILABLE
                                 : RepositoryConnectionError.GITHUB_VERIFICATION_UNAVAILABLE,
                         r, s)),
