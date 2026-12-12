@@ -11,7 +11,7 @@ from .execution_contracts import (Assessment, Citation, Confidence, ExecutionReq
 from .execution_repository import execution_view, fingerprint
 from .workload_auth import Authority
 
-PROMPT_VERSION = "s05-execution-prompt-v2"
+PROMPT_VERSION = "s05-execution-prompt-v4"
 SCHEMA_VERSION = "s05-execution-result-v1"
 DATA_POLICY = "s05-execution-java-facts-v1"
 CONFIDENCE_POLICY = "ld-dec-020-v1"
@@ -198,9 +198,15 @@ def build_assessment(candidate, verdict, *, reason=None, rationale=None, claims=
 def provider_candidate(candidate, hits, number):
     facts = []
     for ref, fact in enumerate(candidate.source_facts, 1):
+        before = fact.before.model_dump(mode="json", exclude_none=True) if fact.before else None
+        after = fact.after.model_dump(mode="json", exclude_none=True) if fact.after else None
+        if fact.facet == "API_ROUTE":
+            # The server pins commit SHA before inference. Route comparisons use the verified literals.
+            for side in (before, after):
+                if side is not None:
+                    side.pop("sha", None)
         facts.append({"factRef": ref, "path": fact.path, "symbol": fact.symbol, "facet": fact.facet,
-                      "before": fact.before.model_dump(mode="json", exclude_none=True) if fact.before else None,
-                      "after": fact.after.model_dump(mode="json", exclude_none=True) if fact.after else None})
+                      "before": before, "after": after})
     return {"candidateRef": number, "facts": facts,
             "context": [{"contextRef": ref, "text": hit.text} for ref, hit in enumerate(hits, 1)]}
 
