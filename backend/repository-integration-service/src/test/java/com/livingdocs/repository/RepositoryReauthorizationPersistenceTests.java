@@ -31,7 +31,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 /** Real PostgreSQL 17 + Flyway V14 + ld_s02_app RLS tests for RepositoryReauthorizationStore. */
 @SpringBootTest(
         classes = RepositoryIntegrationServiceApplication.class,
-        properties = "spring.config.import=")
+        properties = {
+                "spring.config.import=",
+                "livingdocs.source.lookup.github-ready-statuses=CONNECTED"
+        })
 @ActiveProfiles("db")
 class RepositoryReauthorizationPersistenceTests {
 

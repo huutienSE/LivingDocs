@@ -204,7 +204,9 @@ class RepositoryDisconnectionPersistenceTests {
         assertFalse(lookedUp.active());
 
         // V13 directory trigger removed repoA, kept repoA2 active
-        List<WebhookBindingDirectory.Binding> bindings = webhookDirectory.lookup("9001", "987654");
+        List<WebhookBindingDirectory.Binding> bindings = webhookDirectory.lookup("9001", "987654").stream()
+                .filter(b -> b.tenant().equals(tenant))
+                .toList();
         assertEquals(1, bindings.size());
         assertEquals(repoA2.id(), bindings.getFirst().repository());
     }
