@@ -99,6 +99,8 @@ jobs:
           FLOW2_S05_APP_PASSWORD: test-only-s05-app-password
           FLOW2_S05_MIGRATOR_PASSWORD: test-only-s05-migrator-password
           FLOW2_S05_INDEX_WORKER_PASSWORD: test-only-s05-worker-password
+          FLOW2_S05_EXECUTION_WORKER_PASSWORD: test-only-s05-execution-password
+          S05_TEST_ADMIN_PASSWORD: ephemeral-test-postgres
         run: |
           set -euo pipefail
           test_container="liv129-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
@@ -112,18 +114,23 @@ jobs:
             sleep 1
           done
           docker exec "$test_container" pg_isready -q -h 127.0.0.1 -U postgres
-          python infrastructure/docker/flow2-db-provision.py --container "$test_container" --admin-user postgres --s05-only --apply
-          python infrastructure/docker/flow2-db-provision.py --container "$test_container" --admin-user postgres --s05-only --apply
+          python infrastructure/docker/flow2-db-provision.py --container "$test_container" --admin-user postgres --s05-only --s05-execution --apply
+          python infrastructure/docker/flow2-db-provision.py --container "$test_container" --admin-user postgres --s05-only --s05-execution --apply
           export FLYWAY_URL="jdbc:postgresql://127.0.0.1:5432/livingdocs_ai?sslmode=disable"
           export FLYWAY_USER=ld_s05_migrator FLYWAY_PASSWORD="$FLOW2_S05_MIGRATOR_PASSWORD"
-          for action in migrate validate; do
+          for action in migrate-v1 migrate validate; do
+            extra=()
+            if [[ "$action" = migrate-v1 ]]; then
+              action=migrate
+              extra=(-e FLYWAY_TARGET=1)
+            fi
             docker run --rm --network "container:$test_container" -v "$PWD/ai-service/migrations:/flyway/sql:ro" \
               -e FLYWAY_URL -e FLYWAY_USER -e FLYWAY_PASSWORD \
               -e FLYWAY_DEFAULT_SCHEMA=ai -e FLYWAY_SCHEMAS=ai -e FLYWAY_CREATE_SCHEMAS=false \
-              redgate/flyway:13.14.0 "$action"
+              "${extra[@]}" redgate/flyway:13.14.0 "$action"
           done
           export S05_DISPOSABLE_PG_TEST=true
           S05_TEST_PG_PORT="$(docker port "$test_container" 5432/tcp)"
           export S05_TEST_PG_PORT="${S05_TEST_PG_PORT##*:}"
           cd ai-service
-          python -m unittest discover -s tests -p test_context_postgres.py -v
+          python -m unittest discover -s tests -p 'test_*postgres.py' -v

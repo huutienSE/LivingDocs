@@ -50,4 +50,29 @@ class DocumentReadPolicyTest {
 
         assertThat(DocumentReadPolicy.grants(actor)).isEmpty();
     }
+    @Test void permittedRepositoriesUnionsMatchingWorkspaceGrantsAndRejectsMissingPermissions() {
+        var workspace = UUID.randomUUID();
+        var otherWorkspace = UUID.randomUUID();
+        var repoA = UUID.randomUUID();
+        var repoB = UUID.randomUUID();
+        var repoOther = UUID.randomUUID();
+        var actor = new S01AccessContext(UUID.randomUUID(), UUID.randomUUID(), 1, java.time.Instant.now(), List.of(
+                new S01AccessContext.Grant(workspace, Set.of("DEVELOPER"), Set.of("DOCUMENT_READ", "WORKSPACE_VIEW"), Set.of(repoA)),
+                new S01AccessContext.Grant(workspace, Set.of("STAFF"), Set.of("DOCUMENT_READ", "WORKSPACE_VIEW"), Set.of(repoB)),
+                new S01AccessContext.Grant(workspace, Set.of("MANAGER"), Set.of("WORKSPACE_VIEW"), Set.of(repoOther)),
+                new S01AccessContext.Grant(otherWorkspace, Set.of("DEVELOPER"), Set.of("DOCUMENT_READ", "WORKSPACE_VIEW"), Set.of(repoOther))));
+
+        assertThat(DocumentReadPolicy.permittedRepositories(actor, workspace)).contains(Set.of(repoA, repoB));
+        assertThat(DocumentReadPolicy.permittedRepositories(actor, UUID.randomUUID())).isEmpty();
+
+        var emptyRepoActor = new S01AccessContext(UUID.randomUUID(), UUID.randomUUID(), 1, java.time.Instant.now(), List.of(
+                new S01AccessContext.Grant(workspace, Set.of("DEVELOPER"), Set.of("DOCUMENT_READ", "WORKSPACE_VIEW"), Set.of())));
+        assertThat(DocumentReadPolicy.permittedRepositories(emptyRepoActor, workspace)).contains(Set.of());
+
+        var missingReadActor = new S01AccessContext(UUID.randomUUID(), UUID.randomUUID(), 1, java.time.Instant.now(), List.of(
+                new S01AccessContext.Grant(workspace, Set.of("DEVELOPER"), Set.of("WORKSPACE_VIEW"), Set.of(repoA))));
+        assertThat(DocumentReadPolicy.permittedRepositories(missingReadActor, workspace)).isEmpty();
+    }
 }
+
+

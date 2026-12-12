@@ -12,26 +12,11 @@ paths:
       tags:
         - S04 Public
       operationId: api099_get
-      summary: Danh sách documents
-      description: 'LD-API-001 API-099. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: List documents in a workspace (API-099)
+      description: Persisted S04 workspace documents paginated list, authorized through S01 API-038.
       x-api-id: API-099
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
-      responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DocumentSummaryList'
-        '400': &id001
-          $ref: '#/components/responses/Problem'
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
         - bearerAuth: []
       parameters:
@@ -41,21 +26,75 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
         - name: page
           in: query
           required: false
           schema:
             type: integer
+            format: int32
             minimum: 0
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+            default: 0
         - name: size
           in: query
           required: false
           schema:
             type: integer
+            format: int32
             minimum: 1
-          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Paged workspace documents
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentSummaryListApiResponse'
+        '400':
+          description: Invalid ID or query
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '403':
+          description: Document read permission required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '406':
+          description: Not acceptable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '500':
+          description: Persistence failure
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '503':
+          description: Authorization unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
     post:
       tags:
         - S04 Public
@@ -275,7 +314,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
+        '400': &id001
+          $ref: '#/components/responses/Problem'
         '401': *id001
         '403': *id001
         '404': *id001
@@ -3977,16 +4017,38 @@ components:
         items:
           type: array
           items:
-            $ref: '#/components/schemas/DocumentView'
+            $ref: '#/components/schemas/DocumentDetailsView'
         page:
           type: integer
+          format: int32
           minimum: 0
         size:
           type: integer
+          format: int32
           minimum: 1
         totalElements:
           type: integer
+          format: int64
           minimum: 0
+        totalPages:
+          type: integer
+          format: int32
+          minimum: 0
+    DocumentSummaryListApiResponse:
+      type: object
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: string
+          enum:
+          - WORKSPACE_DOCUMENTS_LOADED
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DocumentSummaryList'
     DocumentEvidenceViewApiResponse:
       type: object
       properties:

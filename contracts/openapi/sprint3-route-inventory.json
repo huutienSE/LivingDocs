@@ -689,7 +689,7 @@
     "method": "GET",
     "path": "/api/v1/workspaces/{workspaceId}/documents",
     "business": "Danh sách documents",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -1085,7 +1085,7 @@
     "method": "POST",
     "path": "/internal/v1/ai/executions",
     "business": "AI execution internal",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -1094,7 +1094,7 @@
     "method": "GET",
     "path": "/internal/v1/ai/executions/{executionId}",
     "business": "AI execution status internal",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -1103,7 +1103,7 @@
     "method": "GET",
     "path": "/internal/v1/ai/executions/{executionId}/result",
     "business": "AI execution result internal",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -1112,7 +1112,7 @@
     "method": "POST",
     "path": "/internal/v1/ai/executions/{executionId}/cancel",
     "business": "Cancel execution internal",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {

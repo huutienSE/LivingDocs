@@ -33,7 +33,8 @@ class IndexWorker:
             except ContextFailure as failure:
                 if failure.code == "INDEX_CLAIM_EXPIRED":
                     return True
-                transient = failure.status in (429, 503)
+                transient = (failure.status in (429, 503) and
+                             failure.code not in {"EMBEDDING_MODEL_MISMATCH", "EMBEDDING_INVALID_RESULT"})
                 if transient and job["attempts"] < 4:
                     status, delay = SyncStatus.QUEUED, 2 ** job["attempts"]
                 elif failure.status in (403, 404, 409):

@@ -33,6 +33,7 @@ PASSWORD_ENV = {
     "ld_s05_app": "FLOW2_S05_APP_PASSWORD",
     "ld_s05_migrator": "FLOW2_S05_MIGRATOR_PASSWORD",
     "ld_s05_index_worker": "FLOW2_S05_INDEX_WORKER_PASSWORD",
+    "ld_s05_execution_worker": "FLOW2_S05_EXECUTION_WORKER_PASSWORD",
 }
 PRIVATE_CONFIG = {}
 
@@ -214,6 +215,8 @@ def provision_s05(args):
         return psql(args.container, args.admin_user, database, sql)
 
     roles = ("ld_s05_app", "ld_s05_migrator", "ld_s05_index_worker")
+    if args.s05_execution:
+        roles += ("ld_s05_execution_worker",)
     states = {role: role_state(args.container, args.admin_user, role) for role in roles}
     queue = "ld_s05_queue_definer"
     group_present = group_role_state(args.container, args.admin_user, queue)
@@ -255,6 +258,11 @@ def provision_s05(args):
         GRANT USAGE ON SCHEMA ai TO ld_s05_app, ld_s05_index_worker, ld_s05_queue_definer;
         COMMIT;
         """)
+    if args.s05_execution:
+        run("livingdocs_ai", """
+            GRANT CONNECT ON DATABASE livingdocs_ai TO ld_s05_execution_worker;
+            GRANT USAGE ON SCHEMA ai TO ld_s05_execution_worker;
+            """)
     extension = run("livingdocs_ai", "SELECT extversion || '|' || n.nspname FROM pg_extension e "
                     "JOIN pg_namespace n ON n.oid=e.extnamespace WHERE extname='vector';")
     if extension != REQUIRED_VECTOR_VERSION + "|public":
@@ -268,6 +276,8 @@ def main():
     parser.add_argument("--admin-user", default="livingdocs_admin")
     parser.add_argument("--env-file", help="private Compose .env; parsed, never executed")
     parser.add_argument("--s05-only", action="store_true", help="inspect/provision only the S05 database and roles")
+    parser.add_argument("--s05-execution", action="store_true",
+                        help="include the separate S05 execution worker role in --s05-only")
     parser.add_argument("--apply", action="store_true", help="create missing foundations")
     parser.add_argument("--backup-dir", help="new private directory for globals and all user DBs")
     parser.add_argument("--restore-dir", help="restore into an empty candidate server")
@@ -295,6 +305,8 @@ def main():
     if sum(bool(x) for x in (args.apply, args.backup_dir, args.restore_dir,
                              args.candidate_env_out)) > 1:
         raise RuntimeError("Choose one action at a time")
+    if args.s05_execution and not args.s05_only:
+        parser.error("--s05-execution requires --s05-only")
     if args.s05_only:
         if args.backup_dir or args.restore_dir or args.candidate_env_out:
             raise RuntimeError("--s05-only supports inspection and --apply")
