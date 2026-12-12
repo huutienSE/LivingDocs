@@ -77,18 +77,6 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/DocumentReadProblem'
-        '404':
-          description: Resource absent or outside scope
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/DocumentReadProblem'
-        '405':
-          description: Method not allowed
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/DocumentReadProblem'
         '406':
           description: Not acceptable
           content:
