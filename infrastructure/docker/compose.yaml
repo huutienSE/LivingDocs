@@ -202,6 +202,9 @@ services:
       S02_SOURCE_RESOLVE_URI: ${S02_SOURCE_RESOLVE_URI:-http://repository-integration-service:8082/internal/v1/source/resolve}
       S04_SOURCE_RESOLVE_ALLOW_INSECURE_HTTP: "${S04_SOURCE_RESOLVE_ALLOW_INSECURE_HTTP:-true}"
       S04_SOURCE_RESOLVE_TIMEOUT_MS: "${S04_SOURCE_RESOLVE_TIMEOUT_MS:-16000}"
+      S02_SOURCE_CONTENT_URI: ${S02_SOURCE_CONTENT_URI:-http://repository-integration-service:8082/internal/v1/source/content}
+      S04_SOURCE_CONTENT_ALLOW_INSECURE_HTTP: "${S04_SOURCE_CONTENT_ALLOW_INSECURE_HTTP:-true}"
+      S04_SOURCE_CONTENT_TIMEOUT_MS: "${S04_SOURCE_CONTENT_TIMEOUT_MS:-16000}"
       # Local Compose network only; deployed environments must use HTTPS.
       S04_REVIEW_ALLOW_INSECURE_HTTP: "true"
       S01_REVIEW_QUEUE_ACCESS_CONTEXT_URI: ${S01_REVIEW_QUEUE_ACCESS_CONTEXT_URI:-http://identity-organization-service:8081/api/v1/users/me/access-context}
