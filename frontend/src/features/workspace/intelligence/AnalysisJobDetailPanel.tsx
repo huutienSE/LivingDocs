@@ -4,6 +4,7 @@ import {
   getAnalysisJob,
   getAnalysisJobEvidence,
   IN_FLIGHT_JOB_STATUSES,
+  IN_FLIGHT_AI_WORKFLOW_STATES,
   type AnalysisFindingView,
   type AnalysisOutcome,
 } from "@/api/intelligenceApi";
@@ -89,7 +90,10 @@ export function AnalysisJobDetailPanel({ jobId }: { jobId: string }) {
     queryFn: () => getAnalysisJob(jobId),
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-      return status && IN_FLIGHT_JOB_STATUSES.includes(status) ? 5000 : false;
+
+      const aiState = query.state.data?.aiWorkflow?.state;
+      return ((status && IN_FLIGHT_JOB_STATUSES.includes(status))
+        || (aiState && IN_FLIGHT_AI_WORKFLOW_STATES.includes(aiState))) ? 5000 : false;
     },
   });
   const evidenceQuery = useQuery({
@@ -105,6 +109,7 @@ export function AnalysisJobDetailPanel({ jobId }: { jobId: string }) {
   const job = jobQuery.data;
   if (!job) return null;
   const binding = job.sourceBinding;
+  const ai = job.aiWorkflow;
 
   return (
     <Card>
@@ -128,6 +133,18 @@ export function AnalysisJobDetailPanel({ jobId }: { jobId: string }) {
           <dt className="text-[var(--text-muted)]">Updated</dt>
           <dd className="text-xs text-[var(--text-secondary)]">{formatDateTime(job.updatedAt)}</dd>
         </dl>
+
+        {ai ? (
+          <dl className="grid grid-cols-[140px_1fr] gap-y-2">
+            <dt>AI workflow</dt>
+            <dd>{ai.state === "PREVIEW" ? "PR preview" : formatWorkflowLabel(ai.state)}</dd>
+            {ai.verdict ? <><dt>Assessment</dt><dd>{formatWorkflowLabel(ai.verdict)}</dd></> : null}
+            {ai.reason ? <><dt>Reason</dt><dd>{formatWorkflowLabel(ai.reason)}</dd></> : null}
+            {ai.confidenceBand ? <><dt>Confidence</dt><dd>{formatWorkflowLabel(ai.confidenceBand)}</dd></> : null}
+            {ai.draftVersionId ? <><dt>Controlled Draft</dt><dd><CopyableId value={ai.draftVersionId} full /></dd></> : null}
+            {ai.needsAttention ? <><dt>Review</dt><dd>Needs Attention</dd></> : null}
+          </dl>
+        ) : null}
 
         {job.status === "COMPLETED" ? (
           evidenceQuery.isLoading ? (
