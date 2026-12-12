@@ -56,9 +56,9 @@ public class S01FreshAuthorizationClient {
     @Transactional(propagation = Propagation.NEVER)
     public AuthorizationDecision requireAllowed(UUID tenantId, UUID workspaceId, UUID repositoryConnectionId,
                                                        String userAccessToken, String correlationId, String action) {
-        if (!Set.of("COLLECTION_CREATE", "DOCUMENT_AUTHOR", "DOCUMENT_STAFF_REVIEW", "DOCUMENT_FINAL_APPROVE", "DOCUMENT_PUBLISH")
+        if (!Set.of("COLLECTION_CREATE", "DOCUMENT_AUTHOR", "DOCUMENT_STAFF_REVIEW", "DOCUMENT_FINAL_APPROVE", "DOCUMENT_PUBLISH", "TEMPLATE_CLONE", "TEMPLATE_RESTORE", "TEMPLATE_RETIRE")
                 .contains(action)) throw unavailable();
-        boolean workspaceAction = "COLLECTION_CREATE".equals(action);
+        boolean workspaceAction = Set.of("COLLECTION_CREATE", "TEMPLATE_CLONE", "TEMPLATE_RESTORE", "TEMPLATE_RETIRE").contains(action);
         if (tenantId == null || workspaceId == null || workspaceAction != (repositoryConnectionId == null)
                 || tokenEndpoint == null || evaluationEndpoint == null
                 || secretPath == null || userAccessToken == null || userAccessToken.isBlank()) throw unavailable();
