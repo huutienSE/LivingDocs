@@ -19,6 +19,7 @@ S04_CONTEXT = "/internal/v1/documents/context"
 S05_AUDIENCE = "livingdocs-s05-internal"
 S04_AUDIENCE = "livingdocs-s04-internal"
 S01_TOKEN_PATH = "/internal/v1/auth/service-tokens"
+EXECUTIONS = "/internal/v1/ai/executions"
 OPERATIONS = {RETRIEVAL: "ai:context:retrieve", INDEX_SYNC: "ai:index-sync"}
 
 
@@ -95,7 +96,7 @@ class WorkloadAuth:
                 raise jwt.InvalidTokenError("Unknown signing key")
             return key
 
-    def decode(self, token, audience, subject, operation, path, scope):
+    def decode(self, token, audience, subject, operation, path, scope=None, method="POST"):
         try:
             claims = jwt.decode(token, self.signing_key(token), algorithms=["RS256"], audience=audience,
                                 issuer=self.issuer, options={"require": ["exp", "nbf", "iat", "jti", "sub", "aud"]})
@@ -104,19 +105,36 @@ class WorkloadAuth:
         # Nimbus serializes a single audience as a string; JWT also permits a list.
         if (claims.get("sub") != subject or claims.get("token_use") != "service"
                 or claims.get("aud") not in (audience, [audience]) or claims.get("operation") != operation
-                or claims.get("http_method") != "POST" or claims.get("http_path") != path
-                or "action" in claims or "actor_token_sha256" in claims
-                or (claims.get("tenant_id"), claims.get("workspace_id"), claims.get("repository_connection_id"))
-                != tuple(map(str, scope.keys()))):
+                or claims.get("http_method") != method or claims.get("http_path") != path
+                or "action" in claims or "actor_token_sha256" in claims):
             raise ContextFailure(403, "WORKLOAD_SCOPE_DENIED")
-        return Authority.from_claims(claims)
+        values = tuple(claims.get(key) for key in ("tenant_id", "workspace_id", "repository_connection_id"))
+        if scope is not None:
+            if values != tuple(map(str, scope.keys())):
+                raise ContextFailure(403, "WORKLOAD_SCOPE_DENIED")
+            return Authority.from_claims(claims)
+        try:
+            signed_scope = Scope(tenant_id=values[0], workspace_id=values[1], repository_connection_id=values[2])
+        except ValueError as error:
+            raise ContextFailure(403, "WORKLOAD_SCOPE_DENIED") from error
+        if values != tuple(map(str, signed_scope.keys())):
+            raise ContextFailure(403, "WORKLOAD_SCOPE_DENIED")
+        return signed_scope, Authority.from_claims(claims)
 
     def caller(self, request: Request, scope: Scope):
+        return self.execution_caller(request, OPERATIONS[request.url.path], scope)
+
+    def execution_caller(self, request: Request, operation: str, scope: Scope | None = None):
         prefix, _, access_token = request.headers.get("authorization", "").partition(" ")
         if prefix.lower() != "bearer" or not access_token or len(access_token) > 8192:
             raise ContextFailure(401, "WORKLOAD_TOKEN_REQUIRED")
         path = request.url.path
-        return self.decode(access_token, S05_AUDIENCE, "workload:s03", OPERATIONS[path], path, scope)
+        if path.startswith(EXECUTIONS):
+            raw_path = request.scope.get("raw_path")
+            if (raw_path is not None and raw_path != path.encode("utf-8")) or request.url.query:
+                raise ContextFailure(403, "WORKLOAD_SCOPE_DENIED")
+        return self.decode(access_token, S05_AUDIENCE, "workload:s03", operation, path, scope,
+                           method=request.method)
 
     def current(self, scope: Scope):
         try:

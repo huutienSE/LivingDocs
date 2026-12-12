@@ -31,6 +31,10 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
     private final TenantContext tenants;
     private final AuthorityInvariants checks;
 
+    private static final String AI_EXECUTIONS_PATH = "/internal/v1/ai/executions";
+    private static final String EXECUTION_ID_PATH = AI_EXECUTIONS_PATH
+            + "/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
     @Override
     public ServiceTokenResponse issue(String basicAuthorization, ServiceTokenRequest request) {
         String[] pair;
@@ -59,12 +63,12 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
         // - audience yêu cầu thuộc danh sách service đích được phép.
         // - operation yêu cầu thuộc danh sách operation được phép.
         // - tenantId thuộc danh sách Tenant được cấu hình.
-        // - HTTP method yêu cầu là POST.
+        // - HTTP method khớp operation được phê duyệt.
          */
         boolean allowed = workload.audiences().contains(request.getAudience())
                 && workload.operations().contains(request.getOperation())
                 && workload.tenantIds().contains(request.getTenantId().toString())
-                && "POST".equals(request.getMethod());
+                && methodAllowed(request);
 
         // TRƯỜNG HỢP 1: Service muốn xin token để gọi S01 API-039.
         // Trong Flow 1: - S02 được xin token kiểm quyền REPOSITORY_CONNECT của Developer An.
@@ -137,6 +141,10 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
                         ? "/internal/v1/ai/index-sync"
                         : "/internal/v1/ai/context/retrieval").equals(request.getPath())
                     && backgroundScope(request);
+        } else if (request.getOperation().startsWith("ai:execution:")) {
+            allowed &= "s03".equals(workload.id())
+                    && "livingdocs-s05-internal".equals(request.getAudience())
+                    && executionPathAllowed(request) && backgroundScope(request);
         } else if ("document-context:read".equals(request.getOperation())) {
             allowed &= "s05".equals(workload.id())
                     && "livingdocs-s04-internal".equals(request.getAudience())
@@ -154,6 +162,24 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
             return new ServiceTokenResponse(issuer.issue(workload.id(), request, binding.revision(), revision), "Bearer", 60);
         }
         return new ServiceTokenResponse(issuer.issue(workload.id(), request), "Bearer", 60);
+    }
+
+    private static boolean methodAllowed(ServiceTokenRequest request) {
+        return switch (request.getOperation()) {
+            case "ai:execution:status", "ai:execution:result" -> "GET".equals(request.getMethod());
+            default -> "POST".equals(request.getMethod());
+        };
+    }
+
+    private static boolean executionPathAllowed(ServiceTokenRequest request) {
+        String path = request.getPath();
+        return switch (request.getOperation()) {
+            case "ai:execution:create" -> AI_EXECUTIONS_PATH.equals(path);
+            case "ai:execution:status" -> path.matches(EXECUTION_ID_PATH);
+            case "ai:execution:result" -> path.matches(EXECUTION_ID_PATH + "/result");
+            case "ai:execution:cancel" -> path.matches(EXECUTION_ID_PATH + "/cancel");
+            default -> false;
+        };
     }
 
     private static boolean backgroundScope(ServiceTokenRequest request) {
