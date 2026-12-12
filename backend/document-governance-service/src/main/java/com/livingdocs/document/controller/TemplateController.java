@@ -172,10 +172,13 @@ public class TemplateController {
     }
 
     private static void requireKnownListParams(HttpServletRequest request) {
-        for (String param : request.getParameterMap().keySet()) {
-            if (!LIST_QUERY_PARAMS.contains(param)) {
+        for (var entry : request.getParameterMap().entrySet()) {
+            String param = entry.getKey();
+            String[] values = entry.getValue();
+            if (!LIST_QUERY_PARAMS.contains(param) || values.length != 1
+                    || (!"kind".equals(param) && values[0].isBlank())) {
                 throw new ReviewRequestException(ReviewErrorCode.INVALID_REQUEST,
-                        "Unsupported query parameter: " + param);
+                        "Unsupported or invalid query parameter: " + param);
             }
         }
     }

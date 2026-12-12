@@ -7,6 +7,7 @@ import com.livingdocs.document.dto.response.TemplateView;
 import com.livingdocs.document.entity.DocumentTemplateEntity;
 import com.livingdocs.document.entity.DocumentTemplateVersionEntity;
 import com.livingdocs.document.exception.ReviewErrorCode;
+import com.livingdocs.document.exception.ReviewRequestException;
 import com.livingdocs.document.exception.TemplateException;
 import com.livingdocs.document.mapper.TemplateMapper;
 import com.livingdocs.document.model.S01AccessContext;
@@ -70,6 +71,9 @@ public class TemplateServiceImpl implements TemplateService {
         if (!TemplatePolicy.canReadWorkspace(actor, workspaceId)) {
             throw new TemplateException(ReviewErrorCode.TEMPLATE_FORBIDDEN,
                     "Workspace template read permission required.");
+        }
+        if (page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE) {
+            throw new ReviewRequestException(ReviewErrorCode.INVALID_REQUEST, "Invalid page or size.");
         }
         String normalizedKind = (kind == null || kind.isBlank()) ? null : kind.strip();
         return reads.execute(status -> {
@@ -148,8 +152,11 @@ public class TemplateServiceImpl implements TemplateService {
                 return mapper.toView(template, version);
             });
         } catch (DataIntegrityViolationException conflict) {
-            throw new TemplateException(ReviewErrorCode.TEMPLATE_NAME_CONFLICT,
-                    "An active template with this name already exists in the workspace.");
+            if (isDuplicateTemplateName(conflict)) {
+                throw new TemplateException(ReviewErrorCode.TEMPLATE_NAME_CONFLICT,
+                        "An active template with this name already exists in the workspace.");
+            }
+            throw conflict;
         }
     }
 
@@ -210,8 +217,29 @@ public class TemplateServiceImpl implements TemplateService {
                 return mapper.toView(template, resultVersion);
             });
         } catch (DataIntegrityViolationException conflict) {
-            throw new TemplateException(ReviewErrorCode.TEMPLATE_NAME_CONFLICT,
-                    "An active template with this name already exists in the workspace.");
+            if (isDuplicateTemplateName(conflict)) {
+                throw new TemplateException(ReviewErrorCode.TEMPLATE_NAME_CONFLICT,
+                        "An active template with this name already exists in the workspace.");
+            }
+            throw conflict;
         }
+    }
+
+    private static boolean isDuplicateTemplateName(DataIntegrityViolationException ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause instanceof org.hibernate.exception.ConstraintViolationException cve
+                    && "uq_active_template_scope_name".equalsIgnoreCase(cve.getConstraintName())) {
+                return true;
+            }
+            if (cause instanceof org.postgresql.util.PSQLException psql
+                    && psql.getServerErrorMessage() != null
+                    && "uq_active_template_scope_name".equalsIgnoreCase(psql.getServerErrorMessage().getConstraint())) {
+                return true;
+            }
+            if (cause.getMessage() != null && cause.getMessage().contains("uq_active_template_scope_name")) {
+                return true;
+            }
+        }
+        return false;
     }
 }

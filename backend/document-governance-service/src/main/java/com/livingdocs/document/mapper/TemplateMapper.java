@@ -30,8 +30,8 @@ public class TemplateMapper {
                 template.getName(),
                 template.getDocumentType(),
                 template.getStatus(),
-                latest.getId(),
-                latest.getVersionNo(),
+                latest == null ? null : latest.getId(),
+                latest == null ? 0 : latest.getVersionNo(),
                 template.getCreatedAt(),
                 template.getUpdatedAt());
     }
