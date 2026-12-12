@@ -33,7 +33,9 @@ public enum SuccessCode {
     APPROVAL_QUEUE_LOADED("APPROVAL_QUEUE_LOADED", "Manager approval queue loaded"),
     APPROVAL_CONTEXT_LOADED("APPROVAL_CONTEXT_LOADED", "Manager approval context loaded"),
     MANAGER_DECISION_RECORDED("MANAGER_DECISION_RECORDED", "Manager decision recorded"),
-    APPROVAL_HISTORY_LOADED("APPROVAL_HISTORY_LOADED", "Approval history loaded"), ;
+    APPROVAL_HISTORY_LOADED("APPROVAL_HISTORY_LOADED", "Approval history loaded"), APPROVAL_ASSIGNED("APPROVAL_ASSIGNED", "Manager approval assigned"),
+    EXPORT_QUEUED("EXPORT_QUEUED", "Controlled Git export queued"),
+    EXPORTS_LOADED("EXPORTS_LOADED", "Git export history loaded");
 
     private final String wireCode;
     private final String defaultMessage;
