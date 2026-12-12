@@ -1022,7 +1022,7 @@
     "method": "GET",
     "path": "/api/v1/workspaces/{workspaceId}/templates",
     "business": "Danh sách Templates",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -1031,7 +1031,7 @@
     "method": "POST",
     "path": "/api/v1/workspaces/{workspaceId}/templates",
     "business": "Tạo Template",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
@@ -1040,7 +1040,16 @@
     "method": "GET",
     "path": "/api/v1/templates/{templateId}",
     "business": "Template detail",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
+    "gatewayEnabled": true
+  },
+  {
+    "apiId": "API-141",
+    "service": "S04",
+    "method": "PATCH",
+    "path": "/api/v1/templates/{templateId}",
+    "business": "Sửa Template sections và format rules",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
