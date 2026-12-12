@@ -73,6 +73,7 @@ class SourceServiceJwtHttpTests {
 
     private static final String RESOLVE = "/internal/v1/source/resolve";
     private static final String VALIDATE = "/internal/v1/source/validate";
+    private static final String CONTENT = "/internal/v1/source/content";
     private static final String BINDING_VERIFY = "/internal/v1/repository-bindings/verify";
     private static final String ISSUER = "urn:livingdocs:s01";
     private static final String AUDIENCE = "livingdocs-s02-internal";
@@ -235,6 +236,60 @@ class SourceServiceJwtHttpTests {
         bindingRequest(s01Token, TENANT, WORKSPACE, UUID.randomUUID()).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN_SCOPE"));
         verifyNoInteractions(resolver, validator, bindings);
+    }
+
+    @Test
+    void s04CanInspectPathsThroughContentApiButCannotReadManifestOrFile() throws Exception {
+        var scope = new SourceScope(TENANT, WORKSPACE);
+        String blob = "b".repeat(40);
+        when(content.read(eq(scope), any())).thenReturn(new SourceContentService.Result(
+                REPOSITORY, TargetKind.BRANCH, REF, SHA, "100", "v1:1:1", null, null, null, 1L,
+                "COMPLETE", 0, 1, 1, false, "0".repeat(64), java.util.List.of(), null, null,
+                java.util.List.of(new SourceContentService.InspectedPath("src/App.java", "AVAILABLE", blob, 42L))));
+
+        String s04Token = token("workload:s04", "source:content", CONTENT, claims -> {});
+        mvc.perform(post(CONTENT).servletPath(CONTENT)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + s04Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"repositoryConnectionId":"%s","targetKind":"TRACKED_BRANCH","targetRef":"%s","headSha":"%s","mode":"INSPECT_PATHS","paths":["src/App.java"]}
+                                """.formatted(REPOSITORY, REF, SHA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SOURCE_CONTENT_READ"))
+                .andExpect(jsonPath("$.data.completeness").value("COMPLETE"))
+                .andExpect(jsonPath("$.data.inspectedPaths[0].path").value("src/App.java"))
+                .andExpect(jsonPath("$.data.inspectedPaths[0].availability").value("AVAILABLE"))
+                .andExpect(jsonPath("$.data.inspectedPaths[0].blobSha").value(blob));
+
+        String base = "b".repeat(40);
+        String fp = "a".repeat(64);
+        mvc.perform(post(CONTENT).servletPath(CONTENT)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + s04Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"repositoryConnectionId":"%s","targetKind":"TRACKED_BRANCH","targetRef":"%s","headSha":"%s","baseSha":"%s","targetGeneration":1,"configRevision":"v1:1:1","snapshotFingerprint":"%s","mode":"MANIFEST","page":0,"size":50}
+                                """.formatted(REPOSITORY, REF, SHA, base, fp)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN_SCOPE"));
+
+        mvc.perform(post(CONTENT).servletPath(CONTENT)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + s04Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"repositoryConnectionId":"%s","targetKind":"TRACKED_BRANCH","targetRef":"%s","headSha":"%s","baseSha":"%s","targetGeneration":1,"configRevision":"v1:1:1","snapshotFingerprint":"%s","mode":"FILE","afterPath":"src/App.java","afterBlobSha":"%s"}
+                                """.formatted(REPOSITORY, REF, SHA, base, fp, blob)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN_SCOPE"));
+
+        String s03Token = token("workload:s03", "source:content", CONTENT, claims -> {});
+        mvc.perform(post(CONTENT).servletPath(CONTENT)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + s03Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"repositoryConnectionId":"%s","targetKind":"TRACKED_BRANCH","targetRef":"%s","headSha":"%s","baseSha":"%s","targetGeneration":1,"configRevision":"v1:1:1","snapshotFingerprint":"%s","mode":"MANIFEST","page":0,"size":50}
+                                """.formatted(REPOSITORY, REF, SHA, base, fp)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SOURCE_CONTENT_READ"));
     }
 
     private ResultActions bindingRequest(String bearer, UUID tenant, UUID workspace, UUID connection) throws Exception {

@@ -623,6 +623,50 @@ class SourceHttpTests {
                 .setParameter("id", f[2]).getSingleResult()).longValue()));
     }
 
+    @Test
+    void inspectPathsVerifiesExistenceAndAvailabilityAtHeadShaAndRejectsInvalidPaths() throws Exception {
+        UUID[] f = fixture();
+        String bearer = token(f, List.of("source:content"));
+        String blob = "c".repeat(40);
+        when(github.inspectBlob(any(), eq(A), eq("src/App.java")))
+                .thenReturn(new GitHubSourceClient.BlobMetadata(blob, 128L, "AVAILABLE"));
+        when(github.inspectBlob(any(), eq(A), eq("src/Missing.java")))
+                .thenReturn(new GitHubSourceClient.BlobMetadata(null, null, "MISSING"));
+
+        var partial = send("content", """
+                {"repositoryConnectionId":"%s","targetKind":"TRACKED_BRANCH","targetRef":"refs/heads/main","headSha":"%s","mode":"INSPECT_PATHS","paths":["src/App.java","src/Missing.java"]}
+                """.formatted(f[2], A), bearer);
+        assertEquals(200, partial.statusCode(), partial.body());
+        var partialData = json.readTree(partial.body()).path("data");
+        assertEquals("PARTIAL", partialData.path("completeness").asString());
+        assertEquals("AVAILABLE", partialData.at("/inspectedPaths/0/availability").asString());
+        assertEquals(blob, partialData.at("/inspectedPaths/0/blobSha").asString());
+        assertEquals("MISSING", partialData.at("/inspectedPaths/1/availability").asString());
+        assertTrue(partialData.at("/inspectedPaths/1/blobSha").isNull());
+
+        var complete = send("content", """
+                {"repositoryConnectionId":"%s","targetKind":"TRACKED_BRANCH","targetRef":"refs/heads/main","headSha":"%s","mode":"INSPECT_PATHS","paths":["src/App.java"]}
+                """.formatted(f[2], A), bearer);
+        assertEquals(200, complete.statusCode(), complete.body());
+        assertEquals("COMPLETE", json.readTree(complete.body()).at("/data/completeness").asString());
+
+        for (String invalidBody : List.of(
+                """
+                {"repositoryConnectionId":"%s","targetKind":"TRACKED_BRANCH","targetRef":"refs/heads/main","headSha":"%s","mode":"INSPECT_PATHS","paths":[]}
+                """.formatted(f[2], A),
+                """
+                {"repositoryConnectionId":"%s","targetKind":"TRACKED_BRANCH","targetRef":"refs/heads/main","headSha":"%s","mode":"INSPECT_PATHS","paths":["../secret.txt"]}
+                """.formatted(f[2], A),
+                """
+                {"repositoryConnectionId":"%s","targetKind":"TRACKED_BRANCH","targetRef":"refs/heads/main","headSha":"%s","mode":"INSPECT_PATHS","paths":["/etc/passwd"]}
+                """.formatted(f[2], A),
+                """
+                {"repositoryConnectionId":"%s","targetKind":"TRACKED_BRANCH","targetRef":"refs/heads/main","headSha":"%s","mode":"INSPECT_PATHS","paths":["src/App.java","src/App.java"]}
+                """.formatted(f[2], A))) {
+            assertProblem(send("content", invalidBody, bearer), 400, "INVALID_REQUEST");
+        }
+    }
+
     private long bindingRevision(UUID[] fixture) {
         return tenantTransaction(fixture, () -> ((Number) entities.createNativeQuery(
                 "SELECT binding_revision FROM repository.repository_connections WHERE repository_connection_id=:id")
