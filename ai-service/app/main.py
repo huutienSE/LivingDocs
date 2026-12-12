@@ -17,7 +17,11 @@ from .context_contracts import (ContextFailure, IndexSyncRequest, Problem, Scope
                                 ScopedRetrievalResult, SyncReceipt)
 from .context_repository import ContextRepository
 from .context_service import ContextService
-from .workload_auth import INDEX_SYNC, RETRIEVAL, Transport, WorkloadAuth
+from .execution_api import router as execution_routes
+from .execution_repository import ExecutionRepository
+from .execution_service import ExecutionService
+from .llm_client import OllamaExecutionClient
+from .workload_auth import EXECUTIONS, INDEX_SYNC, RETRIEVAL, Transport, WorkloadAuth
 
 
 class Runtime:
@@ -27,6 +31,8 @@ class Runtime:
         self.clients = clients
         self.auth = auth
         self.service = ContextService(repository, clients, auth)
+        self.executions = None
+        self.provider = None
 
     def close(self):
         self.repository.close()
@@ -52,10 +58,18 @@ def create_runtime(expected_role="ld_s05_app"):
         repository = ContextRepository(options)
         try:
             repository.verify_runtime_role(expected_role)
+            runtime = Runtime(transport, repository, clients, auth)
+            if (os.getenv("S05_EXECUTION_ENABLED", "false") == "true"
+                    and expected_role in ("ld_s05_app", "ld_s05_execution_worker")):
+                deadline = int(os.getenv("S05_EXECUTION_MAX_SECONDS", "300"))
+                if not 10 <= deadline <= 600:
+                    raise RuntimeError("S05 execution deadlines must be between 10 and 600 seconds")
+                runtime.executions = ExecutionService(ExecutionRepository(repository), runtime.service, auth, deadline)
+                runtime.provider = OllamaExecutionClient(transport, clients.ollama)
         except Exception:
             repository.close()
             raise
-        return Runtime(transport, repository, clients, auth)
+        return runtime
     except Exception:
         transport.close()
         raise
@@ -63,7 +77,10 @@ def create_runtime(expected_role="ld_s05_app"):
 
 @asynccontextmanager
 async def lifespan(application):
-    runtime = create_runtime() if os.getenv("S05_INDEX_ENABLED", "false") == "true" else None
+    enabled = os.getenv("S05_INDEX_ENABLED", "false") == "true"
+    if os.getenv("S05_EXECUTION_ENABLED", "false") == "true" and not enabled:
+        raise RuntimeError("S05 executions require the PR1 context runtime")
+    runtime = create_runtime() if enabled else None
     application.state.context = runtime
     try:
         yield
@@ -73,6 +90,7 @@ async def lifespan(application):
 
 
 app = FastAPI(title="LivingDocs AI Service", version="0.1.0", lifespan=lifespan)
+app.include_router(execution_routes)
 health_requests = Counter("livingdocs_ai_health_requests_total", "Total S05 health requests")
 http_requests = Histogram(
     "livingdocs_ai_http_request_duration_seconds", "S05 HTTP request latency by route template",
@@ -96,16 +114,20 @@ class BoundedBody:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["path"] not in (INDEX_SYNC, RETRIEVAL):
+        path = scope.get("path", "")
+        execution = path == EXECUTIONS or path.startswith(EXECUTIONS + "/")
+        if scope["type"] != "http" or (path not in (INDEX_SYNC, RETRIEVAL)
+                                      and not (execution and scope["method"] == "POST")):
             await self.app(scope, receive, send)
             return
+        limit = 32768 if execution else 16384
         body = bytearray()
         while True:
             message = await receive()
             if message["type"] == "http.disconnect":
                 return
             body.extend(message.get("body", b""))
-            if len(body) > 16384:
+            if len(body) > limit:
                 request = Request(scope)
                 request.state.correlation = str(uuid4())
                 await problem(request, "REQUEST_TOO_LARGE", 413)(scope, receive, send)
@@ -139,7 +161,8 @@ async def record_http_metrics(request: Request, call_next):
         response = await call_next(request)
         status = response.status_code
         response.headers["X-Correlation-Id"] = request.state.correlation
-        if request.url.path in (INDEX_SYNC, RETRIEVAL):
+        if (request.url.path in (INDEX_SYNC, RETRIEVAL, EXECUTIONS)
+                or request.url.path.startswith(EXECUTIONS + "/")):
             response.headers["Cache-Control"] = "no-store"
         return response
     finally:
@@ -211,6 +234,10 @@ def ready(request: Request):
         result = conn.execute("SELECT to_regclass('ai.index_sync_jobs') IS NOT NULL AS migrated").fetchone()
         if not result["migrated"]:
             raise ContextFailure(503, "CONTEXT_MIGRATION_REQUIRED")
+        if runtime.executions is not None:
+            result = conn.execute("SELECT to_regclass('ai.executions') IS NOT NULL AS migrated").fetchone()
+            if not result["migrated"]:
+                raise ContextFailure(503, "EXECUTION_MIGRATION_REQUIRED")
     return {"status": "ok"}
 
 
