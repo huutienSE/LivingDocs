@@ -57,6 +57,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import com.livingdocs.analysis.model.ControlledDraftWorkflow.Scope;
+import com.livingdocs.analysis.repository.ControlledDraftWorkRepository;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -77,6 +79,7 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 	private final JdbcTemplate jdbcTemplate;
 	private final JsonMapper jsonMapper;
 	private final Clock clock;
+	private ControlledDraftWorkRepository controlledDrafts;
 
 	@Autowired
 	public AnalysisResultWriterServiceImpl(
@@ -111,6 +114,11 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 		this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate");
 		this.jsonMapper = Objects.requireNonNull(jsonMapper, "jsonMapper");
 		this.clock = Objects.requireNonNull(clock, "clock");
+	}
+
+	@Autowired
+	void setControlledDrafts(ControlledDraftWorkRepository controlledDrafts) {
+		this.controlledDrafts = controlledDrafts;
 	}
 
 	@Override
@@ -275,6 +283,11 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
             throw new StaleAttemptException("Durable job lease expired during result persistence");
         }
 		jobRepository.saveAndFlush(job);
+
+		if (controlledDrafts != null && !command.pendingSemanticReconcile()) {
+			controlledDrafts.enqueue(new Scope(tenantId, workspaceId, repoId), job.getJobId(), ctx.attemptId(),
+					command.controlledDraft());
+		}
 
 		boolean checkpointEligible = !command.pendingSemanticReconcile()
 				&& result.coverage().map(Coverage::completeCoverage).orElse(false);
