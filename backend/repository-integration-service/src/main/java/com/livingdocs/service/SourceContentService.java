@@ -1,6 +1,5 @@
 package com.livingdocs.service;
 
-import com.livingdocs.client.GitHubSourceClient.ChangedFile;
 import com.livingdocs.client.GitHubSourceClient.ExactBlob;
 import com.livingdocs.client.GitHubSourceClient.BlobMetadata;
 import com.livingdocs.dto.request.SourceContentHttpRequest.Mode;
@@ -15,9 +14,19 @@ public interface SourceContentService {
     record Request(UUID repositoryConnectionId, TargetKind targetKind, String targetRef, String headSha,
                    String baseSha, Mode mode, int page, int size, String beforePath, String afterPath,
                    Long targetGeneration, String configRevision, String snapshotFingerprint,
-                   String beforeBlobSha, String afterBlobSha) {}
+                   String beforeBlobSha, String afterBlobSha, List<String> paths) {
+        public Request(UUID repositoryConnectionId, TargetKind targetKind, String targetRef, String headSha,
+                       String baseSha, Mode mode, int page, int size, String beforePath, String afterPath,
+                       Long targetGeneration, String configRevision, String snapshotFingerprint,
+                       String beforeBlobSha, String afterBlobSha) {
+            this(repositoryConnectionId, targetKind, targetRef, headSha, baseSha, mode, page, size,
+                    beforePath, afterPath, targetGeneration, configRevision, snapshotFingerprint,
+                    beforeBlobSha, afterBlobSha, null);
+        }
+    }
 
     @lombok.Value
+    @lombok.AllArgsConstructor
     class Result {
         private final UUID repositoryConnectionId;
         private final TargetKind targetKind;
@@ -38,6 +47,17 @@ public interface SourceContentService {
         private final List<ManifestFile> files;
         private final ExactBlob before;
         private final ExactBlob after;
+        private final List<InspectedPath> inspectedPaths;
+
+        public Result(UUID repositoryConnectionId, TargetKind targetKind, String targetRef, String headSha,
+                      String sourceRepositoryId, String configRevision, String baseRef, String baseSha,
+                      String mergeBaseSha, long targetGeneration, String completeness, int page, int size,
+                      int totalFiles, boolean hasMore, String snapshotFingerprint, List<ManifestFile> files,
+                      ExactBlob before, ExactBlob after) {
+            this(repositoryConnectionId, targetKind, targetRef, headSha, sourceRepositoryId, configRevision,
+                    baseRef, baseSha, mergeBaseSha, targetGeneration, completeness, page, size, totalFiles,
+                    hasMore, snapshotFingerprint, files, before, after, List.of());
+        }
     }
 
     @lombok.Value
@@ -47,5 +67,13 @@ public interface SourceContentService {
         private final String status;
         private final BlobMetadata baseBlob;
         private final BlobMetadata headBlob;
+    }
+
+    @lombok.Value
+    class InspectedPath {
+        private final String path;
+        private final String availability;
+        private final String blobSha;
+        private final Long byteSize;
     }
 }

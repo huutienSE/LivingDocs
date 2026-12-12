@@ -95,12 +95,11 @@ public class SourceController {
         return ResponseEntity.ok(SuccessResponse.of(SuccessCode.SOURCE_VALIDATED, receipt));
     }
 
-    // API-071 (C2): S03 gọi để lấy danh sách file thay đổi hoặc nội dung code
-    // tại các SHA được ghim; trả PARTIAL nếu chưa đủ bằng chứng so sánh.
-    // chủ yếu phục vụ cho s03 để tiến hành phân tích nội dung code thay đổi
+    // API-071 (C2 & S04 evidence): S03 gọi để lấy danh sách file thay đổi/nội dung code;
+    // S04 chỉ được phép gọi mode INSPECT_PATHS để kiểm tra sự tồn tại của path tại headSha.
     @PostMapping(value = "/content", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(operationId = "api071_post", summary = "Read exact source comparison and bounded content",
-            description = "S03 workload only. Incomplete comparison is explicitly PARTIAL and cannot prove no impact.",
+    @Operation(operationId = "api071_post", summary = "Read exact source comparison, bounded content, or path availability",
+            description = "workload:s03 supports MANIFEST, FILE, and INSPECT_PATHS; workload:s04 is restricted to INSPECT_PATHS. Incomplete comparison is explicitly PARTIAL and cannot prove no impact.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(schema = @Schema(implementation = SourceContentHttpRequest.class),
                             examples = @ExampleObject(value = """
@@ -110,6 +109,11 @@ public class SourceController {
             @Valid @RequestBody SourceContentHttpRequest body, SourceServiceAuthentication identity) {
         checkTarget(body.getTargetKind(), body.getTargetRef());
         var request = mapper.toDomain(body);
+        String caller = identity.getName();
+        if (request.mode() != SourceContentHttpRequest.Mode.INSPECT_PATHS
+                && ("s04".equals(caller) || "workload:s04".equals(caller))) {
+            throw new SourceApiException(SourceApiError.FORBIDDEN_SCOPE);
+        }
         var result = content.read(identity.authorize(request.repositoryConnectionId()), request);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(SuccessResponse.of(SuccessCode.SOURCE_CONTENT_READ, result));

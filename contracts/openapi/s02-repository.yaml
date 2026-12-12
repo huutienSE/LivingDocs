@@ -3852,9 +3852,10 @@ paths:
       tags:
         - S02 Internal
       operationId: api071_post
-      summary: Read pinned source comparison and bounded content
-      description: 'S03 workload only. Reads exact pinned SHAs, brackets reads with fresh source authority,
-        and reports PARTIAL when compare evidence is incomplete or merge base differs from the pinned base.'
+      summary: Read pinned source comparison, bounded content, or path availability
+      description: 'workload:s03 supports MANIFEST, FILE, and INSPECT_PATHS; workload:s04 is restricted to INSPECT_PATHS.
+        Reads exact pinned SHAs or inspects path existence at headSha, reporting PARTIAL when compare evidence
+        or requested paths are incomplete/unavailable.'
       x-api-id: API-071
       x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
@@ -4269,28 +4270,32 @@ components:
     SourceContentRequest:
       type: object
       additionalProperties: false
-      required: [repositoryConnectionId, targetKind, targetRef, headSha, baseSha, targetGeneration, configRevision, snapshotFingerprint, mode]
+      required: [repositoryConnectionId, targetKind, targetRef, headSha, mode]
       description: >-
-        Pin the exact API-069 occurrence, configuration and fingerprint. FILE also requires the expected
-        beforeBlobSha/afterBlobSha for every requested side from the manifest. PR reads compare the stored
-        merge base to head; baseSha remains the pinned PR base. Manifest order is ascending path; hasMore
-        must be exhausted and all pages verified before a consumer claims whole-snapshot coverage.
+        For MANIFEST/FILE (S03 only), pins the exact API-069 occurrence, baseSha, targetGeneration,
+        configRevision and snapshotFingerprint. For INSPECT_PATHS (S03/S04), inspects up to 50
+        relative paths at headSha and returns blob availability/SHA without returning file contents.
       properties:
         repositoryConnectionId: {type: string, format: uuid}
         targetKind: {type: string, enum: [TRACKED_BRANCH, PR]}
         targetRef: {type: string, minLength: 1, maxLength: 512}
         headSha: {type: string, pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'}
-        baseSha: {type: string, pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'}
-        mode: {type: string, enum: [MANIFEST, FILE]}
+        baseSha: {type: string, nullable: true, pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'}
+        mode: {type: string, enum: [MANIFEST, FILE, INSPECT_PATHS]}
         page: {type: integer, minimum: 0, default: 0}
         size: {type: integer, minimum: 1, maximum: 100, default: 50}
-        beforePath: {type: string, maxLength: 1024}
-        afterPath: {type: string, maxLength: 1024}
-        targetGeneration: {type: integer, format: int64, minimum: 1}
-        configRevision: {type: string, minLength: 1, maxLength: 255}
-        snapshotFingerprint: {type: string, pattern: '^[0-9a-f]{64}$'}
-        beforeBlobSha: {type: string, pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'}
-        afterBlobSha: {type: string, pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'}
+        beforePath: {type: string, nullable: true, maxLength: 1024}
+        afterPath: {type: string, nullable: true, maxLength: 1024}
+        targetGeneration: {type: integer, format: int64, nullable: true, minimum: 1}
+        configRevision: {type: string, nullable: true, minLength: 1, maxLength: 255}
+        snapshotFingerprint: {type: string, nullable: true, pattern: '^[0-9a-f]{64}$'}
+        beforeBlobSha: {type: string, nullable: true, pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'}
+        afterBlobSha: {type: string, nullable: true, pattern: '^(?!0{40}$)[0-9a-fA-F]{40}$'}
+        paths:
+          type: array
+          nullable: true
+          maxItems: 50
+          items: {type: string, minLength: 1, maxLength: 1024}
     SourceChangedFile:
       type: object
       additionalProperties: false
@@ -4347,6 +4352,18 @@ components:
           items: {$ref: '#/components/schemas/SourceChangedFile'}
         before: {$ref: '#/components/schemas/SourceExactBlob', nullable: true}
         after: {$ref: '#/components/schemas/SourceExactBlob', nullable: true}
+        inspectedPaths:
+          type: array
+          items: {$ref: '#/components/schemas/SourceInspectedPath'}
+    SourceInspectedPath:
+      type: object
+      additionalProperties: false
+      required: [path, availability]
+      properties:
+        path: {type: string}
+        availability: {type: string, enum: [AVAILABLE, MISSING, BINARY, TOO_LARGE, TRUNCATED, UNAVAILABLE, DENIED]}
+        blobSha: {type: string, nullable: true, pattern: '^[0-9a-f]{40}$'}
+        byteSize: {type: integer, format: int64, nullable: true, minimum: 0}
     SuccessResponseSourceContentResult:
       type: object
       additionalProperties: false

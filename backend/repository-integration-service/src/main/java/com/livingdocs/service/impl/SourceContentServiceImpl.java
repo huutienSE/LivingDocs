@@ -43,6 +43,9 @@ public class SourceContentServiceImpl implements SourceContentService {
     }
 
     private Result readWithinBudget(SourceScope scope, Request request) {
+        if (request.mode() == Mode.INSPECT_PATHS) {
+            return inspectPathsWithinBudget(scope, request);
+        }
         var first = resolve(scope, request);
         var access = connections.findTarget(scope, request.repositoryConnectionId(), request.targetKind(), request.targetRef())
                 .filter(JpaConnectionLookup.TargetContext::isAllowed)
@@ -127,17 +130,104 @@ public class SourceContentServiceImpl implements SourceContentService {
         }
     }
 
+    private Result inspectPathsWithinBudget(SourceScope scope, Request request) {
+        var access = connections.findTarget(scope, request.repositoryConnectionId(), request.targetKind(), request.targetRef())
+                .filter(JpaConnectionLookup.TargetContext::isAllowed)
+                .orElseThrow(() -> new SourceApiException(SourceApiError.UNKNOWN_REF));
+        var connection = access.getConnection();
+        if (!connection.active()) {
+            throw new SourceApiException(SourceApiError.UNKNOWN_REF);
+        }
+        var head = access.getObservedHead();
+        var githubAccess = tokens.openRepository(scope, access.getInstallationRef(), access.getExternalRepoId(),
+                access.getCredentialRef(), connection.configRevision());
+        String normalizedHead = request.headSha().toLowerCase(Locale.ROOT);
+        List<InspectedPath> inspected = new ArrayList<>();
+        boolean complete = true;
+        for (String path : request.paths()) {
+            BlobMetadata meta = github.inspectBlob(githubAccess, normalizedHead, path);
+            boolean isAvailable = meta != null && "AVAILABLE".equals(meta.getAvailability());
+            complete &= isAvailable;
+            inspected.add(new InspectedPath(
+                    path,
+                    meta != null ? meta.getAvailability() : "MISSING",
+                    meta != null ? meta.getBlobSha() : null,
+                    meta != null ? meta.getByteSize() : null));
+        }
+        String sourceRepoId = head != null && head.getSourceRepositoryId() != null
+                ? head.getSourceRepositoryId()
+                : access.getExternalRepoId();
+        long generation = head != null && head.getSourceRevision() >= 1 ? head.getSourceRevision() : 1L;
+        String fingerprint = head != null && head.getSnapshotFingerprint() != null
+                ? head.getSnapshotFingerprint()
+                : "0".repeat(64);
+        return new Result(
+                request.repositoryConnectionId(),
+                request.targetKind(),
+                request.targetRef(),
+                normalizedHead,
+                sourceRepoId,
+                connection.configRevision(),
+                head != null ? head.getBaseRef() : null,
+                head != null ? head.getBaseSha() : null,
+                head != null ? head.getMergeBaseSha() : null,
+                generation,
+                complete ? "COMPLETE" : "PARTIAL",
+                0,
+                inspected.size(),
+                inspected.size(),
+                false,
+                fingerprint,
+                List.of(),
+                null,
+                null,
+                List.copyOf(inspected));
+    }
+
     private static void validate(Request request) {
         if (request == null || request.repositoryConnectionId() == null || request.targetKind() == null
                 || !request.targetKind().isValidRef(request.targetRef()) || request.mode() == null
-                || request.page() < 0 || request.size() < 1 || request.size() > 100
-                || !sha(request.headSha()) || !sha(request.baseSha())
+                || !sha(request.headSha())) {
+            throw invalid();
+        }
+        if (request.mode() == Mode.INSPECT_PATHS) {
+            if (request.paths() == null || request.paths().isEmpty() || request.paths().size() > 50
+                    || request.beforePath() != null || request.afterPath() != null
+                    || request.beforeBlobSha() != null || request.afterBlobSha() != null) {
+                throw invalid();
+            }
+            var unique = new java.util.HashSet<String>();
+            for (String path : request.paths()) {
+                if (!validPath(path) || !unique.add(path)) {
+                    throw invalid();
+                }
+            }
+            return;
+        }
+        if (request.paths() != null && !request.paths().isEmpty()) {
+            throw invalid();
+        }
+        if (request.page() < 0 || request.size() < 1 || request.size() > 100
+                || !sha(request.baseSha())
                 || request.targetGeneration() == null || request.targetGeneration() < 1
                 || request.configRevision() == null || request.configRevision().isBlank()
                 || request.snapshotFingerprint() == null || !request.snapshotFingerprint().matches("[0-9a-f]{64}")
                 || request.mode() == Mode.FILE && (request.beforePath() == null && request.afterPath() == null
                     || request.beforePath() != null && !sha(request.beforeBlobSha())
                     || request.afterPath() != null && !sha(request.afterBlobSha()))) throw invalid();
+    }
+
+    private static boolean validPath(String path) {
+        if (path == null || path.isBlank() || path.length() > 1024 || path.startsWith("/")
+                || path.indexOf('\\') >= 0 || path.indexOf('\0') >= 0) {
+            return false;
+        }
+        for (String segment : path.split("/", -1)) {
+            if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean available(BlobMetadata blob) { return blob == null || "AVAILABLE".equals(blob.getAvailability()); }
