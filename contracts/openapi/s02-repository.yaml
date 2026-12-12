@@ -2867,25 +2867,15 @@ paths:
       tags:
         - S02 Public
       operationId: api050_post
-      summary: Ngắt kết nối repository
-      description: 'LD-API-001 API-050. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
-        và xác nhận owner.'
+      summary: Disconnect a repository connection from a Workspace
+      description: >-
+        Verifies Workspace-level S01 REPOSITORY_CONNECT permission, transitions the repository connection
+        to DISCONNECTED (idempotently if already DISCONNECTED), advances config_revision and binding_revision,
+        records an append-only audit entry, and removes inactive bindings from webhook_binding_directory
+        while preserving documents, audit history, and shared GitHub App installations.
       x-api-id: API-050
-      x-contract-state: CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: public
-      responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
         - bearerAuth: []
       parameters:
@@ -2895,13 +2885,114 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
       requestBody:
         required: false
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              $ref: '#/components/schemas/RepositoryDisconnectRequest'
+      responses:
+        '200':
+          description: Repository connection is DISCONNECTED (newly transitioned or idempotent replay).
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              required: true
+              schema:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepositoryDisconnectionApiResponse'
+        '400':
+          description: Malformed request, invalid UUID, blank/oversized reason, or unknown field.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/GitHubAuthorizationProblem'
+          x-error-codes:
+          - INVALID_REQUEST
+        '401':
+          description: Missing or invalid LivingDocs User JWT.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/GitHubAuthorizationProblem'
+          x-error-codes:
+          - UNAUTHENTICATED
+        '403':
+          description: Actor lacks Workspace-level disconnection authority.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/GitHubAuthorizationProblem'
+          x-error-codes:
+          - FORBIDDEN_SCOPE
+        '404':
+          description: Repository connection not found, deleted, or outside actor Tenant scope.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/GitHubAuthorizationProblem'
+          x-error-codes:
+          - REPOSITORY_NOT_FOUND
+        '405':
+          description: HTTP method not allowed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/GitHubAuthorizationProblem'
+          x-error-codes:
+          - METHOD_NOT_ALLOWED
+        '406':
+          description: Unsupported Accept media type.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/GitHubAuthorizationProblem'
+          x-error-codes:
+          - NOT_ACCEPTABLE
+        '409':
+          description: Repository connection workspace or parent GitHub binding changed concurrently.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/GitHubAuthorizationProblem'
+          x-error-codes:
+          - CONFIG_CHANGED
+        '413':
+          description: Request body exceeds configured size limit.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/GitHubAuthorizationProblem'
+          x-error-codes:
+          - PAYLOAD_TOO_LARGE
+        '415':
+          description: Unsupported Content-Type for non-empty request body.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/GitHubAuthorizationProblem'
+          x-error-codes:
+          - UNSUPPORTED_MEDIA_TYPE
+        '503':
+          description: Authorization service, token trust, or repository persistence unavailable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/GitHubAuthorizationProblem'
+          x-error-codes:
+          - USER_TOKEN_TRUST_UNAVAILABLE
+          - AUTHORIZATION_SERVICE_UNAVAILABLE
+          - REPOSITORY_PERSISTENCE_UNAVAILABLE
   /api/v1/repositories/{repositoryId}/reauthorizations:
     post:
       tags:
@@ -4918,6 +5009,82 @@ components:
             - REPOSITORY_CONNECTION_REUSED
           data:
             $ref: '#/components/schemas/RepositoryConnectionView'
+    RepositoryDisconnectRequest:
+      type: object
+      additionalProperties: false
+      description: Optional request body for API-050 controlled repository disconnection.
+      properties:
+        reason:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 500
+    RepositoryDisconnectionView:
+      type: object
+      additionalProperties: false
+      description: Typed repository disconnection view; never exposes credentials or tokens.
+      required:
+      - repositoryConnectionId
+      - workspaceId
+      - githubConnectionId
+      - externalRepoId
+      - status
+      - configRevision
+      - bindingRevision
+      - updatedAt
+      properties:
+        repositoryConnectionId:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        githubConnectionId:
+          type: string
+          format: uuid
+        externalRepoId:
+          type: string
+          pattern: ^[1-9][0-9]{0,18}$
+        repositoryFullName:
+          type: string
+          nullable: true
+          maxLength: 300
+        status:
+          type: string
+          enum:
+          - DISCONNECTED
+        configRevision:
+          type: string
+          maxLength: 255
+        bindingRevision:
+          type: integer
+          format: int64
+          minimum: 1
+        disconnectedAt:
+          type: string
+          format: date-time
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+          maxLength: 500
+        updatedAt:
+          type: string
+          format: date-time
+    RepositoryDisconnectionApiResponse:
+      allOf:
+      - $ref: '#/components/schemas/ApiResponseBase'
+      - type: object
+        required:
+        - data
+        properties:
+          code:
+            type: string
+            enum:
+            - REPOSITORY_CONNECTION_DISCONNECTED
+            - REPOSITORY_CONNECTION_ALREADY_DISCONNECTED
+          data:
+            $ref: '#/components/schemas/RepositoryDisconnectionView'
     RepositoryConnectionListItemView:
       type: object
       additionalProperties: false

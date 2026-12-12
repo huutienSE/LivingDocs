@@ -383,7 +383,7 @@
     "method": "POST",
     "path": "/api/v1/repositories/{repositoryId}/disconnections",
     "business": "Ngắt kết nối repository",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
