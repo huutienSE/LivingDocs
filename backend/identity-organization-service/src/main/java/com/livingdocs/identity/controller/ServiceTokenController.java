@@ -72,6 +72,11 @@ public class ServiceTokenController {
                                             value = """
                                                     {"audience":"livingdocs-s02-internal","operation":"source:validate","method":"POST","path":"/internal/v1/source/validate","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
                                                     """),
+                                    @ExampleObject(name = "s04SourceContent", summary = "S04 inspects source file paths for manual draft evidence",
+                                            description = "Authenticate as workload s04 with source:content enabled in the workload registry; S02 restricts s04 to mode=INSPECT_PATHS.",
+                                            value = """
+                                                    {"audience":"livingdocs-s02-internal","operation":"source:content","method":"POST","path":"/internal/v1/source/content","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
+                                                    """),
                                     @ExampleObject(name = "s04Document", summary = "S04 asks for an API-039 Document assertion with repository scope",
                                             value = """
                                                     {"audience":"livingdocs-s01-internal","operation":"authorization:evaluate","method":"POST","path":"/internal/v1/authorization/evaluate","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333","action":"DOCUMENT_PUBLISH","actorTokenSha256":"0000000000000000000000000000000000000000000000000000000000000000"}
