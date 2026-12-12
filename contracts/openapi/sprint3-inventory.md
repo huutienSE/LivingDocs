@@ -68,7 +68,7 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-096 | S03 | `POST` | `/internal/v1/analysis-jobs` | INTERNAL_CANDIDATE | Không public |
 | API-097 | S03 | `POST` | `/internal/v1/revalidation/impact` | INTERNAL_CANDIDATE | Không public |
 | API-098 | S03 | `GET` | `/internal/v1/analysis-jobs/{jobId}/outcome` | INTERNAL_CANDIDATE | Không public |
-| API-099 | S04 | `GET` | `/api/v1/workspaces/{workspaceId}/documents` | CANDIDATE | Allowlist (JWT) |
+| API-099 | S04 | `GET` | `/api/v1/workspaces/{workspaceId}/documents` | IN_PROGRESS | Allowlist (JWT) |
 | API-100 | S04 | `POST` | `/api/v1/workspaces/{workspaceId}/documents` | CANDIDATE | Allowlist (JWT) |
 | API-101 | S04 | `GET` | `/api/v1/documents/{documentId}` | CANDIDATE | Allowlist (JWT) |
 | API-102 | S04 | `PATCH` | `/api/v1/documents/{documentId}/metadata` | CANDIDATE | Allowlist (JWT) |

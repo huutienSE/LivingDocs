@@ -7,6 +7,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import com.livingdocs.document.dto.response.DocumentDetailsView;
 import com.livingdocs.document.dto.response.DocumentEvidenceView;
+import com.livingdocs.document.dto.response.DocumentSummaryList;
 import com.livingdocs.document.entity.DocumentEntity;
 import com.livingdocs.document.exception.*;
 import com.livingdocs.document.mapper.DocumentReadMapper;
@@ -39,6 +40,12 @@ public class DocumentReadServiceImpl implements DocumentReadService {
         var collection = collections.findByTenantIdAndId(actor.tenantId(), document.getCollectionId()).orElseThrow(DocumentReadServiceImpl::notFound);
         var latest = versions.findFirstByTenantIdAndDocumentIdOrderByVersionNoDesc(actor.tenantId(), documentId);
         return mapper.document(document, collection.getWorkspaceId(), latest.map(v -> v.getId()).orElse(null));
+    }
+
+    @Override
+    public DocumentSummaryList workspaceDocuments(UUID workspaceId, S01AccessContext actor,
+            DocumentVersionsQuery query) {
+        throw new UnsupportedOperationException("Not implemented yet");
     }
 
     @Override

@@ -91,6 +91,19 @@ public class DocumentReadController {
                 .body(SuccessResponse.of(SuccessCode.DOCUMENT_EVIDENCE_LOADED, view));
     }
 
+    @GetMapping(value = "/api/v1/workspaces/{workspaceId}/documents", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(operationId = "api099_get", summary = "List documents in a workspace")
+    @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class)))
+    @ApiResponse(responseCode = "405", description = "Method not allowed", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class)))
+    @ApiResponse(responseCode = "200", description = "Paged workspace documents", useReturnTypeSchema = true, headers = {@Header(name = "Cache-Control", schema = @Schema(type = "string", allowableValues = "no-store")), @Header(name = "X-Correlation-ID", schema = @Schema(type = "string"))})
+    public ResponseEntity<SuccessResponse<DocumentSummaryList>> workspaceDocuments(@PathVariable UUID workspaceId,
+            @Valid @ParameterObject @ModelAttribute DocumentVersionsQuery query,
+            @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+        requirePageParameters(request);
+        var view = service.workspaceDocuments(workspaceId, authority.resolve(jwt, (String) request.getAttribute(RequestCorrelationFilter.ATTRIBUTE)), query);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(SuccessResponse.of(SuccessCode.WORKSPACE_DOCUMENTS_LOADED, view));
+    }
+
     @GetMapping(value = "/api/v1/documents/{documentId}", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "api101_get", summary = "Document metadata and latest version; current Published is deferred")
     @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = DocumentReadProblem.class)))

@@ -18,6 +18,7 @@ public enum SuccessCode {
     DOCUMENT_VERSION_LOADED("DOCUMENT_VERSION_LOADED", "Document version loaded"),
     DOCUMENT_EVIDENCE_LOADED("DOCUMENT_EVIDENCE_LOADED", "Document evidence loaded"),
     DOCUMENT_LOADED("DOCUMENT_LOADED", "Document loaded"),
+    WORKSPACE_DOCUMENTS_LOADED("WORKSPACE_DOCUMENTS_LOADED", "Workspace documents loaded"),
     DOCUMENT_SOURCE_LINKS_LOADED("DOCUMENT_SOURCE_LINKS_LOADED", "Document source links loaded"),
     DOCUMENT_SOURCE_LINKS_UPDATED("DOCUMENT_SOURCE_LINKS_UPDATED", "Document source links updated"),
     DOCUMENT_SOURCE_LINKS_MATCHED("DOCUMENT_SOURCE_LINKS_MATCHED", "Document source links matched"),

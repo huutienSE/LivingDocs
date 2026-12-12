@@ -671,7 +671,7 @@
     "method": "GET",
     "path": "/api/v1/workspaces/{workspaceId}/documents",
     "business": "Danh sách documents",
-    "state": "CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": true
   },
   {
