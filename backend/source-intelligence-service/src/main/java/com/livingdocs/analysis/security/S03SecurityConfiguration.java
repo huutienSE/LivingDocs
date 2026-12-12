@@ -1,5 +1,6 @@
 package com.livingdocs.analysis.security;
 
+import com.livingdocs.analysis.controller.RevalidationImpactController;
 import com.livingdocs.analysis.exception.S03ApiProblems;
 import com.livingdocs.analysis.exception.S03ErrorCode;
 import java.util.List;
@@ -8,6 +9,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -59,6 +61,51 @@ public class S03SecurityConfiguration {
 	}
 
 	@Bean
+	JwtDecoder serviceJwtDecoder(
+			@Value("${livingdocs.security.issuer-uri:}") String issuer,
+			@Value("${livingdocs.security.jwk-set-uri:}") String jwks) {
+		if (issuer.isBlank() || jwks.isBlank()) {
+			return token -> { throw new BadJwtException("Service trust is not configured."); };
+		}
+		NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwks).build();
+		OAuth2TokenValidator<Jwt> serviceClaims = jwt -> {
+			boolean valid = jwt.getExpiresAt() != null
+					&& List.of("livingdocs-s03-internal").equals(jwt.getAudience())
+					&& "workload:s04".equals(jwt.getSubject())
+					&& "service".equals(jwt.getClaim("token_use"))
+					&& "revalidation:impact".equals(jwt.getClaim("operation"))
+					&& "POST".equals(jwt.getClaim("http_method"))
+					&& RevalidationImpactController.PATH.equals(jwt.getClaim("http_path"))
+					&& !jwt.hasClaim("action") && !jwt.hasClaim("actor_token_sha256");
+			return valid ? OAuth2TokenValidatorResult.success()
+					: OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"));
+		};
+		decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+				JwtValidators.createDefaultWithIssuer(issuer), serviceClaims));
+		return decoder;
+	}
+
+	@Bean
+	@Order(1)
+	SecurityFilterChain internalServiceSecurityFilterChain(HttpSecurity http, S03ApiProblems problems,
+			@Qualifier("serviceJwtDecoder") JwtDecoder decoder) throws Exception {
+		AuthenticationEntryPoint unauthorized = (request, response, exception) -> {
+			response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+			problems.write(request, response, S03ErrorCode.UNAUTHENTICATED, "A valid service token is required.");
+		};
+		return http.securityMatcher(RevalidationImpactController.PATH)
+				.csrf(AbstractHttpConfigurer::disable)
+				.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+				.authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.POST, RevalidationImpactController.PATH)
+						.authenticated().anyRequest().denyAll())
+				.exceptionHandling(e -> e.authenticationEntryPoint(unauthorized).accessDeniedHandler(
+						(request, response, ex) -> problems.write(request, response, S03ErrorCode.FORBIDDEN, "Access denied.")))
+				.oauth2ResourceServer(o -> o.jwt(j -> j.decoder(decoder)).authenticationEntryPoint(unauthorized))
+				.build();
+	}
+
+	@Bean
+	@Order(2)
 	SecurityFilterChain securityFilterChain(
 			HttpSecurity http,
 			S03ApiProblems problems,

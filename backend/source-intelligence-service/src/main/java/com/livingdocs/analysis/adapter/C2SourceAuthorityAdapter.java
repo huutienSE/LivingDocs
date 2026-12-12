@@ -341,9 +341,13 @@ public class C2SourceAuthorityAdapter implements SourceAuthorityPort {
                         && !Objects.equals(request.eventAuthority().prMergeBaseSha(), snapshot.getMergeBaseSha())))) {
             return "S02_EVENT_SNAPSHOT_MISMATCH";
         }
-		if (request.targetKind() == TargetKind.PULL_REQUEST && request.comparisonBeforeSha().isPresent()
-				&& !Objects.equals(request.comparisonBeforeSha().get(), snapshot.getBaseSha())) {
-			return "S02_PR_BASE_SHA_MISMATCH";
+		if (request.targetKind() == TargetKind.PULL_REQUEST && request.comparisonBeforeSha().isPresent()) {
+			// C1 pins the PR base tip and its independently verified merge base. For a direct
+			// comparison S02 serves bytes from the merge base, so it must equal the bound SHA.
+			String expected = request.eventAuthority() == null ? snapshot.getMergeBaseSha() : snapshot.getBaseSha();
+			if (!request.comparisonBeforeSha().get().equals(expected)) {
+				return "S02_PR_BASE_SHA_MISMATCH";
+			}
 		}
 		return null;
 	}
@@ -358,6 +362,10 @@ public class C2SourceAuthorityAdapter implements SourceAuthorityPort {
 				|| !Objects.equals(expectedPage, page.getPage())
 				|| !Objects.equals(snapshot.getSnapshotFingerprint(), page.getSnapshotFingerprint())
 				|| !Objects.equals(snapshot.getConfigRevision(), page.getConfigRevision())
+				|| (request.intent() == Intent.REVISION_COMPARISON && request.eventAuthority() == null
+					&& (!Objects.equals(request.comparisonBeforeSha().orElse(null),
+							request.targetKind() == TargetKind.PULL_REQUEST ? page.getMergeBaseSha() : page.getBaseSha())
+						|| (request.targetKind() == TargetKind.PULL_REQUEST && !Objects.equals(snapshot.getBaseSha(), page.getBaseSha()))))
                 || (request.eventAuthority() != null
                     && (!Objects.equals(snapshot.getTargetGeneration(), page.getTargetGeneration())
                         || !Objects.equals(request.eventAuthority().sourceRepositoryId(), page.getSourceRepositoryId())

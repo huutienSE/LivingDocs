@@ -142,6 +142,12 @@ public class C2DocumentMappingAdapter implements DocumentMappingPort {
 			return new MappingLookupResult(status, List.of(), Optional.of(reason));
 		}
 
+		return matchLinks(ctx, keys, allMatches, anyIncomplete);
+	}
+
+	/** The same binding and ambiguity rules apply to inline S04 links and reverse lookup. */
+	public static MappingLookupResult matchLinks(AssessmentContext ctx, List<DocumentLookupKey> keys,
+			List<MappingMatch> allMatches, boolean anyIncomplete) {
 		Map<String, List<DocumentLookupKey>> fileKeysByPath = new LinkedHashMap<>();
 		Map<String, List<DocumentLookupKey>> symbolKeysByPath = new LinkedHashMap<>();
 		for (DocumentLookupKey key : keys) {
