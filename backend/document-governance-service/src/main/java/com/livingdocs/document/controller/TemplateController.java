@@ -134,6 +134,10 @@ public class TemplateController {
                 .body(SuccessResponse.of(SuccessCode.TEMPLATE_LOADED, result));
     }
 
+    /**
+     * API-141: Updates workspace template metadata and appends an immutable version under If-Match ETag.
+     * Flow: TemplateEtags.require -> StaffReadAccessResolver.resolve -> TemplateServiceImpl.patch.
+     */
     @PatchMapping(value = "/api/v1/templates/{templateId}",
             consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "api141_patch", summary = "Update Documentation Template, sections and format rules")

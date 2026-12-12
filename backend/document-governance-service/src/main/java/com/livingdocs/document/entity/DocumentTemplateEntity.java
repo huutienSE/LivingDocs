@@ -46,4 +46,14 @@ public class DocumentTemplateEntity {
         entity.updatedAt = now;
         return entity;
     }
+
+    public void applyUpdate(String newName, String newDocumentType, Instant now) {
+        if (newName != null) {
+            this.name = newName;
+        }
+        if (newDocumentType != null) {
+            this.documentType = newDocumentType;
+        }
+        this.updatedAt = now;
+    }
 }

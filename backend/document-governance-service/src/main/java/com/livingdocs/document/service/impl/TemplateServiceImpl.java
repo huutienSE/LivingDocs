@@ -154,8 +154,64 @@ public class TemplateServiceImpl implements TemplateService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.NEVER)
     public TemplateView patch(UUID templateId, int expectedVersionNo, TemplatePatchRequest request,
             S01AccessContext actor, String correlationId) {
-        throw new UnsupportedOperationException("Slice 4 not yet implemented");
+        try {
+            return writes.execute(status -> {
+                // [Reused: DocumentVersionRepository.setTenant/setQueryTimeout] Activate PostgreSQL RLS and timeout.
+                tenantContext.setTenant(actor.tenantId());
+                tenantContext.setQueryTimeout();
+                var template = templates.findByTenantIdAndIdForUpdate(actor.tenantId(), templateId)
+                        .orElseThrow(() -> new TemplateException(ReviewErrorCode.TEMPLATE_NOT_FOUND,
+                                "Template not found."));
+                if (!TemplatePolicy.canEditTemplate(actor, template.getScopeType(), template.getScopeRef())) {
+                    throw new TemplateException(ReviewErrorCode.TEMPLATE_FORBIDDEN,
+                            "Technical Lead role in workspace is required to edit this template.");
+                }
+                if ("RETIRED".equals(template.getStatus())) {
+                    throw new TemplateException(ReviewErrorCode.TEMPLATE_RETIRED,
+                            "Retired templates cannot be modified.");
+                }
+                var current = versions.findTopByTenantIdAndTemplateIdOrderByVersionNoDesc(actor.tenantId(), templateId)
+                        .orElseThrow(() -> new TemplateException(ReviewErrorCode.TEMPLATE_NOT_FOUND,
+                                "Template version not found."));
+                if (current.getVersionNo() != expectedVersionNo) {
+                    throw new TemplateException(ReviewErrorCode.REVISION_CONFLICT,
+                            "If-Match ETag does not match the current template version.");
+                }
+                Instant now = Instant.now();
+                template.applyUpdate(request.getName(), request.getDocumentType(), now);
+                templates.saveAndFlush(template);
+
+                DocumentTemplateVersionEntity resultVersion = current;
+                if (request.hasVersionedContentChange()) {
+                    int nextVersionNo = current.getVersionNo() + 1;
+                    String structureRef = request.getStructureRef() != null
+                            ? request.getStructureRef()
+                            : "template://" + templateId + "/v" + nextVersionNo;
+                    String sectionsJson = request.getSections() != null
+                            ? json.writeValueAsString(request.getSections())
+                            : current.getSectionsJson();
+                    String placeholdersJson = request.getPlaceholders() != null
+                            ? json.writeValueAsString(request.getPlaceholders())
+                            : current.getPlaceholdersJson();
+                    String rulesJson = request.getFormattingRules() != null
+                            ? json.writeValueAsString(request.getFormattingRules())
+                            : current.getFormattingRulesJson();
+                    resultVersion = DocumentTemplateVersionEntity.create(
+                            UUID.randomUUID(), actor.tenantId(), templateId, nextVersionNo, structureRef,
+                            sectionsJson, placeholdersJson, rulesJson, now);
+                    versions.saveAndFlush(resultVersion);
+                }
+                audits.record(actor.tenantId(), templateId, resultVersion.getId(),
+                        template.getScopeType(), template.getScopeRef(),
+                        actor.identityId(), "TEMPLATE_UPDATED", correlationId);
+                return mapper.toView(template, resultVersion);
+            });
+        } catch (DataIntegrityViolationException conflict) {
+            throw new TemplateException(ReviewErrorCode.TEMPLATE_NAME_CONFLICT,
+                    "An active template with this name already exists in the workspace.");
+        }
     }
 }
