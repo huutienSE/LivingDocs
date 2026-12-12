@@ -250,7 +250,7 @@ spring:
           - id: s04-patch-api-102-134
             uri: ${S04_SERVICE_URI:http://127.0.0.1:8084}
             predicates:
-              - Path=/api/v1/documents/{documentId}/metadata,/api/v1/document-versions/{versionId}/content,/api/v1/document-versions/{versionId}/staff-edits,/api/v1/collections/{collectionId}
+              - Path=/api/v1/documents/{documentId}/metadata,/api/v1/document-versions/{versionId}/content,/api/v1/document-versions/{versionId}/staff-edits,/api/v1/collections/{collectionId},/api/v1/templates/{templateId}
               - Method=PATCH
           - id: s04-put-api-170
             uri: ${S04_SERVICE_URI:http://127.0.0.1:8084}
