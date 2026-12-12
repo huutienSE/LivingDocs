@@ -82,8 +82,24 @@ public class TemplateServiceImpl implements TemplateService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.NEVER)
     public TemplateView detail(UUID templateId, S01AccessContext actor) {
-        throw new UnsupportedOperationException("Slice 2 not yet implemented");
+        return reads.execute(status -> {
+            // [Reused: DocumentVersionRepository.setTenant/setQueryTimeout] Activate PostgreSQL RLS and query timeout.
+            tenantContext.setTenant(actor.tenantId());
+            tenantContext.setQueryTimeout();
+            var template = templates.findByTenantIdAndId(actor.tenantId(), templateId)
+                    .orElseThrow(() -> new TemplateException(ReviewErrorCode.TEMPLATE_NOT_FOUND,
+                            "Template not found."));
+            if (!TemplatePolicy.canReadTemplate(actor, template.getScopeType(), template.getScopeRef())) {
+                throw new TemplateException(ReviewErrorCode.TEMPLATE_FORBIDDEN,
+                        "Template read permission required.");
+            }
+            var latest = versions.findTopByTenantIdAndTemplateIdOrderByVersionNoDesc(actor.tenantId(), templateId)
+                    .orElseThrow(() -> new TemplateException(ReviewErrorCode.TEMPLATE_NOT_FOUND,
+                            "Template version not found."));
+            return mapper.toView(template, latest);
+        });
     }
 
     @Override

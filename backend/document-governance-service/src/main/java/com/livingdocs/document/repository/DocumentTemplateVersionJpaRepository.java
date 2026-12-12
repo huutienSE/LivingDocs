@@ -12,6 +12,9 @@ import org.springframework.data.repository.query.Param;
 public interface DocumentTemplateVersionJpaRepository extends JpaRepository<DocumentTemplateVersionEntity, UUID> {
     Optional<DocumentTemplateVersionEntity> findByTenantIdAndId(UUID tenantId, UUID id);
 
+    Optional<DocumentTemplateVersionEntity> findTopByTenantIdAndTemplateIdOrderByVersionNoDesc(
+            UUID tenantId, UUID templateId);
+
     @Query("""
             SELECT v FROM DocumentTemplateVersionEntity v
             WHERE v.tenantId = :tenantId

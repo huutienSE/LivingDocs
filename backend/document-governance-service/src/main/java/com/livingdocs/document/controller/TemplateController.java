@@ -103,6 +103,10 @@ public class TemplateController {
                 .body(SuccessResponse.of(SuccessCode.TEMPLATE_CREATED, result));
     }
 
+    /**
+     * API-140: Reads template detail and latest version with strong ETag.
+     * Flow: JWT -> StaffReadAccessResolver.resolve -> TemplateServiceImpl.detail -> TemplateEtags.format.
+     */
     @GetMapping(value = "/api/v1/templates/{templateId}", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "api140_get", summary = "Get Documentation Template detail and latest version")
     @ApiResponse(responseCode = "200", description = "Template detail", useReturnTypeSchema = true,
