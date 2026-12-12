@@ -122,7 +122,7 @@ public class RepositoryConnectionProblems {
         if (uri.endsWith("/integrations/github/webhooks") || uri.endsWith("/disconnections")) {
             return "POST";
         }
-        if (uri.contains("/pull-requests") || uri.endsWith("/commits")) {
+        if (uri.contains("/pull-requests") || uri.endsWith("/commits") || uri.endsWith("/connection")) {
             return "GET";
         }
         return uri.endsWith("/tracked-branches") ? "GET, PUT" : "GET, POST";

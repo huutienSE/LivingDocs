@@ -26,6 +26,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public final class RepositoryConnectionRequestFilter extends OncePerRequestFilter {
 
     private static final Pattern PATH_PATTERN = Pattern.compile("^/api/v1/workspaces/([^/]+)/repository-connections$");
+    private static final Pattern DETAIL_PATH_PATTERN = Pattern.compile("^/api/v1/repositories/([^/]+)/connection$");
     private static final Pattern TRACKED_PATH_PATTERN = Pattern.compile("^/api/v1/repositories/([^/]+)/tracked-branches$");
     private static final Pattern DISCONNECT_PATH_PATTERN = Pattern.compile("^/api/v1/repositories/([^/]+)/disconnections$");
     private static final Set<String> ALLOWED_GET_QUERY_PARAMS = Set.of("page", "size");
@@ -55,6 +56,7 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String uri = request.getRequestURI();
         return !PATH_PATTERN.matcher(uri).matches()
+                && !DETAIL_PATH_PATTERN.matcher(uri).matches()
                 && !TRACKED_PATH_PATTERN.matcher(uri).matches()
                 && !DISCONNECT_PATH_PATTERN.matcher(uri).matches();
     }
@@ -68,24 +70,34 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
             }
             String method = request.getMethod();
             String uri = request.getRequestURI();
+            boolean detail = DETAIL_PATH_PATTERN.matcher(uri).matches();
             boolean tracked = TRACKED_PATH_PATTERN.matcher(uri).matches();
             boolean disconnect = DISCONNECT_PATH_PATTERN.matcher(uri).matches();
-            if (disconnect) {
+            if (detail) {
+                if (!"GET".equals(method)) {
+                    fail(RepositoryConnectionError.METHOD_NOT_ALLOWED);
+                }
+            } else if (disconnect) {
                 if (!"POST".equals(method)) {
                     fail(RepositoryConnectionError.METHOD_NOT_ALLOWED);
                 }
             } else if (!"GET".equals(method) && !(tracked ? "PUT" : "POST").equals(method)) {
                 fail(RepositoryConnectionError.METHOD_NOT_ALLOWED);
             }
-            Matcher matcher = (tracked ? TRACKED_PATH_PATTERN : disconnect ? DISCONNECT_PATH_PATTERN : PATH_PATTERN).matcher(uri);
+            Matcher matcher = (detail ? DETAIL_PATH_PATTERN
+                    : tracked ? TRACKED_PATH_PATTERN
+                    : disconnect ? DISCONNECT_PATH_PATTERN
+                    : PATH_PATTERN).matcher(uri);
             if (!matcher.matches() || !matcher.group(1).matches(GitHubAuthorizationQuery.UUID_PATTERN)) {
                 fail(RepositoryConnectionError.INVALID_REQUEST);
             }
 
             if ("GET".equals(method)) {
                 validateAccept(request);
-                if (tracked && request.getQueryString()!=null) fail(RepositoryConnectionError.INVALID_REQUEST);
-                if (!tracked) validateGetQueryParameters(request);
+                if ((tracked || detail) && request.getQueryString() != null) {
+                    fail(RepositoryConnectionError.INVALID_REQUEST);
+                }
+                if (!tracked && !detail) validateGetQueryParameters(request);
                 chain.doFilter(request, response);
                 return;
             }

@@ -69,6 +69,7 @@ public class GitHubAuthorizationSecurityConfiguration {
         var requestSecurityContext = new org.springframework.security.web.context.RequestAttributeSecurityContextRepository();
         http.securityMatcher(
                         "/api/v1/workspaces/*/repository-connections",
+                        "/api/v1/repositories/*/connection",
                         "/api/v1/repositories/*/tracked-branches",
                         "/api/v1/repositories/*/disconnections")
                 .csrf(c -> c.disable()).requestCache(c -> c.disable())

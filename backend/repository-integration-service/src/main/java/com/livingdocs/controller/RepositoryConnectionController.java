@@ -3,6 +3,7 @@ package com.livingdocs.controller;
 import com.livingdocs.config.RepositoryConnectionListProperties;
 import com.livingdocs.dto.request.RepositoryConnectRequest;
 import com.livingdocs.dto.request.RepositoryDisconnectRequest;
+import com.livingdocs.dto.response.RepositoryConnectionDetailView;
 import com.livingdocs.dto.response.RepositoryConnectionListView;
 import com.livingdocs.dto.response.RepositoryConnectionView;
 import com.livingdocs.dto.response.RepositoryDisconnectionView;
@@ -15,6 +16,8 @@ import com.livingdocs.model.GitHubAuthorizationUser;
 import com.livingdocs.model.RepositoryConnectCommand;
 import com.livingdocs.model.RepositoryConnectOutcome;
 import com.livingdocs.model.RepositoryConnectResult;
+import com.livingdocs.model.RepositoryConnectionDetailQuery;
+import com.livingdocs.model.RepositoryConnectionDetailResult;
 import com.livingdocs.model.RepositoryConnectionError;
 import com.livingdocs.model.RepositoryConnectionListQuery;
 import com.livingdocs.model.RepositoryConnectionListResult;
@@ -151,6 +154,48 @@ public class RepositoryConnectionController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(SuccessResponse.of(SuccessCode.REPOSITORY_CONNECTIONS_LISTED, mapper.toListView(result)));
+    }
+
+    /**
+     * Reads stored status and ownership projection of a single repository connection (API-049):
+     * enforces S01 workspace/grant scope and returns Consumer vs Admin detail view without triggering Grants or live GitHub checks.
+     */
+    @GetMapping(
+            value = "/api/v1/repositories/{repositoryId}/connection",
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(operationId = "api049_get", summary = "Get repository connection status and ownership")
+    public ResponseEntity<SuccessResponse<RepositoryConnectionDetailView>> getDetail(
+            @PathVariable String repositoryId,
+            @AuthenticationPrincipal Jwt jwt,
+            HttpServletRequest request) {
+        var actor = new GitHubAuthorizationUser(UUID.fromString(jwt.getSubject()), jwt.getTokenValue());
+        String correlation = (String) request.getAttribute(SourceCorrelationFilter.ATTRIBUTE);
+        var query = new RepositoryConnectionDetailQuery(
+                actor,
+                UUID.fromString(repositoryId),
+                correlation);
+
+        RepositoryConnectionDetailResult result;
+        try {
+            result = requests.execute(
+                    GitHubAuthorizationDeadlineFilter.deadline(request),
+                    () -> queryService.getDetail(query));
+        } catch (GitHubAuthorizationException ex) {
+            if (ex.getError() == GitHubAuthorizationError.UNAUTHENTICATED) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.UNAUTHENTICATED);
+            }
+            if (ex.getError() == GitHubAuthorizationError.INVALID_REQUEST) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
+            }
+            if (ex.getError() == GitHubAuthorizationError.WORKSPACE_NOT_FOUND) {
+                throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_NOT_FOUND);
+            }
+            throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_PERSISTENCE_UNAVAILABLE);
+        }
+
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(SuccessResponse.of(SuccessCode.REPOSITORY_CONNECTION_READ, mapper.toDetailView(result)));
     }
 
     /**
