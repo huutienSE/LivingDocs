@@ -14,7 +14,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"springdoc.api-docs.enabled=true", "spring.datasource.hikari.maximum-pool-size=3"})
+        properties = {"springdoc.api-docs.enabled=true", "spring.datasource.hikari.maximum-pool-size=1"})
 class TemplateReadApiIntegrationTest extends PostgresTestSupport {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final HttpClient HTTP = HttpClient.newHttpClient();
@@ -48,16 +48,19 @@ class TemplateReadApiIntegrationTest extends PostgresTestSupport {
         String noPermToken = DocumentCreateApiIntegrationTest.tokenFor(noReadPerm);
 
         // AuthN / AuthZ / 503 / 400
-        assertThat(get("/api/v1/workspaces/" + workspaceA + "/templates", null).statusCode()).isEqualTo(401);
-        assertThat(get("/api/v1/workspaces/" + workspaceA + "/templates", noPermToken).statusCode()).isEqualTo(403);
-        assertThat(get("/api/v1/workspaces/" + workspaceA + "/templates?size=101", readerToken).statusCode())
-                .isEqualTo(400);
-        assertThat(get("/api/v1/workspaces/" + workspaceA + "/templates?unknown=1", readerToken).statusCode())
-                .isEqualTo(400);
+        assertProblem(get("/api/v1/workspaces/" + workspaceA + "/templates", null), 401, "UNAUTHENTICATED");
+        assertProblem(get("/api/v1/workspaces/" + workspaceA + "/templates", noPermToken), 403, "TEMPLATE_FORBIDDEN");
+        assertProblem(get("/api/v1/workspaces/" + workspaceA + "/templates?size=101", readerToken), 400, "INVALID_REQUEST");
+        assertProblem(get("/api/v1/workspaces/" + workspaceA + "/templates?unknown=1", readerToken), 400, "INVALID_REQUEST");
+        assertProblem(get("/api/v1/workspaces/" + workspaceA + "/templates?page=0&page=1", readerToken), 400, "INVALID_REQUEST");
+        assertProblem(get("/api/v1/workspaces/" + workspaceA + "/templates?page=2147483647&size=100", readerToken), 400, "INVALID_REQUEST");
 
         ReviewAuthorityTestServer.STATUSES.put(reader, 503);
-        assertThat(get("/api/v1/workspaces/" + workspaceA + "/templates", readerToken).statusCode()).isEqualTo(503);
-        ReviewAuthorityTestServer.STATUSES.remove(reader);
+        try {
+            assertProblem(get("/api/v1/workspaces/" + workspaceA + "/templates", readerToken), 503, "AUTHORIZATION_UNAVAILABLE");
+        } finally {
+            ReviewAuthorityTestServer.STATUSES.remove(reader);
+        }
 
         // API-138: lists WORKSPACE + TENANT active templates, excludes RETIRED and other workspace/tenant
         var page0 = get("/api/v1/workspaces/" + workspaceA + "/templates?page=0&size=2", readerToken);
@@ -100,10 +103,10 @@ class TemplateReadApiIntegrationTest extends PostgresTestSupport {
         assertThat(tenantDetail.statusCode()).isEqualTo(200);
         assertThat(JSON.readTree(tenantDetail.body()).at("/data/scopeType").asString()).isEqualTo("TENANT");
 
-        assertThat(get("/api/v1/templates/" + otherWsTpl, readerToken).statusCode()).isEqualTo(403);
-        assertThat(get("/api/v1/templates/" + otherTenantTpl, readerToken).statusCode()).isEqualTo(404);
-        assertThat(get("/api/v1/templates/" + UUID.randomUUID(), readerToken).statusCode()).isEqualTo(404);
-        assertThat(get("/api/v1/templates/" + wsActive1 + "?foo=bar", readerToken).statusCode()).isEqualTo(400);
+        assertProblem(get("/api/v1/templates/" + otherWsTpl, readerToken), 403, "TEMPLATE_FORBIDDEN");
+        assertProblem(get("/api/v1/templates/" + otherTenantTpl, readerToken), 404, "TEMPLATE_NOT_FOUND");
+        assertProblem(get("/api/v1/templates/" + UUID.randomUUID(), readerToken), 404, "TEMPLATE_NOT_FOUND");
+        assertProblem(get("/api/v1/templates/" + wsActive1 + "?foo=bar", readerToken), 400, "INVALID_REQUEST");
 
         // Read-only invariant: no template_audits rows written by GETs
         try (var c = admin(); var st = c.prepareStatement(
@@ -150,6 +153,41 @@ class TemplateReadApiIntegrationTest extends PostgresTestSupport {
             }
         }
         return templateId;
+    }
+
+    @Test
+    void runtimeOpenApiExposesAllTemplateOperationsMatchingStaticContract() throws Exception {
+        UUID user = UUID.randomUUID();
+        ReviewAuthorityTestServer.CONTEXTS.put(user, ReviewAuthorityTestServer.context(user, UUID.randomUUID(), List.of()));
+        var response = get("/v3/api-docs", DocumentCreateApiIntegrationTest.tokenFor(user));
+        assertThat(response.statusCode()).isEqualTo(200);
+        var runtime = JSON.readTree(response.body());
+        var options = new org.yaml.snakeyaml.LoaderOptions();
+        options.setMaxAliasesForCollections(1000);
+        var spec = JSON.readTree(JSON.writeValueAsString(new org.yaml.snakeyaml.Yaml(options)
+                .load(java.nio.file.Files.readString(java.nio.file.Path.of("../../contracts/openapi/s04-document.yaml")))));
+
+        var operations = List.of(
+                new String[]{"/api/v1/workspaces/{workspaceId}/templates", "get", "api138_get"},
+                new String[]{"/api/v1/workspaces/{workspaceId}/templates", "post", "api139_post"},
+                new String[]{"/api/v1/templates/{templateId}", "get", "api140_get"},
+                new String[]{"/api/v1/templates/{templateId}", "patch", "api141_patch"});
+        for (var op : operations) {
+            var actual = runtime.path("paths").path(op[0]).path(op[1]);
+            var expected = spec.path("paths").path(op[0]).path(op[1]);
+            assertThat(actual.isMissingNode()).as(op[1] + " " + op[0]).isFalse();
+            assertThat(actual.path("operationId").asString()).isEqualTo(op[2]);
+            assertThat(expected.path("operationId").asString()).isEqualTo(op[2]);
+            assertThat(actual.path("responses").propertyNames())
+                    .containsExactlyInAnyOrderElementsOf(expected.path("responses").propertyNames());
+        }
+    }
+
+    private static void assertProblem(HttpResponse<String> response, int status, String expectedCode) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+        assertThat(response.headers().firstValue("Content-Type").orElseThrow())
+                .startsWith("application/problem+json");
+        assertThat(JSON.readTree(response.body()).path("code").asString()).isEqualTo(expectedCode);
     }
 
     private HttpResponse<String> get(String path, String token) throws Exception {

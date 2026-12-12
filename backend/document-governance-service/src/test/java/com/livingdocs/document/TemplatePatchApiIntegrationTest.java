@@ -57,26 +57,78 @@ class TemplatePatchApiIntegrationTest extends PostgresTestSupport {
                         Map.of("key", "api", "title", "API", "required", false, "order", 2)),
                 "formattingRules", Map.of("headingStyle", "ATX", "strictLinks", true)));
 
-        // ETag preconditions & validation
-        assertThat(patch(templateId, null, null, patchBody).statusCode()).isEqualTo(401);
-        assertThat(patch(templateId, leadToken, null, patchBody).statusCode()).isEqualTo(428);
-        assertThat(patch(templateId, leadToken, "W/\"bad\"", patchBody).statusCode()).isEqualTo(400);
-        assertThat(patch(templateId, leadToken, "\"" + templateId + ":version-99\"", patchBody).statusCode())
-                .isEqualTo(412);
-        assertThat(patch(templateId, leadToken, etagV1, "{}").statusCode()).isEqualTo(400);
-        assertThat(patch(templateId, devToken, etagV1, patchBody).statusCode()).isEqualTo(403);
+        // ETag preconditions, auth & validation
+        assertProblem(patch(templateId, null, null, patchBody), 401, "UNAUTHENTICATED");
+        assertProblem(patch(templateId, leadToken, null, patchBody), 428, "PRECONDITION_REQUIRED");
+        assertProblem(patch(templateId, leadToken, "W/\"bad\"", patchBody), 400, "INVALID_IF_MATCH");
+        assertProblem(patch(templateId, leadToken, "\"" + templateId + ":version-99\"", patchBody), 412,
+                "REVISION_CONFLICT");
+        assertProblem(patch(templateId, leadToken, etagV1, "{}"), 400, "INVALID_REQUEST");
+        assertProblem(patch(templateId, devToken, etagV1, patchBody), 403, "TEMPLATE_FORBIDDEN");
+        var wrongMedia = HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + port + "/api/v1/templates/" + templateId))
+                .header("Authorization", "Bearer " + leadToken)
+                .header("If-Match", etagV1)
+                .header("Content-Type", "text/plain")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(patchBody))
+                .build();
+        assertProblem(HTTP.send(wrongMedia, HttpResponse.BodyHandlers.ofString()), 415, "UNSUPPORTED_MEDIA_TYPE");
+
+        ReviewAuthorityTestServer.STATUSES.put(lead, 503);
+        try {
+            assertProblem(patch(templateId, leadToken, etagV1, patchBody), 503, "AUTHORIZATION_UNAVAILABLE");
+        } finally {
+            ReviewAuthorityTestServer.STATUSES.remove(lead);
+        }
 
         // Happy path: PATCH with matching If-Match -> 200 OK, ETag version-2, v1 preserved
         var updated = patch(templateId, leadToken, etagV1, patchBody);
         assertThat(updated.statusCode()).isEqualTo(200);
-        assertThat(updated.headers().firstValue("ETag")).contains("\"" + templateId + ":version-2\"");
+        String etagV2 = updated.headers().firstValue("ETag").orElseThrow();
+        assertThat(etagV2).isEqualTo("\"" + templateId + ":version-2\"");
         var updatedData = JSON.readTree(updated.body()).at("/data");
         assertThat(updatedData.path("versionNo").asInt()).isEqualTo(2);
         assertThat(updatedData.path("name").asString()).isEqualTo("Service Guide v2");
         assertThat(updatedData.path("sections").size()).isEqualTo(2);
+        UUID v2Id = UUID.fromString(updatedData.path("versionId").asString());
+
+        // Verify TEMPLATE_UPDATED audit persisted for v2
+        try (var c = admin(); var st = c.prepareStatement(
+                "SELECT template_version_id, actor_identity_id, scope_type, scope_ref FROM document.template_audits WHERE tenant_id=? AND template_id=? AND action='TEMPLATE_UPDATED'")) {
+            st.setObject(1, tenant);
+            st.setObject(2, templateId);
+            try (var rs = st.executeQuery()) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getObject("template_version_id")).isEqualTo(v2Id);
+                assertThat(rs.getObject("actor_identity_id")).isEqualTo(lead);
+                assertThat(rs.getString("scope_type")).isEqualTo("WORKSPACE");
+                assertThat(rs.getObject("scope_ref")).isEqualTo(workspace);
+            }
+        }
+
+        // Duplicate active name on PATCH -> 409 TEMPLATE_NAME_CONFLICT
+        assertThat(post(workspace, leadToken, JSON.writeValueAsString(
+                Map.of("name", "Another Guide", "documentType", "ADR"))).statusCode()).isEqualTo(201);
+        assertProblem(patch(templateId, leadToken, etagV2, "{\"name\":\"  another guide  \"}"), 409,
+                "TEMPLATE_NAME_CONFLICT");
+
+        // Metadata-only PATCH keeps version_no = 2 (no new version row) and records audit
+        var metaOnly = patch(templateId, leadToken, etagV2, "{\"documentType\":\"ADR\"}");
+        assertThat(metaOnly.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(metaOnly.body()).at("/data/versionNo").asInt()).isEqualTo(2);
+        assertThat(JSON.readTree(metaOnly.body()).at("/data/documentType").asString()).isEqualTo("ADR");
+        try (var c = admin(); var st = c.prepareStatement(
+                "SELECT count(*) FROM document.template_audits WHERE tenant_id=? AND template_id=? AND action='TEMPLATE_UPDATED'")) {
+            st.setObject(1, tenant);
+            st.setObject(2, templateId);
+            try (var rs = st.executeQuery()) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt(1)).isEqualTo(2);
+            }
+        }
 
         // Old ETag is now stale (412)
-        assertThat(patch(templateId, leadToken, etagV1, "{\"name\":\"Stale\"}").statusCode()).isEqualTo(412);
+        assertProblem(patch(templateId, leadToken, etagV1, "{\"name\":\"Stale\"}"), 412, "REVISION_CONFLICT");
 
         // Verify v1 and v2 both exist in template_versions and v1 still has 1 section
         try (var c = admin(); var st = c.prepareStatement(
@@ -99,13 +151,19 @@ class TemplatePatchApiIntegrationTest extends PostgresTestSupport {
         UUID retiredTpl = seedTemplate(tenant, "WORKSPACE", workspace, "Retired Tpl", "RETIRED");
         UUID otherTenantTpl = seedTemplate(otherTenant, "WORKSPACE", UUID.randomUUID(), "Other Tenant", "ACTIVE");
 
-        assertThat(patch(tenantTpl, leadToken, "\"" + tenantTpl + ":version-1\"", "{\"name\":\"Blocked\"}")
-                .statusCode()).isEqualTo(403);
+        assertProblem(patch(tenantTpl, leadToken, "\"" + tenantTpl + ":version-1\"", "{\"name\":\"Blocked\"}"),
+                403, "TEMPLATE_FORBIDDEN");
         var retiredResp = patch(retiredTpl, leadToken, "\"" + retiredTpl + ":version-1\"", "{\"name\":\"Blocked\"}");
-        assertThat(retiredResp.statusCode()).isEqualTo(409);
-        assertThat(JSON.readTree(retiredResp.body()).path("code").asString()).isEqualTo("TEMPLATE_RETIRED");
-        assertThat(patch(otherTenantTpl, leadToken, "\"" + otherTenantTpl + ":version-1\"", "{\"name\":\"Hidden\"}")
-                .statusCode()).isEqualTo(404);
+        assertProblem(retiredResp, 409, "TEMPLATE_RETIRED");
+        assertProblem(patch(otherTenantTpl, leadToken, "\"" + otherTenantTpl + ":version-1\"", "{\"name\":\"Hidden\"}"),
+                404, "TEMPLATE_NOT_FOUND");
+    }
+
+    private static void assertProblem(HttpResponse<String> response, int status, String expectedCode) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+        assertThat(response.headers().firstValue("Content-Type").orElseThrow())
+                .startsWith("application/problem+json");
+        assertThat(JSON.readTree(response.body()).path("code").asString()).isEqualTo(expectedCode);
     }
 
     private UUID seedTemplate(UUID tenantId, String scopeType, UUID scopeRef, String name, String status)
