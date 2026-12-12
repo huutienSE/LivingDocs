@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "LIV-137 API-002 Login, JWKS and Gateway authentication",
-    "description": "Run folders in order against local S01 :8081 and Gateway :8080. Gateway valid-Bearer probe targets candidate /api/v1/users/me and currently expects downstream 404; it does not prove domain business authorization. Access tokens remain in run-local variables and are never exported.",
+    "description": "Run folders in order against local S01 :8081 and Gateway :8080. Gateway valid-Bearer probe targets /api/v1/users/me (API-007) and expects 200 USER_PROFILE_LOADED; it does not prove domain business authorization. Access tokens remain in run-local variables and are never exported.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -686,13 +686,13 @@
           }
         },
         {
-          "name": "21 Valid Bearer passes Gateway to S01 candidate route",
+          "name": "21 Valid Bearer passes Gateway to S01 profile route",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('Gateway accepts signed JWT and S01 returns its NOT_FOUND Problem', () => { pm.response.to.have.status(404); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().code).to.eql('NOT_FOUND'); });"
+                  "pm.test('Gateway accepts signed JWT and S01 returns API-007 profile', () => { pm.response.to.have.status(200); pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'); const body = pm.response.json(); pm.expect(body.code).to.eql('USER_PROFILE_LOADED'); pm.expect(body.data.identityId).to.match(/^[0-9a-f-]{36}$/i); pm.expect(body.data.email.toLowerCase()).to.eql(pm.collectionVariables.get('email').toLowerCase()); });"
                 ]
               }
             }
