@@ -9,6 +9,17 @@ import org.springframework.stereotype.Repository;
 
 @Repository @RequiredArgsConstructor
 public class DocumentSourceLinkRepository {
+    // The latest published version uses the same version ordering as the Published context API.
+    private static final String MAPPING_VERSION_SCOPE = """
+            and (v.state in ('DRAFT','IN_REVIEW','APPROVED','NEEDS_REVALIDATION')
+                 or (v.state='PUBLISHED' and not exists (
+                     select 1 from document.document_versions newer
+                     where newer.tenant_id=v.tenant_id and newer.document_id=v.document_id
+                       and newer.version_no>v.version_no
+                       and (newer.published_at is not null or newer.state='PUBLISHED')
+                 )))
+            """;
+
     private final EntityManager entityManager;
 
     public void tenant(UUID tenantId) {
@@ -106,9 +117,10 @@ public class DocumentSourceLinkRepository {
                 left join document.source_links l on l.tenant_id=v.tenant_id and l.document_version_id=v.document_version_id
                   and l.repository_connection_id=d.repository_connection_id
                 where v.tenant_id=:tenant and c.workspace_id=:workspace and d.repository_connection_id=:repository
-                  and d.status='ACTIVE' and v.state in ('DRAFT','IN_REVIEW','APPROVED','PUBLISHED','NEEDS_REVALIDATION')
+                  and d.status='ACTIVE'
+                %s
                 order by v.document_version_id,l.source_link_id
-                """).setParameter("tenant", tenantId).setParameter("workspace", workspaceId)
+                """.formatted(MAPPING_VERSION_SCOPE)).setParameter("tenant", tenantId).setParameter("workspace", workspaceId)
                 .setParameter("repository", repositoryId).getResultList();
     }
 
@@ -125,12 +137,13 @@ public class DocumentSourceLinkRepository {
                     on v.tenant_id=l.tenant_id and v.document_version_id=l.document_version_id
                 where l.tenant_id=:tenant and c.workspace_id=:workspace
                   and l.repository_connection_id=:repository and d.repository_connection_id=:repository
-                  and d.status='ACTIVE' and v.state in ('DRAFT','IN_REVIEW','APPROVED','PUBLISHED','NEEDS_REVALIDATION')
+                  and d.status='ACTIVE'
+                %s
                   and l.source_path in (:paths)
                   and (:allSymbols = true or l.symbol = :symbol or l.symbol is null)
                 order by l.source_path, l.source_link_id
                 limit :limit offset :offset
-                """).setParameter("tenant", tenantId).setParameter("workspace", workspaceId)
+                """.formatted(MAPPING_VERSION_SCOPE)).setParameter("tenant", tenantId).setParameter("workspace", workspaceId)
                 .setParameter("repository", repositoryConnectionId).setParameter("paths", paths)
                 .setParameter("allSymbols", symbol == null).setParameter("symbol", symbol)
                 .setParameter("limit", limit).setParameter("offset", offset).getResultList();
