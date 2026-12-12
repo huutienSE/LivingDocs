@@ -159,67 +159,102 @@ paths:
   /internal/v1/ai/context/retrieval:
     post:
       tags:
-        - S05 Internal
+      - S05 Internal
       operationId: api168_post
-      summary: Retrieve AI context internal
-      description: 'LD-API-001 API-168. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
-        có controller/CI và xác nhận owner.'
+      summary: Retrieve scoped current Published context
       x-api-id: API-168
-      x-contract-state: INTERNAL_CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
-      responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
-        - serviceAuth: []
+      - serviceAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              $ref: '#/components/schemas/ScopedRetrievalRequest'
+      responses:
+        '200':
+          description: Validated scoped context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScopedRetrievalResult'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
   /internal/v1/ai/index-sync:
     post:
       tags:
-        - S05 Internal
+      - S05 Internal
       operationId: api169_post
-      summary: AI index sync internal
-      description: 'LD-API-001 API-169. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
-        có controller/CI và xác nhận owner.'
+      summary: Admit or read a durable context index sync
       x-api-id: API-169
-      x-contract-state: INTERNAL_CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
-      responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
-        - serviceAuth: []
+      - serviceAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              $ref: '#/components/schemas/IndexSyncRequest'
+      responses:
+        '202':
+          description: Durable job pending
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncReceipt'
+        '200':
+          description: Terminal receipt replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncReceipt'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Same caller and scope plus original payload replays the same syncId
+          and current status.
   /health:
     get:
       tags:
@@ -269,6 +304,210 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    Scope:
+      additionalProperties: false
+      properties:
+        tenantId:
+          format: uuid
+          type: string
+        workspaceId:
+          format: uuid
+          type: string
+        repositoryConnectionId:
+          format: uuid
+          type: string
+      required:
+      - tenantId
+      - workspaceId
+      - repositoryConnectionId
+      type: object
+    IndexSyncRequest:
+      additionalProperties: false
+      properties:
+        scope:
+          $ref: '#/components/schemas/Scope'
+        documentId:
+          format: uuid
+          type: string
+        expectedDocumentVersionId:
+          format: uuid
+          type: string
+          nullable: true
+      required:
+      - scope
+      - documentId
+      type: object
+    Target:
+      additionalProperties: false
+      properties:
+        documentId:
+          format: uuid
+          type: string
+        documentVersionId:
+          format: uuid
+          type: string
+      required:
+      - documentId
+      - documentVersionId
+      type: object
+    ScopedRetrievalRequest:
+      additionalProperties: false
+      properties:
+        scope:
+          $ref: '#/components/schemas/Scope'
+        targets:
+          items:
+            $ref: '#/components/schemas/Target'
+          maxItems: 10
+          minItems: 1
+          type: array
+        queryText:
+          maxLength: 4096
+          minLength: 1
+          type: string
+        topK:
+          maximum: 10
+          minimum: 1
+          type: integer
+      required:
+      - scope
+      - targets
+      - queryText
+      type: object
+    ContextRef:
+      additionalProperties: false
+      properties:
+        chunkId:
+          format: uuid
+          type: string
+        documentId:
+          format: uuid
+          type: string
+        documentVersionId:
+          format: uuid
+          type: string
+        contentRevisionId:
+          format: uuid
+          type: string
+        sourceSha:
+          type: string
+        contentHash:
+          type: string
+        sectionPath:
+          items:
+            type: string
+          type: array
+        chunkOrdinal:
+          type: integer
+        embeddingModelVersion:
+          type: string
+        text:
+          type: string
+        distance:
+          type: number
+      required:
+      - chunkId
+      - documentId
+      - documentVersionId
+      - contentRevisionId
+      - sourceSha
+      - contentHash
+      - sectionPath
+      - chunkOrdinal
+      - embeddingModelVersion
+      - text
+      - distance
+      type: object
+    Coverage:
+      additionalProperties: false
+      properties:
+        documentId:
+          format: uuid
+          type: string
+        documentVersionId:
+          format: uuid
+          type: string
+        status:
+          enum:
+          - INDEXED
+          - NOT_INDEXED
+          - NO_ELIGIBLE_CONTEXT
+          type: string
+      required:
+      - documentId
+      - documentVersionId
+      - status
+      type: object
+    ScopedRetrievalResult:
+      additionalProperties: false
+      properties:
+        outcome:
+          enum:
+          - MATCHED
+          - PARTIAL
+          - NO_CONTEXT
+          type: string
+        contextRefs:
+          items:
+            $ref: '#/components/schemas/ContextRef'
+          type: array
+        coverage:
+          items:
+            $ref: '#/components/schemas/Coverage'
+          type: array
+      required:
+      - outcome
+      - contextRefs
+      - coverage
+      type: object
+    SyncStatus:
+      enum:
+      - QUEUED
+      - RUNNING
+      - INDEXED
+      - REMOVED
+      - STALE
+      - BLOCKED
+      - FAILED
+      type: string
+    SyncReceipt:
+      additionalProperties: false
+      properties:
+        syncId:
+          format: uuid
+          type: string
+        status:
+          $ref: '#/components/schemas/SyncStatus'
+        documentId:
+          format: uuid
+          type: string
+        documentVersionId:
+          format: uuid
+          type: string
+          nullable: true
+        contentRevisionId:
+          format: uuid
+          type: string
+          nullable: true
+        snapshotFingerprint:
+          type: string
+          nullable: true
+        createdAt:
+          format: date-time
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        reasonCode:
+          type: string
+          nullable: true
+      required:
+      - syncId
+      - status
+      - documentId
+      - createdAt
+      - updatedAt
+      type: object
     Problem:
       type: object
       description: RFC 9457 Problem Details + extension code/correlationId.

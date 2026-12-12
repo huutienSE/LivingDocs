@@ -110,14 +110,14 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-140 | S04 | `GET` | `/api/v1/templates/{templateId}` | CANDIDATE | Allowlist (JWT) |
 | API-160 | S04 | `POST` | `/internal/v1/document-candidates` | INTERNAL_CANDIDATE | Không public |
 | API-161 | S04 | `GET` | `/internal/v1/document-candidates/{operationId}` | INTERNAL_CANDIDATE | Không public |
-| API-162 | S04 | `POST` | `/internal/v1/documents/context` | INTERNAL_CANDIDATE | Không public |
+| API-162 | S04 | `POST` | `/internal/v1/documents/context` | IN_PROGRESS | Không public |
 | API-163 | S04 | `POST` | `/internal/v1/document-versions/{versionId}/source-guard` | INTERNAL_CANDIDATE | Không public |
 | API-164 | S05 | `POST` | `/internal/v1/ai/executions` | INTERNAL_CANDIDATE | Không public |
 | API-165 | S05 | `GET` | `/internal/v1/ai/executions/{executionId}` | INTERNAL_CANDIDATE | Không public |
 | API-166 | S05 | `GET` | `/internal/v1/ai/executions/{executionId}/result` | INTERNAL_CANDIDATE | Không public |
 | API-167 | S05 | `POST` | `/internal/v1/ai/executions/{executionId}/cancel` | INTERNAL_CANDIDATE | Không public |
-| API-168 | S05 | `POST` | `/internal/v1/ai/context/retrieval` | INTERNAL_CANDIDATE | Không public |
-| API-169 | S05 | `POST` | `/internal/v1/ai/index-sync` | INTERNAL_CANDIDATE | Không public |
+| API-168 | S05 | `POST` | `/internal/v1/ai/context/retrieval` | IN_PROGRESS | Không public |
+| API-169 | S05 | `POST` | `/internal/v1/ai/index-sync` | IN_PROGRESS | Không public |
 | API-170 | S04 | `PUT` | `/api/v1/documents/{documentId}/source-links` | IN_PROGRESS | Allowlist (JWT) |
 | API-171 | S04 | `POST` | `/internal/v1/documents/source-links/lookup` | IN_PROGRESS | Không public |
 
