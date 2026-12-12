@@ -18,6 +18,14 @@ public final class DocumentReadPolicy {
                 && (repository == null || g.repositoryIds().contains(repository)));
     }
     public static Optional<Set<UUID>> permittedRepositories(S01AccessContext actor, UUID workspaceId) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        var workspaceGrants = grants(actor).stream()
+                .filter(g -> g.workspaceId().equals(workspaceId))
+                .toList();
+        if (workspaceGrants.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(workspaceGrants.stream()
+                .flatMap(g -> g.repositoryIds().stream())
+                .collect(java.util.stream.Collectors.toUnmodifiableSet()));
     }
 }

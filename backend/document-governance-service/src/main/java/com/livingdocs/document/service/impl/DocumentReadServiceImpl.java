@@ -17,7 +17,9 @@ import com.livingdocs.document.model.S01AccessContext;
 import com.livingdocs.document.repository.*;
 import com.livingdocs.document.security.DocumentReadPolicy;
 import com.livingdocs.document.service.DocumentReadService;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
@@ -42,10 +44,35 @@ public class DocumentReadServiceImpl implements DocumentReadService {
         return mapper.document(document, collection.getWorkspaceId(), latest.map(v -> v.getId()).orElse(null));
     }
 
+    /**
+     * Lists paginated workspace documents scoped by S01 repository grants and tenant RLS,
+     * batch-loading each document's latestVersionId without N+1 queries.
+     */
     @Override
     public DocumentSummaryList workspaceDocuments(UUID workspaceId, S01AccessContext actor,
             DocumentVersionsQuery query) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        var allowedRepos = DocumentReadPolicy.permittedRepositories(actor, workspaceId)
+                .orElseThrow(() -> new DocumentReadException(ReviewErrorCode.REVIEW_FORBIDDEN,
+                        "Document read permission is required."));
+        var pageable = versionPage(query, Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.asc("id")));
+        // [Reused: DocumentVersionRepository.setTenant/setQueryTimeout] Enforces PostgreSQL RLS tenant context and read timeout
+        scopes.setTenant(actor.tenantId());
+        scopes.setQueryTimeout(2000);
+        var page = allowedRepos.isEmpty()
+                ? documents.findWorkspaceDocumentsWithoutRepositories(actor.tenantId(), workspaceId, pageable)
+                : documents.findWorkspaceDocumentsWithRepositories(actor.tenantId(), workspaceId, allowedRepos, pageable);
+        Map<UUID, UUID> latestVersionIds = page.isEmpty()
+                ? Map.of()
+                : versions.findLatestVersionIdsByTenantIdAndDocumentIds(
+                        actor.tenantId(),
+                        page.getContent().stream().map(DocumentEntity::getId).toList())
+                        .stream()
+                        .collect(Collectors.toMap(row -> (UUID) row[0], row -> (UUID) row[1]));
+        // [Reused: DocumentReadMapper.document] Maps DocumentEntity + workspaceId + latestVersionId into DocumentDetailsView
+        var items = page.getContent().stream()
+                .map(doc -> mapper.document(doc, workspaceId, latestVersionIds.get(doc.getId())))
+                .toList();
+        return new DocumentSummaryList(items, page.getNumber(), page.getSize(), page.getTotalElements(), page.getTotalPages());
     }
 
     @Override
