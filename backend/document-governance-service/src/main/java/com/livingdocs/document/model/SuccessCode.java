@@ -31,6 +31,8 @@ public enum SuccessCode {
     TEMPLATE_UPDATED("TEMPLATE_UPDATED", "Template updated"),
     DOCUMENT_CREATED("DOCUMENT_CREATED", "Document created"),
     DOCUMENT_DRAFT_CREATED("DOCUMENT_DRAFT_CREATED", "Document draft created"),
+    CANDIDATE_MATERIALIZED("CANDIDATE_MATERIALIZED", "Controlled Draft materialized"),
+    CANDIDATE_LOADED("CANDIDATE_LOADED", "Candidate receipt loaded"),
     DOCUMENT_DRAFT_CONTENT_UPDATED("DOCUMENT_DRAFT_CONTENT_UPDATED", "Document draft content updated"),
     DOCUMENT_DRAFT_CONTENT_UNCHANGED("DOCUMENT_DRAFT_CONTENT_UNCHANGED", "Document draft content unchanged"),
     STAFF_MINOR_EDITED("STAFF_MINOR_EDITED", "Staff correction recorded"),

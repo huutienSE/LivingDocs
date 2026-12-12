@@ -185,7 +185,7 @@ class AnalysisResultWriterIntegrationTest {
 	@Test
 	@DisplayName("M5-RV-01: Clean V1->V2 install, runtime role restrictions (flyway_schema_history & append-only drift_evidence), and V1->V2 upgrade with pre-existing job")
 	void rv01CleanInstallRoleRestrictionsAndV1ToV2Upgrade() throws Exception {
-		// 1. Runtime role is ld_s03_app without BYPASSRLS, and all 7 tables enforce RLS.
+		// 1. Runtime role is ld_s03_app without BYPASSRLS, and all 8 tables enforce RLS.
 		assertEquals("ld_s03_app", runtimeJdbc.queryForObject("SELECT current_user", String.class));
 
 		JdbcTemplate adminJdbc = adminJdbc(POSTGRES.getJdbcUrl());
@@ -201,7 +201,7 @@ class AnalysisResultWriterIntegrationTest {
 					AND c.relname <> 'flyway_schema_history'
 					AND c.relrowsecurity
 				""", Integer.class);
-		assertEquals(7, rlsTableCount);
+		assertEquals(8, rlsTableCount);
 
 		// 2. Runtime role cannot read flyway_schema_history and lacks UPDATE/DELETE on drift_evidence.
 		assertThrows(DataAccessException.class, () -> runtimeJdbc.queryForObject(

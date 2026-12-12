@@ -111,8 +111,8 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-139 | S04 | `POST` | `/api/v1/workspaces/{workspaceId}/templates` | IN_PROGRESS | Allowlist (JWT) |
 | API-140 | S04 | `GET` | `/api/v1/templates/{templateId}` | IN_PROGRESS | Allowlist (JWT) |
 | API-141 | S04 | `PATCH` | `/api/v1/templates/{templateId}` | IN_PROGRESS | Allowlist (JWT) |
-| API-160 | S04 | `POST` | `/internal/v1/document-candidates` | INTERNAL_CANDIDATE | Không public |
-| API-161 | S04 | `GET` | `/internal/v1/document-candidates/{operationId}` | INTERNAL_CANDIDATE | Không public |
+| API-160 | S04 | `POST` | `/internal/v1/document-candidates` | IN_PROGRESS | Không public |
+| API-161 | S04 | `GET` | `/internal/v1/document-candidates/{operationId}` | IN_PROGRESS | Không public |
 | API-162 | S04 | `POST` | `/internal/v1/documents/context` | IN_PROGRESS | Không public |
 | API-163 | S04 | `POST` | `/internal/v1/document-versions/{versionId}/source-guard` | INTERNAL_CANDIDATE | Không public |
 | API-164 | S05 | `POST` | `/internal/v1/ai/executions` | IN_PROGRESS | Không public |

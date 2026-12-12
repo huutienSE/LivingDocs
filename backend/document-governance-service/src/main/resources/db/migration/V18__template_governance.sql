@@ -1,5 +1,5 @@
 -- LIV-209 | S04 - Documentation Templates Core CRUD (API-138..141)
--- Flyway V17: Template sections/placeholders, active scope-name uniqueness, and RLS audits.
+-- Flyway V18: Template sections/placeholders, active scope-name uniqueness, and RLS audits.
 
 ALTER TABLE document.template_versions
     ADD COLUMN IF NOT EXISTS sections JSONB NOT NULL DEFAULT '[]'::jsonb,

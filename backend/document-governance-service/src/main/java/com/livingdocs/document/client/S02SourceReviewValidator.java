@@ -65,26 +65,42 @@ public class S02SourceReviewValidator implements SourceReviewValidator {
     @Override
     @Transactional(propagation = Propagation.NEVER)
     public SourceReviewValidation validate(DocumentVersion version, String correlationId) {
+        return validate(version, correlationId, null);
+    }
+
+    @Transactional(propagation = Propagation.NEVER)
+    public SourceReviewValidation validateCandidate(DocumentVersion version, String correlationId,
+                                                     JsonNode eventAuthority) {
+        if (eventAuthority == null || !eventAuthority.isObject()
+                || !"TRACKED_BRANCH".equals(version.sourceTargetKind())) throw unavailable();
+        return validate(version, correlationId, eventAuthority);
+    }
+
+    @Transactional(propagation = Propagation.NEVER)
+    public void requireCandidateScope(UUID tenant, UUID workspace, UUID repository, String correlationId) {
+        try {
+            sourceToken(tenant, workspace, repository, "source:candidate-validate", correlationId);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw unavailable();
+        } catch (Exception failure) {
+            throw unavailable();
+        }
+    }
+
+    private SourceReviewValidation validate(DocumentVersion version, String correlationId, JsonNode eventAuthority) {
         if (tokens == null || validation == null || secret == null || version.repositoryConnectionId() == null
                 || version.sourceSha() == null || !version.sourceSha().matches("(?!0{40}$)[0-9a-fA-F]{40}")
                 || !Set.of("TRACKED_BRANCH", "PR").contains(Objects.toString(version.sourceTargetKind(), ""))
                 || version.sourceTargetRef() == null || version.sourceTargetRef().isBlank()
                 || version.sourceConfigRevision() == null || version.sourceConfigRevision().isBlank()) throw unavailable();
         try {
-            String credential = Files.readString(secret, StandardCharsets.UTF_8).strip();
-            if (credential.isBlank()) throw unavailable();
-            String basic = Base64.getEncoder().encodeToString(("s04:" + credential).getBytes(StandardCharsets.UTF_8));
-            var issuance = json.createObjectNode().put("audience", "livingdocs-s02-internal")
-                    .put("operation", "source:validate").put("method", "POST").put("path", VALIDATE_PATH)
-                    .put("tenantId", version.tenantId().toString()).put("workspaceId", version.workspaceId().toString())
-                    .put("repositoryConnectionId", version.repositoryConnectionId().toString());
-            var issued = data(post(tokens, "Basic " + basic, issuance, correlationId, Duration.ofSeconds(3)), "SERVICE_TOKEN_ISSUED");
-            if (!"Bearer".equals(text(issued.path("tokenType"))) || !issued.path("expiresIn").isIntegralNumber()
-                    || !issued.path("expiresIn").canConvertToLong() || issued.path("expiresIn").asLong() <= 0
-                    || issued.path("expiresIn").asLong() > 60) throw unavailable();
-            String token = text(issued.path("accessToken"));
+            String token = sourceToken(version.tenantId(), version.workspaceId(), version.repositoryConnectionId(),
+                    eventAuthority == null ? "source:validate" : "source:candidate-validate", correlationId);
+            var body = (tools.jackson.databind.node.ObjectNode) json.valueToTree(mapper.toRequest(version));
+            if (eventAuthority != null) body.set("eventAuthority", eventAuthority);
             Instant started = Instant.now();
-            var response = post(validation, "Bearer " + token, mapper.toRequest(version), correlationId, timeout);
+            var response = post(validation, "Bearer " + token, body, correlationId, timeout);
             String mediaType = response.headers().firstValue("Content-Type").orElse("").split(";", 2)[0].trim();
             if (response.statusCode() != 200) {
                 if ("application/problem+json".equalsIgnoreCase(mediaType)) {
@@ -97,6 +113,9 @@ public class S02SourceReviewValidator implements SourceReviewValidator {
                 throw unavailable();
             }
             var payload = data(response, "SOURCE_VALIDATED");
+            var eventAuthorityVerified = payload.path("eventAuthorityVerified");
+            if (eventAuthority != null && (!eventAuthorityVerified.isBoolean()
+                    || !eventAuthorityVerified.asBoolean())) throw unavailable();
             // Reject JSON coercions (e.g. numeric sourceRevision) and non-canonical UUID strings.
             for (String field : List.of("validationStatus", "reason", "targetKind", "targetRef", "validatedHeadSha",
                     "configRevision", "sourceRevision", "checkedAt", "expiresAt")) text(payload.path(field));
@@ -131,6 +150,24 @@ public class S02SourceReviewValidator implements SourceReviewValidator {
             // Never expose tokens, secret paths, provider bodies or transport errors in public Problems.
             throw unavailable();
         }
+    }
+
+    private String sourceToken(UUID tenant, UUID workspace, UUID repository, String operation, String correlation)
+            throws Exception {
+        if (tokens == null || secret == null) throw unavailable();
+        String credential = Files.readString(secret, StandardCharsets.UTF_8).strip();
+        if (credential.isBlank()) throw unavailable();
+        String basic = Base64.getEncoder().encodeToString(("s04:" + credential).getBytes(StandardCharsets.UTF_8));
+        var issuance = json.createObjectNode().put("audience", "livingdocs-s02-internal")
+                .put("operation", operation).put("method", "POST").put("path", VALIDATE_PATH)
+                .put("tenantId", tenant.toString()).put("workspaceId", workspace.toString())
+                .put("repositoryConnectionId", repository.toString());
+        var issued = data(post(tokens, "Basic " + basic, issuance, correlation, Duration.ofSeconds(3)),
+                "SERVICE_TOKEN_ISSUED");
+        if (!"Bearer".equals(text(issued.path("tokenType"))) || !issued.path("expiresIn").isIntegralNumber()
+                || !issued.path("expiresIn").canConvertToLong() || issued.path("expiresIn").asLong() <= 0
+                || issued.path("expiresIn").asLong() > 60) throw unavailable();
+        return text(issued.path("accessToken"));
     }
 
     private HttpResponse<byte[]> post(URI uri, String auth, Object body, String correlation, Duration budget) throws Exception {

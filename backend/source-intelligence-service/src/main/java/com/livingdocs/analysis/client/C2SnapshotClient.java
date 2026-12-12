@@ -137,6 +137,84 @@ public class C2SnapshotClient {
         return post(base.resolve(path),body,type,"Bearer "+token.getAccessToken(),code,correlation);
     }
 
+    public enum WorkflowCall {
+        RETRIEVE("s05", "ai:context:retrieve", "POST", "/internal/v1/ai/context/retrieval"),
+        INDEX("s05", "ai:index-sync", "POST", "/internal/v1/ai/index-sync"),
+        START("s05", "ai:execution:create", "POST", "/internal/v1/ai/executions"),
+        STATUS("s05", "ai:execution:status", "GET", "/internal/v1/ai/executions/%s"),
+        RESULT("s05", "ai:execution:result", "GET", "/internal/v1/ai/executions/%s/result"),
+        CANCEL("s05", "ai:execution:cancel", "POST", "/internal/v1/ai/executions/%s/cancel"),
+        CANDIDATE("s04", "document-candidate:write", "POST", "/internal/v1/document-candidates"),
+        RECEIPT("s04", "document-candidate:read", "GET", "/internal/v1/document-candidates/%s");
+
+        private final String service;
+        private final String operation;
+        private final String method;
+        private final String path;
+
+        WorkflowCall(String service, String operation, String method, String path) {
+            this.service = service;
+            this.operation = operation;
+            this.method = method;
+            this.path = path;
+        }
+    }
+
+    public static class WorkflowFailure extends RuntimeException {
+        private final int status;
+        WorkflowFailure(int status) {
+            super("Controlled Draft dependency could not complete its scoped request");
+            this.status = status;
+        }
+        public int status() { return status; }
+    }
+
+    public void validateWorkflowUri(URI uri) {
+        boolean loopback = uri != null && List.of("localhost", "127.0.0.1", "[::1]").contains(
+                java.util.Objects.toString(uri.getHost(), ""));
+        if (uri == null || uri.getHost() == null || uri.getUserInfo() != null || uri.getQuery() != null
+                || uri.getFragment() != null || !("https".equals(uri.getScheme()) || ("http".equals(uri.getScheme())
+                && (properties.isAllowInsecureHttp() || properties.isAllowInsecureLoopback() && loopback)))) {
+            throw new IllegalArgumentException("S05 endpoint requires configured HTTPS or local HTTP opt-in");
+        }
+    }
+
+    public JsonNode workflow(URI s05, com.livingdocs.analysis.model.ControlledDraftWorkflow.Scope scope,
+                             WorkflowCall call, UUID resource, String idempotencyKey, JsonNode body) {
+        String path = call.path.contains("%s") ? call.path.formatted(java.util.Objects.requireNonNull(resource)) : call.path;
+        String correlation = MDC.get("correlationId");
+        if (correlation == null) correlation = UUID.randomUUID().toString();
+        String basic = Base64.getEncoder().encodeToString(("s03:" + readWorkloadSecret()).getBytes(StandardCharsets.UTF_8));
+        Token token = post(properties.getIdentityBaseUrl().resolve("/internal/v1/auth/service-tokens"),
+                new TokenRequest("livingdocs-" + call.service + "-internal", call.operation, call.method, path,
+                        scope.tenantId(), scope.workspaceId(), scope.repositoryConnectionId()),
+                Token.class, "Basic " + basic, "SERVICE_TOKEN_ISSUED", correlation);
+        if (token.getAccessToken() == null || token.getAccessToken().isBlank() || !"Bearer".equals(token.getTokenType())
+                || token.getExpiresIn() == null || token.getExpiresIn() <= 0 || token.getExpiresIn() > 60) {
+            throw new WorkflowFailure(503);
+        }
+        URI base = call.service.equals("s04") ? properties.getDocumentBaseUrl() : s05;
+        var request = http.method(org.springframework.http.HttpMethod.valueOf(call.method)).uri(base.resolve(path))
+                .accept(MediaType.APPLICATION_JSON).header("Authorization", "Bearer " + token.getAccessToken())
+                .header("X-Correlation-ID", correlation);
+        if (idempotencyKey != null) request.header("Idempotency-Key", idempotencyKey);
+        if (body != null) request.contentType(MediaType.APPLICATION_JSON).body(body);
+        try {
+            return request.exchange((req, res) -> {
+                if (!res.getStatusCode().is2xxSuccessful()) throw new WorkflowFailure(res.getStatusCode().value());
+                byte[] bytes = res.getBody().readNBytes(256 * 1024 + 1);
+                if (bytes.length > 256 * 1024) throw new WorkflowFailure(502);
+                JsonNode result = PROBLEM_JSON.readTree(bytes);
+                if (!result.isObject()) throw new WorkflowFailure(502);
+                return result;
+            });
+        } catch (RestClientException unavailable) {
+            throw new WorkflowFailure(503);
+        } catch (tools.jackson.core.JacksonException invalid) {
+            throw new WorkflowFailure(502);
+        }
+    }
+
     private <T> T post(URI uri,Object request,Class<T> type,String authorization,String code,String correlation) {
         try {
             ParameterizedTypeReference<Envelope<T>> envelope=ParameterizedTypeReference.forType(

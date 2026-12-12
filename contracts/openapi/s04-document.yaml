@@ -2877,24 +2877,27 @@ paths:
         - S04 Internal
       operationId: api160_post
       summary: Materialize Draft internal
-      description: 'LD-API-001 API-160. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
-        có controller/CI và xác nhận owner.'
+      description: Materialize one eligible official candidate as a new AI_GENERATED Draft. Trusted S03 attests the S05 result. S04 independently verifies scope, source authority, current Published base and the grounded section patch.
       x-api-id: API-160
-      x-contract-state: INTERNAL_CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Original or replayed candidate operation receipt.
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CandidateObject'
+                $ref: '#/components/schemas/DocumentCandidateResponseEnvelope'
         '400': *id001
         '401': *id001
         '403': *id001
         '404': *id001
         '409': *id001
         '422': *id001
+        '503': *id001
       security:
         - serviceAuth: []
       parameters:
@@ -2905,37 +2908,38 @@ paths:
             type: string
             minLength: 1
             maxLength: 128
-          description: Đổi payload với cùng key trả 409. Scope của key phải do owner xác nhận.
+          description: Scoped to the tenant, workspace and repository. Reusing the key with different input returns 409.
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              $ref: '#/components/schemas/DocumentCandidateRequest'
   /internal/v1/document-candidates/{operationId}:
     get:
       tags:
         - S04 Internal
       operationId: api161_get
       summary: Candidate result internal
-      description: 'LD-API-001 API-161. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
-        có controller/CI và xác nhận owner.'
+      description: Load a receipt by operation ID with fresh signed scope. Use this after a lost materialization response.
       x-api-id: API-161
-      x-contract-state: INTERNAL_CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
       responses:
         '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          description: Original or replayed candidate operation receipt.
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CandidateObject'
+                $ref: '#/components/schemas/DocumentCandidateResponseEnvelope'
         '400': *id001
         '401': *id001
         '403': *id001
         '404': *id001
-        '409': *id001
-        '422': *id001
+        '503': *id001
       security:
         - serviceAuth: []
       parameters:
@@ -2945,7 +2949,7 @@ paths:
           schema:
             type: string
             format: uuid
-            description: 'CANDIDATE: xác nhận format với owner từng service.'
+            description: Stable operation UUID supplied by S03.
   /internal/v1/documents/context:
     post:
       tags:
@@ -3103,6 +3107,96 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    DocumentCandidateRequest:
+      type: object
+      required: [operationId, tenantId, workspaceId, repositoryConnectionId, jobId, attemptId, executionId, candidateId, documentId, publishedVersionId, contentRevisionId, contentHash, bindingId, claimId, deadlineAt, source, evidence, patch]
+      properties:
+        operationId: {type: string, format: uuid}
+        tenantId: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        repositoryConnectionId: {type: string, format: uuid}
+        jobId: {type: string, format: uuid}
+        attemptId: {type: string}
+        executionId: {type: string, format: uuid}
+        candidateId: {type: string}
+        documentId: {type: string, format: uuid}
+        publishedVersionId: {type: string, format: uuid}
+        contentRevisionId: {type: string, format: uuid}
+        contentHash: {type: string, pattern: '^[0-9a-f]{64}$'}
+        bindingId: {type: string, format: uuid}
+        claimId: {type: string}
+        deadlineAt: {type: string, format: date-time}
+        source: {$ref: '#/components/schemas/CandidateSourceAuthority'}
+        evidence: {$ref: '#/components/schemas/CandidateExecutionEvidence'}
+        patch: {$ref: '#/components/schemas/CandidateSectionPatch'}
+    CandidateSourceAuthority:
+      type: object
+      required: [processingMode, targetKind, targetRef, headSha, comparisonSha, publishedSourceSha, configRevision, bindingRevision, policyRevision, targetGeneration, providerRepositoryId, sourceRepositoryId]
+      properties:
+        processingMode: {type: string, enum: [OFFICIAL_PROCESSING]}
+        targetKind: {type: string, enum: [TRACKED_BRANCH]}
+        targetRef: {type: string}
+        headSha: {type: string, pattern: '^[0-9a-f]{40}$'}
+        comparisonSha: {type: string, pattern: '^[0-9a-f]{40}$'}
+        publishedSourceSha: {type: string, pattern: '^[0-9a-f]{40}$'}
+        configRevision: {type: string}
+        bindingRevision: {type: integer, format: int64, minimum: 1}
+        policyRevision: {type: integer, format: int64, minimum: 1}
+        targetGeneration: {type: integer, format: int64, minimum: 1}
+        providerRepositoryId: {type: string}
+        sourceRepositoryId: {type: string}
+    CandidateExecutionEvidence:
+      type: object
+      required: [verdict, confidencePolicyVersion, band, score, groundingMatch, semanticSimilarity, modelSelfScore, provider, model, modelVersion, promptVersion, schemaVersion, indexVersion]
+      properties:
+        verdict: {type: string, enum: [BEHAVIOR_MISMATCH]}
+        confidencePolicyVersion: {type: string, enum: [ld-dec-020-v1]}
+        band: {type: string, enum: [HIGH, MEDIUM]}
+        score: {type: number, minimum: 0, maximum: 1}
+        groundingMatch: {type: number, minimum: 0, maximum: 1}
+        semanticSimilarity: {type: number, minimum: 0, maximum: 1}
+        modelSelfScore: {type: number, minimum: 0, maximum: 1}
+        provider: {type: string, enum: [OLLAMA_LOCAL]}
+        model: {type: string}
+        modelVersion: {type: string}
+        promptVersion: {type: string}
+        schemaVersion: {type: string}
+        indexVersion: {type: string}
+    CandidateSectionPatch:
+      type: object
+      required: [sectionPath, chunkId, chunkOrdinal, baseSectionSha256, replacementMarkdown, claims]
+      properties:
+        sectionPath: {type: array, minItems: 1, maxItems: 6, items: {type: string, minLength: 1, maxLength: 160}}
+        chunkId: {type: string, format: uuid}
+        chunkOrdinal: {type: integer, minimum: 0, maximum: 255}
+        baseSectionSha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        replacementMarkdown: {type: string, minLength: 1, maxLength: 2048}
+        claims: {type: array, minItems: 1, maxItems: 8, items: {$ref: '#/components/schemas/CandidateGroundedClaim'}}
+    CandidateGroundedClaim:
+      type: object
+      required: [evidenceId, sourcePath, documentQuote, oldValue, observedValue]
+      properties:
+        evidenceId: {type: string}
+        sourcePath: {type: string}
+        documentQuote: {type: string}
+        oldValue: {type: string}
+        observedValue: {type: string}
+    DocumentCandidateResponse:
+      type: object
+      required: [operationId, draftVersionId, publishedVersionId, confidenceBand, needsAttention]
+      properties:
+        operationId: {type: string, format: uuid}
+        draftVersionId: {type: string, format: uuid}
+        publishedVersionId: {type: string, format: uuid}
+        confidenceBand: {type: string, enum: [HIGH, MEDIUM]}
+        needsAttention: {type: boolean}
+    DocumentCandidateResponseEnvelope:
+      type: object
+      required: [code, message, data]
+      properties:
+        code: {type: string}
+        message: {type: string}
+        data: {$ref: '#/components/schemas/DocumentCandidateResponse'}
     PublishedDocumentContextRequest:
       type: object
       required:

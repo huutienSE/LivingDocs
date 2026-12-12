@@ -13,6 +13,7 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.mapstruct.factory.Mappers;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -21,7 +22,8 @@ import static org.assertj.core.api.Assertions.*;
 /** Controlled transport tests, not evidence of a live S01/S02/GitHub integration. */
 class S02SourceReviewValidatorTest {
     @TempDir Path directory;
-    final JsonMapper json = JsonMapper.builder().findAndAddModules().build();
+    final JsonMapper json = JsonMapper.builder().findAndAddModules()
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
     final SourceValidationMapper mapper = Mappers.getMapper(SourceValidationMapper.class);
     final DocumentVersion version = new DocumentVersion(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
             UUID.randomUUID(), UUID.randomUUID(), "a".repeat(40), DocumentState.IN_REVIEW, ReviewStage.STAFF_REVIEW,
@@ -126,6 +128,24 @@ class S02SourceReviewValidatorTest {
         client().validate(version);
         assertThat(tokenCalls).isEqualTo(2);
         assertThat(validationCalls).isEqualTo(2);
+    }
+
+    @Test void acceptsOnlyExplicitBooleanCandidateAuthorityProof() {
+        var event = json.createObjectNode().put("targetGeneration", 17);
+        mutate = node -> node.put("eventAuthorityVerified", true);
+        var result = client().validateCandidate(version, "candidate-source-request", event);
+        result.requireMatches(version, Instant.now());
+        assertThat(issuance.path("operation").asString()).isEqualTo("source:candidate-validate");
+        assertThat(validation.path("eventAuthority")).isEqualTo(event);
+
+        for (Consumer<ObjectNode> alteration : List.<Consumer<ObjectNode>>of(
+                node -> node.remove("eventAuthorityVerified"),
+                node -> node.put("eventAuthorityVerified", false),
+                node -> node.put("eventAuthorityVerified", "true"))) {
+            mutate = alteration;
+            assertThatThrownBy(() -> client().validateCandidate(version, "candidate-source-request", event))
+                    .isInstanceOf(SourceValidationUnavailableException.class);
+        }
     }
 
     @Test void rejectsWrongScopeBindingShaAndInvalidEvidence() {

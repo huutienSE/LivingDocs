@@ -210,6 +210,8 @@ class ReviewApiIntegrationTest extends PostgresTestSupport {
                 "/api/v1/documents/{documentId}/versions",
                 "/api/v1/documents/{documentId}/source-links",
                 "/internal/v1/documents/source-links/lookup",
+                "/internal/v1/document-candidates",
+                "/internal/v1/document-candidates/{operationId}",
                 "/api/v1/document-versions/{versionId}",
                 "/api/v1/document-versions/{versionId}/content",
                 "/api/v1/document-versions/{versionId}/evidence",
