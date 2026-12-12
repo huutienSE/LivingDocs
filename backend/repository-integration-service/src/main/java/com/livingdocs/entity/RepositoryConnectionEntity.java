@@ -85,10 +85,4 @@ public class RepositoryConnectionEntity {
         this.defaultBranch = defaultBranch;
         this.status = Objects.requireNonNull(status, "status");
     }
-
-    public void markDisconnected(Instant disconnectedAt, String reason) {
-        this.status = "DISCONNECTED";
-        this.disconnectedAt = disconnectedAt;
-        this.disconnectReason = reason;
-    }
 }

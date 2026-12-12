@@ -3,6 +3,7 @@ import com.livingdocs.webhook.*;
 import com.livingdocs.webhook.WebhookFoundation.Proposal;
 
 import com.livingdocs.client.*;
+import com.livingdocs.exception.RepositoryConnectionException;
 import com.livingdocs.exception.SourceApiException;
 import com.livingdocs.exception.SourceApiException.UnavailableReason;
 import com.livingdocs.repository.*;
@@ -53,8 +54,8 @@ public class WebhookFoundationImpl implements WebhookFoundation {
             final TrackedBranchStore.Snapshot connection;
             try {
                 connection=connections.read(binding.tenant(),binding.repository());
-            } catch (com.livingdocs.exception.RepositoryConnectionException missing) {
-                if (missing.getError()==com.livingdocs.model.RepositoryConnectionError.REPOSITORY_NOT_FOUND) continue;
+            } catch (RepositoryConnectionException missing) {
+                if (missing.getError() == RepositoryConnectionError.REPOSITORY_NOT_FOUND) continue;
                 throw missing;
             }
             if (!connection.workspaceId().equals(binding.workspace()) || !connection.externalRepoId().equals(payload.repository())

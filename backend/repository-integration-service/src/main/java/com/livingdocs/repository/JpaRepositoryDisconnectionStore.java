@@ -84,8 +84,7 @@ public class JpaRepositoryDisconnectionStore implements RepositoryDisconnectionS
         } catch (RepositoryConnectionException expected) {
             throw expected;
         } catch (GitHubAuthorizationException deadlineFailure) {
-            throw new RepositoryConnectionException(
-                    RepositoryConnectionError.fromAuthorizationError(deadlineFailure.getError()));
+            throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_PERSISTENCE_UNAVAILABLE);
         } catch (DataAccessException | TransactionException | PersistenceException dbFailure) {
             throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_PERSISTENCE_UNAVAILABLE);
         } catch (RuntimeException unexpected) {
@@ -118,8 +117,7 @@ public class JpaRepositoryDisconnectionStore implements RepositoryDisconnectionS
         } catch (RepositoryConnectionException expected) {
             throw expected;
         } catch (GitHubAuthorizationException deadlineFailure) {
-            throw new RepositoryConnectionException(
-                    RepositoryConnectionError.fromAuthorizationError(deadlineFailure.getError()));
+            throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_PERSISTENCE_UNAVAILABLE);
         } catch (DataAccessException | TransactionException | PersistenceException dbFailure) {
             throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_PERSISTENCE_UNAVAILABLE);
         } catch (RuntimeException unexpected) {

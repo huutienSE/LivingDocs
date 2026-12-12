@@ -191,9 +191,6 @@ public class RepositoryConnectionController {
             if (ex.getError() == GitHubAuthorizationError.FORBIDDEN_SCOPE) {
                 throw new RepositoryConnectionException(RepositoryConnectionError.FORBIDDEN_SCOPE);
             }
-            if (ex.getError() == GitHubAuthorizationError.WORKSPACE_NOT_FOUND) {
-                throw new RepositoryConnectionException(RepositoryConnectionError.WORKSPACE_NOT_FOUND);
-            }
             throw new RepositoryConnectionException(RepositoryConnectionError.REPOSITORY_PERSISTENCE_UNAVAILABLE);
         }
 
