@@ -12,8 +12,10 @@ Không đánh dấu `CANDIDATE` thành `IMPLEMENTED` chỉ vì Gateway có route
 | API-004 | S01 | `POST` | `/api/v1/auth/refresh` | BLOCKED_SECURITY | Không public |
 | API-005 | S01 | `GET` | `/api/v1/auth/github/start` | BLOCKED_SECURITY | Không public |
 | API-006 | S01 | `GET` | `/api/v1/auth/github/callback` | BLOCKED_SECURITY | Không public |
-| API-007 | S01 | `GET` | `/api/v1/users/me` | CANDIDATE | Allowlist (JWT) |
-| API-008 | S01 | `PATCH` | `/api/v1/users/me` | CANDIDATE | Allowlist (JWT) |
+| API-007 | S01 | `GET` | `/api/v1/users/me` | IMPLEMENTED | Allowlist (JWT) |
+| API-008 | S01 | `PATCH` | `/api/v1/users/me` | IMPLEMENTED | Allowlist (JWT) |
+| API-009 | S01 | `GET` | `/api/v1/users/me/notification-preferences` | IMPLEMENTED | Allowlist (JWT) |
+| API-010 | S01 | `PATCH` | `/api/v1/users/me/notification-preferences` | IMPLEMENTED | Allowlist (JWT) |
 | API-016 | S01 | `GET` | `/api/v1/tenants/current` | CANDIDATE | Allowlist (JWT) |
 | API-017 | S01 | `GET` | `/api/v1/tenants/{tenantId}` | CANDIDATE | Allowlist (JWT) |
 | API-018 | S01 | `PATCH` | `/api/v1/tenants/{tenantId}` | CANDIDATE | Allowlist (JWT) |

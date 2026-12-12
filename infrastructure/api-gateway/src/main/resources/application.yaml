@@ -49,6 +49,11 @@ spring:
             predicates:
               - Path=/api/v1/users/me,/api/v1/tenants/current,/api/v1/tenants/{tenantId},/api/v1/workspaces/{workspaceId}
               - Method=GET
+          - id: s01-get-api-009-notification-preferences
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/users/me/notification-preferences
+              - Method=GET
           - id: s01-get-api-038-038
             uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
             predicates:
@@ -133,6 +138,11 @@ spring:
             uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
             predicates:
               - Path=/api/v1/users/me,/api/v1/tenants/{tenantId},/api/v1/workspaces/{workspaceId}
+              - Method=PATCH
+          - id: s01-patch-api-010-notification-preferences
+            uri: ${S01_SERVICE_URI:http://127.0.0.1:8081}
+            predicates:
+              - Path=/api/v1/users/me/notification-preferences
               - Method=PATCH
 
           #======================

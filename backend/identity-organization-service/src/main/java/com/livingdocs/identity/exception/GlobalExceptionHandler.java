@@ -230,6 +230,7 @@ public class GlobalExceptionHandler {
                 .header("X-Correlation-ID", correlationId);
         if (request.getRequestURI().startsWith("/api/v1/auth/")
                 || request.getRequestURI().startsWith("/internal/v1/")
+                || request.getRequestURI().startsWith("/api/v1/users/me")
                 || request.getRequestURI().startsWith("/api/v1/tenant-provisioning-requests")
                 || request.getRequestURI().startsWith("/api/v1/platform/tenant-provisioning-requests")
                 || request.getRequestURI().startsWith("/api/v1/platform/")) {

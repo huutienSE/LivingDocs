@@ -162,6 +162,88 @@ def validate_access_context_contract(inventory):
         if error != {'$ref': '#/components/responses/Problem'}:
             fail(f'API-038 {status} phải dùng Problem response.')
 
+def validate_user_account_contract(inventory):
+    spec = read_yaml(SPECS / 's01-identity.yaml')
+    schemas = spec['components']['schemas']
+    rows = {row['apiId']: row for row in inventory}
+    root = '/api/v1/users/me'
+    expected = [
+        ('API-007', 'GET', root, 'get', 'UserProfileApiResponse', {'200', '401', '403', '500'}),
+        ('API-008', 'PATCH', root, 'patch', 'UserProfileApiResponse', {'200', '400', '401', '403', '415', '500'}),
+        ('API-009', 'GET', root + '/notification-preferences', 'get',
+         'NotificationPreferencesApiResponse', {'200', '401', '403', '500'}),
+        ('API-010', 'PATCH', root + '/notification-preferences', 'patch',
+         'NotificationPreferencesApiResponse', {'200', '400', '401', '403', '415', '500'}),
+    ]
+    for api_id, method, path, verb, response_name, statuses in expected:
+        row = rows.get(api_id)
+        operation = spec['paths'].get(path, {}).get(verb)
+        if (row is None or operation is None or row['service'] != 'S01'
+                or row['method'] != method or row['path'] != path
+                or row['state'] != 'IMPLEMENTED' or not row['gatewayEnabled']
+                or operation.get('x-api-id') != api_id
+                or operation.get('x-contract-state') != row['state']
+                or operation.get('x-gateway-exposure') != 'public'
+                or operation.get('security') != [{'bearerAuth': []}]):
+            fail(f'{api_id} OpenAPI/inventory/security parity mismatch.')
+        if set(operation.get('responses', {})) != statuses:
+            fail(f'{api_id} HTTP statuses do not match the approved contract.')
+        success = operation['responses']['200']
+        if (success.get('content', {}).get('application/json', {}).get('schema')
+                != {'$ref': f"#/components/schemas/{response_name}"}
+                or success.get('headers', {}).get('Cache-Control', {}).get('schema', {}).get('enum') != ['no-store']):
+            fail(f'{api_id} success envelope or Cache-Control no-store is missing.')
+        for status in statuses - {'200'}:
+            if operation['responses'][status] != {'$ref': '#/components/responses/Problem'}:
+                fail(f'{api_id} {status} must use RFC 9457 Problem.')
+        data_name = 'UserProfileResponse' if api_id in {'API-007', 'API-008'} else 'NotificationPreferencesView'
+        wrapper = schemas[response_name].get('allOf', [])
+        if (len(wrapper) != 2
+                or wrapper[0] != {'$ref': '#/components/schemas/ApiResponseBase'}
+                or wrapper[1].get('properties', {}).get('data') != {'$ref': f'#/components/schemas/{data_name}'}):
+            fail(f'{api_id} success response must wrap the approved data schema in ApiResponseBase.')
+
+    profile = schemas['UserProfileResponse']
+    if (set(profile.get('required', [])) != {'identityId', 'email', 'displayName', 'activeTenantId'}
+            or profile['properties']['identityId'] != {'type': 'string', 'format': 'uuid'}
+            or not profile['properties']['displayName'].get('nullable')
+            or not profile['properties']['activeTenantId'].get('nullable')
+            or schemas['UserProfileApiResponse']['allOf'][1]['properties']['data']
+            != {'$ref': '#/components/schemas/UserProfileResponse'}):
+        fail('API-007/008 UserProfileResponse schema does not match the frontend contract.')
+    profile_patch = schemas['UserProfilePatch']
+    if (profile_patch.get('additionalProperties') is not False
+            or set(profile_patch.get('required', [])) != {'displayName'}
+            or profile_patch['properties']['displayName'].get('maxLength') != 120):
+        fail('API-008 profile patch must strictly accept only required displayName up to 120 characters.')
+
+    prefs = schemas['NotificationPreferencesView']
+    if set(prefs.get('required', [])) != {'inAppEnabled', 'emailEnabled', 'digestFrequency', 'events'}:
+        fail('API-009/010 notification preference response fields are incomplete.')
+    if prefs['properties']['digestFrequency'].get('enum') != ['IMMEDIATE', 'DAILY', 'WEEKLY', 'NONE']:
+        fail('API-009/010 digestFrequency enum does not match the approved values.')
+    event_names = {'driftDetected', 'reviewRequested', 'approvalDecided', 'invitationReceived'}
+    events = schemas['NotificationPreferencesEvents']
+    event_patch = schemas['NotificationPreferencesEventsPatch']
+    if (set(events.get('required', [])) != event_names
+            or set(events.get('properties', {})) != event_names
+            or events.get('additionalProperties') is not False
+            or set(event_patch.get('properties', {})) != event_names
+            or event_patch.get('additionalProperties') is not False
+            or event_patch.get('minProperties') != 1):
+        fail('API-009/010 notification events schemas do not match the approved fields.')
+    patch = schemas['NotificationPreferencesPatch']
+    if (patch.get('additionalProperties') is not False or patch.get('minProperties') != 1
+            or set(patch.get('properties', {})) != {'inAppEnabled', 'emailEnabled', 'digestFrequency', 'events'}):
+        fail('API-010 patch must be non-empty and reject unknown properties.')
+    for name in ('inAppEnabled', 'emailEnabled'):
+        if patch['properties'][name] != {'type': 'boolean'}:
+            fail(f'API-010 {name} must be a boolean.')
+    if patch['properties']['events'] != {'$ref': '#/components/schemas/NotificationPreferencesEventsPatch'}:
+        fail('API-010 events patch schema is incorrect.')
+    if patch['properties']['digestFrequency'].get('enum') != ['IMMEDIATE', 'DAILY', 'WEEKLY', 'NONE']:
+        fail('API-010 digestFrequency patch enum does not match the approved values.')
+
 def validate_platform_provisioning_contract(inventory):
     spec = read_yaml(SPECS / 's01-identity.yaml')
     by_id = {row['apiId']: row for row in inventory}
@@ -331,6 +413,7 @@ def main():
         fail('Thiếu operations trong spec: '+str(sorted(unrepresented)))
     validate_register_contract(inventory)
     validate_login_contract(inventory)
+    validate_user_account_contract(inventory)
     validate_access_context_contract(inventory)
     validate_platform_provisioning_contract(inventory)
     validate_platform_administration_contract(inventory)
