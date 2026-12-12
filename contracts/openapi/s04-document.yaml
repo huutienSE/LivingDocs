@@ -326,7 +326,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
+        '400': &id001
+          $ref: '#/components/responses/Problem'
         '401': *id001
         '403': *id001
         '404': *id001
