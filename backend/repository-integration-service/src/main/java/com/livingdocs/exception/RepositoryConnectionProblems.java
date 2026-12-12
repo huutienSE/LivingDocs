@@ -31,6 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** RFC 9457 application/problem+json writer and MVC advice for API-047 (D09). */
 @RestControllerAdvice(assignableTypes = {
         RepositoryConnectionController.class,
+        com.livingdocs.controller.RepositorySourceBrowserController.class,
         com.livingdocs.controller.TrackedBranchController.class,
         com.livingdocs.controller.WebhookDeliveryController.class
 })
@@ -120,6 +121,9 @@ public class RepositoryConnectionProblems {
         String uri = request.getRequestURI();
         if (uri.endsWith("/integrations/github/webhooks")) {
             return "POST";
+        }
+        if (uri.contains("/pull-requests") || uri.endsWith("/commits")) {
+            return "GET";
         }
         return uri.endsWith("/tracked-branches") ? "GET, PUT" : "GET, POST";
     }

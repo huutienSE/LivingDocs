@@ -18,6 +18,10 @@ public enum SuccessCode {
     REPOSITORY_CONNECTIONS_LISTED("REPOSITORY_CONNECTIONS_LISTED", "Repository connections listed"),
     TRACKED_BRANCHES_READ("TRACKED_BRANCHES_READ", "Tracked branches read"),
     TRACKED_BRANCHES_CONFIGURED("TRACKED_BRANCHES_CONFIGURED", "Tracked branches configured"),
+    PULL_REQUESTS_LISTED("PULL_REQUESTS_LISTED", "Pull requests listed"),
+    PULL_REQUEST_READ("PULL_REQUEST_READ", "Pull request retrieved"),
+    COMMITS_LISTED("COMMITS_LISTED", "Commits listed"),
+    COMMIT_READ("COMMIT_READ", "Commit retrieved"),
     SOURCE_VALIDATED("SOURCE_VALIDATED", "Source validated");
 
     private final String wireCode;
