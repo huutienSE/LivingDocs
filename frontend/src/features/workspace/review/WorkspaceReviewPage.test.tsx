@@ -1,9 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useNavigate, type NavigateFunction } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as authApi from "@/api/authApi";
 import type { AccessContext } from "@/api/authApi";
+import * as authoringApi from "@/api/authoringApi";
 import { ApiProblemError } from "@/api/client/problem";
 import * as githubIntegrationApi from "@/api/githubIntegrationApi";
 import * as reviewApi from "@/api/reviewApi";
@@ -19,10 +20,17 @@ const DOC_ID = "66666666-6666-4666-8666-666666666666";
 const VER_ID = "77777777-7777-4777-8777-777777777777";
 const EV_ID = "99999999-9999-4999-8999-999999999999";
 
+function NavCapture({ onReady }: { onReady: (navigate: NavigateFunction) => void }) {
+  const navigate = useNavigate();
+  onReady(navigate);
+  return null;
+}
+
 async function signInReviewer(
   permissions = ["WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_STAFF_REVIEW"],
   roles = ["STAFF"],
   extraGrants: AccessContext["workspaceGrants"] = [],
+  initialEntries?: string[],
 ) {
   const ctx: AccessContext = {
     identityId: STAFF_ID,
@@ -50,9 +58,15 @@ async function signInReviewer(
   });
   vi.spyOn(authApi, "fetchAccessContext").mockResolvedValue(ctx);
 
+  let captureNavigate: NavigateFunction | null = null;
   render(
     <AppProviders>
       <MemoryRouter initialEntries={["/login"]}>
+        <NavCapture
+          onReady={(nav) => {
+            captureNavigate = nav;
+          }}
+        />
         <AppRoutes />
       </MemoryRouter>
     </AppProviders>,
@@ -64,7 +78,14 @@ async function signInReviewer(
   await user.click(screen.getByRole("button", { name: "Sign in" }));
 
   await screen.findByText("Workspace Overview");
-  await user.click(screen.getByRole("link", { name: "Staff Review" }));
+  if (initialEntries?.[0]) {
+    const deepLink = initialEntries[0];
+    await act(async () => {
+      captureNavigate?.(deepLink);
+    });
+  } else {
+    await user.click(screen.getByRole("link", { name: "Staff Review" }));
+  }
   return user;
 }
 
@@ -210,23 +231,41 @@ describe("WorkspaceReviewPage", () => {
         };
       });
 
+    vi.spyOn(githubIntegrationApi, "getRepositoryCommit").mockResolvedValue({
+      repositoryConnectionId: "repo-1",
+      sha: "c".repeat(40),
+      shortSha: "ccccccc",
+      messageHeadline: "feat: auth header",
+      authorName: "Dev",
+      authorLogin: "dev",
+      committedAt: "2026-12-05T03:00:00Z",
+      parentShas: [],
+      additions: 1,
+      deletions: 0,
+      totalFiles: 0,
+      filesTruncated: false,
+      files: [],
+    });
+
     const user = await signInReviewer();
 
     expect(await screen.findByText("Review Queue (1)")).toBeInTheDocument();
+    // 2-column split-review defaults to Source Diff tab when sourceBinding exists; switch to Draft Content
+    await user.click(await screen.findByRole("button", { name: "Draft Content" }));
     expect(await screen.findByText("Submitted Content")).toBeInTheDocument();
 
-    // 1. Validate unchecking evidence stays unchecked across refetch and blocks PASS
+    // 1. Validate unchecking evidence on the right Evidence Verification card stays unchecked across refetch and blocks PASS
     const evidenceCheckbox = screen.getByRole("checkbox", { name: /refs\/heads\/main/i });
     expect(evidenceCheckbox).toBeChecked();
     await user.click(evidenceCheckbox);
     expect(evidenceCheckbox).not.toBeChecked();
 
-    expect(screen.getByRole("button", { name: "Pass Review" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Pass to Manager Approval" })).toBeDisabled();
     expect(
-      screen.getByText("Select at least one evidence item in Content & Evidence to pass this review."),
+      screen.getByText("Select at least one evidence item to pass this review."),
     ).toBeInTheDocument();
 
-    // Post comment triggers refetch; checkbox must stay unchecked
+    // Post comment triggers refetch; checkbox must remain visible & unchecked on the right pane
     await user.click(screen.getByRole("button", { name: "Comments" }));
     await user.type(screen.getByLabelText("Section (optional)"), "Authentication");
     await user.type(
@@ -241,11 +280,9 @@ describe("WorkspaceReviewPage", () => {
       message: "Clarify header expiration behavior.",
     });
 
-    await user.click(screen.getByRole("button", { name: "Content & Evidence" }));
-    const checkboxAfterRefetch = await screen.findByRole("checkbox", { name: /refs\/heads\/main/i });
-    expect(checkboxAfterRefetch).not.toBeChecked();
-    await user.click(checkboxAfterRefetch);
-    expect(checkboxAfterRefetch).toBeChecked();
+    expect(evidenceCheckbox).not.toBeChecked();
+    await user.click(evidenceCheckbox);
+    expect(evidenceCheckbox).toBeChecked();
 
     // 2. Reject Markdown formatting chars and identical text client-side, then apply valid prose correction
     await user.click(screen.getByRole("button", { name: "Minor Prose Edit" }));
@@ -284,15 +321,13 @@ describe("WorkspaceReviewPage", () => {
       `"${VER_ID}:3:ctx"`,
     );
 
-    // 3. Validate RETURN_FOR_REVISION requires feedback, then PASS with evidenceRefs
-    await user.click(screen.getByLabelText("Return for Author Revision"));
+    // 3. Direct Return for Revision requires rationale, then Pass to Manager Approval succeeds with evidenceRefs
     await user.click(screen.getByRole("button", { name: "Return for Revision" }));
     expect(
       await screen.findByText("Explain what needs revision before returning this draft."),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByLabelText("Pass to Manager Approval"));
-    await user.click(screen.getByRole("button", { name: "Pass Review" }));
+    await user.click(screen.getByRole("button", { name: "Pass to Manager Approval" }));
 
     expect(
       await screen.findByText("Review passed and forwarded to Manager Approval."),
@@ -540,5 +575,94 @@ describe("WorkspaceReviewPage", () => {
     await user.click(screen.getByRole("button", { name: "Compare vs Baseline" }));
     expect(await screen.findByText("+1 lines · -1 lines")).toBeInTheDocument();
     expect(await screen.findByText(/\+ Require X-Request-Key\./)).toBeInTheDocument();
+  }, 15_000);
+
+  it("supports ?versionId= deep link and API-114 revalidation in Staff Review", async () => {
+    let state: "NEEDS_REVALIDATION" | "IN_REVIEW" = "NEEDS_REVALIDATION";
+    let reviewStage: "STAFF_REVIEW" | null = null;
+    let revision = 2;
+
+    vi.spyOn(reviewApi, "listReviewQueue").mockResolvedValue({
+      items: [],
+      page: 0,
+      size: 20,
+      totalElements: 0,
+    });
+    vi.spyOn(reviewApi, "getReviewContext").mockImplementation(async () => ({
+      etag: `"${VER_ID}:${revision}:ctx"`,
+      data: {
+        version: {
+          documentId: DOC_ID,
+          versionId: VER_ID,
+          state,
+          reviewStage,
+          revision,
+          sourceBinding: null,
+        },
+        documentTitle: "Stale Review Guide",
+        versionNo: 2,
+        content: "# Stale Review Guide",
+        contentFormat: "MARKDOWN",
+        contentRef: null,
+        contentRevisionNo: 1,
+        submittedBy: STAFF_ID,
+        submittedAt: "2026-12-12T09:00:00Z",
+        reviewRound: 1,
+        template: null,
+        baseline: null,
+        evidence: [
+          {
+            ref: EV_ID,
+            kind: "MANUAL_DRAFT_CODE_COMMIT",
+            sourceRef: "refs/heads/main",
+            artifactRef: null,
+            attachedAt: "2026-12-12T09:00:00Z",
+          },
+        ],
+      },
+    }));
+    const revalidateSpy = vi
+      .spyOn(authoringApi, "revalidateDocumentVersion")
+      .mockImplementation(async () => {
+        state = "IN_REVIEW";
+        reviewStage = "STAFF_REVIEW";
+        revision = 3;
+        return {
+          code: "DOCUMENT_REVALIDATED",
+          message: "Restored",
+          etag: `"${VER_ID}:3:ctx"`,
+          data: {
+            revalidationId: "rev-staff-1",
+            documentVersionId: VER_ID,
+            priorStage: "STAFF_REVIEW",
+            resultingState: "IN_REVIEW",
+            resultingReviewStage: "STAFF_REVIEW",
+            outcome: "NO_RELEVANT_IMPACT",
+            evidenceStatus: "VERIFIED",
+            evaluatedHeadSha: "f".repeat(40),
+            revision: 3,
+            checkedAt: "2026-12-12T10:00:00Z",
+          },
+        };
+      });
+
+    const user = await signInReviewer(
+      undefined,
+      undefined,
+      [],
+      [`/workspaces/${WS_ID}/review?versionId=${VER_ID}`],
+    );
+
+    expect(await screen.findByText("Stale Review Guide")).toBeInTheDocument();
+    expect(await screen.findByText("Source changed — revalidation required")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Revalidate Source" }));
+    expect(revalidateSpy).toHaveBeenCalledWith(VER_ID, `"${VER_ID}:2:ctx"`);
+    expect(
+      await screen.findByText(/Source revalidated at ffffffff\. Version restored to Staff Review\./i),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Pass to Manager Approval" }),
+    ).toBeInTheDocument();
   }, 15_000);
 });

@@ -148,6 +148,71 @@ describe("AnalysisJobsPage (LIV-126)", () => {
     expect(await screen.findByText(new RegExp(label, "i"))).toBeInTheDocument();
     if (needsAttention) expect(screen.getByText("Needs Attention")).toBeInTheDocument();
     else expect(screen.queryByText("Controlled Draft")).not.toBeInTheDocument();
+    if (draftVersionId) {
+      expect(screen.getByRole("link", { name: "Inspect in Staff Review" })).toHaveAttribute(
+        "href",
+        `/workspaces/${WS_ID}/review?versionId=${encodeURIComponent(draftVersionId)}`,
+      );
+      expect(screen.getByRole("link", { name: "Inspect in Approvals" })).toHaveAttribute(
+        "href",
+        `/workspaces/${WS_ID}/approvals?versionId=${encodeURIComponent(draftVersionId)}`,
+      );
+    }
+  });
+
+  it("links drift findings directly to Drift Issues and warns on LOW confidence STALE AI workflows", async () => {
+    const ISSUE_ID = "99999999-9999-4999-8999-999999999999";
+    vi.spyOn(intelligenceApi, "listAnalysisJobs").mockResolvedValue({
+      items: [job({ overallOutcome: "ACTIONABLE" })],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+    });
+    vi.spyOn(intelligenceApi, "getAnalysisJob").mockResolvedValue(
+      job({
+        overallOutcome: "ACTIONABLE",
+        aiWorkflow: {
+          state: "STALE",
+          draftVersionId: null,
+          needsAttention: true,
+          reason: "HEAD_MOVED",
+          confidenceBand: "LOW",
+          verdict: "INCONCLUSIVE",
+          executionId: "exec-stale-1",
+        },
+      }),
+    );
+    vi.spyOn(intelligenceApi, "getAnalysisJobEvidence").mockResolvedValue({
+      jobId: JOB_ID,
+      overallOutcome: "ACTIONABLE",
+      evidenceStatus: "VERIFIED",
+      items: [
+        {
+          findingId: "66666666-6666-4666-8666-666666666666",
+          driftIssueId: ISSUE_ID,
+          unitDisposition: "EVALUATED",
+          impactOutcome: "ACTIONABLE",
+          driftClassification: "SIGNATURE",
+          severityStatus: "EVALUATED",
+          severity: "HIGH",
+          issueAdmission: "SUPPORTED_BY_INITIAL_EVIDENCE",
+          primaryReason: "SIGNATURE_CHANGED",
+          evidenceStatus: "VERIFIED",
+          location: { sourcePath: "src/main/java/com/example/OrderService.java" },
+        },
+      ],
+    });
+    renderPage();
+
+    await userEvent.setup().click(await screen.findByText("11111111"));
+
+    expect(
+      await screen.findByText(/Automated proposal cannot bypass Staff Review or Manager Approval/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Drift Issue" })).toHaveAttribute(
+      "href",
+      `/workspaces/${WS_ID}/repositories/${REPO_ID}/drift-issues?issueId=${encodeURIComponent(ISSUE_ID)}`,
+    );
   });
 
   it("does not call the API without ANALYSIS_READ", () => {
