@@ -36,7 +36,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(spring_cloud_gateway_requests_seconds_count[5m]))",
+          "instant": true,
+          "range": false,
+          "expr": "(sum(rate(spring_cloud_gateway_requests_seconds_count[5m]))) and on() ((up{job=\"api-gateway\"} and (timestamp(up{job=\"api-gateway\"}) > time() - 30)) == 1)",
           "legendFormat": "req/s",
           "refId": "A"
         }
@@ -80,7 +82,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum(rate(spring_cloud_gateway_requests_seconds_count{outcome=\"SERVER_ERROR\"}[5m])) or vector(0)) / (sum(rate(spring_cloud_gateway_requests_seconds_count[5m])) > 0)",
+          "instant": true,
+          "range": false,
+          "expr": "((sum(rate(spring_cloud_gateway_requests_seconds_count{outcome=\"SERVER_ERROR\"}[5m])) or vector(0)) / (sum(rate(spring_cloud_gateway_requests_seconds_count[5m])) > 0)) and on() ((up{job=\"api-gateway\"} and (timestamp(up{job=\"api-gateway\"}) > time() - 30)) == 1)",
           "legendFormat": "5xx",
           "refId": "A"
         }
@@ -142,7 +146,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum(rate(spring_cloud_gateway_requests_seconds_count{outcome=\"CLIENT_ERROR\"}[5m])) or vector(0)) / (sum(rate(spring_cloud_gateway_requests_seconds_count[5m])) > 0)",
+          "instant": true,
+          "range": false,
+          "expr": "((sum(rate(spring_cloud_gateway_requests_seconds_count{outcome=\"CLIENT_ERROR\"}[5m])) or vector(0)) / (sum(rate(spring_cloud_gateway_requests_seconds_count[5m])) > 0)) and on() ((up{job=\"api-gateway\"} and (timestamp(up{job=\"api-gateway\"}) > time() - 30)) == 1)",
           "legendFormat": "4xx",
           "refId": "A"
         }
@@ -187,7 +193,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(spring_cloud_gateway_requests_seconds_bucket[5m])))",
+          "instant": true,
+          "range": false,
+          "expr": "(histogram_quantile(0.95, sum by (le) (rate(spring_cloud_gateway_requests_seconds_bucket[5m])))) and on() ((up{job=\"api-gateway\"} and (timestamp(up{job=\"api-gateway\"}) > time() - 30)) == 1)",
           "legendFormat": "p95",
           "refId": "A"
         }
@@ -231,13 +239,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (routeId) (rate(spring_cloud_gateway_requests_seconds_count[5m]))",
+          "expr": "(sum by (routeId) (rate(spring_cloud_gateway_requests_seconds_count[5m]))) and on() ((up{job=\"api-gateway\"} and (timestamp(up{job=\"api-gateway\"}) > time() - 30)) == 1)",
           "legendFormat": "{{routeId}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {"spanNulls": false},
           "unit": "reqps"
         },
         "overrides": []
@@ -276,7 +285,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, routeId) (rate(spring_cloud_gateway_requests_seconds_bucket[5m])))",
+          "expr": "(histogram_quantile(0.95, sum by (le, routeId) (rate(spring_cloud_gateway_requests_seconds_bucket[5m])))) and on() ((up{job=\"api-gateway\"} and (timestamp(up{job=\"api-gateway\"}) > time() - 30)) == 1)",
           "legendFormat": "p95 {{routeId}}",
           "refId": "A"
         },
@@ -285,7 +294,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.99, sum by (le, routeId) (rate(spring_cloud_gateway_requests_seconds_bucket[5m])))",
+          "expr": "(histogram_quantile(0.99, sum by (le, routeId) (rate(spring_cloud_gateway_requests_seconds_bucket[5m])))) and on() ((up{job=\"api-gateway\"} and (timestamp(up{job=\"api-gateway\"}) > time() - 30)) == 1)",
           "legendFormat": "p99 {{routeId}}",
           "refId": "B"
         },
@@ -294,13 +303,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.50, sum by (le, routeId) (rate(spring_cloud_gateway_requests_seconds_bucket[5m])))",
+          "expr": "(histogram_quantile(0.50, sum by (le, routeId) (rate(spring_cloud_gateway_requests_seconds_bucket[5m])))) and on() ((up{job=\"api-gateway\"} and (timestamp(up{job=\"api-gateway\"}) > time() - 30)) == 1)",
           "legendFormat": "p50 {{routeId}}",
           "refId": "C"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {"spanNulls": false},
           "unit": "s"
         },
         "overrides": []
@@ -339,13 +349,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (routeId, httpStatusCode) (rate(spring_cloud_gateway_requests_seconds_count{outcome=\"SERVER_ERROR\"}[5m]))",
+          "expr": "(sum by (routeId, httpStatusCode) (rate(spring_cloud_gateway_requests_seconds_count{outcome=\"SERVER_ERROR\"}[5m]))) and on() ((up{job=\"api-gateway\"} and (timestamp(up{job=\"api-gateway\"}) > time() - 30)) == 1)",
           "legendFormat": "{{routeId}} {{httpStatusCode}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {"spanNulls": false},
           "unit": "reqps"
         },
         "overrides": []
@@ -385,13 +396,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (routeId, httpStatusCode) (rate(spring_cloud_gateway_requests_seconds_count{outcome=\"CLIENT_ERROR\"}[5m]))",
+          "expr": "(sum by (routeId, httpStatusCode) (rate(spring_cloud_gateway_requests_seconds_count{outcome=\"CLIENT_ERROR\"}[5m]))) and on() ((up{job=\"api-gateway\"} and (timestamp(up{job=\"api-gateway\"}) > time() - 30)) == 1)",
           "legendFormat": "{{routeId}} {{httpStatusCode}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {"spanNulls": false},
           "unit": "reqps"
         },
         "overrides": []
@@ -430,13 +442,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (status) (rate(http_server_requests_seconds_count{application=\"api-gateway\",status=~\"401|403\"}[5m]))",
+          "expr": "(sum by (status) (rate(http_server_requests_seconds_count{application=\"api-gateway\",status=~\"401|403\"}[5m]))) and on() ((up{job=\"api-gateway\"} and (timestamp(up{job=\"api-gateway\"}) > time() - 30)) == 1)",
           "legendFormat": "{{status}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {"spanNulls": false},
           "unit": "reqps"
         },
         "overrides": []
@@ -476,7 +489,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "topk(5, histogram_quantile(0.95, sum by (le, routeId) (rate(spring_cloud_gateway_requests_seconds_bucket[5m]))))",
+          "expr": "(topk(5, histogram_quantile(0.95, sum by (le, routeId) (rate(spring_cloud_gateway_requests_seconds_bucket[5m]))))) and on() ((up{job=\"api-gateway\"} and (timestamp(up{job=\"api-gateway\"}) > time() - 30)) == 1)",
           "legendFormat": "{{routeId}}",
           "refId": "A"
         }

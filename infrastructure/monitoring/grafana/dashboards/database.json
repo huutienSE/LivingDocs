@@ -36,7 +36,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (application) (hikaricp_connections_active / hikaricp_connections_max)",
+          "instant": true,
+          "range": false,
+          "expr": "max by (application) ((hikaricp_connections_active) and on(job, instance) ((up and (timestamp(up) > time() - 30)) == 1) / (hikaricp_connections_max) and on(job, instance) ((up and (timestamp(up) > time() - 30)) == 1))",
           "legendFormat": "{{application}}",
           "refId": "A"
         }
@@ -81,7 +83,7 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "PostgreSQL exporter",
+      "title": "PostgreSQL connection (pg_up)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -98,7 +100,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "pg_up",
+          "instant": true,
+          "range": false,
+          "expr": "(pg_up{job=\"postgres-exporter\"}) and on() ((up{job=\"postgres-exporter\"} and (timestamp(up{job=\"postgres-exporter\"}) > time() - 30)) == 1)",
           "legendFormat": "postgres",
           "refId": "A"
         }
@@ -169,7 +173,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(pg_stat_activity_count) / max(pg_settings_max_connections)",
+          "instant": true,
+          "range": false,
+          "expr": "(sum(pg_stat_activity_count) / max(pg_settings_max_connections)) and on() (max((pg_up) and on() ((up{job=\"postgres-exporter\"} and (timestamp(up{job=\"postgres-exporter\"}) > time() - 30)) == 1)) == 1)",
           "legendFormat": "server",
           "refId": "A"
         }
@@ -213,7 +219,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (application) (hikaricp_connections_active)",
+          "expr": "sum by (application) ((hikaricp_connections_active) and on(job, instance) ((up and (timestamp(up) > time() - 30)) == 1))",
           "legendFormat": "active {{application}}",
           "refId": "A"
         },
@@ -222,7 +228,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (application) (hikaricp_connections_idle)",
+          "expr": "sum by (application) ((hikaricp_connections_idle) and on(job, instance) ((up and (timestamp(up) > time() - 30)) == 1))",
           "legendFormat": "idle {{application}}",
           "refId": "B"
         },
@@ -231,13 +237,13 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (application) (hikaricp_connections_pending)",
+          "expr": "sum by (application) ((hikaricp_connections_pending) and on(job, instance) ((up and (timestamp(up) > time() - 30)) == 1))",
           "legendFormat": "pending {{application}}",
           "refId": "C"
         }
       ],
       "fieldConfig": {
-        "defaults": {},
+        "defaults": {"custom": {"spanNulls": false}},
         "overrides": []
       },
       "options": {
@@ -274,13 +280,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum by (application) (rate(hikaricp_connections_timeout_total[5m]))) or vector(0)",
+          "expr": "(sum by (application) ((rate(hikaricp_connections_timeout_total[5m])) and on(job, instance) ((up and (timestamp(up) > time() - 30)) == 1)))",
           "legendFormat": "{{application}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {"spanNulls": false},
           "unit": "ops"
         },
         "overrides": []
@@ -320,13 +327,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (application) (hikaricp_connections_acquire_seconds_max)",
+          "expr": "max by (application) ((hikaricp_connections_acquire_seconds_max) and on(job, instance) ((up and (timestamp(up) > time() - 30)) == 1))",
           "legendFormat": "{{application}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {"spanNulls": false},
           "unit": "s"
         },
         "overrides": []
@@ -365,13 +373,13 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (state) (pg_stat_activity_count{datname=\"livingdocs\"})",
-          "legendFormat": "{{state}}",
+          "expr": "(sum by (datname, state) (pg_stat_activity_count{datname=~\"livingdocs|livingdocs_ai\"})) and on() (max((pg_up) and on() ((up{job=\"postgres-exporter\"} and (timestamp(up{job=\"postgres-exporter\"}) > time() - 30)) == 1)) == 1)",
+          "legendFormat": "{{datname}} / {{state}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
-        "defaults": {},
+        "defaults": {"custom": {"spanNulls": false}},
         "overrides": []
       },
       "options": {
@@ -391,7 +399,7 @@
     {
       "id": 8,
       "type": "stat",
-      "title": "Kich thuoc DB livingdocs",
+      "title": "Kich thuoc DB Flow 1 / Flow 2",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -408,7 +416,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "pg_database_size_bytes{datname=\"livingdocs\"}",
+          "instant": true,
+          "range": false,
+          "expr": "(pg_database_size_bytes{datname=~\"livingdocs|livingdocs_ai\"}) and on() (max((pg_up) and on() ((up{job=\"postgres-exporter\"} and (timestamp(up{job=\"postgres-exporter\"}) > time() - 30)) == 1)) == 1)",
           "legendFormat": "livingdocs",
           "refId": "A"
         }
@@ -452,13 +462,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(rate(pg_stat_database_deadlocks{datname=\"livingdocs\"}[5m]) * 60) or vector(0)",
+          "expr": "(rate(pg_stat_database_deadlocks{datname=~\"livingdocs|livingdocs_ai\"}[5m]) * 60) and on() (max((pg_up) and on() ((up{job=\"postgres-exporter\"} and (timestamp(up{job=\"postgres-exporter\"}) > time() - 30)) == 1)) == 1)",
           "legendFormat": "deadlock",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {"spanNulls": false},
           "unit": "short"
         },
         "overrides": []
@@ -476,6 +487,80 @@
           "mode": "multi"
         }
       }
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "PostgreSQL exporter scrape status",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 4,
+        "h": 5
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "instant": true,
+          "range": false,
+          "expr": "(up{job=\"postgres-exporter\"} and (timestamp(up{job=\"postgres-exporter\"}) > time() - 30))",
+          "legendFormat": "{{instance}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "description": "DOWN means Prometheus cannot scrape the exporter. Compare pg_up for DB connectivity."
     }
   ],
   "templating": {
