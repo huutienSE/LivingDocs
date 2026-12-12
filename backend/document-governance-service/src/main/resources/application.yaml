@@ -1,4 +1,15 @@
 spring:
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 3000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 10000
   application:
     name: document-governance-service
   jpa:
@@ -39,6 +50,9 @@ springdoc:
   override-with-generic-response: false
 
 livingdocs:
+  outbox:
+    enabled: ${LIVINGDOCS_OUTBOX_ENABLED:false}
+    topic: ${LIVINGDOCS_OUTBOX_TOPIC:livingdocs.document.events.v1}
   revalidation:
     enabled: ${LIVINGDOCS_REVALIDATION_ENABLED:false}
   s03:

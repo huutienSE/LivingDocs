@@ -6,6 +6,7 @@ COPY backend/source-intelligence-service/pom.xml backend/source-intelligence-ser
 COPY backend/source-intelligence-service/.mvn ./.mvn
 COPY backend/source-intelligence-service/src ./src
 COPY contracts/events/repository-source-event.v1.schema.json /build/contracts/events/
+COPY contracts/events/document-published.v1.schema.json /build/contracts/events/
 RUN ./mvnw -B -ntp -DskipTests package
 
 FROM eclipse-temurin:21-jre

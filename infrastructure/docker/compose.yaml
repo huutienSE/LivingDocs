@@ -182,7 +182,8 @@ services:
   document-governance-service:
     profiles: ["services"]
     build:
-      context: ../../backend/document-governance-service
+      context: ../..
+      dockerfile: backend/document-governance-service/Dockerfile
     environment:
       SERVER_PORT: "8084"
       MANAGEMENT_SERVER_PORT: "9095" # LIV-135: actuator/prometheus tach khoi business port
@@ -195,6 +196,12 @@ services:
       FLYWAY_PASSWORD: ${S04_FLYWAY_PASSWORD:-}
       S01_ISSUER_URI: ${JWT_ISSUER_URI:-urn:livingdocs:s01}
       S01_JWK_SET_URI: http://identity-organization-service:8081/.well-known/jwks.json
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:19092}
+      LIVINGDOCS_OUTBOX_ENABLED: "${S04_OUTBOX_ENABLED:-true}"
+      LIVINGDOCS_OUTBOX_TOPIC: ${LIVINGDOCS_S03_DOCUMENT_TOPIC:-livingdocs.document.events.v1}
+      LIVINGDOCS_REVALIDATION_ENABLED: "${LIVINGDOCS_REVALIDATION_ENABLED:-true}"
+      S03_REVALIDATION_URI: ${S03_REVALIDATION_URI:-http://source-intelligence-service:8083/internal/v1/revalidation/impact}
+      LIVINGDOCS_S03_ALLOW_INSECURE_HTTP: "${LIVINGDOCS_S03_ALLOW_INSECURE_HTTP:-true}"
       S04_TOKEN_AUDIENCE: ${JWT_AUDIENCE:-livingdocs-api}
       S01_REVIEW_ACCESS_CONTEXT_URI: http://identity-organization-service:8081/api/v1/users/me/access-context
       S01_AUTHORIZATION_SERVICE_TOKEN_URI: http://identity-organization-service:8081/internal/v1/auth/service-tokens

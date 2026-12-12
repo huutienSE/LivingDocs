@@ -2,6 +2,7 @@ package com.livingdocs.document.service.impl;
 
 import com.livingdocs.document.client.S01PublishAuthorizationClient;
 import com.livingdocs.document.dto.response.SuccessResponse;
+import com.livingdocs.document.kafka.DocumentPublishedOutbox;
 import com.livingdocs.document.mapper.DocumentPublishMapper;
 import com.livingdocs.document.exception.*;
 import com.livingdocs.document.model.*;
@@ -39,6 +40,7 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
     private final PlatformTransactionManager transactions;
     private final JsonMapper json;
     private final DocumentPublishMapper mapper;
+    private final DocumentPublishedOutbox outbox;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -252,6 +254,7 @@ public class DocumentPublishServiceImpl implements DocumentPublishService {
         var response = SuccessResponse.of(SuccessCode.DOCUMENT_PUBLISHED, mapper.toView(before, revision, now));
         var published = new Published(response, VersionRevisionTag.format(before.id(), revision));
         writes.save(before, actor, key, before.revision(), 200, json.writeValueAsString(published));
+        outbox.enqueue(before, now, correlation);
         return published;
     }
 }
