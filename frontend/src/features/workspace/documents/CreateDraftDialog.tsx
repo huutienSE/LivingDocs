@@ -60,8 +60,8 @@ function toBranchRef(branch: string | null | undefined): string {
 }
 
 /**
- * Modal for anchoring and creating a new manual draft version on a tracked branch or pull request,
- * with integrated repository commit/PR diff browsing and verified source file link selection.
+ * Modal workbench for anchoring and creating a new manual draft version on a tracked branch or pull
+ * request, with a top Source Target picker card and 2-pane diff + authoring editor below.
  */
 export function CreateDraftDialog({
   open,
@@ -286,6 +286,27 @@ export function CreateDraftDialog({
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const switchTargetKind = (nextKind: "TRACKED_BRANCH" | "PR") => {
+    if (nextKind === targetKind) {
+      return;
+    }
+    form.setValue("targetKind", nextKind, { shouldValidate: true });
+    setActiveDiffPath("");
+    if (nextKind === "TRACKED_BRANCH") {
+      setSelectedPrNumber(null);
+      setSelectedCommitSha("");
+      form.setValue("targetRef", initialBranchRef, { shouldValidate: true });
+      form.setValue("explicitSha", "", { shouldValidate: true });
+    } else {
+      setSelectedCommitSha("");
+      setSelectedPrNumber(null);
+      if (targetRefValue.startsWith("refs/") || !targetRefValue.trim()) {
+        form.setValue("targetRef", "");
+      }
+      form.setValue("explicitSha", "", { shouldValidate: true });
+    }
+  };
+
   const handleSelectCommit = (sha: string) => {
     setSelectedCommitSha(sha);
     setActiveDiffPath("");
@@ -299,6 +320,20 @@ export function CreateDraftDialog({
     form.setValue("explicitSha", headSha, { shouldValidate: true });
   };
 
+  const isShaReadOnly =
+    hasRepoBrowser &&
+    ((targetKind === "TRACKED_BRANCH" && Boolean(headCommitSha) && !commitsQuery.isError) ||
+      (targetKind === "PR" && selectedPrNumber !== null && !prsQuery.isError));
+
+  const targetRefRegistration = form.register("targetRef", {
+    onChange: () => {
+      if (targetKind === "TRACKED_BRANCH") {
+        setSelectedCommitSha("");
+        setActiveDiffPath("");
+      }
+    },
+  });
+
   return (
     <Dialog
       open={open}
@@ -306,131 +341,226 @@ export function CreateDraftDialog({
       title="New Draft Version"
       description={
         repositoryLabel
-          ? `Browse commits or pull requests in ${repositoryLabel}, inspect diffs, and capture source-verified draft content.`
-          : "Capture initial content linked to a repository branch or pull request."
+          ? `Select a commit or pull request from ${repositoryLabel}, inspect changed files, and link verified source evidence while authoring.`
+          : "Select a repository branch or pull request and capture initial verified draft content."
       }
-      maxWidthClassName={hasRepoBrowser ? "max-w-5xl" : "max-w-2xl"}
+      maxWidthClassName={hasRepoBrowser ? "max-w-6xl" : "max-w-2xl"}
+      footer={
+        <>
+          <Button type="button" onClick={onClose} disabled={mutation.isPending}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="create-draft-form"
+            variant="primary"
+            disabled={mutation.isPending}
+          >
+            {mutation.isPending ? "Creating draft..." : "Create Draft"}
+          </Button>
+        </>
+      }
     >
       <form
+        id="create-draft-form"
         onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
-        className="max-h-[78vh] space-y-4 overflow-y-auto pr-1"
+        className="max-h-[72vh] space-y-4 overflow-y-auto pr-1"
         noValidate
       >
         {mutation.isError ? (
           <Alert variant="danger">{describeError(mutation.error)}</Alert>
         ) : null}
 
-        <div
-          className={
-            hasRepoBrowser
-              ? "grid gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]"
-              : "space-y-4"
-          }
-        >
-          {hasRepoBrowser ? (
-            <div className="space-y-3">
-              <div className="overflow-hidden rounded-[6px] border border-[var(--border-default)] bg-[var(--bg-surface)]">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-3 py-2">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-                    {targetKind === "PR" ? (
-                      <GitPullRequest className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
-                    ) : (
-                      <GitCommitHorizontal className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
-                    )}
-                    <span>
-                      {targetKind === "PR" ? "Open Pull Requests" : "Recent Commits"}
-                    </span>
-                  </div>
-                  {repositoryLabel ? <Lozenge tone="neutral">{repositoryLabel}</Lozenge> : null}
-                </div>
+        {/* Full-Width Source Target Selector Card */}
+        <div className="space-y-3 rounded-[6px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-xs font-semibold text-[var(--text-primary)]">
+                Source Target:
+              </span>
+              <div
+                role="group"
+                aria-label="Source target kind"
+                className="inline-grid grid-cols-2 gap-0.5 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-0.5"
+              >
+                <button
+                  type="button"
+                  aria-pressed={targetKind === "TRACKED_BRANCH"}
+                  onClick={() => switchTargetKind("TRACKED_BRANCH")}
+                  className={`rounded-[3px] px-3 py-1 text-xs font-medium transition-colors ${
+                    targetKind === "TRACKED_BRANCH"
+                      ? "bg-[var(--bg-surface)] font-semibold text-[var(--text-primary)]"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  Tracked Branch
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={targetKind === "PR"}
+                  onClick={() => switchTargetKind("PR")}
+                  className={`rounded-[3px] px-3 py-1 text-xs font-medium transition-colors ${
+                    targetKind === "PR"
+                      ? "bg-[var(--bg-surface)] font-semibold text-[var(--text-primary)]"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  Pull Request
+                </button>
+              </div>
+              {repositoryLabel ? <Lozenge tone="neutral">{repositoryLabel}</Lozenge> : null}
+            </div>
 
-                {targetKind === "TRACKED_BRANCH" ? (
-                  commitsQuery.isLoading ? (
-                    <div className="px-3 py-3 text-xs text-[var(--text-muted)]">
-                      Loading commits...
-                    </div>
-                  ) : commitsQuery.isError ? (
-                    <div className="px-3 py-2.5 text-xs text-[var(--text-muted)]">
-                      Commit history could not be loaded right now. Enter a branch ref and optional commit SHA manually.
-                    </div>
-                  ) : (commitsQuery.data?.items.length ?? 0) === 0 ? (
-                    <div className="px-3 py-3 text-xs text-[var(--text-muted)]">
-                      No commits returned for this branch reference.
-                    </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Label htmlFor="draft-target-ref" className="text-xs whitespace-nowrap">
+                {targetKind === "TRACKED_BRANCH" ? "Branch Reference" : "Pull Request Number"}
+              </Label>
+              <Input
+                id="draft-target-ref"
+                placeholder={targetKind === "TRACKED_BRANCH" ? "refs/heads/main" : "42"}
+                className="h-8 w-56 font-mono text-xs"
+                {...targetRefRegistration}
+              />
+            </div>
+          </div>
+
+          {form.formState.errors.targetRef ? (
+            <p className="text-xs text-[var(--danger-text)]">
+              {form.formState.errors.targetRef.message}
+            </p>
+          ) : null}
+
+          {hasRepoBrowser ? (
+            <div className="overflow-hidden rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                  {targetKind === "PR" ? (
+                    <GitPullRequest className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
                   ) : (
-                    <ul className="max-h-44 divide-y divide-[var(--border-hairline)] overflow-y-auto">
-                      {commitsQuery.data?.items.map((commit, index) => {
-                        const selected = commit.sha === selectedCommitSha;
-                        return (
-                          <li key={commit.sha}>
-                            <button
-                              type="button"
-                              onClick={() => handleSelectCommit(commit.sha)}
-                              className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors ${
-                                selected ? "bg-[var(--bg-selected)]" : "hover:bg-[var(--bg-subtle)]"
-                              }`}
-                            >
-                              <div className="flex min-w-0 items-center gap-2">
-                                <Lozenge mono tone={selected ? "accent" : "neutral"}>
-                                  {commit.shortSha}
-                                </Lozenge>
-                                {index === 0 ? <Lozenge tone="success">HEAD</Lozenge> : null}
-                                <span className="truncate font-medium text-[var(--text-primary)]">
-                                  {commit.messageHeadline}
-                                </span>
-                              </div>
-                              <span className="shrink-0 text-[11px] text-[var(--text-muted)]">
-                                {commit.authorLogin ?? commit.authorName ?? formatDateTime(commit.committedAt)}
-                              </span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )
-                ) : prsQuery.isLoading ? (
+                    <GitCommitHorizontal className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
+                  )}
+                  <span>
+                    {targetKind === "PR" ? "Open Pull Requests" : "Recent Commits"}
+                  </span>
+                </div>
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  {targetKind === "PR"
+                    ? "Select a pull request to inspect changed files"
+                    : "Select a commit to inspect changed files"}
+                </span>
+              </div>
+
+              {targetKind === "TRACKED_BRANCH" ? (
+                commitsQuery.isLoading ? (
                   <div className="px-3 py-3 text-xs text-[var(--text-muted)]">
-                    Loading pull requests...
+                    Loading commits...
                   </div>
-                ) : prsQuery.isError ? (
+                ) : commitsQuery.isError ? (
                   <div className="px-3 py-2.5 text-xs text-[var(--text-muted)]">
-                    Pull requests could not be loaded right now. Enter the PR number manually.
+                    Commit history could not be loaded right now. Enter a branch ref and optional commit SHA manually.
                   </div>
-                ) : (prsQuery.data?.items.length ?? 0) === 0 ? (
+                ) : (commitsQuery.data?.items.length ?? 0) === 0 ? (
                   <div className="px-3 py-3 text-xs text-[var(--text-muted)]">
-                    No open pull requests found in this repository.
+                    No commits returned for this branch reference.
                   </div>
                 ) : (
-                  <ul className="max-h-44 divide-y divide-[var(--border-hairline)] overflow-y-auto">
-                    {prsQuery.data?.items.map((pr) => {
-                      const selected = pr.number === selectedPrNumber;
+                  <ul
+                    aria-label="Available commits"
+                    className="max-h-40 divide-y divide-[var(--border-hairline)] overflow-y-auto"
+                  >
+                    {commitsQuery.data?.items.map((commit, index) => {
+                      const selected = commit.sha === selectedCommitSha;
                       return (
-                        <li key={pr.number}>
+                        <li key={commit.sha}>
                           <button
                             type="button"
-                            onClick={() => handleSelectPr(pr.number, pr.headSha)}
-                            className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors ${
+                            onClick={() => handleSelectCommit(commit.sha)}
+                            className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs transition-colors ${
                               selected ? "bg-[var(--bg-selected)]" : "hover:bg-[var(--bg-subtle)]"
                             }`}
                           >
                             <div className="flex min-w-0 items-center gap-2">
                               <Lozenge mono tone={selected ? "accent" : "neutral"}>
-                                #{pr.number}
+                                {commit.shortSha}
                               </Lozenge>
+                              {index === 0 ? <Lozenge tone="success">HEAD</Lozenge> : null}
                               <span className="truncate font-medium text-[var(--text-primary)]">
-                                {pr.title}
+                                {commit.messageHeadline}
                               </span>
                             </div>
-                            <span className="shrink-0 font-mono-meta text-[11px] text-[var(--text-muted)]">
-                              {shortId(pr.headSha)}
+                            <span className="shrink-0 text-[11px] text-[var(--text-muted)]">
+                              {commit.authorLogin ?? commit.authorName ?? formatDateTime(commit.committedAt)}
                             </span>
                           </button>
                         </li>
                       );
                     })}
                   </ul>
-                )}
-              </div>
+                )
+              ) : prsQuery.isLoading ? (
+                <div className="px-3 py-3 text-xs text-[var(--text-muted)]">
+                  Loading pull requests...
+                </div>
+              ) : prsQuery.isError ? (
+                <div className="px-3 py-2.5 text-xs text-[var(--text-muted)]">
+                  Pull requests could not be loaded right now. Enter the PR number manually.
+                </div>
+              ) : (prsQuery.data?.items.length ?? 0) === 0 ? (
+                <div className="px-3 py-3 text-xs text-[var(--text-muted)]">
+                  No open pull requests found in this repository.
+                </div>
+              ) : (
+                <ul
+                  aria-label="Available pull requests"
+                  className="max-h-40 divide-y divide-[var(--border-hairline)] overflow-y-auto"
+                >
+                  {prsQuery.data?.items.map((pr) => {
+                    const selected = pr.number === selectedPrNumber;
+                    return (
+                      <li key={pr.number}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectPr(pr.number, pr.headSha)}
+                          className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs transition-colors ${
+                            selected ? "bg-[var(--bg-selected)]" : "hover:bg-[var(--bg-subtle)]"
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <Lozenge mono tone={selected ? "accent" : "neutral"}>
+                              #{pr.number}
+                            </Lozenge>
+                            <span className="truncate font-medium text-[var(--text-primary)]">
+                              {pr.title}
+                            </span>
+                          </div>
+                          <span className="shrink-0 font-mono-meta text-[11px] text-[var(--text-muted)]">
+                            {pr.headRef} · {shortId(pr.headSha)}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          ) : null}
+        </div>
+
+        {/* 2-Pane Authoring Workbench: Left = Changed Files + Code Diff, Right = Form + Selected Source Files */}
+        <div
+          className={
+            hasRepoBrowser
+              ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]"
+              : "space-y-4"
+          }
+        >
+          {hasRepoBrowser ? (
+            <div className="space-y-3">
+              {isViewingHistoricalCommit ? (
+                <Alert variant="info">
+                  Viewing historical commit {shortId(selectedCommitSha)} for reference. Draft creation remains anchored to branch HEAD ({shortId(headCommitSha)}).
+                </Alert>
+              ) : null}
 
               {(targetKind === "TRACKED_BRANCH" && commitDetailQuery.isLoading) ||
               (targetKind === "PR" && prDetailQuery.isLoading) ? (
@@ -443,79 +573,28 @@ export function CreateDraftDialog({
                   Changed files preview is unavailable for this selection. You can still submit the draft.
                 </div>
               ) : (
-                <div className="space-y-2">
-                  {isViewingHistoricalCommit ? (
-                    <Alert variant="info">
-                      Viewing historical commit {shortId(selectedCommitSha)} for reference. Draft creation remains anchored to branch HEAD ({shortId(headCommitSha)}).
-                    </Alert>
-                  ) : null}
-                  <SourceFilesDiffPanel
-                    heading={
-                      targetKind === "PR" && selectedPrNumber !== null
-                        ? `Changed Files in PR #${selectedPrNumber}`
-                        : selectedCommitSha
-                          ? `Changed Files in ${shortId(selectedCommitSha)}`
-                          : "Changed Files"
-                    }
-                    subheading="Tick files to attach as verified source evidence for this draft"
-                    files={activeDiffFiles}
-                    totalFiles={activeDiffTotal}
-                    filesTruncated={activeDiffTruncated}
-                    activePath={activeDiffPath}
-                    onSelectPath={setActiveDiffPath}
-                    selectedLinkPaths={selectedPathSet}
-                    onToggleLinkPath={toggleSourceFileLink}
-                  />
-                </div>
+                <SourceFilesDiffPanel
+                  heading={
+                    targetKind === "PR" && selectedPrNumber !== null
+                      ? `Changed Files in PR #${selectedPrNumber}`
+                      : selectedCommitSha
+                        ? `Changed Files in ${shortId(selectedCommitSha)}`
+                        : "Changed Files"
+                  }
+                  subheading="Tick files to attach as verified source evidence for this draft"
+                  files={activeDiffFiles}
+                  totalFiles={activeDiffTotal}
+                  filesTruncated={activeDiffTruncated}
+                  activePath={activeDiffPath}
+                  onSelectPath={setActiveDiffPath}
+                  selectedLinkPaths={selectedPathSet}
+                  onToggleLinkPath={toggleSourceFileLink}
+                />
               )}
             </div>
           ) : null}
 
-          <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="draft-target-kind">Source Target</Label>
-                <Select
-                  id="draft-target-kind"
-                  {...form.register("targetKind", {
-                    onChange: (event) => {
-                      const nextKind = event.target.value as "TRACKED_BRANCH" | "PR";
-                      setActiveDiffPath("");
-                      if (nextKind === "TRACKED_BRANCH") {
-                        setSelectedPrNumber(null);
-                        form.setValue("targetRef", initialBranchRef);
-                      } else {
-                        setSelectedCommitSha("");
-                        if (targetRefValue.startsWith("refs/")) {
-                          form.setValue("targetRef", "");
-                        }
-                      }
-                    },
-                  })}
-                >
-                  <option value="TRACKED_BRANCH">Tracked branch</option>
-                  <option value="PR">Pull request</option>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="draft-target-ref">
-                  {targetKind === "TRACKED_BRANCH" ? "Branch Reference" : "Pull Request Number"}
-                </Label>
-                <Input
-                  id="draft-target-ref"
-                  placeholder={targetKind === "TRACKED_BRANCH" ? "refs/heads/main" : "42"}
-                  className="font-mono text-xs"
-                  {...form.register("targetRef")}
-                />
-                {form.formState.errors.targetRef ? (
-                  <p className="text-xs text-[var(--danger-text)]">
-                    {form.formState.errors.targetRef.message}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-
+          <div className="space-y-4 rounded-[6px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="draft-relationship">Source Relationship</Label>
@@ -535,9 +614,12 @@ export function CreateDraftDialog({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="draft-explicit-sha">Commit SHA (optional)</Label>
+              <Label htmlFor="draft-explicit-sha">
+                {isShaReadOnly ? "Pinned Commit SHA" : "Commit SHA (optional)"}
+              </Label>
               <Input
                 id="draft-explicit-sha"
+                readOnly={isShaReadOnly}
                 placeholder="Optional 40-character hexadecimal SHA"
                 className="font-mono text-xs"
                 {...form.register("explicitSha")}
@@ -558,8 +640,8 @@ export function CreateDraftDialog({
               </div>
               <Textarea
                 id="draft-initial-content"
-                rows={hasRepoBrowser ? 10 : 8}
-                className="font-mono text-xs"
+                rows={hasRepoBrowser ? 11 : 8}
+                className="font-mono text-xs leading-relaxed"
                 {...form.register("content")}
               />
               {form.formState.errors.content ? (
@@ -619,15 +701,6 @@ export function CreateDraftDialog({
               </div>
             ) : null}
           </div>
-        </div>
-
-        <div className="flex items-center justify-end gap-2 border-t border-[var(--border-hairline)] pt-3">
-          <Button type="button" onClick={onClose} disabled={mutation.isPending}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" disabled={mutation.isPending}>
-            {mutation.isPending ? "Creating draft..." : "Create Draft"}
-          </Button>
         </div>
       </form>
     </Dialog>

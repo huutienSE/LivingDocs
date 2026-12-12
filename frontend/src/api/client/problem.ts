@@ -160,6 +160,8 @@ const USER_ERROR_MESSAGES: Record<string, string> = {
   REVIEW_FORBIDDEN: "You do not have reviewer permissions in this workspace.",
   FORBIDDEN_SCOPE: "You do not have permission to submit drafts for this document.",
   APPROVAL_FORBIDDEN: "You do not have final approval permissions in this workspace.",
+  PUBLISH_FORBIDDEN: "You do not have permission to publish this document version.",
+  PUBLISH_BUSY: "Publishing is temporarily busy. Retry shortly.",
   DOCUMENT_CREATION_FORBIDDEN: "You do not have permission to create documents for this repository.",
   COLLECTION_NOT_FOUND: "The selected collection could not be found in this workspace.",
   COLLECTION_NOT_ACTIVE: "The selected collection is inactive and cannot accept new documents.",
@@ -257,6 +259,13 @@ const GRANT_CONFLICT_DETAIL_MESSAGES: Record<string, string> = {
 export function isEndpointNotImplemented(error: unknown): boolean {
   const status = toApiProblem(error).status;
   return status === 404 || status === 405 || status === 501;
+}
+
+/**
+ * Returns the backend correlation ID from an ApiProblemError when available for diagnostics.
+ */
+export function getProblemCorrelationId(error: unknown): string | undefined {
+  return error instanceof ApiProblemError ? error.correlationId : undefined;
 }
 
 /**

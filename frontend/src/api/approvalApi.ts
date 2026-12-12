@@ -4,6 +4,7 @@ import type {
   EtagResource,
   ReviewAction,
   ReviewStage,
+  SourceBinding,
 } from "@/api/authoringApi";
 import { createIdempotencyKey } from "@/api/client/axiosInstance";
 import { requestEnvelope } from "@/api/client/envelope";
@@ -168,6 +169,16 @@ export async function recordManagerDecision(
   };
 }
 
+export interface PublishedDocumentVersionView {
+  documentId: string;
+  versionId: string;
+  state: "PUBLISHED";
+  reviewStage: ReviewStage | null;
+  revision: number;
+  sourceBinding: SourceBinding | null;
+  publishedAt: string;
+}
+
 /**
  * Lists chronological Manager approval history for a document version (API-125).
  */
@@ -182,4 +193,25 @@ export async function listApprovalHistory(
     params: { page, size },
   });
   return envelope.data;
+}
+
+/**
+ * Publishes an approved document version using an explicit empty body, If-Match, and Idempotency-Key (API-127).
+ */
+export async function publishDocumentVersion(
+  versionId: string,
+  ifMatch: string,
+  idempotencyKey = createIdempotencyKey(),
+): Promise<EtagResource<PublishedDocumentVersionView>> {
+  const envelope = await requestEnvelope<PublishedDocumentVersionView>({
+    method: "POST",
+    url: `/api/v1/document-versions/${versionId}/publish`,
+    data: {},
+    ifMatch,
+    idempotencyKey,
+  });
+  return {
+    data: envelope.data,
+    etag: envelope.etag,
+  };
 }

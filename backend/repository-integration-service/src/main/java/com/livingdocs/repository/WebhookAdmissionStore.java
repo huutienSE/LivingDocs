@@ -1,6 +1,7 @@
 package com.livingdocs.repository;
 
 import com.livingdocs.config.OutboxRelayProperties;
+import com.livingdocs.model.RepositoryConnectionStatus;
 import com.livingdocs.model.TargetKind;
 import com.livingdocs.repository.JpaSourceObservationStore.Outcome;
 import com.livingdocs.webhook.C1OutboxEvent;
@@ -105,7 +106,7 @@ public class WebhookAdmissionStore {
         }
         for (UUID repoId : sortedRepoIds) {
             var locked = em.createNativeQuery("""
-                    SELECT github_connection_id FROM repository.repository_connections
+                    SELECT github_connection_id, status FROM repository.repository_connections
                     WHERE tenant_id = :tenant AND repository_connection_id = :repo FOR NO KEY UPDATE
                     """)
                     .setParameter("tenant", tenantId)
@@ -114,14 +115,22 @@ public class WebhookAdmissionStore {
             if (locked.isEmpty()) {
                 throw new IllegalStateException("Repository connection unavailable during admission");
             }
-            if (!Objects.equals(repoToGithub.get(repoId), locked.getFirst())) {
+            Object[] row = (Object[]) locked.getFirst();
+            if (!Objects.equals(repoToGithub.get(repoId), row[0])) {
                 throw new IllegalStateException("Binding changed during lock");
             }
+            // A concurrent disconnect can invalidate one proposal without affecting its siblings.
+            if (RepositoryConnectionStatus.DISCONNECTED.equals(row[1])) {
+                repoToGithub.remove(repoId);
+            }
+        }
+        if (repoToGithub.isEmpty()) {
+            return new TenantAdmissionResult(0, false);
         }
 
         Map<UUID, UUID> deliveryIdsByGithub = new LinkedHashMap<>();
         boolean sawDuplicate = false;
-        for (UUID githubId : sortedGithubIds) {
+        for (UUID githubId : new TreeSet<>(repoToGithub.values())) {
             var inserted = em.createNativeQuery("""
                     INSERT INTO repository.webhook_deliveries
                         (tenant_id, github_connection_id, provider_delivery_key, event_type, classification)

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link, useParams } from "react-router-dom";
 import { describeError } from "@/api/client/problem";
 import {
   getDriftIssue,
@@ -13,7 +14,7 @@ import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { Lozenge } from "@/components/shared/Lozenge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatDateTime, formatWorkflowLabel } from "@/lib/format";
+import { formatDateTime, formatWorkflowLabel, statusTone } from "@/lib/format";
 
 export function severityTone(severity: string | null): "danger" | "pending" | "neutral" {
   if (severity === "CRITICAL" || severity === "HIGH") return "danger";
@@ -37,14 +38,27 @@ export function SeverityBadge({ issue }: { issue: Pick<DriftIssueView, "severity
 
 function EvidenceRow({ item }: { item: DriftEvidenceView }) {
   const loc = item.location;
+  const observationTone =
+    item.observationKind === "DOCUMENT_PUBLISHED_RESOLVED" ? "success" : "neutral";
+  const impactLabel =
+    item.impactOutcome === "NO_IMPACT"
+      ? "Không phải drift"
+      : item.impactOutcome === "RESOLVED"
+        ? "Resolved"
+        : formatWorkflowLabel(item.impactOutcome);
+  const impactTone =
+    item.impactOutcome === "NO_IMPACT" || item.impactOutcome === "RESOLVED"
+      ? "success"
+      : "pending";
+
   return (
     <li className="rounded-[4px] border border-[var(--border-default)] p-3 text-[13px]">
       <div className="flex flex-wrap items-center gap-2">
-        <Lozenge tone="neutral">{formatWorkflowLabel(item.observationKind)}</Lozenge>
-        <Lozenge tone={item.impactOutcome === "NO_IMPACT" ? "success" : "pending"}>
-          {item.impactOutcome === "NO_IMPACT" ? "Không phải drift" : formatWorkflowLabel(item.impactOutcome)}
+        <Lozenge tone={observationTone}>{formatWorkflowLabel(item.observationKind)}</Lozenge>
+        <Lozenge tone={impactTone}>{impactLabel}</Lozenge>
+        <Lozenge tone={statusTone(item.evidenceStatus)}>
+          Evidence {formatWorkflowLabel(item.evidenceStatus)}
         </Lozenge>
-        <Lozenge tone="neutral">Evidence {formatWorkflowLabel(item.evidenceStatus)}</Lozenge>
         <span className="text-xs text-[var(--text-secondary)]">{formatDateTime(item.observedAt)}</span>
       </div>
       {loc ? (
@@ -68,8 +82,17 @@ function EvidenceRow({ item }: { item: DriftEvidenceView }) {
   );
 }
 
-/** Drift issue detail with its evidence timeline (path, symbol, SHAs, document version). */
-export function DriftIssueDetailPanel({ driftIssueId }: { driftIssueId: string }) {
+/** Drift issue detail with evidence timeline (path, symbol, SHAs, document version, resolution links). */
+export function DriftIssueDetailPanel({
+  driftIssueId,
+  workspaceId: workspaceIdProp,
+}: {
+  driftIssueId: string;
+  workspaceId?: string;
+}) {
+  const params = useParams<{ workspaceId?: string }>();
+  const resolvedWorkspaceId = workspaceIdProp ?? params.workspaceId;
+
   const issueQuery = useQuery({
     queryKey: queryKeys.driftIssue(driftIssueId),
     queryFn: () => getDriftIssue(driftIssueId),
@@ -105,7 +128,19 @@ export function DriftIssueDetailPanel({ driftIssueId }: { driftIssueId: string }
           <dt className="text-[var(--text-muted)]">Target</dt>
           <dd className="font-mono-meta text-xs">{formatWorkflowLabel(issue.targetKind)} · {issue.targetRef}</dd>
           <dt className="text-[var(--text-muted)]">Document</dt>
-          <dd><CopyableId value={issue.documentId} /> · v{issue.documentVersion}</dd>
+          <dd className="flex flex-wrap items-center gap-2">
+            <span>
+              <CopyableId value={issue.documentId} /> · v{issue.documentVersion}
+            </span>
+            {resolvedWorkspaceId ? (
+              <Link
+                to={`/workspaces/${resolvedWorkspaceId}/documents?documentId=${encodeURIComponent(issue.documentId)}`}
+                className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
+              >
+                Open Document
+              </Link>
+            ) : null}
+          </dd>
           <dt className="text-[var(--text-muted)]">Opened at SHA</dt>
           <dd><CopyableId value={issue.openedAtSha} /></dd>
           <dt className="text-[var(--text-muted)]">Last observed SHA</dt>

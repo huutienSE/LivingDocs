@@ -1,17 +1,19 @@
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, History, RotateCcw, XCircle } from "lucide-react";
+import { CheckCircle2, Globe, History, RotateCcw, XCircle } from "lucide-react";
 import { useForm } from "react-hook-form";
 import {
   getApprovalContext,
   listApprovalHistory,
+  publishDocumentVersion,
   recordManagerDecision,
   type ManagerDecisionAction,
 } from "@/api/approvalApi";
 import { getDocumentVersion } from "@/api/authoringApi";
 import { createIdempotencyKey } from "@/api/client/axiosInstance";
-import { ApiProblemError, describeError } from "@/api/client/problem";
+import { ApiProblemError, describeError, getProblemCorrelationId } from "@/api/client/problem";
+import { getRepositoryCommit, getRepositoryPullRequest } from "@/api/githubIntegrationApi";
 import { isAuthzErrorRequiringRefresh, queryKeys } from "@/api/queryKeys";
 import { useAuth } from "@/auth/AuthProvider";
 import { CopyableId } from "@/components/shared/CopyableId";
@@ -19,6 +21,8 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { Lozenge } from "@/components/shared/Lozenge";
+import { RevalidationBanner } from "@/components/shared/RevalidationBanner";
+import { SourceFilesDiffPanel } from "@/components/shared/SourceDiffViewer";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,12 +33,14 @@ import {
   type ManagerDecisionFormValues,
 } from "@/features/workspace/approvals/schemas";
 import { formatDateTime, formatWorkflowLabel, shortId, statusTone } from "@/lib/format";
+import { parseFileEvidenceRef } from "@/lib/lineDiff";
 
-type ApprovalTab = "overview" | "decisions" | "history";
+type ApprovalTab = "overview" | "source-diff" | "decisions" | "history";
 
 export interface ApprovalDetailPanelProps {
   versionId: string;
   canDecide?: boolean;
+  canPublish?: boolean;
 }
 
 const DECISION_SUCCESS_MESSAGES: Record<ManagerDecisionAction, string> = {
@@ -45,16 +51,22 @@ const DECISION_SUCCESS_MESSAGES: Record<ManagerDecisionAction, string> = {
 };
 
 /**
- * Detailed Manager Approval inspector for content preview, prior decisions, evidence, history,
- * and final approve / return / reject decisions.
+ * Detailed Manager Approval and Publishing inspector for content preview, verified evidence,
+ * source diff verification, final approval decisions, revalidation, and publishing.
  */
-export function ApprovalDetailPanel({ versionId, canDecide = true }: ApprovalDetailPanelProps) {
+export function ApprovalDetailPanel({
+  versionId,
+  canDecide = true,
+  canPublish = false,
+}: ApprovalDetailPanelProps) {
   const { refreshAccessContext } = useAuth();
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = React.useState<ApprovalTab>("overview");
+  const [activeSourceDiffPath, setActiveSourceDiffPath] = React.useState("");
   const [activeEtag, setActiveEtag] = React.useState<string | null>(null);
   const [selectedEvidenceRefs, setSelectedEvidenceRefs] = React.useState<string[]>([]);
+  const [publishedAt, setPublishedAt] = React.useState<string | null>(null);
   const [banner, setBanner] = React.useState<{
     variant: "success" | "danger" | "info";
     text: string;
@@ -62,6 +74,7 @@ export function ApprovalDetailPanel({ versionId, canDecide = true }: ApprovalDet
 
   const initializedEvidenceVersionRef = React.useRef<string | null>(null);
   const decisionIdempotencyRef = React.useRef<{ payloadKey: string; key: string } | null>(null);
+  const publishIdempotencyRef = React.useRef<{ payloadKey: string; key: string } | null>(null);
 
   const decisionForm = useForm<ManagerDecisionFormValues>({
     resolver: zodResolver(managerDecisionSchema),
@@ -87,11 +100,37 @@ export function ApprovalDetailPanel({ versionId, canDecide = true }: ApprovalDet
     enabled: Boolean(versionId) && activeTab === "history",
   });
 
+  const binding = contextQuery.data?.data.version.sourceBinding ?? null;
+  const isPrBinding =
+    binding?.targetKind === "PR" &&
+    Boolean(binding.targetRef && /^[1-9][0-9]*$/.test(binding.targetRef));
+  const prNumber = isPrBinding ? Number(binding!.targetRef) : 0;
+  const bindingRepoId = binding?.repositoryConnectionId ?? "";
+  const bindingSha = binding?.headSha ?? "";
+  const hasSourceDiff = Boolean(bindingRepoId && (bindingSha || isPrBinding));
+
+  const commitDiffQuery = useQuery({
+    queryKey: queryKeys.repoCommitDetail(bindingRepoId, bindingSha, true),
+    queryFn: ({ signal }) => getRepositoryCommit(bindingRepoId, bindingSha, true, signal),
+    enabled: Boolean(activeTab === "source-diff" && bindingRepoId && bindingSha && !isPrBinding),
+    retry: false,
+  });
+
+  const prDiffQuery = useQuery({
+    queryKey: queryKeys.repoPullRequestDetail(bindingRepoId, prNumber, true),
+    queryFn: ({ signal }) => getRepositoryPullRequest(bindingRepoId, prNumber, true, signal),
+    enabled: Boolean(activeTab === "source-diff" && bindingRepoId && isPrBinding && prNumber > 0),
+    retry: false,
+  });
+
   React.useEffect(() => {
     setBanner(null);
     setSelectedEvidenceRefs([]);
+    setActiveSourceDiffPath("");
+    setPublishedAt(null);
     initializedEvidenceVersionRef.current = null;
     decisionIdempotencyRef.current = null;
+    publishIdempotencyRef.current = null;
   }, [versionId]);
 
   React.useEffect(() => {
@@ -166,9 +205,56 @@ export function ApprovalDetailPanel({ versionId, canDecide = true }: ApprovalDet
       ) {
         await queryClient.invalidateQueries({ queryKey: queryKeys.approvalContext(versionId) });
       }
+      const correlation = getProblemCorrelationId(err);
+      const baseText = describeError(err);
       setBanner({
         variant: "danger",
-        text: describeError(err),
+        text: correlation ? `${baseText} (Ref: ${shortId(correlation)})` : baseText,
+      });
+    },
+  });
+
+  const publishMutation = useMutation({
+    mutationFn: async () => {
+      if (!activeEtag) {
+        throw new ApiProblemError({ status: 428, code: "PRECONDITION_REQUIRED" });
+      }
+      const payloadKey = `${versionId}:${activeEtag}`;
+      if (!publishIdempotencyRef.current || publishIdempotencyRef.current.payloadKey !== payloadKey) {
+        publishIdempotencyRef.current = {
+          payloadKey,
+          key: createIdempotencyKey(),
+        };
+      }
+      return publishDocumentVersion(versionId, activeEtag, publishIdempotencyRef.current.key);
+    },
+    onSuccess: async (published) => {
+      publishIdempotencyRef.current = null;
+      if (published.etag) {
+        setActiveEtag(published.etag);
+      }
+      setPublishedAt(published.data.publishedAt);
+      setBanner({
+        variant: "success",
+        text: "Version published.",
+      });
+      await refreshAll();
+    },
+    onError: async (err) => {
+      if (isAuthzErrorRequiringRefresh(err)) {
+        void refreshAccessContext();
+      }
+      if (
+        err instanceof ApiProblemError &&
+        (err.status === 409 || err.status === 412 || err.status === 428)
+      ) {
+        await refreshAll();
+      }
+      const correlation = getProblemCorrelationId(err);
+      const baseText = describeError(err);
+      setBanner({
+        variant: "danger",
+        text: correlation ? `${baseText} (Ref: ${shortId(correlation)})` : baseText,
       });
     },
   });
@@ -205,10 +291,67 @@ export function ApprovalDetailPanel({ versionId, canDecide = true }: ApprovalDet
     <div className="space-y-4">
       {banner ? <Alert variant={banner.variant}>{banner.text}</Alert> : null}
 
-      {context.version.state === "APPROVED" ? (
-        <Alert variant="info">
-          This version is approved. Publishing to the documentation portal will be available in a future release.
+      {context.version.state === "NEEDS_REVALIDATION" ? (
+        <RevalidationBanner
+          versionId={versionId}
+          etag={activeEtag}
+          canRevalidate={canDecide || canPublish}
+          onRevalidated={async (result) => {
+            if (result.etag) {
+              setActiveEtag(result.etag);
+            }
+            if (result.code === "DOCUMENT_REVALIDATED") {
+              setBanner({
+                variant: "success",
+                text: `Source revalidated at ${shortId(result.data.evaluatedHeadSha)}. Workflow checkpoint restored.`,
+              });
+            }
+            await refreshAll();
+          }}
+        />
+      ) : null}
+
+      {context.version.state === "PUBLISHED" ? (
+        <Alert variant="success">
+          This version is published{publishedAt ? ` (${formatDateTime(publishedAt)})` : ""}. Linked drift issues reconcile automatically once confirmed.
         </Alert>
+      ) : null}
+
+      {context.version.state === "APPROVED" ? (
+        <Card>
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <CardTitle className="text-sm">Ready to Publish</CardTitle>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Verify the bound source revision is current and publish this approved version.
+                {bindingSha ? (
+                  <span className="ml-1.5 font-mono-meta">
+                    ({binding?.targetRef ?? "head"} @ {shortId(bindingSha)})
+                  </span>
+                ) : null}
+              </p>
+            </div>
+            {canPublish ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                disabled={publishMutation.isPending || !activeEtag}
+                onClick={() => publishMutation.mutate()}
+              >
+                <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                {publishMutation.isPending ? "Publishing..." : "Publish Version"}
+              </Button>
+            ) : null}
+          </CardHeader>
+          {!canPublish ? (
+            <CardContent>
+              <Alert variant="info">
+                Publish permission in this workspace is required to publish an approved version.
+              </Alert>
+            </CardContent>
+          ) : null}
+        </Card>
       ) : null}
 
       {context.awaitingManagerDecision && !canDecide ? (
@@ -218,7 +361,7 @@ export function ApprovalDetailPanel({ versionId, canDecide = true }: ApprovalDet
       ) : null}
 
       <Card>
-        <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+        <CardHeader className="gap-3">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle className="text-base">{context.documentTitle}</CardTitle>
@@ -242,36 +385,40 @@ export function ApprovalDetailPanel({ versionId, canDecide = true }: ApprovalDet
                 <span className="font-mono-meta">
                   {formatWorkflowLabel(context.version.sourceBinding.targetKind)}:{" "}
                   {context.version.sourceBinding.targetRef}
+                  {bindingSha ? ` @ ${shortId(bindingSha)}` : ""}
                 </span>
               ) : null}
             </div>
           </div>
-        </CardHeader>
 
-        <CardContent className="space-y-4">
-          <div className="flex w-fit flex-wrap items-center gap-1 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-canvas)] p-1">
-            {(
-              [
-                { id: "overview", label: "Overview & Evidence" },
-                { id: "decisions", label: "Decisions" },
-                { id: "history", label: "History" },
-              ] as const
-            ).map((tab) => (
+          <div
+            aria-label="Approval inspection tabs"
+            className="-mx-5 -mb-4 flex items-center gap-1 overflow-x-auto border-t border-[var(--border-hairline)] px-5"
+          >
+            {[
+              { id: "overview" as const, label: "Overview & Evidence" },
+              ...(hasSourceDiff ? [{ id: "source-diff" as const, label: "Source Diff" }] : []),
+              { id: "decisions" as const, label: "Decisions" },
+              { id: "history" as const, label: "History" },
+            ].map((tab) => (
               <button
                 key={tab.id}
                 type="button"
+                aria-pressed={activeTab === tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`rounded-[3px] px-3 py-1 text-xs font-medium ${
+                className={`whitespace-nowrap border-b-2 px-3 py-2.5 text-[13px] transition-colors ${
                   activeTab === tab.id
-                    ? "bg-[var(--bg-surface)] text-[var(--text-primary)]"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    ? "border-[var(--accent-primary)] font-semibold text-[var(--accent-hover)]"
+                    : "border-transparent font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 {tab.label}
               </button>
             ))}
           </div>
+        </CardHeader>
 
+        <CardContent className="space-y-4">
           {activeTab === "overview" ? (
             <div className="space-y-4">
               <div className="space-y-1.5">
@@ -308,12 +455,13 @@ export function ApprovalDetailPanel({ versionId, canDecide = true }: ApprovalDet
                   <div className="divide-y divide-[var(--border-hairline)] rounded-[4px] border border-[var(--border-default)]">
                     {context.evidence.map((ev) => {
                       const checked = selectedEvidenceRefs.includes(ev.evidenceId);
+                      const parsed = parseFileEvidenceRef(ev.sourceRef);
                       return (
-                        <label
+                        <div
                           key={ev.evidenceId}
-                          className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-xs hover:bg-[var(--bg-subtle)]"
+                          className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-xs hover:bg-[var(--bg-subtle)]"
                         >
-                          <div className="flex items-center gap-2.5">
+                          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
                             <input
                               type="checkbox"
                               checked={checked}
@@ -321,18 +469,75 @@ export function ApprovalDetailPanel({ versionId, canDecide = true }: ApprovalDet
                               onChange={() => toggleEvidenceRef(ev.evidenceId)}
                             />
                             <Lozenge tone="neutral">{formatWorkflowLabel(ev.evidenceType)}</Lozenge>
-                            <span className="font-mono-meta text-[var(--text-secondary)]">
-                              {ev.sourceRef ?? ev.artifactRef ?? shortId(ev.evidenceId)}
+                            {parsed?.blobSha ? (
+                              <Lozenge mono tone="success">
+                                blob {shortId(parsed.blobSha)}
+                              </Lozenge>
+                            ) : null}
+                            <span className="font-mono-meta truncate text-[var(--text-secondary)]">
+                              {parsed?.path
+                                ? `${parsed.path}${parsed.symbol ? ` · ${parsed.symbol}` : ""}`
+                                : ev.sourceRef ?? ev.artifactRef ?? shortId(ev.evidenceId)}
                             </span>
+                          </label>
+                          <div className="flex shrink-0 items-center gap-2">
+                            {hasSourceDiff ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => {
+                                  if (parsed?.path) {
+                                    setActiveSourceDiffPath(parsed.path);
+                                  }
+                                  setActiveTab("source-diff");
+                                }}
+                              >
+                                Inspect Diff
+                              </Button>
+                            ) : null}
+                            <span className="text-[var(--text-muted)]">{formatDateTime(ev.attachedAt)}</span>
                           </div>
-                          <span className="text-[var(--text-muted)]">{formatDateTime(ev.attachedAt)}</span>
-                        </label>
+                        </div>
                       );
                     })}
                   </div>
                 )}
               </div>
             </div>
+          ) : null}
+
+          {activeTab === "source-diff" ? (
+            (isPrBinding && prDiffQuery.isLoading) || (!isPrBinding && commitDiffQuery.isLoading) ? (
+              <LoadingState label="Loading repository source diff..." />
+            ) : (isPrBinding && prDiffQuery.isError) || (!isPrBinding && commitDiffQuery.isError) ? (
+              <ErrorState
+                message={describeError(isPrBinding ? prDiffQuery.error : commitDiffQuery.error)}
+                onRetry={() => void (isPrBinding ? prDiffQuery.refetch() : commitDiffQuery.refetch())}
+              />
+            ) : isPrBinding &&
+                (!bindingSha || prDiffQuery.data?.headSha?.toLowerCase() !== bindingSha.toLowerCase()) ? (
+              <Alert variant="warning">
+                The pull request diff does not match the source commit bound to this version.
+                Verify the bound source before continuing.
+              </Alert>
+            ) : (
+              <SourceFilesDiffPanel
+                heading={
+                  isPrBinding
+                    ? `Source Diff — PR #${prNumber}`
+                    : `Source Diff — ${shortId(bindingSha)}`
+                }
+                files={(isPrBinding ? prDiffQuery.data?.files : commitDiffQuery.data?.files) ?? []}
+                totalFiles={isPrBinding ? prDiffQuery.data?.changedFiles : commitDiffQuery.data?.totalFiles}
+                filesTruncated={
+                  isPrBinding
+                    ? Boolean(prDiffQuery.data?.filesTruncated)
+                    : Boolean(commitDiffQuery.data?.filesTruncated)
+                }
+                activePath={activeSourceDiffPath}
+                onSelectPath={setActiveSourceDiffPath}
+              />
+            )
           ) : null}
 
           {activeTab === "decisions" ? (
