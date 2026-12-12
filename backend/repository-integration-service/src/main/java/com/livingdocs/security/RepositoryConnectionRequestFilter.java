@@ -29,6 +29,7 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
     private static final Pattern DETAIL_PATH_PATTERN = Pattern.compile("^/api/v1/repositories/([^/]+)/connection$");
     private static final Pattern TRACKED_PATH_PATTERN = Pattern.compile("^/api/v1/repositories/([^/]+)/tracked-branches$");
     private static final Pattern DISCONNECT_PATH_PATTERN = Pattern.compile("^/api/v1/repositories/([^/]+)/disconnections$");
+    private static final Pattern REAUTHORIZE_PATH_PATTERN = Pattern.compile("^/api/v1/repositories/([^/]+)/reauthorizations$");
     private static final Set<String> ALLOWED_GET_QUERY_PARAMS = Set.of("page", "size");
     private final RepositoryConnectionProblems problems;
     private final GitHubAuthorizationProperties authConfig;
@@ -58,7 +59,8 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
         return !PATH_PATTERN.matcher(uri).matches()
                 && !DETAIL_PATH_PATTERN.matcher(uri).matches()
                 && !TRACKED_PATH_PATTERN.matcher(uri).matches()
-                && !DISCONNECT_PATH_PATTERN.matcher(uri).matches();
+                && !DISCONNECT_PATH_PATTERN.matcher(uri).matches()
+                && !REAUTHORIZE_PATH_PATTERN.matcher(uri).matches();
     }
 
     @Override
@@ -73,11 +75,12 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
             boolean detail = DETAIL_PATH_PATTERN.matcher(uri).matches();
             boolean tracked = TRACKED_PATH_PATTERN.matcher(uri).matches();
             boolean disconnect = DISCONNECT_PATH_PATTERN.matcher(uri).matches();
+            boolean reauthorize = REAUTHORIZE_PATH_PATTERN.matcher(uri).matches();
             if (detail) {
                 if (!"GET".equals(method)) {
                     fail(RepositoryConnectionError.METHOD_NOT_ALLOWED);
                 }
-            } else if (disconnect) {
+            } else if (disconnect || reauthorize) {
                 if (!"POST".equals(method)) {
                     fail(RepositoryConnectionError.METHOD_NOT_ALLOWED);
                 }
@@ -87,6 +90,7 @@ public final class RepositoryConnectionRequestFilter extends OncePerRequestFilte
             Matcher matcher = (detail ? DETAIL_PATH_PATTERN
                     : tracked ? TRACKED_PATH_PATTERN
                     : disconnect ? DISCONNECT_PATH_PATTERN
+                    : reauthorize ? REAUTHORIZE_PATH_PATTERN
                     : PATH_PATTERN).matcher(uri);
             if (!matcher.matches() || !matcher.group(1).matches(GitHubAuthorizationQuery.UUID_PATTERN)) {
                 fail(RepositoryConnectionError.INVALID_REQUEST);

@@ -3,10 +3,12 @@ package com.livingdocs.controller;
 import com.livingdocs.config.RepositoryConnectionListProperties;
 import com.livingdocs.dto.request.RepositoryConnectRequest;
 import com.livingdocs.dto.request.RepositoryDisconnectRequest;
+import com.livingdocs.dto.request.RepositoryReauthorizeRequest;
 import com.livingdocs.dto.response.RepositoryConnectionDetailView;
 import com.livingdocs.dto.response.RepositoryConnectionListView;
 import com.livingdocs.dto.response.RepositoryConnectionView;
 import com.livingdocs.dto.response.RepositoryDisconnectionView;
+import com.livingdocs.dto.response.RepositoryReauthorizationView;
 import com.livingdocs.dto.response.SuccessResponse;
 import com.livingdocs.exception.GitHubAuthorizationException;
 import com.livingdocs.exception.RepositoryConnectionException;
@@ -24,12 +26,15 @@ import com.livingdocs.model.RepositoryConnectionListResult;
 import com.livingdocs.model.RepositoryDisconnectCommand;
 import com.livingdocs.model.RepositoryDisconnectOutcome;
 import com.livingdocs.model.RepositoryDisconnectResult;
+import com.livingdocs.model.RepositoryReauthorizeCommand;
+import com.livingdocs.model.RepositoryReauthorizeResult;
 import com.livingdocs.model.SuccessCode;
 import com.livingdocs.security.GitHubAuthorizationDeadlineFilter;
 import com.livingdocs.security.SourceCorrelationFilter;
 import com.livingdocs.service.RepositoryConnectionQueryService;
 import com.livingdocs.service.RepositoryConnectionService;
 import com.livingdocs.service.RepositoryDisconnectionService;
+import com.livingdocs.service.RepositoryReauthorizationService;
 import com.livingdocs.service.impl.GitHubAuthorizationRequestExecutor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -62,6 +67,7 @@ public class RepositoryConnectionController {
     private final RepositoryConnectionService service;
     private final RepositoryConnectionQueryService queryService;
     private final RepositoryDisconnectionService disconnectionService;
+    private final RepositoryReauthorizationService reauthorizationService;
     private final RepositoryConnectionListProperties listProperties;
     private final RepositoryConnectionMapper mapper;
     private final GitHubAuthorizationRequestExecutor requests;
@@ -245,6 +251,42 @@ public class RepositoryConnectionController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(SuccessResponse.of(code, mapper.toDisconnectionView(result)));
+    }
+
+    /**
+     * Controlled repository reauthorization (API-051):
+     * verifies S01 workspace authority and GitHub App evidence against immutable externalRepoId,
+     * transitions repository connection back to ACTIVE, advances revisions, and records audit.
+     */
+    @PostMapping(
+            value = "/api/v1/repositories/{repositoryId}/reauthorizations",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(operationId = "api051_post", summary = "Reauthorize a repository connection with GitHub")
+    public ResponseEntity<SuccessResponse<RepositoryReauthorizationView>> reauthorize(
+            @PathVariable String repositoryId,
+            @Valid @RequestBody RepositoryReauthorizeRequest body,
+            @AuthenticationPrincipal Jwt jwt,
+            HttpServletRequest request) {
+        var actor = new GitHubAuthorizationUser(UUID.fromString(jwt.getSubject()), jwt.getTokenValue());
+        String correlation = (String) request.getAttribute(SourceCorrelationFilter.ATTRIBUTE);
+        var command = new RepositoryReauthorizeCommand(
+                actor,
+                UUID.fromString(repositoryId),
+                UUID.fromString(body.getAuthorizationContextId()),
+                body.getInstallationId(),
+                body.getInstallationPage(),
+                body.getGithubRepositoryId(),
+                body.getRepositoryPage(),
+                correlation);
+
+        RepositoryReauthorizeResult result = requests.execute(
+                GitHubAuthorizationDeadlineFilter.deadline(request),
+                () -> reauthorizationService.reauthorize(command));
+
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(SuccessResponse.of(SuccessCode.REPOSITORY_CONNECTION_REAUTHORIZED, mapper.toReauthorizationView(result)));
     }
 
     private static String normalizeReason(String rawReason) {

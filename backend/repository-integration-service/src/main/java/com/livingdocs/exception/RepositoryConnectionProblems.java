@@ -119,7 +119,9 @@ public class RepositoryConnectionProblems {
 
     private static String allowHeader(HttpServletRequest request) {
         String uri = request.getRequestURI();
-        if (uri.endsWith("/integrations/github/webhooks") || uri.endsWith("/disconnections")) {
+        if (uri.endsWith("/integrations/github/webhooks")
+                || uri.endsWith("/disconnections")
+                || uri.endsWith("/reauthorizations")) {
             return "POST";
         }
         if (uri.contains("/pull-requests") || uri.endsWith("/commits") || uri.endsWith("/connection")) {

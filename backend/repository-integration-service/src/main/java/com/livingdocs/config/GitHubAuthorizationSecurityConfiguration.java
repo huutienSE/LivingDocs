@@ -71,7 +71,8 @@ public class GitHubAuthorizationSecurityConfiguration {
                         "/api/v1/workspaces/*/repository-connections",
                         "/api/v1/repositories/*/connection",
                         "/api/v1/repositories/*/tracked-branches",
-                        "/api/v1/repositories/*/disconnections")
+                        "/api/v1/repositories/*/disconnections",
+                        "/api/v1/repositories/*/reauthorizations")
                 .csrf(c -> c.disable()).requestCache(c -> c.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .securityContext(s -> s.securityContextRepository(requestSecurityContext))
