@@ -33,7 +33,7 @@ public class ServiceTokenController {
     // nhận JSON và trả JSON
     @PostMapping(value = "/internal/v1/auth/service-tokens", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "issueServiceToken", summary = "Issue short-lived scoped service JWT",
-            description = "Source and mapping operations require a fresh ACTIVE S02 binding and at least one ACTIVE, VERIFIED grant for its exact revision and active recipient. Tokens include binding_revision and authz_revision, expire in 60 seconds, and do not prove later immediate revocation.",
+            description = "Source, mapping and AI context operations require a fresh ACTIVE S02 binding and at least one ACTIVE, VERIFIED grant for its exact revision and active recipient. Tokens include binding_revision and authz_revision, expire in 60 seconds, and do not prove later immediate revocation.",
             security = @SecurityRequirement(name = "workloadBasic"),
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = "application/json",
@@ -59,6 +59,15 @@ public class ServiceTokenController {
                                             value = """
                                                     {"audience":"livingdocs-s04-internal","operation":"document-mapping:lookup","method":"POST","path":"/internal/v1/documents/source-links/lookup","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
                                                     """),
+                                    @ExampleObject(name = "s03AiIndexSync", value = """
+                                            {"audience":"livingdocs-s05-internal","operation":"ai:index-sync","method":"POST","path":"/internal/v1/ai/index-sync","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
+                                            """),
+                                    @ExampleObject(name = "s03AiRetrieve", value = """
+                                            {"audience":"livingdocs-s05-internal","operation":"ai:context:retrieve","method":"POST","path":"/internal/v1/ai/context/retrieval","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
+                                            """),
+                                    @ExampleObject(name = "s05DocumentContext", value = """
+                                            {"audience":"livingdocs-s04-internal","operation":"document-context:read","method":"POST","path":"/internal/v1/documents/context","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333"}
+                                            """),
                                     @ExampleObject(name = "s03Authorization", summary = "S03 requests repository-scoped API-039 assertion for DRIFT_READ",
                                             value = """
                                                     {"audience":"livingdocs-s01-internal","operation":"authorization:evaluate","method":"POST","path":"/internal/v1/authorization/evaluate","tenantId":"11111111-1111-4111-8111-111111111111","workspaceId":"22222222-2222-4222-8222-222222222222","repositoryConnectionId":"33333333-3333-4333-8333-333333333333","action":"DRIFT_READ","actorTokenSha256":"0000000000000000000000000000000000000000000000000000000000000000"}
