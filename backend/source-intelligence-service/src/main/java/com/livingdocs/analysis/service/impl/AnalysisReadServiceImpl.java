@@ -1,5 +1,8 @@
 package com.livingdocs.analysis.service.impl;
 
+import com.livingdocs.analysis.model.ControlledDraftWorkflow.Readback;
+import com.livingdocs.analysis.model.ControlledDraftWorkflow.Scope;
+import com.livingdocs.analysis.repository.ControlledDraftWorkRepository;
 import com.livingdocs.analysis.adapter.S01UserAccessContextClient;
 import com.livingdocs.analysis.adapter.S01UserAccessContextClient.AccessSnapshot;
 import com.livingdocs.analysis.adapter.S01UserAccessContextClient.WorkspaceGrant;
@@ -76,6 +79,7 @@ public class AnalysisReadServiceImpl implements AnalysisReadService {
 	private final DriftEvidenceRepository evidenceRepository;
 	private final EvidenceLocationExtractor locationExtractor;
 	private final JsonMapper jsonMapper;
+	private ControlledDraftWorkRepository controlledDrafts;
 
 	@Autowired
 	public AnalysisReadServiceImpl(
@@ -97,6 +101,11 @@ public class AnalysisReadServiceImpl implements AnalysisReadService {
 		this.evidenceRepository = Objects.requireNonNull(evidenceRepository, "evidenceRepository");
 		this.locationExtractor = Objects.requireNonNull(locationExtractor, "locationExtractor");
 		this.jsonMapper = Objects.requireNonNull(jsonMapper, "jsonMapper");
+	}
+
+	@Autowired
+	void setControlledDrafts(ControlledDraftWorkRepository controlledDrafts) {
+		this.controlledDrafts = controlledDrafts;
 	}
 
 	@Override
@@ -161,7 +170,7 @@ public class AnalysisReadServiceImpl implements AnalysisReadService {
 		List<AnalysisFindingEntity> findings = tenantContext.readInTenant(
 				tenantId, () -> findingRepository.findScopedByJobId(tenantId, jobId));
 		List<AnalysisFindingView> items = findings.stream().map(this::toFindingView).toList();
-		return new AnalysisJobEvidenceView(job.getJobId(), job.getOverallOutcome(), job.getEvidenceStatus(), items);
+		return new AnalysisJobEvidenceView(job.getJobId(), job.getOverallOutcome(), job.getEvidenceStatus(), items, aiWorkflow(job));
 	}
 
 	@Override
@@ -377,7 +386,14 @@ public class AnalysisReadServiceImpl implements AnalysisReadService {
 				parseJsonMap(job.getCoverageSummary()),
 				parseJsonList(job.getSafeDiagnostics()),
 				job.getCreatedAt(),
-				job.getUpdatedAt());
+				job.getUpdatedAt(),
+				aiWorkflow(job));
+	}
+
+	private Readback aiWorkflow(AnalysisJobEntity job) {
+		if (controlledDrafts == null) return null;
+		var scope = new Scope(job.getTenantId(), job.getWorkspaceId(), job.getRepositoryConnectionId());
+		return tenantContext.readInTenant(job.getTenantId(), () -> controlledDrafts.readback(scope, job.getJobId()));
 	}
 
 	private AnalysisFindingView toFindingView(AnalysisFindingEntity finding) {
