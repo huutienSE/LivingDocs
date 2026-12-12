@@ -130,6 +130,18 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
                     && "/internal/v1/documents/source-links/lookup".equals(request.getPath())
                     && request.getWorkspaceId() != null && request.getRepositoryConnectionId() != null
                     && request.getAction() == null && request.getActorTokenSha256() == null;
+        } else if ("ai:index-sync".equals(request.getOperation()) || "ai:context:retrieve".equals(request.getOperation())) {
+            allowed &= "s03".equals(workload.id())
+                    && "livingdocs-s05-internal".equals(request.getAudience())
+                    && ("ai:index-sync".equals(request.getOperation())
+                        ? "/internal/v1/ai/index-sync"
+                        : "/internal/v1/ai/context/retrieval").equals(request.getPath())
+                    && backgroundScope(request);
+        } else if ("document-context:read".equals(request.getOperation())) {
+            allowed &= "s05".equals(workload.id())
+                    && "livingdocs-s04-internal".equals(request.getAudience())
+                    && "/internal/v1/documents/context".equals(request.getPath())
+                    && backgroundScope(request);
         } else allowed = false;
         if (!allowed) throw new WorkloadScopeException();
         if (!"authorization:evaluate".equals(request.getOperation())) {
@@ -142,6 +154,11 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
             return new ServiceTokenResponse(issuer.issue(workload.id(), request, binding.revision(), revision), "Bearer", 60);
         }
         return new ServiceTokenResponse(issuer.issue(workload.id(), request), "Bearer", 60);
+    }
+
+    private static boolean backgroundScope(ServiceTokenRequest request) {
+        return request.getWorkspaceId() != null && request.getRepositoryConnectionId() != null
+                && request.getAction() == null && request.getActorTokenSha256() == null;
     }
 
     private Long authorizationRevision(ServiceTokenRequest request, long bindingRevision) {

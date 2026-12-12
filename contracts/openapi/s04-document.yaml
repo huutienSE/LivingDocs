@@ -2831,35 +2831,39 @@ paths:
   /internal/v1/documents/context:
     post:
       tags:
-        - S04 Internal
+      - S04 Internal
       operationId: api162_post
-      summary: Authorized document context internal
-      description: 'LD-API-001 API-162. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
-        có controller/CI và xác nhận owner.'
+      summary: Read authoritative Published document context
       x-api-id: API-162
-      x-contract-state: INTERNAL_CANDIDATE
+      x-contract-state: IN_PROGRESS
       x-gateway-exposure: not-enabled
-      responses:
-        '200':
-          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CandidateObject'
-        '400': *id001
-        '401': *id001
-        '403': *id001
-        '404': *id001
-        '409': *id001
-        '422': *id001
       security:
-        - serviceAuth: []
+      - serviceAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CandidateObject'
+              $ref: '#/components/schemas/PublishedDocumentContextRequest'
+      responses:
+        '200':
+          description: Current scoped document context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishedDocumentContextResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
   /internal/v1/document-versions/{versionId}/source-guard:
     post:
       tags:
@@ -2981,6 +2985,111 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    PublishedDocumentContextRequest:
+      type: object
+      required:
+      - scope
+      - view
+      - documentIds
+      properties:
+        scope:
+          type: object
+          required:
+          - tenantId
+          - workspaceId
+          - repositoryConnectionId
+          properties:
+            tenantId:
+              type: string
+              format: uuid
+            workspaceId:
+              type: string
+              format: uuid
+            repositoryConnectionId:
+              type: string
+              format: uuid
+        view:
+          type: string
+          enum:
+          - METADATA
+          - CONTENT
+        documentIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          minItems: 1
+          maxItems: 10
+        documentVersionId:
+          type: string
+          format: uuid
+          description: Required for CONTENT with exactly one document.
+    PublishedDocumentContextResponse:
+      type: object
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: string
+          enum:
+          - DOCUMENT_CONTEXT_LOADED
+        message:
+          type: string
+        data:
+          type: object
+          required:
+          - items
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                required:
+                - documentId
+                - eligibility
+                properties:
+                  documentId:
+                    type: string
+                    format: uuid
+                  documentVersionId:
+                    type: string
+                    format: uuid
+                  contentRevisionId:
+                    type: string
+                    format: uuid
+                  contentHash:
+                    type: string
+                  hashAlgorithm:
+                    type: string
+                  sourceSha:
+                    type: string
+                  sourceTargetKind:
+                    type: string
+                  sourceTargetRef:
+                    type: string
+                  sourceConfigRevision:
+                    type: string
+                  format:
+                    type: string
+                  snapshotFingerprint:
+                    type: string
+                  text:
+                    type: string
+                  reasonCode:
+                    type: string
+                  eligibility:
+                    type: string
+                    enum:
+                    - INDEXABLE
+                    - NOT_INDEXABLE
+                  versionNo:
+                    type: integer
+                    format: int32
+                  versionRevision:
+                    type: integer
+                    format: int64
     CollectionCreateRequest:
       type: object
       additionalProperties: false

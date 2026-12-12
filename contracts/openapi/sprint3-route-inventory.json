@@ -1067,7 +1067,7 @@
     "method": "POST",
     "path": "/internal/v1/documents/context",
     "business": "Authorized document context internal",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -1121,7 +1121,7 @@
     "method": "POST",
     "path": "/internal/v1/ai/context/retrieval",
     "business": "Retrieve AI context internal",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {
@@ -1130,7 +1130,7 @@
     "method": "POST",
     "path": "/internal/v1/ai/index-sync",
     "business": "AI index sync internal",
-    "state": "INTERNAL_CANDIDATE",
+    "state": "IN_PROGRESS",
     "gatewayEnabled": false
   },
   {

@@ -32,6 +32,7 @@ PASSWORD_ENV = {
     "ld_s03_migrator": "FLOW2_S03_FLYWAY_PASSWORD",
     "ld_s05_app": "FLOW2_S05_APP_PASSWORD",
     "ld_s05_migrator": "FLOW2_S05_MIGRATOR_PASSWORD",
+    "ld_s05_index_worker": "FLOW2_S05_INDEX_WORKER_PASSWORD",
 }
 PRIVATE_CONFIG = {}
 
@@ -167,7 +168,16 @@ def role_state(container, admin, name):
                            "SELECT count(*) FROM pg_auth_members WHERE "
                            f"member=(SELECT oid FROM pg_roles WHERE rolname={sql_string(name)});")
         if memberships != "0":
-            raise RuntimeError(f"Unexpected role membership for {name}")
+            try:
+                bootstrap_membership = (name == "ld_s05_migrator" and memberships == "1"
+                    and psql(container, admin, "postgres", """
+                        SELECT pg_get_userbyid(roleid), inherit_option, set_option, admin_option
+                        FROM pg_auth_members WHERE member = 'ld_s05_migrator'::regrole
+                        """) == "ld_s05_queue_definer|f|t|f")
+            except RuntimeError:
+                bootstrap_membership = False
+            if not bootstrap_membership:
+                raise RuntimeError(f"Unexpected role membership for {name}")
     return value
 
 
@@ -197,11 +207,67 @@ def password_for(role):
     return value
 
 
+def provision_s05(args):
+    """Provision the isolated S05 database without touching Flow 1 or S03."""
+    verify_pgvector_available(args.container, args.admin_user)
+    def run(database, sql):
+        return psql(args.container, args.admin_user, database, sql)
+
+    roles = ("ld_s05_app", "ld_s05_migrator", "ld_s05_index_worker")
+    states = {role: role_state(args.container, args.admin_user, role) for role in roles}
+    queue = "ld_s05_queue_definer"
+    group_present = group_role_state(args.container, args.admin_user, queue)
+    if group_present and run("postgres", """
+        SELECT count(*) FROM pg_auth_members
+        WHERE member = 'ld_s05_queue_definer'::regrole
+           OR (roleid = 'ld_s05_queue_definer'::regrole AND
+               (pg_get_userbyid(member) <> 'ld_s05_migrator' OR inherit_option OR NOT set_option OR admin_option))
+        """) != "0":
+        raise RuntimeError("Unexpected queue definer membership")
+    owner = run("postgres", "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='livingdocs_ai';")
+    if owner and owner != "ld_s05_migrator":
+        raise RuntimeError("Unexpected livingdocs_ai database owner")
+    if owner:
+        schema = schema_owner(args.container, args.admin_user, "livingdocs_ai", "ai")
+        if schema and schema != "ld_s05_migrator":
+            raise RuntimeError("Unexpected ai schema owner")
+    print("S05 DB:", "exists" if owner else "missing")
+    if not args.apply:
+        return
+
+    passwords = {role: password_for(role) for role in roles if states[role] is None}
+    for role, password in passwords.items():
+        run("postgres", f"CREATE ROLE {role} LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB "
+            f"NOCREATEROLE NOREPLICATION PASSWORD {sql_string(password)};")
+    if not group_present:
+        run("postgres", "CREATE ROLE ld_s05_queue_definer NOLOGIN NOSUPERUSER NOBYPASSRLS "
+            "NOCREATEDB NOCREATEROLE NOREPLICATION;")
+    run("postgres", "GRANT ld_s05_queue_definer TO ld_s05_migrator WITH ADMIN FALSE, INHERIT FALSE, SET TRUE;")
+    if not owner:
+        run("postgres", "CREATE DATABASE livingdocs_ai OWNER ld_s05_migrator TEMPLATE template0;")
+    run("livingdocs_ai", """
+        BEGIN;
+        REVOKE ALL ON DATABASE livingdocs_ai FROM PUBLIC;
+        GRANT CONNECT ON DATABASE livingdocs_ai TO ld_s05_app, ld_s05_index_worker;
+        CREATE SCHEMA IF NOT EXISTS ai AUTHORIZATION ld_s05_migrator;
+        REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+        CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;
+        GRANT USAGE ON SCHEMA ai TO ld_s05_app, ld_s05_index_worker, ld_s05_queue_definer;
+        COMMIT;
+        """)
+    extension = run("livingdocs_ai", "SELECT extversion || '|' || n.nspname FROM pg_extension e "
+                    "JOIN pg_namespace n ON n.oid=e.extnamespace WHERE extname='vector';")
+    if extension != REQUIRED_VECTOR_VERSION + "|public":
+        raise RuntimeError("Unexpected S05 vector extension")
+    print("S05-only database foundation applied; existing credentials unchanged")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--container", default="livingdocs-postgres-1")
     parser.add_argument("--admin-user", default="livingdocs_admin")
     parser.add_argument("--env-file", help="private Compose .env; parsed, never executed")
+    parser.add_argument("--s05-only", action="store_true", help="inspect/provision only the S05 database and roles")
     parser.add_argument("--apply", action="store_true", help="create missing foundations")
     parser.add_argument("--backup-dir", help="new private directory for globals and all user DBs")
     parser.add_argument("--restore-dir", help="restore into an empty candidate server")
@@ -229,6 +295,10 @@ def main():
     if sum(bool(x) for x in (args.apply, args.backup_dir, args.restore_dir,
                              args.candidate_env_out)) > 1:
         raise RuntimeError("Choose one action at a time")
+    if args.s05_only:
+        if args.backup_dir or args.restore_dir or args.candidate_env_out:
+            raise RuntimeError("--s05-only supports inspection and --apply")
+        return provision_s05(args)
     if args.candidate_env_out:
         admin_name = local_config.get("POSTGRES_USER")
         admin_password = local_config.get("POSTGRES_PASSWORD")

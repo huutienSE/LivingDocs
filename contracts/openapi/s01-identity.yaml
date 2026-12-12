@@ -1806,6 +1806,10 @@ paths:
         audience, operation, POST path, tenant, workspace and connection, and include binding_revision
         and authz_revision from the authorization read. TTL is 60 seconds. Read failures deny issuance;
         an already issued token does not prove immediate revocation at a later execution boundary.
+      x-context-workload-operations:
+        - {caller: s03, audience: livingdocs-s05-internal, operation: 'ai:index-sync', method: POST, path: /internal/v1/ai/index-sync}
+        - {caller: s03, audience: livingdocs-s05-internal, operation: 'ai:context:retrieve', method: POST, path: /internal/v1/ai/context/retrieval}
+        - {caller: s05, audience: livingdocs-s04-internal, operation: 'document-context:read', method: POST, path: /internal/v1/documents/context}
       security: [{workloadBasic: []}]
       requestBody:
         required: true
