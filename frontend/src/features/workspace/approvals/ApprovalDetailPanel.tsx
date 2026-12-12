@@ -514,6 +514,12 @@ export function ApprovalDetailPanel({
                 message={describeError(isPrBinding ? prDiffQuery.error : commitDiffQuery.error)}
                 onRetry={() => void (isPrBinding ? prDiffQuery.refetch() : commitDiffQuery.refetch())}
               />
+            ) : isPrBinding &&
+                (!bindingSha || prDiffQuery.data?.headSha?.toLowerCase() !== bindingSha.toLowerCase()) ? (
+              <Alert variant="warning">
+                The pull request diff does not match the source commit bound to this version.
+                Verify the bound source before continuing.
+              </Alert>
             ) : (
               <SourceFilesDiffPanel
                 heading={
