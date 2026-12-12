@@ -581,6 +581,50 @@ class AuthorizationEvaluationIntegrationTest {
                 .put("tenantId", UUID.randomUUID().toString()));
     }
 
+    @Test void revalidationImpactRequiresScopedS04WorkloadAndCurrentGrant() throws Exception {
+        UUID tenant = UUID.randomUUID();
+        String hash = new BCryptPasswordEncoder().encode("test-workload-secret");
+        var workloads = List.of("s02", "s03", "s04").stream().map(id -> Map.of(
+                "id", id, "secretHash", hash, "tenantIds", List.of(tenant),
+                "audiences", List.of("livingdocs-s03-internal", "livingdocs-s02-internal"),
+                "operations", List.of("revalidation:impact"))).toList();
+        Files.writeString(REGISTRY, json.writeValueAsString(workloads));
+        var request = resolveTokenRequest(tenant).put("operation", "revalidation:impact")
+                .put("audience", "livingdocs-s03-internal").put("path", "/internal/v1/revalidation/impact");
+        var response = mvc.perform(requestSourceToken("s04", request)).andExpect(status().isOk()).andReturn();
+        var claims = SignedJWT.parse(json.readTree(response.getResponse().getContentAsString())
+                .at("/data/accessToken").asText()).getJWTClaimsSet();
+        assertThat(claims.getSubject()).isEqualTo("workload:s04");
+        assertThat(claims.getAudience()).containsExactly("livingdocs-s03-internal");
+        assertThat(claims.getStringClaim("operation")).isEqualTo("revalidation:impact");
+        assertThat(claims.getStringClaim("http_path")).isEqualTo("/internal/v1/revalidation/impact");
+        assertThat(claims.getLongClaim("binding_revision")).isEqualTo(1L);
+        assertThat(claims.getLongClaim("authz_revision")).isPositive();
+        expectResolveDenied("s02", request);
+        expectResolveDenied("s03", request);
+        var missingRepository = request.deepCopy();
+        missingRepository.remove("repositoryConnectionId");
+        var missingWorkspace = request.deepCopy();
+        missingWorkspace.remove("workspaceId");
+        for (var invalid : List.of(missingRepository, missingWorkspace,
+                request.deepCopy().put("method", "GET"),
+                request.deepCopy().put("path", "/internal/v1/source/resolve"),
+                request.deepCopy().put("audience", "livingdocs-s02-internal"),
+                request.deepCopy().put("action", "DOCUMENT_AUTHOR"),
+                request.deepCopy().put("actorTokenSha256", "a".repeat(64)))) {
+            expectResolveDenied("s04", invalid);
+        }
+        UUID workspace = UUID.fromString(request.path("workspaceId").asText());
+        UUID repository = UUID.fromString(request.path("repositoryConnectionId").asText());
+        when(binding.lookup(tenant, workspace, repository)).thenReturn(new RepositoryBindingClient.BindingEvidence(
+                tenant, workspace, repository, "DISCONNECTED", 1, Instant.now()));
+        expectResolveDenied("s04", request);
+        when(binding.lookup(tenant, workspace, repository)).thenReturn(new RepositoryBindingClient.BindingEvidence(
+                tenant, workspace, repository, "ACTIVE", 1, Instant.now()));
+        admin().update("UPDATE identity.repository_grants SET status='REVOKED', ended_at=now() WHERE tenant_id=?", tenant);
+        expectResolveDenied("s04", request);
+    }
+
     @Test void s03MappingTokenRequiresFreshActiveRepositoryBinding() throws Exception {
         UUID tenant = UUID.randomUUID();
         String hash = new BCryptPasswordEncoder().encode("test-workload-secret");
