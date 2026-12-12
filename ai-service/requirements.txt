@@ -1,2 +1,8 @@
 fastapi==0.143.1
+opentelemetry-api==1.46.1
 uvicorn==0.54.0
+prometheus-client==0.26.0
+psycopg[binary]==3.2.10
+psycopg-pool==3.2.8
+PyJWT[crypto]==2.10.1
+httpx==0.28.1

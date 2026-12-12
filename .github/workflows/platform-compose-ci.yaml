@@ -1,0 +1,120 @@
+name: Platform Compose CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  compose-smoke:
+    name: Platform Compose Smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Compose interpolates the inactive operator profile too. No CLI is started here.
+    env:
+      S01_OPERATOR_DB_LOGIN: ci_config_only
+      S01_OPERATOR_DB_PASSWORD: ci_config_only
+
+    defaults:
+      run:
+        working-directory: infrastructure/docker
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Python 3.12 for C1 and Kafka lab
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install pinned Flow 2 test dependencies
+        run: |
+          python -m pip install -r ../../tests/requirements-flow2.txt
+          python -m pip check
+
+      - name: Validate C1 v1 schema and lab safety
+        run: |
+          python ../../scripts/validate_flow2_c1.py
+          python -m unittest discover -s ../../tests/contracts -p 'test_flow2_c1_contract.py'
+          python -m unittest discover -s ../../tests/infrastructure -p 'test_kafka_observability_lab.py'
+
+      - name: Prepare local environment
+        run: |
+          cp .env.example .env
+          sed -i "s/CHANGE_ME_POSTGRES_PASSWORD/$(openssl rand -hex 24)/g" .env
+          for key in FLOW2_S03_DB_PASSWORD FLOW2_S03_FLYWAY_PASSWORD FLOW2_S05_APP_PASSWORD FLOW2_S05_MIGRATOR_PASSWORD; do
+            echo "$key=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          done
+          docker volume create livingdocs_postgres_data
+
+      - name: Validate Compose
+        run: |
+          docker compose config --quiet
+          docker compose --profile platform config --quiet
+          docker compose --profile platform --profile ai config --quiet
+          docker compose --profile services --profile gateway config --quiet
+          docker compose --profile operator config --quiet
+          docker compose --profile observability config --quiet
+
+      # LIV-135: kiem tra scrape config, alert rules va dashboard provisioning truoc khi chay.
+      - name: Validate monitoring config
+        run: |
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/../monitoring/prometheus:/etc/prometheus:ro" \
+            prom/prometheus:v3.5.0 check config /etc/prometheus/prometheus.yml
+          python3 ../../scripts/validate_monitoring_dashboards.py
+
+      - name: Start platform
+        run: |
+          docker compose --profile platform up \
+            -d --build --wait --wait-timeout 240
+
+      - name: Kafka lab on ephemeral CI broker
+        run: python ../../tests/infrastructure/kafka_observability_lab.py verify
+
+      - name: Optional Kafka UI runtime smoke for LIV-185 PR
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/LIV-185-kafka-observability-event-contract'
+        run: |
+          docker compose --profile observability up -d --no-deps kafka-ui
+          ui_container=$(docker compose --profile observability ps -q kafka-ui)
+          ui_memory=$(docker inspect --format '{{.HostConfig.Memory}}' "$ui_container")
+          test "$ui_memory" -ge 760000000 && test "$ui_memory" -le 810000000
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8091/api/clusters/livingdocs-local/topics > /dev/null; then
+              docker compose --profile observability logs kafka-ui | grep -Fq 'Picked up JAVA_TOOL_OPTIONS'
+              echo 'Kafka UI connected to existing broker'
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose --profile observability logs --tail=100 kafka-ui
+          exit 1
+
+      - name: Provision Flow 2 databases and verify rerun
+        run: |
+          python3 flow2-db-provision.py --admin-user postgres --apply
+          python3 flow2-db-provision.py --admin-user postgres --apply
+
+      - name: Run automated F2A infrastructure and isolation suite
+        run: |
+          python3 ../../tests/infrastructure/test_flow2_infrastructure.py \
+            --mode ci \
+            --admin-user postgres \
+            --evidence-out "$RUNNER_TEMP/f2a-ci-evidence.json"
+
+      - name: Show container status
+        if: always()
+        run: docker compose --profile platform ps
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose --profile platform logs --tail=100
+
+      - name: Stop platform
+        if: always()
+        run: docker compose --profile platform --profile observability down

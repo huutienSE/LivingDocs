@@ -1,0 +1,543 @@
+openapi: 3.0.3
+info:
+  title: LivingDocs S05 AI Service
+  version: 0.1.0
+  description: S05 /health đã được triển khai. AI internal APIs từ LD-API-001 vẫn là CANDIDATE; chưa chứng minh execution
+    runtime, không công khai qua Gateway.
+x-livingdocs-source: LD-API-001 v0.4 / LIV-133
+paths:
+  /internal/v1/ai/executions:
+    post:
+      tags:
+        - S05 Internal
+      operationId: api164_post
+      summary: AI execution internal
+      description: 'LD-API-001 API-164. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
+        có controller/CI và xác nhận owner.'
+      x-api-id: API-164
+      x-contract-state: INTERNAL_CANDIDATE
+      x-gateway-exposure: not-enabled
+      responses:
+        '202':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': &id001
+          $ref: '#/components/responses/Problem'
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - serviceAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+          description: Đổi payload với cùng key trả 409. Scope của key phải do owner xác nhận.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
+  /internal/v1/ai/executions/{executionId}:
+    get:
+      tags:
+        - S05 Internal
+      operationId: api165_get
+      summary: AI execution status internal
+      description: 'LD-API-001 API-165. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
+        có controller/CI và xác nhận owner.'
+      x-api-id: API-165
+      x-contract-state: INTERNAL_CANDIDATE
+      x-gateway-exposure: not-enabled
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - serviceAuth: []
+      parameters:
+        - name: executionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+  /internal/v1/ai/executions/{executionId}/result:
+    get:
+      tags:
+        - S05 Internal
+      operationId: api166_get
+      summary: AI execution result internal
+      description: 'LD-API-001 API-166. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
+        có controller/CI và xác nhận owner.'
+      x-api-id: API-166
+      x-contract-state: INTERNAL_CANDIDATE
+      x-gateway-exposure: not-enabled
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - serviceAuth: []
+      parameters:
+        - name: executionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+  /internal/v1/ai/executions/{executionId}/cancel:
+    post:
+      tags:
+        - S05 Internal
+      operationId: api167_post
+      summary: Cancel execution internal
+      description: 'LD-API-001 API-167. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
+        có controller/CI và xác nhận owner.'
+      x-api-id: API-167
+      x-contract-state: INTERNAL_CANDIDATE
+      x-gateway-exposure: not-enabled
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - serviceAuth: []
+      parameters:
+        - name: executionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
+  /internal/v1/ai/context/retrieval:
+    post:
+      tags:
+      - S05 Internal
+      operationId: api168_post
+      summary: Retrieve scoped current Published context
+      x-api-id: API-168
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: not-enabled
+      security:
+      - serviceAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedRetrievalRequest'
+      responses:
+        '200':
+          description: Validated scoped context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScopedRetrievalResult'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /internal/v1/ai/index-sync:
+    post:
+      tags:
+      - S05 Internal
+      operationId: api169_post
+      summary: Admit or read a durable context index sync
+      x-api-id: API-169
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: not-enabled
+      security:
+      - serviceAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IndexSyncRequest'
+      responses:
+        '202':
+          description: Durable job pending
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncReceipt'
+        '200':
+          description: Terminal receipt replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncReceipt'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Same caller and scope plus original payload replays the same syncId
+          and current status.
+  /health:
+    get:
+      tags:
+        - Operations
+      operationId: health_health_get
+      summary: S05 health baseline có runtime evidence LIV-117
+      x-api-id: S05-HEALTH
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: not-enabled
+      security: []
+      responses:
+        '200':
+          description: Health response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - status
+                  - service
+                properties:
+                  status:
+                    type: string
+                    enum:
+                      - ok
+                  service:
+                    type: string
+                    enum:
+                      - livingdocs-ai
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    serviceAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Internal service identity; không public qua Gateway.
+  responses:
+    Problem:
+      description: RFC 9457 + LivingDocs code/correlationId
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Scope:
+      additionalProperties: false
+      properties:
+        tenantId:
+          format: uuid
+          type: string
+        workspaceId:
+          format: uuid
+          type: string
+        repositoryConnectionId:
+          format: uuid
+          type: string
+      required:
+      - tenantId
+      - workspaceId
+      - repositoryConnectionId
+      type: object
+    IndexSyncRequest:
+      additionalProperties: false
+      properties:
+        scope:
+          $ref: '#/components/schemas/Scope'
+        documentId:
+          format: uuid
+          type: string
+        expectedDocumentVersionId:
+          format: uuid
+          type: string
+          nullable: true
+      required:
+      - scope
+      - documentId
+      type: object
+    Target:
+      additionalProperties: false
+      properties:
+        documentId:
+          format: uuid
+          type: string
+        documentVersionId:
+          format: uuid
+          type: string
+      required:
+      - documentId
+      - documentVersionId
+      type: object
+    ScopedRetrievalRequest:
+      additionalProperties: false
+      properties:
+        scope:
+          $ref: '#/components/schemas/Scope'
+        targets:
+          items:
+            $ref: '#/components/schemas/Target'
+          maxItems: 10
+          minItems: 1
+          type: array
+        queryText:
+          maxLength: 4096
+          minLength: 1
+          type: string
+        topK:
+          maximum: 10
+          minimum: 1
+          type: integer
+      required:
+      - scope
+      - targets
+      - queryText
+      type: object
+    ContextRef:
+      additionalProperties: false
+      properties:
+        chunkId:
+          format: uuid
+          type: string
+        documentId:
+          format: uuid
+          type: string
+        documentVersionId:
+          format: uuid
+          type: string
+        contentRevisionId:
+          format: uuid
+          type: string
+        sourceSha:
+          type: string
+        contentHash:
+          type: string
+        sectionPath:
+          items:
+            type: string
+          type: array
+        chunkOrdinal:
+          type: integer
+        embeddingModelVersion:
+          type: string
+        text:
+          type: string
+        distance:
+          type: number
+      required:
+      - chunkId
+      - documentId
+      - documentVersionId
+      - contentRevisionId
+      - sourceSha
+      - contentHash
+      - sectionPath
+      - chunkOrdinal
+      - embeddingModelVersion
+      - text
+      - distance
+      type: object
+    Coverage:
+      additionalProperties: false
+      properties:
+        documentId:
+          format: uuid
+          type: string
+        documentVersionId:
+          format: uuid
+          type: string
+        status:
+          enum:
+          - INDEXED
+          - NOT_INDEXED
+          - NO_ELIGIBLE_CONTEXT
+          type: string
+      required:
+      - documentId
+      - documentVersionId
+      - status
+      type: object
+    ScopedRetrievalResult:
+      additionalProperties: false
+      properties:
+        outcome:
+          enum:
+          - MATCHED
+          - PARTIAL
+          - NO_CONTEXT
+          type: string
+        contextRefs:
+          items:
+            $ref: '#/components/schemas/ContextRef'
+          type: array
+        coverage:
+          items:
+            $ref: '#/components/schemas/Coverage'
+          type: array
+      required:
+      - outcome
+      - contextRefs
+      - coverage
+      type: object
+    SyncStatus:
+      enum:
+      - QUEUED
+      - RUNNING
+      - INDEXED
+      - REMOVED
+      - STALE
+      - BLOCKED
+      - FAILED
+      type: string
+    SyncReceipt:
+      additionalProperties: false
+      properties:
+        syncId:
+          format: uuid
+          type: string
+        status:
+          $ref: '#/components/schemas/SyncStatus'
+        documentId:
+          format: uuid
+          type: string
+        documentVersionId:
+          format: uuid
+          type: string
+          nullable: true
+        contentRevisionId:
+          format: uuid
+          type: string
+          nullable: true
+        snapshotFingerprint:
+          type: string
+          nullable: true
+        createdAt:
+          format: date-time
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        reasonCode:
+          type: string
+          nullable: true
+      required:
+      - syncId
+      - status
+      - documentId
+      - createdAt
+      - updatedAt
+      type: object
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details + extension code/correlationId.
+      required:
+        - type
+        - title
+        - status
+        - detail
+        - instance
+        - code
+        - correlationId
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+        code:
+          type: string
+        correlationId:
+          type: string
+    CandidateObject:
+      type: object
+      additionalProperties: true
+      description: 'CHƯA CHỐT: shape DTO dự kiến theo LD-API-001; service owner phải thay bằng properties/required
+        cụ thể trước khi tuyên bố contract stable. Không dùng làm client codegen chính thức.'

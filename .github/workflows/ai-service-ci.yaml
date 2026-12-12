@@ -46,8 +46,84 @@ jobs:
         working-directory: ai-service
         run: python -m compileall -q app
 
-      # 6. Kiem tra import FastAPI va health function
-      - name: FastAPI smoke test
+      # 6. Kiem tra HTTP qua ASGI, de bat loi dependency trong request middleware.
+      - name: FastAPI HTTP smoke test
         working-directory: ai-service
         run: |
-          python -c "from app.main import app, health; assert app is not None; assert health()['status'] == 'ok'"
+          set -euo pipefail
+          python -m uvicorn app.main:app --host 127.0.0.1 --port 18080 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          python - <<'PY'
+          import json
+          import time
+          from urllib.error import HTTPError, URLError
+          from urllib.request import urlopen
+
+          base = "http://127.0.0.1:18080"
+          for attempt in range(30):
+              try:
+                  with urlopen(f"{base}/health", timeout=2) as response:
+                      health = json.load(response)
+                      if response.status != 200:
+                          raise RuntimeError(f"health returned {response.status}")
+                  break
+              except HTTPError:
+                  raise
+              except URLError:
+                  if attempt == 29:
+                      raise
+                  time.sleep(1)
+          if health.get("status") != "ok":
+              raise RuntimeError(f"unexpected health response: {health}")
+
+          with urlopen(f"{base}/openapi.json", timeout=5) as response:
+              schema = json.load(response)
+              if response.status != 200 or "/health" not in schema.get("paths", {}):
+                  raise RuntimeError("OpenAPI HTTP smoke failed")
+
+          with urlopen(f"{base}/metrics", timeout=5) as response:
+              metrics = response.read().decode("utf-8")
+              if response.status != 200 or "livingdocs_ai_health_requests_total" not in metrics \
+                      or 'livingdocs_ai_http_request_duration_seconds_count{method="GET",route="/health",status="200"}' not in metrics:
+                  raise RuntimeError("metrics HTTP smoke failed")
+          print("FastAPI ASGI HTTP health, OpenAPI, and metrics: PASS")
+          PY
+
+      - name: S05 context contract and Data Gate tests
+        working-directory: ai-service
+        run: python -m unittest discover -s tests -v
+
+      - name: S05 Flyway and PostgreSQL runtime-role integration
+        env:
+          FLOW2_S05_APP_PASSWORD: test-only-s05-app-password
+          FLOW2_S05_MIGRATOR_PASSWORD: test-only-s05-migrator-password
+          FLOW2_S05_INDEX_WORKER_PASSWORD: test-only-s05-worker-password
+        run: |
+          set -euo pipefail
+          test_container="liv129-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          trap 'docker stop "$test_container" >/dev/null 2>&1 || true' EXIT
+          docker run -d --rm --name "$test_container" \
+            -e POSTGRES_PASSWORD=ephemeral-test-postgres \
+            -p 127.0.0.1::5432 \
+            pgvector/pgvector@sha256:89947206f52eac3a9df9b663df7e76987cbdc623be6576b3a524953d568700d7
+          for attempt in $(seq 1 30); do
+            if docker exec "$test_container" pg_isready -q -h 127.0.0.1 -U postgres; then break; fi
+            sleep 1
+          done
+          docker exec "$test_container" pg_isready -q -h 127.0.0.1 -U postgres
+          python infrastructure/docker/flow2-db-provision.py --container "$test_container" --admin-user postgres --s05-only --apply
+          python infrastructure/docker/flow2-db-provision.py --container "$test_container" --admin-user postgres --s05-only --apply
+          export FLYWAY_URL="jdbc:postgresql://127.0.0.1:5432/livingdocs_ai?sslmode=disable"
+          export FLYWAY_USER=ld_s05_migrator FLYWAY_PASSWORD="$FLOW2_S05_MIGRATOR_PASSWORD"
+          for action in migrate validate; do
+            docker run --rm --network "container:$test_container" -v "$PWD/ai-service/migrations:/flyway/sql:ro" \
+              -e FLYWAY_URL -e FLYWAY_USER -e FLYWAY_PASSWORD \
+              -e FLYWAY_DEFAULT_SCHEMA=ai -e FLYWAY_SCHEMAS=ai -e FLYWAY_CREATE_SCHEMAS=false \
+              redgate/flyway:13.14.0 "$action"
+          done
+          export S05_DISPOSABLE_PG_TEST=true
+          S05_TEST_PG_PORT="$(docker port "$test_container" 5432/tcp)"
+          export S05_TEST_PG_PORT="${S05_TEST_PG_PORT##*:}"
+          cd ai-service
+          python -m unittest discover -s tests -p test_context_postgres.py -v

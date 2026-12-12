@@ -2,7 +2,8 @@ name: livingdocs
 
 services:
   postgres:
-    image: postgres:17
+    # Keep the existing image until a backup/restore check approves the pgvector image.
+    image: ${POSTGRES_IMAGE:-postgres:17}
 
     environment:
       POSTGRES_DB: livingdocs
@@ -20,5 +21,443 @@ services:
       timeout: 3s
       retries: 10
 
+  # S01 — Identity & Organization
+  identity-organization-service:
+    profiles: ["services"]
+    build:
+      context: ../../backend/identity-organization-service
+    environment:
+      SERVER_PORT: "8081"
+      MANAGEMENT_SERVER_PORT: "9092" # LIV-135: actuator/prometheus tach khoi business port
+      SPRING_PROFILES_ACTIVE: ${S01_PROFILES:-db}
+      DB_URL: jdbc:postgresql://postgres:5432/livingdocs
+      DB_SCHEMA: identity
+      DB_USERNAME: ld_s01_app
+      DB_PASSWORD: ${S01_DB_PASSWORD:-}
+      FLYWAY_USERNAME: ld_s01_migrator
+      FLYWAY_PASSWORD: ${S01_FLYWAY_PASSWORD:-}
+      REDIS_HOST: redis
+      JWT_ISSUER: urn:livingdocs:s01
+      JWT_AUDIENCE: livingdocs-api
+      JWT_PRIVATE_KEY_PATH: /run/secrets/s01_jwt_private.pem
+      JWT_PUBLIC_KEY_PATH: /run/secrets/s01_jwt_public.pem
+      JWT_PREVIOUS_PUBLIC_KEY_PATH: ${S01_PREVIOUS_PUBLIC_KEY_PATH:-}
+      LOGIN_RATE_LIMIT_PEPPER_PATH: /run/secrets/s01_login_rate_pepper
+      S01_SESSION_ALLOWED_ORIGINS: ${S01_SESSION_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:8080}
+      S01_SESSION_COOKIE_SECURE: ${S01_SESSION_COOKIE_SECURE:-false}
+      S01_OAUTH_ENABLED: ${S01_OAUTH_ENABLED:-false}
+      S01_OAUTH_ORIGIN: ${S01_OAUTH_ORIGIN:-}
+      S01_OAUTH_COMPLETION_URI: ${S01_OAUTH_COMPLETION_URI:-}
+      S01_OAUTH_KEY_PATH: ${S01_OAUTH_KEY_PATH:-}
+      S01_GITHUB_CLIENT_ID: ${S01_GITHUB_CLIENT_ID:-}
+      S01_GITHUB_CLIENT_SECRET: ${S01_GITHUB_CLIENT_SECRET:-}
+      S01_GOOGLE_CLIENT_ID: ${S01_GOOGLE_CLIENT_ID:-}
+      S01_GOOGLE_CLIENT_SECRET: ${S01_GOOGLE_CLIENT_SECRET:-}
+      S01_WORKLOAD_REGISTRY_PATH: /run/secrets/s01_workloads.json
+      S01_INTERNAL_ALLOW_INSECURE_TRANSPORT: "true"
+      S02_BINDING_BASE_URL: ${S02_BINDING_BASE_URL:-http://repository-integration-service:8082}
+      S02_BINDING_ALLOW_HTTP: "true"
+      TENANT_INVITATION_TTL: ${TENANT_INVITATION_TTL:-7d}
+    volumes:
+      - ${S01_JWT_SECRETS_DIR:-../../../livingdocs-secrets}:/run/secrets:ro
+    ports:
+      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:9092:9092"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # One-shot operator CLI. No HTTP port and no grant endpoint.
+  s01-provisioner:
+    profiles: ["operator"]
+    build:
+      context: ../../backend/identity-organization-service
+    environment:
+      SPRING_PROFILES_ACTIVE: db,provision
+      SPRING_MAIN_WEB_APPLICATION_TYPE: none
+      SPRING_FLYWAY_ENABLED: "false"
+      DB_URL: jdbc:postgresql://postgres:5432/livingdocs
+      DB_SCHEMA: identity
+      DB_USERNAME: ${S01_OPERATOR_DB_LOGIN:?S01_OPERATOR_DB_LOGIN is required}
+      DB_PASSWORD: ${S01_OPERATOR_DB_PASSWORD:?S01_OPERATOR_DB_PASSWORD is required}
+      LIVINGDOCS_PROVISIONING_MANIFEST: /run/provision/manifest.json
+    volumes:
+      - ${S01_PROVISION_MANIFEST_DIR:-./provisioning}:/run/provision:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # S02 — Repository Integration
+  repository-integration-service:
+    profiles: ["services"]
+    build:
+      context: ../../backend/repository-integration-service
+    environment:
+      SERVER_PORT: "8082"
+      MANAGEMENT_SERVER_PORT: "9093" # LIV-135: actuator/prometheus tach khoi business port
+      SPRING_PROFILES_ACTIVE: db
+      DB_URL: jdbc:postgresql://postgres:5432/livingdocs
+      DB_SCHEMA: repository
+      DB_USERNAME: ld_s02_app
+      DB_PASSWORD: ${S02_DB_PASSWORD:-}
+      FLYWAY_USERNAME: ld_s02_migrator
+      FLYWAY_PASSWORD: ${S02_FLYWAY_PASSWORD:-}
+      LIVINGDOCS_SOURCE_SERVICE_ISSUER: ${LIVINGDOCS_SOURCE_SERVICE_ISSUER:-urn:livingdocs:s01}
+      LIVINGDOCS_SOURCE_SERVICE_JWKS_URI: ${LIVINGDOCS_SOURCE_SERVICE_JWKS_URI:-}
+      LIVINGDOCS_SOURCE_HTTP_ALLOW_INSECURE_TRANSPORT: "${LIVINGDOCS_SOURCE_HTTP_ALLOW_INSECURE_TRANSPORT:-false}"
+      LIVINGDOCS_SOURCE_GITHUB_CLIENTID: ${LIVINGDOCS_SOURCE_GITHUB_CLIENTID:-}
+      LIVINGDOCS_SOURCE_GITHUB_KEYDIRECTORY: /run/secrets/github/app
+      LIVINGDOCS_SOURCE_LOOKUP_GITHUBREADYSTATUSES: ${LIVINGDOCS_SOURCE_LOOKUP_GITHUBREADYSTATUSES:-}
+      LIVINGDOCS_GITHUB_AUTHORIZATION_JWK_SET_URI: ${LIVINGDOCS_GITHUB_AUTHORIZATION_JWK_SET_URI:-}
+      LIVINGDOCS_GITHUB_AUTHORIZATION_S01_BASE_URI: ${LIVINGDOCS_GITHUB_AUTHORIZATION_S01_BASE_URI:-}
+      LIVINGDOCS_GITHUB_AUTHORIZATION_CLIENT_SECRET_PATH: /run/secrets/github/client-secret
+      LIVINGDOCS_GITHUB_AUTHORIZATION_APP_KEY_REFERENCE: ${LIVINGDOCS_GITHUB_AUTHORIZATION_APP_KEY_REFERENCE:-}
+      LIVINGDOCS_GITHUB_AUTHORIZATION_BROWSER_ORIGIN: ${LIVINGDOCS_GITHUB_AUTHORIZATION_BROWSER_ORIGIN:-}
+      LIVINGDOCS_GITHUB_AUTHORIZATION_CALLBACK_URI: ${LIVINGDOCS_GITHUB_AUTHORIZATION_CALLBACK_URI:-}
+      LIVINGDOCS_GITHUB_AUTHORIZATION_COMPLETION_URI: ${LIVINGDOCS_GITHUB_AUTHORIZATION_COMPLETION_URI:-}
+      LIVINGDOCS_GITHUB_AUTHORIZATION_STATE_KEY_DIRECTORY: /run/secrets/github/state
+      LIVINGDOCS_GITHUB_AUTHORIZATION_CREDENTIAL_KEY_DIRECTORY: /run/secrets/github/credential
+      LIVINGDOCS_GITHUB_AUTHORIZATION_STATE_KEY_VERSION: ${LIVINGDOCS_GITHUB_AUTHORIZATION_STATE_KEY_VERSION:-v1}
+      LIVINGDOCS_GITHUB_AUTHORIZATION_CREDENTIAL_KEY_VERSION: ${LIVINGDOCS_GITHUB_AUTHORIZATION_CREDENTIAL_KEY_VERSION:-v1}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:19092}
+      LIVINGDOCS_WEBHOOK_ADMISSION_ENABLED: ${LIVINGDOCS_WEBHOOK_ADMISSION_ENABLED:-false}
+      LIVINGDOCS_WEBHOOK_ADMISSION_SECRET_PATH: ${LIVINGDOCS_WEBHOOK_ADMISSION_SECRET_PATH:-/run/secrets/github/webhook-secret}
+      LIVINGDOCS_OUTBOX_ENABLED: ${LIVINGDOCS_OUTBOX_ENABLED:-false}
+      LIVINGDOCS_OUTBOX_TOPIC: ${LIVINGDOCS_OUTBOX_TOPIC:-livingdocs.repository.events.v1}
+    volumes:
+      - ${S02_GITHUB_SECRETS_DIR:-../../../livingdocs-secrets/github}:/run/secrets/github:ro
+    ports:
+      - "127.0.0.1:8082:8082"
+      - "127.0.0.1:9093:9093"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # S03 — Source Intelligence
+  source-intelligence-service:
+    profiles: ["services"]
+    build:
+      context: ../..
+      dockerfile: backend/source-intelligence-service/Dockerfile
+    environment:
+      SERVER_PORT: "8083"
+      SPRING_PROFILES_ACTIVE: db
+      DB_URL: jdbc:postgresql://postgres:5432/livingdocs
+      DB_SCHEMA: intelligence
+      DB_USERNAME: ld_s03_app
+      DB_PASSWORD: ${FLOW2_S03_DB_PASSWORD:-}
+      FLYWAY_USERNAME: ld_s03_migrator
+      FLYWAY_PASSWORD: ${FLOW2_S03_FLYWAY_PASSWORD:-}
+      JWT_ISSUER_URI: ${JWT_ISSUER_URI:-urn:livingdocs:s01}
+      JWT_JWK_SET_URI: http://identity-organization-service:8081/.well-known/jwks.json
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-livingdocs-api}
+      LIVINGDOCS_C2_ENABLED: "${S03_C2_ENABLED:-true}"
+      LIVINGDOCS_C2_IDENTITY_BASE_URL: ${S03_IDENTITY_BASE_URL:-http://identity-organization-service:8081}
+      LIVINGDOCS_C2_REPOSITORY_BASE_URL: ${S03_REPOSITORY_BASE_URL:-http://repository-integration-service:8082}
+      LIVINGDOCS_C2_DOCUMENT_BASE_URL: ${S03_DOCUMENT_BASE_URL:-http://document-governance-service:8084}
+      LIVINGDOCS_C2_SECRET_PATH: /run/secrets/s03/s03.secret
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:19092}
+      LIVINGDOCS_S03_CONSUMER_ENABLED: "${LIVINGDOCS_S03_CONSUMER_ENABLED:-false}"
+      LIVINGDOCS_S03_WORKER_ENABLED: "${LIVINGDOCS_S03_WORKER_ENABLED:-false}"
+      # Local Compose network only; deployed environments must use HTTPS.
+      LIVINGDOCS_C2_ALLOW_INSECURE_HTTP: "${S03_C2_ALLOW_INSECURE_HTTP:-true}"
+      LIVINGDOCS_C2_TIMEOUT: ${S03_C2_TIMEOUT:-10s}
+      LIVINGDOCS_C2_MAX_PAGES: ${S03_C2_MAX_PAGES:-10000}
+      MANAGEMENT_SERVER_PORT: "9094" # LIV-135: actuator/prometheus tach khoi business port
+    volumes:
+      # Dedicated caller secret only, outside the repository; never S01's signing-key directory.
+      - ${S03_WORKLOAD_SECRETS_DIR:-../../../livingdocs-s03-secrets}:/run/secrets/s03:ro
+    ports:
+      - "127.0.0.1:8083:8083"
+      - "127.0.0.1:9094:9094"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # S04 — Document Governance
+  document-governance-service:
+    profiles: ["services"]
+    build:
+      context: ../../backend/document-governance-service
+    environment:
+      SERVER_PORT: "8084"
+      MANAGEMENT_SERVER_PORT: "9095" # LIV-135: actuator/prometheus tach khoi business port
+      SPRING_PROFILES_ACTIVE: db
+      DB_URL: jdbc:postgresql://postgres:5432/livingdocs
+      DB_SCHEMA: document
+      DB_USERNAME: ld_s04_app
+      DB_PASSWORD: ${S04_DB_PASSWORD:-}
+      FLYWAY_USERNAME: ld_s04_migrator
+      FLYWAY_PASSWORD: ${S04_FLYWAY_PASSWORD:-}
+      S01_ISSUER_URI: ${JWT_ISSUER_URI:-urn:livingdocs:s01}
+      S01_JWK_SET_URI: http://identity-organization-service:8081/.well-known/jwks.json
+      S04_TOKEN_AUDIENCE: ${JWT_AUDIENCE:-livingdocs-api}
+      S01_REVIEW_ACCESS_CONTEXT_URI: http://identity-organization-service:8081/api/v1/users/me/access-context
+      S01_AUTHORIZATION_SERVICE_TOKEN_URI: http://identity-organization-service:8081/internal/v1/auth/service-tokens
+      S01_AUTHORIZATION_EVALUATION_URI: http://identity-organization-service:8081/internal/v1/authorization/evaluate
+      S04_AUTHORIZATION_WORKLOAD_SECRET_PATH: /run/secrets/s04/s04.secret
+      S04_AUTHORIZATION_ALLOW_INSECURE_HTTP: "true"
+      S02_SOURCE_RESOLVE_URI: ${S02_SOURCE_RESOLVE_URI:-http://repository-integration-service:8082/internal/v1/source/resolve}
+      S04_SOURCE_RESOLVE_ALLOW_INSECURE_HTTP: "${S04_SOURCE_RESOLVE_ALLOW_INSECURE_HTTP:-true}"
+      S04_SOURCE_RESOLVE_TIMEOUT_MS: "${S04_SOURCE_RESOLVE_TIMEOUT_MS:-16000}"
+      # Local Compose network only; deployed environments must use HTTPS.
+      S04_REVIEW_ALLOW_INSECURE_HTTP: "true"
+      S01_REVIEW_QUEUE_ACCESS_CONTEXT_URI: ${S01_REVIEW_QUEUE_ACCESS_CONTEXT_URI:-http://identity-organization-service:8081/api/v1/users/me/access-context}
+      S04_REVIEW_QUEUE_ALLOW_INSECURE_HTTP: ${S04_REVIEW_QUEUE_ALLOW_INSECURE_HTTP:-true}
+      S04_REVIEW_QUEUE_DEFAULT_PAGE_SIZE: ${S04_REVIEW_QUEUE_DEFAULT_PAGE_SIZE:-20}
+      S04_REVIEW_QUEUE_MAX_PAGE_SIZE: ${S04_REVIEW_QUEUE_MAX_PAGE_SIZE:-100}
+      S04_REVIEW_QUEUE_QUERY_TIMEOUT_MS: ${S04_REVIEW_QUEUE_QUERY_TIMEOUT_MS:-2000}
+      S01_READ_ACCESS_CONTEXT_URI: ${S01_READ_ACCESS_CONTEXT_URI:-http://identity-organization-service:8081/api/v1/users/me/access-context}
+      S04_READ_ALLOW_INSECURE_HTTP: ${S04_READ_ALLOW_INSECURE_HTTP:-true}
+      S04_REVIEW_CONTEXT_QUERY_TIMEOUT_MS: ${S04_REVIEW_CONTEXT_QUERY_TIMEOUT_MS:-2000}
+      S04_REVIEW_COMMENTS_DEFAULT_PAGE_SIZE: ${S04_REVIEW_COMMENTS_DEFAULT_PAGE_SIZE:-20}
+      S04_REVIEW_COMMENTS_MAX_PAGE_SIZE: ${S04_REVIEW_COMMENTS_MAX_PAGE_SIZE:-100}
+      S04_REVIEW_COMMENTS_QUERY_TIMEOUT_MS: ${S04_REVIEW_COMMENTS_QUERY_TIMEOUT_MS:-2000}
+      S04_STAFF_EDITS_QUERY_TIMEOUT_MS: ${S04_STAFF_EDITS_QUERY_TIMEOUT_MS:-2000}
+      S04_REVIEW_HISTORY_DEFAULT_PAGE_SIZE: ${S04_REVIEW_HISTORY_DEFAULT_PAGE_SIZE:-20}
+      S04_REVIEW_HISTORY_MAX_PAGE_SIZE: ${S04_REVIEW_HISTORY_MAX_PAGE_SIZE:-100}
+      S04_REVIEW_HISTORY_QUERY_TIMEOUT_MS: ${S04_REVIEW_HISTORY_QUERY_TIMEOUT_MS:-2000}
+      S01_SUBMIT_ACCESS_CONTEXT_URI: http://identity-organization-service:8081/api/v1/users/me/access-context
+      S04_SUBMIT_ALLOW_INSECURE_HTTP: "true" # Local Compose transport exception.
+      # API-070 requires real HTTPS endpoints; never derive them from local HTTP defaults.
+      S04_SOURCE_VALIDATION_ENABLED: ${S04_SOURCE_VALIDATION_ENABLED:-false}
+      S01_SOURCE_SERVICE_TOKEN_URI: ${S01_SOURCE_SERVICE_TOKEN_URI:-}
+      S02_SOURCE_VALIDATION_URI: ${S02_SOURCE_VALIDATION_URI:-}
+      S04_SOURCE_WORKLOAD_SECRET_PATH: /run/secrets/s04/s04.secret
+      S04_SOURCE_TIMEOUT_SECONDS: ${S04_SOURCE_TIMEOUT_SECONDS:-17}
+    volumes:
+      # Dedicated caller secret only, outside the repository; never S01's signing-key directory.
+      - ${S04_WORKLOAD_SECRETS_DIR:-../../../livingdocs-s04-secrets}:/run/secrets/s04:ro
+    ports:
+      - "127.0.0.1:8084:8084"
+      - "127.0.0.1:9095:9095"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # API Gateway — chỉ bật khi S01 JWT issuer thực tế sẵn sàng
+  api-gateway:
+    profiles: ["gateway"]
+    build:
+      context: ../api-gateway
+    environment:
+      GATEWAY_PORT: "8080"
+      GATEWAY_BIND_ADDRESS: 0.0.0.0
+      GATEWAY_MANAGEMENT_PORT: "9091" # cong danh cho actuator/health
+      GATEWAY_MANAGEMENT_ADDRESS: 0.0.0.0
+      GATEWAY_RESPONSE_TIMEOUT: ${GATEWAY_RESPONSE_TIMEOUT:-5s}
+
+      #giao tiep noi bo (docker, gateway,..)
+      S01_SERVICE_URI: http://identity-organization-service:8081
+      S02_SERVICE_URI: http://repository-integration-service:8082
+      S03_SERVICE_URI: http://source-intelligence-service:8083
+      S04_SERVICE_URI: http://document-governance-service:8084
+
+      JWT_ISSUER_URI: ${JWT_ISSUER_URI:-urn:livingdocs:s01}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-livingdocs-api}
+      JWT_JWK_SET_URI: http://identity-organization-service:8081/.well-known/jwks.json
+      GATEWAY_ALLOWED_ORIGINS: ${GATEWAY_ALLOWED_ORIGINS:-http://localhost:3000}
+      GATEWAY_GITHUB_LOGIN_ENABLED: ${GATEWAY_GITHUB_LOGIN_ENABLED:-false}
+      GATEWAY_GOOGLE_LOGIN_ENABLED: ${GATEWAY_GOOGLE_LOGIN_ENABLED:-false}
+      GATEWAY_GITHUB_WEBHOOK_ENABLED: ${GATEWAY_GITHUB_WEBHOOK_ENABLED:-false}
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:9091:9091"
+
+  kafka:
+    image: apache/kafka:4.1.2
+    profiles: ["platform"]
+    environment:
+      CLUSTER_ID: "4L6g3nShT-eMCtK--X86sw"
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_LISTENERS: "INTERNAL://:19092,EXTERNAL://:9092,CONTROLLER://:9093"
+      KAFKA_ADVERTISED_LISTENERS: "INTERNAL://kafka:19092,EXTERNAL://localhost:${KAFKA_HOST_PORT:-9092}"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "INTERNAL"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data"
+    ports:
+      - "127.0.0.1:${KAFKA_HOST_PORT:-9092}:9092"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: [ "CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:19092 > /dev/null 2>&1" ]
+      interval: 10s
+      timeout: 10s
+      start_period: 30s
+      retries: 12
+
+  kafka-ui:
+    image: ghcr.io/kafbat/kafka-ui:v1.5.1@sha256:c0585fdfed6a9b8adedc3b0965113d4a84f292d61e58a2c7dcc603394defb7d1
+    profiles: ["observability"]
+    environment:
+      KAFKA_CLUSTERS_0_NAME: livingdocs-local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
+      KAFKA_CLUSTERS_0_READONLY: "true"
+      DYNAMIC_CONFIG_ENABLED: "false"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx384m"
+    mem_limit: 768m
+    ports:
+      - "127.0.0.1:${KAFKA_UI_HOST_PORT:-8091}:8080"
+
+  # LIV-135 — Prometheus: scrape qua mang noi bo Docker, chi bind localhost.
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: ["observability"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-7d}
+    volumes:
+      - ../monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:${PROMETHEUS_HOST_PORT:-9090}:9090"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # LIV-135 — PostgreSQL phia server (connections, deadlock, kich thuoc DB) cho dashboard Database.
+  # Local Compose dung tai khoan POSTGRES_USER; khong publish port ra host, Prometheus scrape noi bo.
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.17.1
+    profiles: ["observability"]
+    environment:
+      DATA_SOURCE_URI: postgres:5432/livingdocs?sslmode=disable
+      DATA_SOURCE_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      DATA_SOURCE_PASS: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # LIV-135 — Grafana: datasource/dashboard provision tu repo; bat buoc dat mat khau admin.
+  grafana:
+    image: grafana/grafana:12.2.0
+    profiles: ["observability"]
+    entrypoint: ["/bin/sh", "-c", "if [ -z \"$$GF_SECURITY_ADMIN_PASSWORD\" ]; then echo 'GRAFANA_ADMIN_PASSWORD is required' >&2; exit 1; fi; exec /run.sh"]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-ld-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_HOST_PORT:-3001}:3000"
+    depends_on:
+      prometheus:
+        condition: service_healthy
+
+  redis:
+    image: redis:8.2-alpine
+    profiles: ["services", "platform"]
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ai-service:
+    build:
+      context: ../../ai-service
+      dockerfile: Dockerfile
+    profiles: ["platform"]
+    ports:
+      - "127.0.0.1:${AI_SERVICE_HOST_PORT:-8000}:8000"
+    environment: &s05-context-environment
+      PYTHONUNBUFFERED: "1"
+      OLLAMA_BASE_URL: ${S05_OLLAMA_BASE_URL:-http://ollama:11434}
+      VECTOR_DB_HOST: ${S05_DB_HOST:-postgres}
+      VECTOR_DB_PORT: "5432"
+      VECTOR_DB_NAME: ${FLOW2_S05_DB_NAME:-livingdocs_ai}
+      VECTOR_DB_USER: ${FLOW2_S05_DB_USER:-ld_s05_app}
+      VECTOR_DB_PASSWORD: ${FLOW2_S05_APP_PASSWORD:-}
+      S05_INDEX_ENABLED: "${S05_INDEX_ENABLED:-false}"
+      S05_LOCAL_HTTP_ALLOWED: "${S05_LOCAL_HTTP_ALLOWED:-false}"
+      S05_DB_SSLMODE: ${S05_DB_SSLMODE:-verify-full}
+      S05_DB_CA_PATH: ${S05_DB_CA_PATH:-}
+      S05_TRUST_CA_PATH: ${S05_TRUST_CA_PATH:-}
+      S05_S01_ISSUER: ${JWT_ISSUER_URI:-urn:livingdocs:s01}
+      S05_S01_BASE_URL: ${S05_S01_BASE_URL:-http://identity-organization-service:8081}
+      S05_S01_JWKS_URI: ${S05_S01_JWKS_URI:-http://identity-organization-service:8081/.well-known/jwks.json}
+      S05_S04_BASE_URL: ${S05_S04_BASE_URL:-http://document-governance-service:8084}
+      S05_WORKLOAD_SECRET_PATH: /run/secrets/s05/s05.secret
+      S05_BGE_MODEL_DIGEST: ${S05_BGE_MODEL_DIGEST:-}
+    volumes: &s05-context-secrets
+      - ${S05_WORKLOAD_SECRETS_DIR:-../../../livingdocs-s05-secrets}:/run/secrets/s05:ro
+    healthcheck:
+      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)" ]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
+
+  s05-index-worker:
+    image: ${S05_INDEX_IMAGE:-livingdocs-ai-service}
+    profiles: ["s05-index"]
+    command: ["python", "-m", "app.index_worker"]
+    restart: "on-failure:3"
+    environment:
+      <<: *s05-context-environment
+      VECTOR_DB_USER: ld_s05_index_worker
+      VECTOR_DB_PASSWORD: ${FLOW2_S05_INDEX_WORKER_PASSWORD:-}
+    volumes: *s05-context-secrets
+    expose: ["8001"]
+
+  s05-flyway:
+    image: redgate/flyway:13.14.0
+    platform: ${S05_FLYWAY_PLATFORM:-linux/amd64}
+    profiles: ["s05-index"]
+    command: ["migrate"]
+    environment:
+      FLYWAY_URL: ${S05_FLYWAY_URL:-jdbc:postgresql://postgres:5432/livingdocs_ai?sslmode=verify-full}
+      FLYWAY_USER: ld_s05_migrator
+      FLYWAY_PASSWORD: ${FLOW2_S05_MIGRATOR_PASSWORD:-}
+      FLYWAY_DEFAULT_SCHEMA: ai
+      FLYWAY_SCHEMAS: ai
+      FLYWAY_CREATE_SCHEMAS: "false"
+      FLYWAY_CLEAN_DISABLED: "true"
+    volumes:
+      - ../../ai-service/migrations:/flyway/sql:ro
+      - ${S05_WORKLOAD_SECRETS_DIR:-../../../livingdocs-s05-secrets}:/run/secrets/s05:ro
+
+  ollama:
+    profiles: ["ai"]
+    image: ollama/ollama@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
+    ports:
+      - "127.0.0.1:${FLOW2_OLLAMA_HOST_PORT:-11434}:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
 volumes:
   postgres_data:
+    name: ${POSTGRES_DATA_VOLUME:-livingdocs_postgres_data}
+    external: true
+  kafka_data:
+  prometheus_data:
+  grafana_data:
+  ollama_models:
+    name: livingdocs_phasea_ollama

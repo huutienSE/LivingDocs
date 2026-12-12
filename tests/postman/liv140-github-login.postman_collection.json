@@ -1,0 +1,174 @@
+{
+  "info": {
+    "name": "LIV-140 GitHub login protocol smoke and negative cases",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run after configuring HTTPS S01/Gateway. This collection never stores a JWT/provider token and does not perform live GitHub consent. Use browser acceptance in the setup guide for the complete happy path; browser and Postman cookie jars are separate."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://localhost:3000"
+    },
+    {
+      "key": "origin",
+      "value": "https://localhost:3000"
+    }
+  ],
+  "item": [
+    {
+      "name": "Start: authorization URL, state and PKCE (not provider live login)",
+      "protocolProfileBehavior": {
+        "followRedirects": false
+      },
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/auth/github/start"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Start succeeds\", () => pm.response.to.have.status(200));",
+              "const oauthStartData = pm.response.json().data;",
+              "pm.test(\"Only GitHub authorization URL and S256\", () => { pm.expect(oauthStartData.authorizationUrl).to.match(/^https:\\/\\/github\\.com\\/login\\/oauth\\/authorize\\?/); pm.expect(oauthStartData.authorizationUrl).to.match(/[?&]state=[^&]+/); pm.expect(oauthStartData.authorizationUrl).to.include(\"code_challenge_method=S256\"); });",
+              "pm.test(\"No session/provider token in start response\", () => { pm.expect(oauthStartData).not.to.have.property(\"accessToken\"); pm.expect(oauthStartData).not.to.have.property(\"refreshToken\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Invalid state: fixed completion redirect",
+      "protocolProfileBehavior": {
+        "followRedirects": false
+      },
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/v1/auth/github/callback?state=invalid-postman-state&code=not-a-real-code"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Invalid callback redirects safely\", () => pm.response.to.have.status(303));",
+              "pm.test(\"Fixed destination without token query\", () => pm.expect(pm.response.headers.get(\"Location\")).to.eql(pm.variables.get(\"origin\") + \"/auth/oauth/complete\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Completion: missing CSRF rejected",
+      "protocolProfileBehavior": {
+        "followRedirects": false
+      },
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/auth/oauth/complete"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Missing CSRF rejected\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Completion: wrong Origin rejected",
+      "protocolProfileBehavior": {
+        "followRedirects": false
+      },
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "https://evil.example"
+          },
+          {
+            "key": "X-OAuth-CSRF",
+            "value": "invalid"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/auth/oauth/complete"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Untrusted Origin rejected\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Wrong method remains closed",
+      "protocolProfileBehavior": {
+        "followRedirects": false
+      },
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/api/v1/auth/github/start"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Wrong method is not anonymous\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Other providers remain closed",
+      "protocolProfileBehavior": {
+        "followRedirects": false
+      },
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/v1/auth/google/start"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Other provider is not anonymous\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

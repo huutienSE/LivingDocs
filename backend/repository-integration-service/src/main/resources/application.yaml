@@ -2,14 +2,116 @@ spring:
   application:
     name: repository-integration-service
   config:
-    import: "optional:file:./.env[.properties]"
+    import:
+      - "optional:file:./backend/repository-integration-service/.env[.properties]"
+      - "optional:file:./.env[.properties]"
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    admin:
+      auto-create: false
+      fail-fast: false
 
 server:
   port: ${SERVER_PORT:0}
 
+livingdocs:
+  webhook:
+    max-body-bytes: ${LIVINGDOCS_WEBHOOK_MAX_BODY_BYTES:262144}
+    max-header-count: ${LIVINGDOCS_WEBHOOK_MAX_HEADER_COUNT:64}
+    max-header-bytes: ${LIVINGDOCS_WEBHOOK_MAX_HEADER_BYTES:16384}
+    request-timeout: "${LIVINGDOCS_WEBHOOK_REQUEST_TIMEOUT_SECONDS:8}s"
+    admission:
+      enabled: ${LIVINGDOCS_WEBHOOK_ADMISSION_ENABLED:false}
+      secret-path: ${LIVINGDOCS_WEBHOOK_ADMISSION_SECRET_PATH:}
+  outbox:
+    enabled: ${LIVINGDOCS_OUTBOX_ENABLED:false}
+    topic: ${LIVINGDOCS_OUTBOX_TOPIC:livingdocs.repository.events.v1}
+    partitions: ${LIVINGDOCS_OUTBOX_PARTITIONS:3}
+    replication-factor: ${LIVINGDOCS_OUTBOX_REPLICATION_FACTOR:1}
+    auto-create-topic: ${LIVINGDOCS_OUTBOX_AUTO_CREATE_TOPIC:true}
+    batch-size: ${LIVINGDOCS_OUTBOX_BATCH_SIZE:25}
+    poll-delay: "${LIVINGDOCS_OUTBOX_POLL_DELAY_MS:1000}ms"
+    lease-duration: "${LIVINGDOCS_OUTBOX_LEASE_SECONDS:30}s"
+    send-timeout: "${LIVINGDOCS_OUTBOX_SEND_TIMEOUT_SECONDS:5}s"
+    base-retry-delay: "${LIVINGDOCS_OUTBOX_BASE_RETRY_DELAY_MS:1000}ms"
+    max-retry-delay: "${LIVINGDOCS_OUTBOX_MAX_RETRY_DELAY_MS:60000}ms"
+    max-attempts: ${LIVINGDOCS_OUTBOX_MAX_ATTEMPTS:20}
+  github:
+    authorization:
+      jwk-set-uri: ${LIVINGDOCS_GITHUB_AUTHORIZATION_JWK_SET_URI:}
+      s01-base-uri: ${LIVINGDOCS_GITHUB_AUTHORIZATION_S01_BASE_URI:}
+      app-id: ${LIVINGDOCS_GITHUB_AUTHORIZATION_APP_ID:}
+      app-slug: ${LIVINGDOCS_GITHUB_AUTHORIZATION_APP_SLUG:}
+      app-name: ${LIVINGDOCS_GITHUB_AUTHORIZATION_APP_NAME:}
+      app-key-reference: ${LIVINGDOCS_GITHUB_AUTHORIZATION_APP_KEY_REFERENCE:}
+      client-id: ${LIVINGDOCS_GITHUB_AUTHORIZATION_CLIENT_ID:${LIVINGDOCS_SOURCE_GITHUB_CLIENTID:}}
+      client-secret-path: ${LIVINGDOCS_GITHUB_AUTHORIZATION_CLIENT_SECRET_PATH:}
+      browser-origin: ${LIVINGDOCS_GITHUB_AUTHORIZATION_BROWSER_ORIGIN:}
+      callback-uri: ${LIVINGDOCS_GITHUB_AUTHORIZATION_CALLBACK_URI:}
+      completion-uri: ${LIVINGDOCS_GITHUB_AUTHORIZATION_COMPLETION_URI:}
+      state-key-directory: ${LIVINGDOCS_GITHUB_AUTHORIZATION_STATE_KEY_DIRECTORY:}
+      credential-key-directory: ${LIVINGDOCS_GITHUB_AUTHORIZATION_CREDENTIAL_KEY_DIRECTORY:}
+      state-key-version: ${LIVINGDOCS_GITHUB_AUTHORIZATION_STATE_KEY_VERSION:v1}
+      credential-key-version: ${LIVINGDOCS_GITHUB_AUTHORIZATION_CREDENTIAL_KEY_VERSION:v1}
+      context-ttl: "${LIVINGDOCS_GITHUB_AUTHORIZATION_CONTEXT_TTL_SECONDS:900}s"
+      cleanup-enabled: ${LIVINGDOCS_GITHUB_AUTHORIZATION_CLEANUP_ENABLED:true}
+      cleanup-delay-ms: ${LIVINGDOCS_GITHUB_AUTHORIZATION_CLEANUP_DELAY_MS:30000}
+      allow-local-http: ${LIVINGDOCS_GITHUB_AUTHORIZATION_ALLOW_LOCAL_HTTP:false}
+  source:
+    content:
+      max-blob-bytes: ${LIVINGDOCS_SOURCE_MAX_BLOB_BYTES:65536}
+      max-tree-entries: ${LIVINGDOCS_SOURCE_MAX_TREE_ENTRIES:100000}
+      max-tree-response-bytes: ${LIVINGDOCS_SOURCE_MAX_TREE_RESPONSE_BYTES:7000000}
+      max-pr-metadata-response-bytes: ${LIVINGDOCS_SOURCE_MAX_PR_METADATA_RESPONSE_BYTES:7000000}
+    security:
+      service-issuer: ${LIVINGDOCS_SOURCE_SERVICE_ISSUER:urn:livingdocs:s01}
+      service-jwks-uri: ${LIVINGDOCS_SOURCE_SERVICE_JWKS_URI:}
+    request-timeout: "${LIVINGDOCS_SOURCE_REQUEST_TIMEOUT_SECONDS:15}s"
+    github:
+      client-id: ${LIVINGDOCS_SOURCE_GITHUB_CLIENTID:}
+      key-directory: ${LIVINGDOCS_SOURCE_GITHUB_KEYDIRECTORY:}
+    lookup:
+      github-ready-statuses: ${LIVINGDOCS_SOURCE_LOOKUP_GITHUBREADYSTATUSES:}
+  repository:
+    connection:
+      s01-service-token-uri: ${LIVINGDOCS_REPOSITORY_CONNECTION_S01_SERVICE_TOKEN_URI:}
+      s01-evaluate-uri: ${LIVINGDOCS_REPOSITORY_CONNECTION_S01_EVALUATE_URI:}
+      s01-workload-secret-path: ${LIVINGDOCS_REPOSITORY_CONNECTION_S01_WORKLOAD_SECRET_PATH:}
+      s01-workload-id: ${LIVINGDOCS_REPOSITORY_CONNECTION_S01_WORKLOAD_ID:s02}
+      request-timeout: "${LIVINGDOCS_REPOSITORY_CONNECTION_REQUEST_TIMEOUT_SECONDS:10}s"
+      s01-connect-timeout: "${LIVINGDOCS_REPOSITORY_CONNECTION_S01_CONNECT_TIMEOUT_MS:500}ms"
+      s01-call-timeout: "${LIVINGDOCS_REPOSITORY_CONNECTION_S01_CALL_TIMEOUT_MS:2000}ms"
+      github-call-timeout: "${LIVINGDOCS_REPOSITORY_CONNECTION_GITHUB_CALL_TIMEOUT_MS:2500}ms"
+      max-transient-retries: ${LIVINGDOCS_REPOSITORY_CONNECTION_MAX_TRANSIENT_RETRIES:1}
+      db-transaction-timeout-seconds: ${LIVINGDOCS_REPOSITORY_CONNECTION_DB_TIMEOUT_SECONDS:3}
+      list:
+        default-page-size: ${LIVINGDOCS_REPOSITORY_CONNECTION_LIST_DEFAULT_PAGE_SIZE:20}
+        max-page-size: ${LIVINGDOCS_REPOSITORY_CONNECTION_LIST_MAX_PAGE_SIZE:100}
+        request-timeout: "${LIVINGDOCS_REPOSITORY_CONNECTION_LIST_REQUEST_TIMEOUT_SECONDS:5}s"
+        s01-connect-timeout: "${LIVINGDOCS_REPOSITORY_CONNECTION_LIST_S01_CONNECT_TIMEOUT_MS:500}ms"
+        s01-call-timeout: "${LIVINGDOCS_REPOSITORY_CONNECTION_LIST_S01_CALL_TIMEOUT_MS:1500}ms"
+        s01-snapshot-max-age: "${LIVINGDOCS_REPOSITORY_CONNECTION_LIST_S01_SNAPSHOT_MAX_AGE_SECONDS:5}s"
+        db-query-budget: "${LIVINGDOCS_REPOSITORY_CONNECTION_LIST_DB_QUERY_BUDGET_MS:2500}ms"
+        read-permission: ${LIVINGDOCS_REPOSITORY_CONNECTION_LIST_READ_PERMISSION:WORKSPACE_VIEW}
+        admin-tenant-permission: ${LIVINGDOCS_REPOSITORY_CONNECTION_LIST_ADMIN_TENANT_PERMISSION:TENANT_ADMIN}
+        admin-workspace-permission: ${LIVINGDOCS_REPOSITORY_CONNECTION_LIST_ADMIN_WORKSPACE_PERMISSION:}
+
 management:
   endpoints:
-    exposure:
-      include: health, info
+    web:
+      exposure:
+        include: health,prometheus
+  # LIV-135: Compose dat MANAGEMENT_SERVER_PORT (S01 9092, S02 9093, S03 9094, S04 9095).
+  # Khong dat thi actuator van o business port nhu cu, nhung /actuator/prometheus bi chan o do.
+  metrics:
+    tags:
+      application: repository-integration-service
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true

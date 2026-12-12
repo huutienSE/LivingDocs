@@ -1,0 +1,753 @@
+{
+  "info": {
+    "name": "LIV-122 S02 Authoritative Source SHA — Full Suite (API-069 & API-070)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Full Postman verification suite for LIV-122 against HTTPS S01 & S02 with PostgreSQL (V1-V3) and real GitHub App fixture. Covers Flow 1 (API-069 Resolve), Flow 2 (API-070 Validate), Flow 3 (PR Head SHA), and Security/Scope/Contract Negative Cases. Service JWTs stay in run-local variables."
+  },
+  "item": [
+    {
+      "name": "01 Flow 1 — Resolve SHA (API-069 via S03)",
+      "item": [
+        {
+          "name": "01 Issue S03 Service JWT (source:resolve)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Basic {{s03WorkloadBasic}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "{{$guid}}" }
+            ],
+            "url": "{{s01Base}}/internal/v1/auth/service-tokens",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"audience\":\"livingdocs-s02-internal\",\"operation\":\"source:resolve\",\"method\":\"POST\",\"path\":\"/internal/v1/source/resolve\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('S01 issues S03 Service JWT (200)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('SERVICE_TOKEN_ISSUED');",
+                  "  pm.expect(body.data.expiresIn).to.eql(60);",
+                  "  pm.expect(body.data.accessToken.split('.')).to.have.length(3);",
+                  "  pm.variables.set('s03ResolveJwt', body.data.accessToken);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 API-069 Resolve current tracked branch SHA",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{s03ResolveJwt}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "{{corrId}}" }
+            ],
+            "url": "{{s02Base}}/internal/v1/source/resolve",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"{{targetKind}}\",\"targetRef\":\"{{targetRef}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.variables.set('corrId', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('API-069 resolves authoritative SHA (200 SOURCE_RESOLVED)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                  "  pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql(pm.variables.get('corrId'));",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('SOURCE_RESOLVED');",
+                  "  pm.expect(body.data.tenantId).to.eql(pm.environment.get('tenantId'));",
+                  "  pm.expect(body.data.workspaceId).to.eql(pm.environment.get('workspaceId'));",
+                  "  pm.expect(body.data.repositoryConnectionId).to.eql(pm.environment.get('repositoryConnectionId'));",
+                  "  pm.expect(body.data.targetKind).to.eql(pm.environment.get('targetKind'));",
+                  "  pm.expect(body.data.targetRef).to.eql(pm.environment.get('targetRef'));",
+                  "  pm.expect(body.data.resolvedSha).to.eql(pm.environment.get('expectedSha'));",
+                  "  pm.expect(body.data.configRevision).to.be.a('string').and.not.empty;",
+                  "  pm.variables.set('resolvedSha', body.data.resolvedSha);",
+                  "  pm.variables.set('configRevision', body.data.configRevision);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 API-069 Stale explicitSha rejected (409 STALE_SHA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{s03ResolveJwt}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "{{corrId}}" }
+            ],
+            "url": "{{s02Base}}/internal/v1/source/resolve",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"{{targetKind}}\",\"targetRef\":\"{{targetRef}}\",\"explicitSha\":\"{{staleSha}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.variables.set('corrId', pm.variables.replaceIn('{{$guid}}'));",
+                  "const cur = pm.variables.get('resolvedSha') || pm.environment.get('expectedSha');",
+                  "pm.variables.set('staleSha', cur === 'b'.repeat(40) ? 'a'.repeat(40) : 'b'.repeat(40));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('API-069 rejects stale explicitSha (409 STALE_SHA)', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('STALE_SHA');",
+                  "  pm.expect(body.correlationId).to.eql(pm.variables.get('corrId'));",
+                  "  pm.expect(body).to.not.have.property('data');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Flow 2 — Validate SHA (API-070 via S04)",
+      "item": [
+        {
+          "name": "04 Issue S04 Service JWT (source:validate)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Basic {{s04WorkloadBasic}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "{{$guid}}" }
+            ],
+            "url": "{{s01Base}}/internal/v1/auth/service-tokens",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"audience\":\"livingdocs-s02-internal\",\"operation\":\"source:validate\",\"method\":\"POST\",\"path\":\"/internal/v1/source/validate\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{workspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('S01 issues S04 Service JWT (200)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('SERVICE_TOKEN_ISSUED');",
+                  "  pm.expect(body.data.expiresIn).to.eql(60);",
+                  "  pm.variables.set('s04ValidateJwt', body.data.accessToken);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 API-070 Validate current boundHeadSha (PASS/CURRENT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{s04ValidateJwt}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "{{corrId}}" }
+            ],
+            "url": "{{s02Base}}/internal/v1/source/validate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"{{targetKind}}\",\"targetRef\":\"{{targetRef}}\",\"boundHeadSha\":\"{{resolvedSha}}\",\"configRevision\":\"{{configRevision}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.variables.set('corrId', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('API-070 validates current SHA with receipt (200 SOURCE_VALIDATED)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');",
+                  "  pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql(pm.variables.get('corrId'));",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('SOURCE_VALIDATED');",
+                  "  pm.expect(body.data.validationStatus).to.eql('PASS');",
+                  "  pm.expect(body.data.reason).to.eql('CURRENT');",
+                  "  pm.expect(body.data.validatedHeadSha).to.eql(pm.variables.get('resolvedSha'));",
+                  "  pm.expect(body.data.configRevision).to.eql(pm.variables.get('configRevision'));",
+                  "  pm.expect(body.data.sourceRevision).to.match(/^[1-9][0-9]{0,18}$/);",
+                  "  pm.expect(new Date(body.data.expiresAt).getTime()).to.be.above(new Date(body.data.checkedAt).getTime());",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 API-070 Stale boundHeadSha rejected (409 STALE_SHA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{s04ValidateJwt}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "{{corrId}}" }
+            ],
+            "url": "{{s02Base}}/internal/v1/source/validate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"{{targetKind}}\",\"targetRef\":\"{{targetRef}}\",\"boundHeadSha\":\"{{staleSha}}\",\"configRevision\":\"{{configRevision}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.variables.set('corrId', pm.variables.replaceIn('{{$guid}}'));",
+                  "const cur = pm.variables.get('resolvedSha') || pm.environment.get('expectedSha');",
+                  "pm.variables.set('staleSha', cur === 'b'.repeat(40) ? 'a'.repeat(40) : 'b'.repeat(40));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('API-070 rejects stale boundHeadSha (409 STALE_SHA)', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('STALE_SHA');",
+                  "  pm.expect(body.correlationId).to.eql(pm.variables.get('corrId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 API-070 Mismatched configRevision rejected (409 CONFIG_CHANGED)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{s04ValidateJwt}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "{{corrId}}" }
+            ],
+            "url": "{{s02Base}}/internal/v1/source/validate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"{{targetKind}}\",\"targetRef\":\"{{targetRef}}\",\"boundHeadSha\":\"{{resolvedSha}}\",\"configRevision\":\"v1:999999:999999\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.variables.set('corrId', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('API-070 rejects outdated configRevision (409 CONFIG_CHANGED)', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('CONFIG_CHANGED');",
+                  "  pm.expect(body.correlationId).to.eql(pm.variables.get('corrId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Flow 3 — Pull Request Head SHA (PR #1)",
+      "item": [
+        {
+          "name": "08 API-069 Resolve PR #1 head SHA (not merge SHA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{s03ResolveJwt}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "{{corrId}}" }
+            ],
+            "url": "{{s02Base}}/internal/v1/source/resolve",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"PR\",\"targetRef\":\"{{prRef}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.variables.set('corrId', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('API-069 resolves PR head SHA (200 SOURCE_RESOLVED)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('SOURCE_RESOLVED');",
+                  "  pm.expect(body.data.targetKind).to.eql('PR');",
+                  "  pm.expect(body.data.targetRef).to.eql(pm.environment.get('prRef'));",
+                  "  pm.expect(body.data.resolvedSha).to.eql(pm.environment.get('expectedPrSha'));",
+                  "  pm.variables.set('prResolvedSha', body.data.resolvedSha);",
+                  "  pm.variables.set('prConfigRevision', body.data.configRevision);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 API-070 Validate PR #1 head SHA (PASS/CURRENT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{s04ValidateJwt}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Correlation-ID", "value": "{{corrId}}" }
+            ],
+            "url": "{{s02Base}}/internal/v1/source/validate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"PR\",\"targetRef\":\"{{prRef}}\",\"boundHeadSha\":\"{{prResolvedSha}}\",\"configRevision\":\"{{prConfigRevision}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.variables.set('corrId', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('API-070 validates PR head SHA (200 PASS/CURRENT)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.code).to.eql('SOURCE_VALIDATED');",
+                  "  pm.expect(body.data.validationStatus).to.eql('PASS');",
+                  "  pm.expect(body.data.reason).to.eql('CURRENT');",
+                  "  pm.expect(body.data.validatedHeadSha).to.eql(pm.environment.get('expectedPrSha'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Security, Scope & Contract Negative Cases",
+      "item": [
+        {
+          "name": "10 S03 resolve token denied on API-070 (403 FORBIDDEN_SCOPE)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{s03ResolveJwt}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{s02Base}}/internal/v1/source/validate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"{{targetKind}}\",\"targetRef\":\"{{targetRef}}\",\"boundHeadSha\":\"{{resolvedSha}}\",\"configRevision\":\"{{configRevision}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Cross-operation S03 token on API-070 returns 403 FORBIDDEN_SCOPE', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().code).to.eql('FORBIDDEN_SCOPE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11 S04 validate token denied on API-069 (403 FORBIDDEN_SCOPE)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{s04ValidateJwt}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{s02Base}}/internal/v1/source/resolve",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"{{targetKind}}\",\"targetRef\":\"{{targetRef}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Cross-operation S04 token on API-069 returns 403 FORBIDDEN_SCOPE', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().code).to.eql('FORBIDDEN_SCOPE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "12 Mismatched repositoryConnectionId denied (403 FORBIDDEN_SCOPE)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{s03ResolveJwt}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{s02Base}}/internal/v1/source/resolve",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{$guid}}\",\"targetKind\":\"{{targetKind}}\",\"targetRef\":\"{{targetRef}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Body connection mismatch returns 403 FORBIDDEN_SCOPE', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().code).to.eql('FORBIDDEN_SCOPE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "13 Issue S03 token for otherWorkspaceId",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Basic {{s03WorkloadBasic}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{s01Base}}/internal/v1/auth/service-tokens",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"audience\":\"livingdocs-s02-internal\",\"operation\":\"source:resolve\",\"method\":\"POST\",\"path\":\"/internal/v1/source/resolve\",\"tenantId\":\"{{tenantId}}\",\"workspaceId\":\"{{otherWorkspaceId}}\",\"repositoryConnectionId\":\"{{repositoryConnectionId}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Issued other-workspace S03 JWT (200)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.variables.set('otherWsResolveJwt', pm.response.json().data.accessToken);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14 Cross-workspace resolve hidden (404 UNKNOWN_CONNECTION)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{otherWsResolveJwt}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{s02Base}}/internal/v1/source/resolve",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"{{targetKind}}\",\"targetRef\":\"{{targetRef}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Wrong workspace returns 404 UNKNOWN_CONNECTION', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql('UNKNOWN_CONNECTION');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "15 Untracked branch ref rejected (404 UNKNOWN_REF)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{s03ResolveJwt}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{s02Base}}/internal/v1/source/resolve",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"TRACKED_BRANCH\",\"targetRef\":\"refs/heads/liv122-unknown-{{$guid}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Untracked branch returns 404 UNKNOWN_REF', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql('UNKNOWN_REF');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "16 Missing Bearer token rejected (401 INVALID_SERVICE_IDENTITY)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{s02Base}}/internal/v1/source/resolve",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"{{targetKind}}\",\"targetRef\":\"{{targetRef}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Missing Service JWT returns 401 INVALID_SERVICE_IDENTITY', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.headers.get('WWW-Authenticate')).to.include('Bearer');",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_SERVICE_IDENTITY');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "17 Malformed Bearer token rejected (401 INVALID_SERVICE_IDENTITY)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer not-a-valid-jwt" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{s02Base}}/internal/v1/source/resolve",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"{{targetKind}}\",\"targetRef\":\"{{targetRef}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Malformed JWT returns 401 INVALID_SERVICE_IDENTITY', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_SERVICE_IDENTITY');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "18 Unknown JSON field rejected (400 INVALID_REQUEST)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{s03ResolveJwt}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{s02Base}}/internal/v1/source/resolve",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"{{targetKind}}\",\"targetRef\":\"{{targetRef}}\",\"unexpectedField\":true}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Unknown property returns 400 INVALID_REQUEST', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                  "  pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "19 Wrong HTTP method GET rejected (405 METHOD_NOT_ALLOWED)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{s03ResolveJwt}}" }
+            ],
+            "url": "{{s02Base}}/internal/v1/source/resolve"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('GET returns 405 METHOD_NOT_ALLOWED with Allow: POST', () => {",
+                  "  pm.response.to.have.status(405);",
+                  "  pm.expect(pm.response.headers.get('Allow')).to.include('POST');",
+                  "  pm.expect(pm.response.json().code).to.eql('METHOD_NOT_ALLOWED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "20 Wrong Content-Type rejected (415 UNSUPPORTED_MEDIA_TYPE)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{s03ResolveJwt}}" },
+              { "key": "Content-Type", "value": "text/plain" }
+            ],
+            "url": "{{s02Base}}/internal/v1/source/resolve",
+            "body": {
+              "mode": "raw",
+              "raw": "plain-text"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('text/plain returns 415 UNSUPPORTED_MEDIA_TYPE', () => {",
+                  "  pm.response.to.have.status(415);",
+                  "  pm.expect(pm.response.json().code).to.eql('UNSUPPORTED_MEDIA_TYPE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "21 Public Gateway blocks internal API-069 (401/403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{gatewayUrl}}/internal/v1/source/resolve",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"repositoryConnectionId\":\"{{repositoryConnectionId}}\",\"targetKind\":\"{{targetKind}}\",\"targetRef\":\"{{targetRef}}\"}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Public Gateway denies /internal/v1/source/resolve (401/403)', () => {",
+                  "  pm.expect([401, 403]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

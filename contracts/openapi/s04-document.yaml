@@ -1,0 +1,4912 @@
+openapi: 3.0.3
+info:
+  title: LivingDocs S04 — Sprint 3 Contract Candidates
+  version: 0.3.0
+  description: LD-API-001 v0.4 + LIV-133. CANDIDATE/PLANNED không phải API đã chạy; x-contract-state thể hiện trạng
+    thái. Domain owner phải duyệt request/response còn để CandidateObject. API-120 được quản lý tại s04-document-review.yaml
+    của PR LIV-118 và không lặp lại ở đây.
+x-livingdocs-source: LD-API-001 v0.4 / LIV-133
+paths:
+  /api/v1/workspaces/{workspaceId}/documents:
+    get:
+      tags:
+        - S04 Public
+      operationId: api099_get
+      summary: Danh sách documents
+      description: 'LD-API-001 API-099. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-099
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentSummaryList'
+        '400': &id001
+          $ref: '#/components/responses/Problem'
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+    post:
+      tags:
+        - S04 Public
+      operationId: api100_post
+      summary: Tạo document
+      description: 'LIV-164 API-100: Tạo canonical document ACTIVE trong collection active cùng workspace/tenant sau khi
+        kiểm tra API-038 access context và fresh API-039 DOCUMENT_AUTHOR ALLOW ngoài DB transaction.'
+      x-api-id: API-100
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      responses:
+        '201':
+          description: Document created or exact idempotent replay returned.
+          headers:
+            Location:
+              description: Canonical document resource path
+              schema:
+                type: string
+                format: uri-reference
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            X-Correlation-ID:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreatedApiResponse'
+        '400':
+          description: Invalid request body, header, or path parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+        '401':
+          description: Invalid token or upstream S01 authentication failure
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum: [Bearer]
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+        '403':
+          description: Missing fresh DOCUMENT_AUTHOR permission or replay scope mismatch
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+        '404':
+          description: Collection not found in workspace/tenant scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+        '405':
+          description: Method not allowed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+        '406':
+          description: Response media type not acceptable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+        '409':
+          description: Collection is not active or Idempotency-Key conflicts with another payload
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+        '415':
+          description: Request media type not supported
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+        '500':
+          description: Persistence failure; no changes were committed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+        '503':
+          description: Authorization authority unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreateProblem'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9._:-]{1,128}$
+          description: Tenant/actor/workspace/create idempotency scope; different payload with same key returns 409.
+        - name: X-Correlation-ID
+          in: header
+          required: false
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DocumentCreateRequest'
+  /api/v1/documents/{documentId}:
+    get:
+      tags:
+      - S04 Public
+      operationId: api101_get
+      summary: Read scoped document data (API-101)
+      description: Persisted S04 data, authorized through S01 API-038; current Published
+        is deferred.
+      x-api-id: API-101
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Scoped persisted data
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentDetailsViewApiResponse'
+        '400':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '401':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '403':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '404':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '406':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '500':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '503':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+  /api/v1/documents/{documentId}/metadata:
+    patch:
+      tags:
+        - S04 Public
+      operationId: api102_patch
+      summary: Sửa metadata document
+      description: 'LD-API-001 API-102. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-102
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
+  /api/v1/documents/{documentId}/source-links:
+    get:
+      tags:
+        - S04 Public
+      operationId: api103_get
+      summary: Document-source links
+      description: Read persisted explicit source links after fresh S01 scoped read authorization.
+      x-api-id: API-103
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Authorized document source links.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceLinksReadResponse'
+              example:
+                code: DOCUMENT_SOURCE_LINKS_LOADED
+                message: Document source links loaded
+                data:
+                  - id: 66666666-6666-4666-8666-666666666666
+                    documentId: 44444444-4444-4444-8444-444444444444
+                    documentVersionId: 55555555-5555-4555-8555-555555555555
+                    sourcePath: src/main/java/com/example/OrderService.java
+                    symbol: OrderService
+                    sectionRef: null
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+    put:
+      tags: [S04 Public]
+      operationId: api170_put
+      x-api-id: API-170
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      summary: Replace explicit source links for an exact Draft version
+      description: Requires fresh DOCUMENT_AUTHOR authority; version-scoped replacement, completeness assessment and audit are atomic. Historical version mappings remain immutable.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocumentSourceLinksRequest'}
+            example:
+              documentVersionId: 55555555-5555-4555-8555-555555555555
+              completeness: COMPLETE
+              links:
+                - documentVersionId: 55555555-5555-4555-8555-555555555555
+                  sourcePath: src/main/java/com/example/OrderService.java
+                  symbol: OrderService
+                  sectionRef: null
+      responses:
+        '200':
+          description: Replaced links, or existing links when the requested set is unchanged.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SourceLinksWriteResponse'}
+              example:
+                code: DOCUMENT_SOURCE_LINKS_UPDATED
+                message: Document source links updated
+                data:
+                  - id: 66666666-6666-4666-8666-666666666666
+                    documentId: 44444444-4444-4444-8444-444444444444
+                    documentVersionId: 55555555-5555-4555-8555-555555555555
+                    sourcePath: src/main/java/com/example/OrderService.java
+                    symbol: OrderService
+                    sectionRef: null
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+  /api/v1/documents/{documentId}/versions:
+    get:
+      tags:
+      - S04 Public
+      operationId: api104_get
+      summary: Read scoped document data (API-104)
+      description: Persisted S04 data, authorized through S01 API-038; current Published
+        is deferred.
+      x-api-id: API-104
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+          maximum: 2147483647
+      - name: size
+        in: query
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+          maximum: 100
+      responses:
+        '200':
+          description: Scoped persisted data
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentVersionPageApiResponse'
+        '400':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '401':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '403':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '404':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '406':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '500':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '503':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+    post:
+      tags:
+      - S04 Public
+      operationId: api105_post
+      summary: Create a manual document draft
+      description: Creates a Draft, its first content revision and commit-level evidence after source verification.
+        A valid replay returns the original creation result. Source verification uses S02 API-069
+        with an S01-issued token scoped to the document repository.
+      x-api-id: API-105
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: Scoped to operation, tenant, document and actor.
+        schema:
+          type: string
+          pattern: '^[A-Za-z0-9._:-]{1,128}$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DocumentDraftRequest'
+      responses:
+        '201':
+          description: Draft created or original creation replayed
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri-reference
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            X-Correlation-ID:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentDraftCreatedApiResponse'
+        '400':
+          description: Invalid request
+          content: &draftProblem
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentDraftProblem'
+        '401':
+          description: Authentication required
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum: [Bearer]
+          content: *draftProblem
+        '403':
+          description: Author permission required
+          content: *draftProblem
+        '404':
+          description: Document, template version or source target not found in scope
+          content: *draftProblem
+        '406':
+          description: Not acceptable
+          content: *draftProblem
+        '409':
+          description: Stale source, missing repository binding, or idempotency or concurrency conflict
+          content: *draftProblem
+        '415':
+          description: Unsupported media type
+          content: *draftProblem
+        '500':
+          description: Persistence failure
+          content: *draftProblem
+        '503':
+          description: Authorization or source verification unavailable
+          content: *draftProblem
+  /api/v1/document-versions/{versionId}:
+    get:
+      tags:
+      - S04 Public
+      operationId: api106_get
+      summary: Read scoped document data (API-106)
+      description: Persisted S04 data, authorized through S01 API-038; current Published
+        is deferred.
+      x-api-id: API-106
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-None-Match
+        in: header
+        schema:
+          type: string
+      responses:
+        '304':
+          description: Representation unchanged after authorization
+          headers:
+            Cache-Control: &api106_id001
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID: &api106_id002
+              schema:
+                type: string
+            ETag: &api106_id003
+              schema:
+                type: string
+        '200':
+          description: Scoped persisted data
+          headers:
+            Cache-Control: *api106_id001
+            X-Correlation-ID: *api106_id002
+            ETag: *api106_id003
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentVersionDetailsViewApiResponse'
+        '400':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '401':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '403':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '404':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '405':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '406':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '500':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '503':
+          description: Request rejected or dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+  /api/v1/document-versions/{versionId}/content:
+    patch:
+      tags:
+        - S04 Public
+      operationId: api107_patch
+      summary: Replace the content of a document draft
+      description: Replaces the complete content on the same Draft version after current author authorization.
+        An identical replacement with a current If-Match returns the current revision without appending history.
+      x-api-id: API-107
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Draft content updated or unchanged
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            X-Correlation-ID:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentDraftContentApiResponse'
+        '400':
+          description: Invalid request or If-Match
+          content: &draftContentProblem
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentDraftContentProblem'
+        '401':
+          description: Authentication required
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum: [Bearer]
+          content: *draftContentProblem
+        '403':
+          description: Author permission required
+          content: *draftContentProblem
+        '404':
+          description: Version missing or inaccessible
+          content: *draftContentProblem
+        '405':
+          description: Method not allowed
+          headers:
+            Allow:
+              schema:
+                type: string
+          content: *draftContentProblem
+        '406':
+          description: Not acceptable
+          content: *draftContentProblem
+        '409':
+          description: Draft state, content snapshot or concurrency conflict
+          content: *draftContentProblem
+        '412':
+          description: If-Match version or revision mismatch
+          content: *draftContentProblem
+        '415':
+          description: Unsupported media type
+          content: *draftContentProblem
+        '428':
+          description: If-Match required
+          content: *draftContentProblem
+        '500':
+          description: Persistence failure
+          content: *draftContentProblem
+        '503':
+          description: Authorization unavailable
+          content: *draftContentProblem
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: If-Match
+          in: header
+          required: true
+          schema:
+            type: string
+          description: Strong version ETag for this version. Checks the embedded revision.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionContentPatch'
+  /api/v1/document-versions/{versionId}/evidence:
+    get:
+      tags:
+        - S04 Public
+      operationId: api108_get
+      summary: Persisted evidence for the exact document version
+      description: Reads the pinned Source Binding and evidence attached to this version after S01 API-038
+        document-scope authorization. Newest attachments are first with UUID as a tie-breaker.
+        Stored source and artifact references are identifiers. Manual drafts provide commit-level
+        or repository context evidence.
+      x-api-id: API-108
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Paged version evidence
+          headers:
+            Cache-Control: *api106_id001
+            X-Correlation-ID: *api106_id002
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentEvidenceViewApiResponse'
+        '400':
+          description: Invalid ID or query
+          content: &documentEvidenceProblem
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DocumentReadProblem'
+        '401':
+          description: Authentication required
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum: [Bearer]
+          content: *documentEvidenceProblem
+        '403':
+          description: Document read permission required
+          content: *documentEvidenceProblem
+        '404':
+          description: Resource absent or outside scope
+          content: *documentEvidenceProblem
+        '405':
+          description: Method not allowed
+          headers:
+            Allow:
+              schema:
+                type: string
+          content: *documentEvidenceProblem
+        '406':
+          description: Not acceptable
+          content: *documentEvidenceProblem
+        '500':
+          description: Persistence failure
+          content: *documentEvidenceProblem
+        '503':
+          description: Authorization unavailable
+          content: *documentEvidenceProblem
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 20
+  /api/v1/document-versions/{versionId}/changes:
+    get:
+      tags:
+        - S04 Public
+      operationId: api109_get
+      summary: Đọc version change log
+      description: 'LD-API-001 API-109. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-109
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+  /api/v1/document-versions/compare:
+    get:
+      tags:
+        - S04 Public
+      operationId: api110_get
+      summary: So sánh hai versions
+      description: 'LD-API-001 API-110. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-110
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+  /api/v1/document-versions/{versionId}/attribution:
+    get:
+      tags:
+        - S04 Public
+      operationId: api111_get
+      summary: Version attribution
+      description: 'LD-API-001 API-111. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-111
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+  /api/v1/document-versions/{versionId}/regenerate:
+    post:
+      tags:
+        - S04 Public
+      operationId: api112_post
+      summary: Yêu cầu regenerate
+      description: 'LD-API-001 API-112. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-112
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '202':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobAccepted'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+          description: Đổi payload với cùng key trả 409. Scope của key phải do owner xác nhận.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
+  /api/v1/document-versions/{versionId}/submit:
+    post:
+      tags:
+      - S04 Public
+      operationId: api113_post
+      summary: Submit Staff Review
+      description: 'LIV-143 API-113: Developer submit requires API-038 context and a fresh
+        API-039 DOCUMENT_AUTHOR ALLOW using User JWT plus S01-issued Service JWT, including exact replay.
+        S01 HTTP executes outside database transactions; the write transaction rechecks scope/revision/state.
+        Persisted evidence/binding, strong ETag, atomic audit and durable idempotency remain required.
+        Repository-free Submit fails closed with 503 AUTHORIZATION_UNAVAILABLE under the current S01 contract.
+        No live current-source validation is performed by Submit. Fresh ALLOW is not atomic with S04 commit.'
+      x-api-id: API-113
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Persisted submission or original replay receipt
+          headers:
+            ETag:
+              schema:
+                type: string
+            X-Correlation-ID:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmitApiResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          description: Invalid token or upstream S01 authentication failure
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum: [Bearer]
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '405':
+          $ref: '#/components/responses/Problem'
+        '406':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+        '500':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+        description: 'Strong version ETag or complete API-116 context ETag. Checks embedded version revision, not context digest. Missing: 428; stale revision: 412.'
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._:-]{1,128}$
+        description: Tenant/version/actor/submit scope; changed note or original If-Match
+          with the same key returns 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitReviewRequest'
+
+  /api/v1/document-versions/{versionId}/revalidations:
+    post:
+      tags:
+        - S04 Public
+      operationId: api114_post
+      summary: Yêu cầu source revalidation
+      description: 'LD-API-001 API-114. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-114
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '202':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobAccepted'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+          description: Đổi payload với cùng key trả 409. Scope của key phải do owner xác nhận.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
+  /api/v1/review-queue:
+    get:
+      tags:
+      - S04 Public
+      operationId: api115_get
+      summary: Staff Review Queue
+      description: LIV-144. Staff + DOCUMENT_READ + WORKSPACE_VIEW from S01 API-038;
+        scoped before paging/count. No API-039 on reads. AND filters, inclusive time
+        bounds, NULL last and versionId ASC tie-break. Other read roles and owner contract
+        approval remain pending.
+      x-api-id: API-115
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Scoped queue, including an empty page
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewQueueApiResponse'
+        '400':
+          description: Invalid or repeated query / configured budget exceeded
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Missing or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum:
+                - Bearer
+        '403':
+          description: Missing Staff read permission or requested scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '405':
+          description: Unsupported method
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '406':
+          description: Unsupported response type
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Queue persistence failure
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: S01 unavailable or malformed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+        description: Server-configured default and maximum; no fixed contract hard cap.
+      - name: workspaceId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: repositoryConnectionId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: templateId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: driftSeverity
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - LOW
+          - MEDIUM
+          - HIGH
+          - CRITICAL
+      - name: submittedFrom
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: submittedTo
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - REPOSITORY
+          - TEMPLATE
+          - DRIFT_SEVERITY
+          - SUBMISSION_DATE
+          default: SUBMISSION_DATE
+        description: Repository/template sort by UUID; severity LOW < MEDIUM < HIGH
+          < CRITICAL. NULL always last.
+      - name: direction
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - ASC
+          - DESC
+          default: DESC
+  /api/v1/document-versions/{versionId}/review-context:
+    get:
+      tags:
+      - S04 Public
+      operationId: api116_get
+      summary: Review context và ETag
+      description: LIV-145. Canonical S04 review context with a strong representation ETag usable
+        unchanged as If-Match by API-113/API-120. SHA-256 covers the complete JSON success
+        response; mutation concurrency still checks the embedded version revision, not the
+        context digest. Revision-only mutation ETags remain accepted. Standalone If-None-Match
+        wildcard matches only after authorization and resource-scope checks.
+        Staff + DOCUMENT_READ + WORKSPACE_VIEW from API-038; exact tenant/workspace/repository
+        access before loading content. No fresh API-039 on GET. Latest content revision,
+        selected template and highest prior versionNo with state APPROVED/PUBLISHED
+        from the same document. Legacy content remains null, never a reference passed
+        off as text. No external artifact fetching or ticket dependency; owner/FE approval
+        remains pending.
+      x-api-id: API-116
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Scoped canonical context
+          headers:
+            ETag:
+              description: 'Strong context ETag: "{versionId}:revision-{revision}:context-{sha256}".
+                SHA-256 covers the complete JSON success response. Content writers must still
+                atomically advance the parent version revision for mutation concurrency.'
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewContextApiResponse'
+        '304':
+          description: Complete context ETag matches or standalone wildcard selects an existing scoped context; authorization still checked; no body
+          headers:
+            ETag:
+              description: 'Strong context ETag: "{versionId}:revision-{revision}:context-{sha256}".
+                SHA-256 covers the complete JSON success response. Content writers must still
+                atomically advance the parent version revision for mutation concurrency.'
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              schema:
+                type: string
+        '400':
+          description: Invalid version ID or unsupported query parameters
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Invalid or missing JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum:
+                - Bearer
+        '403':
+          description: Staff read permission missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Absent or inaccessible version/template scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '405':
+          description: Unsupported method
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '406':
+          description: Unsupported response media type
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Context persistence failure or query timeout
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: S01 authority unavailable or malformed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-None-Match
+        in: header
+        required: false
+        schema:
+          type: string
+        description: Complete context validator or standalone wildcard; scope authorization still checked before
+          304.
+  /api/v1/document-versions/{versionId}/review-comments:
+    get:
+      tags:
+      - S04 Public
+      operationId: api117_get
+      summary: Read persisted review comments
+      description: 'LIV-147. DOCUMENT_SCOPE: DOCUMENT_READ and WORKSPACE_VIEW in the same grant, with repository access
+        when bound. Ordered by createdAt ASC then id ASC; offset pages are stable on an unchanged dataset. sectionRef
+        is an opaque historical reference as stored, nullable and potentially outdated after content changes; GET does
+        not resolve, remap or certify it against latest content. No invented comment/request-change type. Current resource
+        authorization applies on every page. Read-only transaction; no API-039, S02 or writes. API-118 provides feedback-only
+        creation; paired create/readback verification is recorded in the LIV-148 report. FE acceptance remains pending.'
+      x-api-id: API-117
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Scoped persisted comments, including an empty list
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewCommentListApiResponse'
+        '400':
+          description: Invalid version ID or page/size
+          content: &commentsOp001
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: JWT missing or invalid
+          content: *commentsOp001
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum:
+                - Bearer
+        '403':
+          description: Document read permission missing
+          content: *commentsOp001
+        '404':
+          description: Version absent or outside document scope
+          content: *commentsOp001
+        '405':
+          description: Unsupported method
+          content: *commentsOp001
+          headers:
+            Allow:
+              schema:
+                type: string
+        '406':
+          description: Unsupported response media type
+          content: *commentsOp001
+        '500':
+          description: Comment read failure or database query timeout
+          content: *commentsOp001
+        '503':
+          description: S01 authority unavailable or malformed
+          content: *commentsOp001
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      - name: size
+        in: query
+        required: false
+        description: Default and maximum from server configuration; default deployment 20/100.
+        schema:
+          type: integer
+          minimum: 1
+    post:
+      tags:
+      - S04 Public
+      operationId: api118_post
+      summary: Add feedback during Staff Review without changing workflow
+      description: 'Feedback-only contract selected by user on 2026-11-29. Requires STAFF and DOCUMENT_STAFF_REVIEW in the
+        same workspace grant and exact repository scope. Only IN_REVIEW / STAFF_REVIEW accepts comments. Actor/time are server-derived.
+        Comment and audit commit atomically; state, stage and revision stay unchanged. sectionRef is optional opaque historical
+        text: no section-existence certification, type inference or remapping. Each successful POST creates a new comment;
+        no idempotency/retry guarantee, If-Match or API-039 requirement for this feedback-only action. API-120 remains the
+        explicit Return for Revision operation.'
+      x-api-id: API-118
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      responses:
+        '201':
+          description: Comment and audit stored atomically; workflow unchanged
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewCommentViewApiResponse'
+        '400':
+          description: Invalid JSON, fields, section reference, version ID or query
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: JWT missing or invalid
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum:
+                - Bearer
+        '403':
+          description: Staff review permission missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Version absent or outside document scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '405':
+          description: Unsupported method
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '406':
+          description: Unsupported response media type
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Version is not in IN_REVIEW / STAFF_REVIEW
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          description: JSON required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Persistence/lock/query timeout; no changes committed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: S01 authority unavailable or malformed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewCommentCreate'
+  /api/v1/document-versions/{versionId}/staff-edits:
+    patch:
+      tags:
+      - S04 Public
+      operationId: api119_patch
+      summary: Correct uniquely located prose during Staff Review
+      description: User-selected correction-only slice 2026-11-30. STAFF plus DOCUMENT_STAFF_REVIEW in exact tenant/workspace/repository
+        scope; API-038 then S01 API-039 for DOCUMENT_STAFF_REVIEW, no ALLOW cache/fallback. Only IN_REVIEW / STAFF_REVIEW.
+        Requires a readable canonical MARKDOWN/TEXT snapshot and complete persisted source binding. UTF-16 offsets into original
+        baseContentRevisionNo, unique exact expectedText, non-overlapping pure root prose paragraphs. Reject heading/code/list/link/HTML/markup/front
+        matter, ambiguous targets, whole-body replacement or no-op; preserve raw surrounding text, source/template binding
+        and comments, without automatic anchor remap. Append content snapshot/editor/audit and increment version revision
+        atomically, state/stage unchanged. New contentRef is an S04 snapshot URN, not an artifact download endpoint. Does
+        not certify semantic minor-ness or live GitHub currentness. No idempotency replay; stale retry returns 412. Repository-free
+        fresh unavailable. Manager API-124 integration remains separate.
+      x-api-id: API-119
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Atomic correction and editor/audit history, workflow unchanged
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              schema:
+                type: string
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffMinorEditApiResponse'
+        '400':
+          description: Invalid JSON, fields, section reference, version ID or query
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: JWT missing or invalid
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum:
+                - Bearer
+        '403':
+          description: Staff review permission missing
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Version absent or outside document scope
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '405':
+          description: Unsupported method
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          headers:
+            Allow:
+              schema:
+                type: string
+        '406':
+          description: Unsupported response media type
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Wrong state, missing readable snapshot, or captured binding/template/content changed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '412':
+          description: Version or content revision stale
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          description: JSON required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Correction outside prose scope or incomplete persisted source binding
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '428':
+          description: If-Match required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Persistence/lock/query timeout; no changes committed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: S01 unavailable/malformed or repository-free fresh scope unsupported
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        required: true
+        description: Strong version or API-116 context ETag; embedded version revision checked. Missing 428; stale 412.
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffMinorEditRequest'
+  /api/v1/document-versions/{versionId}/review-history:
+    get:
+      tags:
+      - S04 Public
+      operationId: api121_get
+      summary: Review history and current workflow status
+      description: 'LIV-146. DOCUMENT_SCOPE: DOCUMENT_READ + WORKSPACE_VIEW in one API-038 workspace grant, plus repository
+        access when bound; no Staff role requirement, no API-039 on GET and no additional document ACL. Current version
+        status, persisted audit/decision/content records in a repeatable-read snapshot. Audit-linked review decisions
+        appear once; unlinked legacy decisions remain visible. Content revisions are distinct records, not guessed
+        audit associations. No raw metadata or cross-service identity enrichment. Stable ascending occurredAt then
+        source-qualified id; offset pagination is stable for an unchanged dataset. Owner/FE payload review remains
+        pending.'
+      x-api-id: API-121
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Scoped chronological persisted history and current workflow status
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewHistoryApiResponse'
+        '400':
+          description: Invalid version ID or page/size
+          content: &historyOp001
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: JWT missing or invalid
+          content: *historyOp001
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum:
+                - Bearer
+        '403':
+          description: Document read permission missing
+          content: *historyOp001
+        '404':
+          description: Version absent or outside document scope
+          content: *historyOp001
+        '405':
+          description: Unsupported method
+          content: *historyOp001
+          headers:
+            Allow:
+              schema:
+                type: string
+        '406':
+          description: Unsupported response media type
+          content: *historyOp001
+        '500':
+          description: History persistence failure or query timeout
+          content: *historyOp001
+        '503':
+          description: S01 authority unavailable or malformed
+          content: *historyOp001
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      - name: size
+        in: query
+        required: false
+        description: Default and maximum from server configuration; default deployment 20/100.
+        schema:
+          type: integer
+          minimum: 1
+  /api/v1/approval-queue:
+    get:
+      tags:
+      - S04 Public
+      operationId: getApprovalQueue
+      summary: Hàng chờ Manager
+      description: 'LD-API-001 API-122 (branch LIV-98). Read-only. Versions at IN_REVIEW / MANAGER_APPROVAL in the
+        caller tenant whose workspace, and repository when the document has one, is covered by one S01 API-038
+        workspace grant holding both MANAGER and DOCUMENT_FINAL_APPROVE; grants are never combined across
+        workspaces. Sorted by latest Staff PASS (oldest first), then created time and version id. No Manager grant
+        returns 403 APPROVAL_FORBIDDEN; S01 401/403/unavailable map to 401/403/503. Does not evaluate No Self
+        Final Approval or API-039 fresh authorization; API-124 enforces those.'
+      x-api-id: API-122
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: 1 to the configured maximum (S04_APPROVAL_QUEUE_MAX_PAGE_SIZE, default 100); outside returns 400.
+          schema:
+            type: integer
+            minimum: 1
+            default: 20
+        - name: X-Correlation-ID
+          in: header
+          required: false
+          schema:
+            type: string
+          description: 1-64 ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit; otherwise a UUID is generated.
+      responses:
+        '200':
+          description: Queue page
+          headers:
+            X-Correlation-ID:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueueApiResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          description: Invalid token or upstream S01 authentication failure
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum: [Bearer]
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '406':
+          $ref: '#/components/responses/Problem'
+        '500':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      security:
+        - bearerAuth: []
+  /api/v1/document-versions/{versionId}/approval-context:
+    get:
+      tags:
+      - S04 Public
+      operationId: getApprovalContext
+      summary: Approval context và ETag
+      description: 'LD-API-001 API-123 (branch LIV-98). Read-only. Version (DocumentVersionView), title, current content
+        reference, Staff and Manager decision history and evidence. Absent from the caller tenant returns 404 (RLS +
+        explicit tenant filter); in tenant but outside the Manager workspace/repository grant returns 403
+        APPROVAL_FORBIDDEN. Any state is readable; awaitingManagerDecision is true only at IN_REVIEW /
+        MANAGER_APPROVAL. ETag is the If-Match value for API-124.'
+      x-api-id: API-123
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Correlation-ID
+          in: header
+          required: false
+          schema:
+            type: string
+          description: 1-64 ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit; otherwise a UUID is generated.
+      responses:
+        '200':
+          description: Approval context
+          headers:
+            ETag:
+              description: Strong version-bound ETag; use as If-Match for API-124.
+              schema:
+                type: string
+            X-Correlation-ID:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalContextApiResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          description: Invalid token or upstream S01 authentication failure
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum: [Bearer]
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '406':
+          $ref: '#/components/responses/Problem'
+        '500':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      security:
+        - bearerAuth: []
+  /api/v1/document-versions/{versionId}/manager-decisions:
+    post:
+      tags:
+        - S04 Public
+      operationId: api124_post
+      summary: Quyết định Manager
+      description: 'LD-API-001 API-124 (LIV-180). Transitions a version at IN_REVIEW / MANAGER_APPROVAL via FINAL_APPROVE,
+        RETURN_TO_STAFF, RETURN_TO_DEVELOPER, or REJECT. Enforces fresh S01 API-039 DOCUMENT_FINAL_APPROVE authorization
+        (fail-closed on repositoryConnectionId == null per D3), No Self Final Approval (creator, initiator, and
+        content_revisions editors), If-Match optimistic concurrency, Idempotency-Key replay, and S02 API-070 source
+        validation for FINAL_APPROVE only (D2).'
+      x-api-id: API-124
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Persisted manager decision state or original replay response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagerDecisionApiResponse'
+          headers:
+            ETag:
+              description: Strong ETag phiên bản mới.
+              schema:
+                type: string
+            X-Correlation-ID:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          description: Unauthenticated
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum: [Bearer]
+            X-Correlation-ID:
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '405':
+          description: HTTP method is not supported for this resource.
+          headers:
+            X-Correlation-ID:
+              schema:
+                type: string
+            Allow:
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '412':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+        '500':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: If-Match
+          in: header
+          required: true
+          schema:
+            type: string
+          description: 'Strong ETag of the document version (or API-123 context ETag). Missing: 428; malformed: 400; stale/wrong version: 412.'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9._:-]{1,128}$'
+            minLength: 1
+            maxLength: 128
+          description: Scope (tenant_id, document_version_id, approver_identity_id, idempotency_key). Payload/revision mismatch returns 409 IDEMPOTENCY_CONFLICT.
+        - name: X-Correlation-ID
+          in: header
+          required: false
+          schema:
+            type: string
+          description: 1-64 ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit; otherwise a UUID is generated.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManagerDecisionRequest'
+  /api/v1/document-versions/{versionId}/approval-history:
+    get:
+      tags:
+        - S04 Public
+      operationId: api125_get
+      summary: Approval history
+      description: 'LD-API-001 API-125 (LIV-180). Read-only scoped manager approval decision history under DOCUMENT_SCOPE
+        (DOCUMENT_READ + WORKSPACE_VIEW via S01 API-038; no API-039 on GET). Out-of-scope or cross-tenant returns 404.
+        Sorted deterministically by round_no ASC, decided_at ASC, approval_decision_id ASC.'
+      x-api-id: API-125
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Chronological scoped manager approval history and current version status.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+            X-Correlation-ID:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalHistoryApiResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          description: JWT missing or invalid
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                enum: [Bearer]
+            X-Correlation-ID:
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '405':
+          description: Only GET supported
+          headers:
+            Allow:
+              schema:
+                type: string
+            X-Correlation-ID:
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          $ref: '#/components/responses/Problem'
+        '500':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: Default and maximum from server configuration (default 20, max 100).
+          schema:
+            type: integer
+            minimum: 1
+  /api/v1/document-versions/{versionId}/approval-assignments:
+    post:
+      tags:
+        - S04 Public
+      operationId: api126_post
+      summary: Gán Manager
+      description: 'LD-API-001 API-126. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-126
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
+  /api/v1/document-versions/{versionId}/publish:
+    post:
+      tags: [S04 Public]
+      operationId: api127_post
+      summary: Publish an approved document version
+      description: >-
+        Requires current DOCUMENT_PUBLISH authorization, exact Final Approval and a fresh
+        S02 source validation. A confirmed stale SHA moves the version to NEEDS_REVALIDATION.
+        An exact replay returns the stored outcome after fresh authorization.
+      x-api-id: API-127
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: public
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: If-Match
+          in: header
+          required: true
+          description: Strong S04 ETag embedding the version UUID and expected revision.
+          schema: {type: string}
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Unique for the tenant, workspace, version, actor and operation.
+          schema: {type: string, pattern: '^[A-Za-z0-9._:-]{1,128}$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishRequest'
+      responses:
+        '200':
+          description: Committed Publish result or its stored replay.
+          headers:
+            ETag:
+              schema: {type: string}
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
+            X-Correlation-ID:
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishApiResponse'
+        '400':
+          $ref: '#/components/responses/PublishProblem'
+        '401':
+          $ref: '#/components/responses/PublishProblem'
+        '403':
+          $ref: '#/components/responses/PublishProblem'
+        '404':
+          $ref: '#/components/responses/PublishProblem'
+        '406':
+          $ref: '#/components/responses/PublishProblem'
+        '409':
+          $ref: '#/components/responses/PublishProblem'
+        '412':
+          $ref: '#/components/responses/PublishProblem'
+        '415':
+          $ref: '#/components/responses/PublishProblem'
+        '422':
+          $ref: '#/components/responses/PublishProblem'
+        '428':
+          $ref: '#/components/responses/PublishProblem'
+        '500':
+          $ref: '#/components/responses/PublishProblem'
+        '503':
+          $ref: '#/components/responses/PublishProblem'
+  /api/v1/document-versions/{versionId}/exports:
+    post:
+      tags:
+        - S04 Public
+      operationId: api128_post
+      summary: Controlled Git Export
+      description: 'LD-API-001 API-128. Trạng thái: PLANNED. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-128
+      x-contract-state: PLANNED
+      x-gateway-exposure: public
+      responses:
+        '202':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobAccepted'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+          description: Đổi payload với cùng key trả 409. Scope của key phải do owner xác nhận.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
+    get:
+      tags:
+        - S04 Public
+      operationId: api129_get
+      summary: Lịch sử Export
+      description: 'LD-API-001 API-129. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-129
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+  /api/v1/workspaces/{workspaceId}/collections:
+    get:
+      tags: [S04 Public]
+      operationId: api131_get
+      summary: List active Collections in a Workspace
+      description: Uses a new S01 API-038 lookup for the caller's active membership in the requested Workspace.
+      x-api-id: API-131
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      security:
+        - bearerAuth: []
+      parameters:
+        - {name: workspaceId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200':
+          description: Active Collections sorted by normalized name and ID.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionPageResponse'}
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '500': *id001
+        '503': *id001
+    post:
+      tags: [S04 Public]
+      operationId: api132_post
+      summary: Create a Collection in a Workspace
+      description: Requires fresh S01 API-039 COLLECTION_CREATE authorization. Creation and audit commit together.
+      x-api-id: API-132
+      x-contract-state: IMPLEMENTED
+      x-gateway-exposure: public
+      security:
+        - bearerAuth: []
+      parameters:
+        - {name: workspaceId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CollectionCreateRequest'}
+      responses:
+        '201':
+          description: Collection and audit committed.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollectionCreatedResponse'}
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '409':
+          description: An active Collection already has the same normalized name.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '415': *id001
+        '500': *id001
+        '503': *id001
+  /api/v1/collections/{collectionId}:
+    get:
+      tags:
+        - S04 Public
+      operationId: api133_get
+      summary: Chi tiết Collection
+      description: 'LD-API-001 API-133. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-133
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: collectionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+    patch:
+      tags:
+        - S04 Public
+      operationId: api134_patch
+      summary: Sửa Collection
+      description: 'LD-API-001 API-134. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-134
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: collectionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
+  /api/v1/knowledge/search:
+    post:
+      tags:
+        - S04 Public
+      operationId: api136_post
+      summary: Knowledge Search có scope
+      description: 'LD-API-001 API-136. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-136
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
+  /api/v1/knowledge/linked-code-entities:
+    get:
+      tags:
+        - S04 Public
+      operationId: api137_get
+      summary: Document↔Code links
+      description: 'LD-API-001 API-137. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-137
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+  /api/v1/workspaces/{workspaceId}/templates:
+    get:
+      tags:
+        - S04 Public
+      operationId: api138_get
+      summary: Danh sách Templates
+      description: 'LD-API-001 API-138. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-138
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+          description: Giới hạn tối đa theo cấu hình server; không suy ra hard cap từ contract.
+    post:
+      tags:
+        - S04 Public
+      operationId: api139_post
+      summary: Tạo Template
+      description: 'LD-API-001 API-139. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-139
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '201':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
+  /api/v1/templates/{templateId}:
+    get:
+      tags:
+        - S04 Public
+      operationId: api140_get
+      summary: Template detail
+      description: 'LD-API-001 API-140. Trạng thái: CANDIDATE. Không coi đây là endpoint hoạt động khi chưa có controller/CI
+        và xác nhận owner.'
+      x-api-id: API-140
+      x-contract-state: CANDIDATE
+      x-gateway-exposure: public
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: templateId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+  /internal/v1/document-candidates:
+    post:
+      tags:
+        - S04 Internal
+      operationId: api160_post
+      summary: Materialize Draft internal
+      description: 'LD-API-001 API-160. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
+        có controller/CI và xác nhận owner.'
+      x-api-id: API-160
+      x-contract-state: INTERNAL_CANDIDATE
+      x-gateway-exposure: not-enabled
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - serviceAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+          description: Đổi payload với cùng key trả 409. Scope của key phải do owner xác nhận.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
+  /internal/v1/document-candidates/{operationId}:
+    get:
+      tags:
+        - S04 Internal
+      operationId: api161_get
+      summary: Candidate result internal
+      description: 'LD-API-001 API-161. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
+        có controller/CI và xác nhận owner.'
+      x-api-id: API-161
+      x-contract-state: INTERNAL_CANDIDATE
+      x-gateway-exposure: not-enabled
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - serviceAuth: []
+      parameters:
+        - name: operationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+  /internal/v1/documents/context:
+    post:
+      tags:
+      - S04 Internal
+      operationId: api162_post
+      summary: Read authoritative Published document context
+      x-api-id: API-162
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: not-enabled
+      security:
+      - serviceAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishedDocumentContextRequest'
+      responses:
+        '200':
+          description: Current scoped document context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishedDocumentContextResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /internal/v1/document-versions/{versionId}/source-guard:
+    post:
+      tags:
+        - S04 Internal
+      operationId: api163_post
+      summary: Source guard internal
+      description: 'LD-API-001 API-163. Trạng thái: INTERNAL_CANDIDATE. Không coi đây là endpoint hoạt động khi chưa
+        có controller/CI và xác nhận owner.'
+      x-api-id: API-163
+      x-contract-state: INTERNAL_CANDIDATE
+      x-gateway-exposure: not-enabled
+      responses:
+        '200':
+          description: Kết quả dự kiến từ LD-API-001; DTO candidate phải được owner xác nhận.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateObject'
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '404': *id001
+        '409': *id001
+        '422': *id001
+      security:
+        - serviceAuth: []
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            description: 'CANDIDATE: xác nhận format với owner từng service.'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateObject'
+  /internal/v1/documents/source-links/lookup:
+    post:
+      tags: [S04 Internal]
+      operationId: api171_post
+      x-api-id: API-171
+      x-contract-state: IN_PROGRESS
+      x-gateway-exposure: not-enabled
+      summary: Reverse lookup explicit source links for S03
+      description: Scoped S01 workload token required. Returns batch coverage with pagination and scope fingerprint. Only S03 can conclude whole-snapshot COMPLETE_EMPTY after source and version mapping coverage is fully verified.
+      security:
+        - serviceAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SourceLinkLookupRequest'}
+            example:
+              tenantId: 11111111-1111-4111-8111-111111111111
+              workspaceId: 22222222-2222-4222-8222-222222222222
+              repositoryConnectionId: 33333333-3333-4333-8333-333333333333
+              changedPaths: [src/main/java/com/example/OrderService.java]
+              symbol: OrderService
+              page: 0
+              size: 50
+      responses:
+        '200':
+          description: Scoped mapping matches and explicit completeness.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SourceLinkLookupResponse'}
+              example:
+                code: DOCUMENT_SOURCE_LINKS_MATCHED
+                message: Document source links matched
+                data:
+                  status: COMPLETE
+                  repositoryConnectionId: 33333333-3333-4333-8333-333333333333
+                  page: 0
+                  size: 50
+                  hasMore: false
+                  evaluatedVersionCount: 1
+                  incompleteVersionCount: 0
+                  mappingFingerprint: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                  matches:
+                    - sourceLinkId: 66666666-6666-4666-8666-666666666666
+                      documentId: 44444444-4444-4444-8444-444444444444
+                      documentVersionId: 55555555-5555-4555-8555-555555555555
+                      sourcePath: src/main/java/com/example/OrderService.java
+                      symbol: OrderService
+                      sectionRef: null
+                      sourceSha: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                      versionState: DRAFT
+                      documentStatus: ACTIVE
+        '400': *id001
+        '401': *id001
+        '403': *id001
+        '503': *id001
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    serviceAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Internal service identity; không public qua Gateway.
+  responses:
+    PublishProblem:
+      description: RFC 9457 Publish failure with LivingDocs code and correlation ID.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/PublishProblem'
+    Problem:
+      description: RFC 9457 + LivingDocs code/correlationId
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    PublishedDocumentContextRequest:
+      type: object
+      required:
+      - scope
+      - view
+      - documentIds
+      properties:
+        scope:
+          type: object
+          required:
+          - tenantId
+          - workspaceId
+          - repositoryConnectionId
+          properties:
+            tenantId:
+              type: string
+              format: uuid
+            workspaceId:
+              type: string
+              format: uuid
+            repositoryConnectionId:
+              type: string
+              format: uuid
+        view:
+          type: string
+          enum:
+          - METADATA
+          - CONTENT
+        documentIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          minItems: 1
+          maxItems: 10
+        documentVersionId:
+          type: string
+          format: uuid
+          description: Required for CONTENT with exactly one document.
+    PublishedDocumentContextResponse:
+      type: object
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: string
+          enum:
+          - DOCUMENT_CONTEXT_LOADED
+        message:
+          type: string
+        data:
+          type: object
+          required:
+          - items
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                required:
+                - documentId
+                - eligibility
+                properties:
+                  documentId:
+                    type: string
+                    format: uuid
+                  documentVersionId:
+                    type: string
+                    format: uuid
+                  contentRevisionId:
+                    type: string
+                    format: uuid
+                  contentHash:
+                    type: string
+                  hashAlgorithm:
+                    type: string
+                  sourceSha:
+                    type: string
+                  sourceTargetKind:
+                    type: string
+                  sourceTargetRef:
+                    type: string
+                  sourceConfigRevision:
+                    type: string
+                  format:
+                    type: string
+                  snapshotFingerprint:
+                    type: string
+                  text:
+                    type: string
+                  reasonCode:
+                    type: string
+                  eligibility:
+                    type: string
+                    enum:
+                    - INDEXABLE
+                    - NOT_INDEXABLE
+                  versionNo:
+                    type: integer
+                    format: int32
+                  versionRevision:
+                    type: integer
+                    format: int64
+    CollectionCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 255, description: Name after trimming surrounding whitespace.}
+    CollectionView:
+      type: object
+      required: [collectionId, workspaceId, name, status]
+      properties:
+        collectionId: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        name: {type: string}
+        status: {type: string, enum: [ACTIVE]}
+    CollectionPageResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [COLLECTIONS_LOADED]}
+        message: {type: string}
+        data:
+          type: object
+          required: [items, page, size, totalElements]
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/CollectionView'}}
+            page: {type: integer, minimum: 0}
+            size: {type: integer, minimum: 1, maximum: 100}
+            totalElements: {type: integer, format: int64, minimum: 0}
+    CollectionCreatedResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [COLLECTION_CREATED]}
+        message: {type: string}
+        data: {$ref: '#/components/schemas/CollectionView'}
+    DocumentSourceLinksRequest:
+      type: object
+      additionalProperties: false
+      required: [documentVersionId, completeness, links]
+      properties:
+        documentVersionId: {type: string, format: uuid, description: 'Exact Draft version being assessed; every link must name this version. Other version mappings are preserved.'}
+        completeness: {type: string, enum: [COMPLETE, UNMAPPED, INCOMPLETE], description: 'COMPLETE requires links. UNMAPPED explicitly declares no links. Missing assessment is INCOMPLETE.'}
+        links:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [documentVersionId, sourcePath]
+            properties:
+              documentVersionId: {type: string, format: uuid}
+              sourcePath: {type: string, minLength: 1, maxLength: 1024}
+              symbol: {type: string, maxLength: 255}
+              sectionRef: {type: string, maxLength: 255, description: 'Optional hint. Until S04 can verify section membership for this exact version, mapping is stored and returned at document level.'}
+    DocumentSourceLink:
+      type: object
+      additionalProperties: false
+      required: [id, documentId, documentVersionId, sourcePath]
+      properties:
+        id: {type: string, format: uuid}
+        documentId: {type: string, format: uuid}
+        documentVersionId: {type: string, format: uuid}
+        sourcePath: {type: string}
+        symbol: {type: string, nullable: true}
+        sectionRef: {type: string, nullable: true}
+    SourceLinksReadResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [DOCUMENT_SOURCE_LINKS_LOADED]}
+        message: {type: string, enum: [Document source links loaded]}
+        data:
+          type: array
+          items: {$ref: '#/components/schemas/DocumentSourceLink'}
+    SourceLinksWriteResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [DOCUMENT_SOURCE_LINKS_UPDATED]}
+        message: {type: string, enum: [Document source links updated]}
+        data:
+          type: array
+          items: {$ref: '#/components/schemas/DocumentSourceLink'}
+    SourceLinkLookupRequest:
+      type: object
+      additionalProperties: false
+      required: [tenantId, workspaceId, repositoryConnectionId, changedPaths]
+      properties:
+        tenantId: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        repositoryConnectionId: {type: string, format: uuid}
+        changedPaths:
+          type: array
+          minItems: 0
+          maxItems: 100
+          items: {type: string, minLength: 1, maxLength: 1024}
+        symbol: {type: string, maxLength: 255, description: 'Optional exact symbol for all paths in this request; file-level links also match.'}
+        page: {type: integer, minimum: 0, default: 0}
+        size: {type: integer, minimum: 1, maximum: 100, default: 50}
+    SourceLinkMatch:
+      type: object
+      additionalProperties: false
+      required: [sourceLinkId, documentId, documentVersionId, sourcePath, versionState, documentStatus]
+      properties:
+        sourceLinkId: {type: string, format: uuid}
+        documentId: {type: string, format: uuid}
+        documentVersionId: {type: string, format: uuid}
+        sourcePath: {type: string}
+        symbol: {type: string, nullable: true}
+        sectionRef: {type: string, nullable: true}
+        sourceSha: {type: string, nullable: true}
+        versionState: {type: string}
+        documentStatus: {type: string}
+    SourceLinkLookupResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [DOCUMENT_SOURCE_LINKS_MATCHED]}
+        message: {type: string, enum: [Document source links matched]}
+        data:
+          type: object
+          additionalProperties: false
+          required: [status, repositoryConnectionId, page, size, hasMore, evaluatedVersionCount, incompleteVersionCount, mappingFingerprint, matches]
+          properties:
+            status: {type: string, enum: [COMPLETE, PARTIAL], description: 'Coverage of all relevant versions for this path batch. Does not declare whole-snapshot impact; only S03 can conclude COMPLETE_MATCHES/COMPLETE_EMPTY after consuming all source and mapping pages.'}
+            repositoryConnectionId: {type: string, format: uuid}
+            page: {type: integer, minimum: 0}
+            size: {type: integer, minimum: 1, maximum: 100}
+            hasMore: {type: boolean}
+            evaluatedVersionCount: {type: integer, format: int64, minimum: 0}
+            incompleteVersionCount: {type: integer, format: int64, minimum: 0}
+            mappingFingerprint: {type: string, pattern: '^[0-9a-f]{64}$', description: 'Scope fingerprint across all relevant versions, assessments and mapping rows in one repeatable database snapshot. Consumers reject differing fingerprints between pages/batches.'}
+            matches:
+              type: array
+              items: {$ref: '#/components/schemas/SourceLinkMatch'}
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details + extension code/correlationId.
+      required:
+        - type
+        - title
+        - status
+        - detail
+        - instance
+        - code
+        - correlationId
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+        code:
+          type: string
+        correlationId:
+          type: string
+    CandidateObject:
+      type: object
+      additionalProperties: true
+      description: 'CHƯA CHỐT: shape DTO dự kiến theo LD-API-001; service owner phải thay bằng properties/required
+        cụ thể trước khi tuyên bố contract stable. Không dùng làm client codegen chính thức.'
+    PublishProblem:
+      type: object
+      required: [type, title, status, detail, instance, code, correlationId]
+      properties:
+        type: {type: string, format: uri}
+        title: {type: string}
+        status: {type: integer, format: int32}
+        detail: {type: string}
+        instance: {type: string, format: uri}
+        code:
+          type: string
+          enum: [UNAUTHENTICATED, PUBLISH_FORBIDDEN, DOCUMENT_VERSION_NOT_FOUND, INVALID_REQUEST,
+            INVALID_IF_MATCH, NOT_ACCEPTABLE, UNSUPPORTED_MEDIA_TYPE, STATE_TRANSITION_FORBIDDEN,
+            SOURCE_CHANGED_REVALIDATION_REQUIRED, IDEMPOTENCY_CONFLICT, REVISION_CONFLICT,
+            SOURCE_EVIDENCE_INSUFFICIENT, PRECONDITION_REQUIRED, PERSISTENCE_ERROR,
+            AUTHORIZATION_UNAVAILABLE, SOURCE_VALIDATION_UNAVAILABLE, PUBLISH_BUSY]
+        correlationId: {type: string}
+    PublishRequest:
+      type: object
+      additionalProperties: false
+      example: {}
+    PublishApiResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code: {type: string, enum: [DOCUMENT_PUBLISHED]}
+        message: {type: string}
+        data:
+          $ref: '#/components/schemas/PublishedDocumentVersionView'
+    PublishedDocumentVersionView:
+      type: object
+      required: [documentId, versionId, state, reviewStage, revision, sourceBinding, publishedAt]
+      properties:
+        documentId: {type: string, format: uuid}
+        versionId: {type: string, format: uuid}
+        state: {type: string, enum: [PUBLISHED]}
+        reviewStage: {type: string, nullable: true, enum: [null]}
+        revision: {type: integer, format: int64, minimum: 0}
+        sourceBinding:
+          $ref: '#/components/schemas/SourceBinding'
+        publishedAt: {type: string, format: date-time}
+    DocumentVersionView:
+      type: object
+      required:
+        - documentId
+        - versionId
+        - state
+        - reviewStage
+        - revision
+        - sourceBinding
+      properties:
+        documentId:
+          type: string
+          format: uuid
+        versionId:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+            - DRAFT
+            - IN_REVIEW
+            - APPROVED
+            - PUBLISHED
+            - NEEDS_REVALIDATION
+            - REJECTED
+            - SUPERSEDED
+        reviewStage:
+          type: string
+          nullable: true
+          enum:
+            - STAFF_REVIEW
+            - MANAGER_APPROVAL
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+        sourceBinding:
+          $ref: '#/components/schemas/SourceBinding'
+    SourceBinding:
+      type: object
+      nullable: true
+      properties:
+        repositoryConnectionId:
+          type: string
+          format: uuid
+        headSha:
+          type: string
+          nullable: true
+        targetKind:
+          type: string
+          nullable: true
+          enum:
+            - PR
+            - TRACKED_BRANCH
+        targetRef:
+          type: string
+          nullable: true
+        comparisonSha:
+          type: string
+          nullable: true
+        configRevision:
+          type: string
+          nullable: true
+        capturedAt:
+          type: string
+          format: date-time
+          nullable: true
+    ReviewQueueItem:
+      type: object
+      required:
+      - versionId
+      - documentId
+      - documentTitle
+      - versionNo
+      - state
+      - reviewStage
+      - workspaceId
+      properties:
+        versionId:
+          type: string
+          format: uuid
+        documentId:
+          type: string
+          format: uuid
+        documentTitle:
+          type: string
+        versionNo:
+          type: integer
+          minimum: 1
+          format: int32
+        state:
+          type: string
+          enum:
+          - IN_REVIEW
+        reviewStage:
+          type: string
+          enum:
+          - STAFF_REVIEW
+        sourceSha:
+          type: string
+          nullable: true
+        submittedAt:
+          type: string
+          format: date-time
+          nullable: true
+        submittedBy:
+          type: string
+          format: uuid
+          nullable: true
+        workspaceId:
+          type: string
+          format: uuid
+        repositoryConnectionId:
+          type: string
+          format: uuid
+          nullable: true
+        templateId:
+          type: string
+          format: uuid
+          nullable: true
+        templateVersionId:
+          type: string
+          format: uuid
+          nullable: true
+        driftSeverity:
+          type: string
+          nullable: true
+          enum:
+          - LOW
+          - MEDIUM
+          - HIGH
+          - CRITICAL
+          - null
+      additionalProperties: false
+    ReviewQueueView:
+      type: object
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewQueueItem'
+        page:
+          type: integer
+          minimum: 0
+          format: int32
+        size:
+          type: integer
+          minimum: 1
+          format: int32
+        totalElements:
+          type: integer
+          minimum: 0
+          format: int64
+      additionalProperties: false
+    ReviewQueueApiResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ReviewQueueView'
+    ReviewContextView:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - documentTitle
+      - versionNo
+      - content
+      - evidence
+      - reviewRound
+      properties:
+        version:
+          $ref: '#/components/schemas/DocumentVersionView'
+        documentTitle:
+          type: string
+        versionNo:
+          type: integer
+          format: int32
+          minimum: 1
+        content:
+          type: string
+          nullable: true
+        contentFormat:
+          type: string
+          nullable: true
+          enum:
+          - MARKDOWN
+          - TEXT
+          - null
+        contentRef:
+          type: string
+          nullable: true
+        contentRevisionNo:
+          type: integer
+          format: int32
+          nullable: true
+          minimum: 1
+        submittedBy:
+          type: string
+          format: uuid
+          nullable: true
+        submittedAt:
+          type: string
+          format: date-time
+          nullable: true
+        reviewRound:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Highest persisted review round, zero when no decision has been
+            recorded
+        template:
+          $ref: '#/components/schemas/ReviewContextTemplate'
+        baseline:
+          $ref: '#/components/schemas/ReviewContextBaseline'
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewContextEvidence'
+    ReviewContextEvidence:
+      type: object
+      additionalProperties: false
+      required:
+      - ref
+      - kind
+      - attachedAt
+      properties:
+        ref:
+          type: string
+          format: uuid
+          description: S04 document_evidence_id UUID belonging to this tenant and version
+        kind:
+          type: string
+        sourceRef:
+          type: string
+          nullable: true
+        artifactRef:
+          type: string
+          nullable: true
+        attachedAt:
+          type: string
+          format: date-time
+    ReviewContextTemplate:
+      type: object
+      additionalProperties: false
+      required:
+      - templateId
+      - templateVersionId
+      - name
+      - documentType
+      - versionNo
+      - structureRef
+      - formattingRules
+      properties:
+        templateId:
+          type: string
+          format: uuid
+        templateVersionId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        documentType:
+          type: string
+        versionNo:
+          type: integer
+          format: int32
+          minimum: 1
+        structureRef:
+          type: string
+        formattingRules:
+          type: object
+          additionalProperties: true
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+      nullable: true
+    ReviewContextBaseline:
+      type: object
+      additionalProperties: false
+      required:
+      - versionId
+      - versionNo
+      - state
+      properties:
+        versionId:
+          type: string
+          format: uuid
+        versionNo:
+          type: integer
+          format: int32
+          minimum: 1
+        state:
+          type: string
+          enum:
+          - DRAFT
+          - IN_REVIEW
+          - APPROVED
+          - PUBLISHED
+          - NEEDS_REVALIDATION
+          - REJECTED
+          - SUPERSEDED
+        sourceSha:
+          type: string
+          nullable: true
+        content:
+          type: string
+          nullable: true
+        contentFormat:
+          type: string
+          nullable: true
+          enum:
+          - MARKDOWN
+          - TEXT
+          - null
+        contentRef:
+          type: string
+          nullable: true
+        contentRevisionNo:
+          type: integer
+          format: int32
+          nullable: true
+          minimum: 1
+      nullable: true
+    ReviewContextApiResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ReviewContextView'
+    ManagerDecisionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - decision
+      properties:
+        decision:
+          type: string
+          enum:
+            - FINAL_APPROVE
+            - RETURN_TO_STAFF
+            - RETURN_TO_DEVELOPER
+            - REJECT
+        reason:
+          type: string
+          nullable: true
+          description: Required and nonblank for RETURN_TO_STAFF, RETURN_TO_DEVELOPER and REJECT; stored verbatim.
+        evidenceRefs:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          nullable: true
+          items:
+            type: string
+            format: uuid
+      description: D1 manager decision payload; no-self-approval and fresh authorization are server-enforced guards.
+    ManagerDecisionApiResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+        - data
+      properties:
+        code:
+          type: string
+          enum: [MANAGER_DECISION_RECORDED]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DocumentVersionView'
+    ApprovalHistoryApiResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+        - data
+      properties:
+        code:
+          type: string
+          enum: [APPROVAL_HISTORY_LOADED]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ApprovalHistoryView'
+    ApprovalHistoryView:
+      type: object
+      additionalProperties: false
+      required: [documentId, versionId, currentState, currentReviewStage, currentRevision, items, page, size, totalElements, totalPages]
+      properties:
+        documentId:
+          type: string
+          format: uuid
+        versionId:
+          type: string
+          format: uuid
+        currentState:
+          type: string
+          enum: [DRAFT, IN_REVIEW, APPROVED, PUBLISHED, NEEDS_REVALIDATION, REJECTED, SUPERSEDED]
+        currentReviewStage:
+          type: string
+          nullable: true
+          enum: [STAFF_REVIEW, MANAGER_APPROVAL, null]
+        currentRevision:
+          type: integer
+          format: int64
+          minimum: 0
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApprovalHistoryItemView'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+    ApprovalHistoryItemView:
+      type: object
+      additionalProperties: false
+      required: [approvalDecisionId, roundNo, approverIdentityId, decision, reason, decidedAt, resultingState, resultingStage, resultingRevision, evidenceRefs]
+      properties:
+        approvalDecisionId:
+          type: string
+          format: uuid
+        roundNo:
+          type: integer
+          minimum: 1
+        approverIdentityId:
+          type: string
+          format: uuid
+        decision:
+          type: string
+          enum: [FINAL_APPROVE, RETURN_TO_STAFF, RETURN_TO_DEVELOPER, REJECT]
+        reason:
+          type: string
+          nullable: true
+        decidedAt:
+          type: string
+          format: date-time
+        resultingState:
+          type: string
+          nullable: true
+          enum: [DRAFT, IN_REVIEW, APPROVED, PUBLISHED, NEEDS_REVALIDATION, REJECTED, SUPERSEDED, null]
+        resultingStage:
+          type: string
+          nullable: true
+          enum: [STAFF_REVIEW, MANAGER_APPROVAL, null]
+        resultingRevision:
+          type: integer
+          format: int64
+          nullable: true
+          minimum: 0
+        evidenceRefs:
+          type: array
+          items:
+            type: string
+            format: uuid
+        approvedContentRevisionId: {type: string, format: uuid, nullable: true}
+        approvedContentHashAlgorithm: {type: string, nullable: true}
+        approvedContentHash: {type: string, nullable: true}
+    JobAccepted:
+      type: object
+      description: CANDIDATE — operationId/jobId sẽ do owner S02/S03 chốt. 202 không có nghĩa job hoàn thành.
+      properties:
+        jobId:
+          type: string
+        operationId:
+          type: string
+    DocumentCreateRequest:
+      type: object
+      description: 'LIV-164 API-100: strict document creation payload; workspace and ownership are server-derived.'
+      additionalProperties: false
+      required:
+        - title
+        - collectionId
+        - repositoryConnectionId
+      properties:
+        title:
+          type: string
+          minLength: 1
+          description: Single-line document title; must contain 1 to 500 Unicode characters after trimming leading and trailing whitespace. Control characters and line breaks are rejected.
+        collectionId:
+          type: string
+          format: uuid
+        repositoryConnectionId:
+          type: string
+          format: uuid
+    DocumentCreatedResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - documentId
+        - workspaceId
+        - collectionId
+        - repositoryConnectionId
+        - title
+        - ownershipRef
+        - status
+      properties:
+        documentId:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        collectionId:
+          type: string
+          format: uuid
+        repositoryConnectionId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 500
+        ownershipRef:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [ACTIVE]
+    DocumentCreatedApiResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+        - data
+      properties:
+        code:
+          type: string
+          enum: [DOCUMENT_CREATED]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DocumentCreatedResponse'
+    DocumentCreateProblem:
+      type: object
+      required:
+        - type
+        - title
+        - status
+        - detail
+        - instance
+        - code
+        - correlationId
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+        code:
+          type: string
+          enum:
+            - INVALID_REQUEST
+            - UNAUTHENTICATED
+            - DOCUMENT_CREATION_FORBIDDEN
+            - COLLECTION_NOT_FOUND
+            - METHOD_NOT_ALLOWED
+            - NOT_ACCEPTABLE
+            - COLLECTION_NOT_ACTIVE
+            - IDEMPOTENCY_CONFLICT
+            - UNSUPPORTED_MEDIA_TYPE
+            - PERSISTENCE_ERROR
+            - AUTHORIZATION_UNAVAILABLE
+        correlationId:
+          type: string
+    DocumentView:
+      type: object
+      description: CANDIDATE S04; document version là tài nguyên riêng.
+      properties:
+        documentId:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        currentVersionId:
+          type: string
+          format: uuid
+          nullable: true
+    DocumentSummaryList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocumentView'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+        totalElements:
+          type: integer
+          minimum: 0
+    DocumentEvidenceViewApiResponse:
+      type: object
+      properties:
+        code:
+          type: string
+          example: DOCUMENT_EVIDENCE_LOADED
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DocumentEvidenceView'
+    DocumentEvidenceView:
+      type: object
+      additionalProperties: false
+      required: [versionId, sourceBinding, evidence, page, size, totalElements]
+      properties:
+        versionId:
+          type: string
+          format: uuid
+        sourceBinding:
+          $ref: '#/components/schemas/SourceBinding'
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewContextEvidence'
+        page:
+          type: integer
+          format: int32
+          minimum: 0
+        size:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+    SubmitReviewRequest:
+      type: object
+      description: 'LIV-143: action transition is server-determined; client cannot choose target state.'
+      additionalProperties: false
+      properties:
+        note:
+          type: string
+          maxLength: 2000
+          nullable: true
+    ReviewHistoryApiResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: string
+          example: REVIEW_HISTORY_LOADED
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ReviewHistoryView'
+    ReviewHistoryView:
+      type: object
+      additionalProperties: false
+      required:
+      - versionId
+      - documentId
+      - state
+      - reviewStage
+      - revision
+      - items
+      - page
+      - size
+      - totalElements
+      properties:
+        versionId:
+          type: string
+          format: uuid
+        documentId:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+          - DRAFT
+          - IN_REVIEW
+          - APPROVED
+          - PUBLISHED
+          - NEEDS_REVALIDATION
+          - REJECTED
+          - SUPERSEDED
+        reviewStage:
+          type: string
+          enum:
+          - STAFF_REVIEW
+          - MANAGER_APPROVAL
+          - null
+          nullable: true
+        revision:
+          type: integer
+          minimum: 0
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewHistoryItem'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+        totalElements:
+          type: integer
+          minimum: 0
+          format: int64
+    ReviewHistoryItem:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - origin
+      - actorRef
+      - action
+      - occurredAt
+      properties:
+        id:
+          type: string
+          description: 'Source-qualified immutable record key: AUDIT:<UUID>, REVIEW_DECISION:<UUID>, CONTENT_REVISION:<UUID>'
+        origin:
+          type: string
+          enum:
+          - AUDIT
+          - REVIEW_DECISION
+          - CONTENT_REVISION
+        actorRef:
+          type: string
+        action:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        decision:
+          type: string
+          enum:
+          - PASS
+          - RETURN_FOR_REVISION
+          - null
+          nullable: true
+        decisionId:
+          type: string
+          format: uuid
+          nullable: true
+        feedback:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        reviewRound:
+          type: integer
+          minimum: 1
+          nullable: true
+        previousState:
+          type: string
+          enum:
+          - DRAFT
+          - IN_REVIEW
+          - APPROVED
+          - PUBLISHED
+          - NEEDS_REVALIDATION
+          - REJECTED
+          - SUPERSEDED
+          - null
+          nullable: true
+        newState:
+          type: string
+          enum:
+          - DRAFT
+          - IN_REVIEW
+          - APPROVED
+          - PUBLISHED
+          - NEEDS_REVALIDATION
+          - REJECTED
+          - SUPERSEDED
+          - null
+          nullable: true
+        previousReviewStage:
+          type: string
+          enum:
+          - STAFF_REVIEW
+          - MANAGER_APPROVAL
+          - null
+          nullable: true
+        newReviewStage:
+          type: string
+          enum:
+          - STAFF_REVIEW
+          - MANAGER_APPROVAL
+          - null
+          nullable: true
+        previousRevision:
+          type: integer
+          minimum: 0
+          format: int64
+          nullable: true
+        newRevision:
+          type: integer
+          minimum: 0
+          format: int64
+          nullable: true
+        contentRevisionNo:
+          type: integer
+          minimum: 1
+          nullable: true
+        contentProvenance: {$ref: '#/components/schemas/ContentProvenanceView', nullable: true}
+    SubmitApiResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          enum: [DOCUMENT_SUBMITTED]
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/DocumentVersionView"
+    ReviewCommentListApiResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ReviewCommentList'
+    ReviewCommentList:
+      type: object
+      additionalProperties: false
+      required:
+      - versionId
+      - items
+      - page
+      - size
+      - totalElements
+      properties:
+        versionId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewCommentView'
+        page:
+          type: integer
+          format: int32
+          minimum: 0
+        size:
+          type: integer
+          format: int32
+          minimum: 1
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+    ReviewCommentView:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - versionId
+      - actorIdentityId
+      - sectionRef
+      - message
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        versionId:
+          type: string
+          format: uuid
+        actorIdentityId:
+          type: string
+          format: uuid
+        sectionRef:
+          type: string
+          nullable: true
+          maxLength: 255
+          description: Opaque reference as recorded; may be null or outdated. No automatic
+            remap or current-anchor validation.
+        message:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    ReviewCommentCreate:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        sectionRef:
+          type: string
+          nullable: true
+          maxLength: 255
+          description: Optional nonblank opaque reference, no NUL. Stored verbatim without remapping or section-existence certification.
+        message:
+          type: string
+          minLength: 1
+          maxLength: 10000
+          description: Nonblank feedback, no NUL. Stored verbatim; request for changes does not change workflow.
+    ReviewCommentViewApiResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ReviewCommentView'
+    StaffMinorEditRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - baseContentRevisionNo
+      - corrections
+      - reason
+      properties:
+        baseContentRevisionNo:
+          type: integer
+          format: int32
+          minimum: 1
+        corrections:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/StaffTextCorrection'
+        reason:
+          type: string
+          maxLength: 2000
+    StaffTextCorrection:
+      type: object
+      additionalProperties: false
+      required:
+      - startOffset
+      - endOffset
+      - expectedText
+      - replacementText
+      properties:
+        startOffset:
+          type: integer
+          format: int32
+          minimum: 0
+        endOffset:
+          type: integer
+          format: int32
+          minimum: 1
+        expectedText:
+          type: string
+          maxLength: 2000
+        replacementText:
+          type: string
+          maxLength: 2000
+    StaffMinorEditApiResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DocumentVersionView'
+
+    DocumentDetailsView:
+      type: object
+      properties:
+        documentId:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        collectionId:
+          type: string
+          format: uuid
+        repositoryConnectionId:
+          type: string
+          format: uuid
+          nullable: true
+        title:
+          type: string
+        ownershipRef:
+          type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        latestVersionId:
+          type: string
+          format: uuid
+          nullable: true
+    DocumentDetailsViewApiResponse:
+      type: object
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: string
+          enum:
+          - DOCUMENT_LOADED
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DocumentDetailsView'
+
+    DocumentVersionPage:
+      type: object
+      properties:
+        documentId:
+          type: string
+          format: uuid
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/DocumentVersionSummary'}
+    DocumentVersionPageApiResponse:
+      type: object
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: string
+          enum:
+          - DOCUMENT_VERSIONS_LOADED
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DocumentVersionPage'
+    DocumentVersionSummary:
+      type: object
+      properties:
+        versionId: {type: string, format: uuid}
+        versionNo: {type: integer}
+        state: {type: string, enum: [DRAFT, IN_REVIEW, APPROVED, PUBLISHED, NEEDS_REVALIDATION, REJECTED, SUPERSEDED]}
+        reviewStage: {type: string, nullable: true}
+        revision: {type: integer}
+        creatorActorRef: {type: string}
+        createdAt: {type: string, format: date-time}
+
+    DocumentDraftRequest:
+      type: object
+      additionalProperties: false
+      required: [content, targetKind, targetRef, sourceRelationship]
+      properties:
+        content:
+          type: string
+          description: Non-blank initial content, stored verbatim. Maximum 262144 UTF-8 bytes.
+        contentFormat:
+          type: string
+          enum: [MARKDOWN, TEXT]
+          nullable: true
+          default: MARKDOWN
+        templateVersionId:
+          type: string
+          format: uuid
+          nullable: true
+        targetKind:
+          type: string
+          enum: [TRACKED_BRANCH, PR]
+        targetRef:
+          type: string
+          maxLength: 255
+          description: Full refs/heads/ branch ref or decimal PR number.
+        explicitSha:
+          type: string
+          nullable: true
+          pattern: '^[0-9a-fA-F]{40}$'
+          description: Optional non-zero SHA assertion against the current target head.
+        sourceRelationship:
+          type: string
+          enum: [CODE_RELATED, INDEPENDENT]
+          description: Whether the content describes code or only records repository context.
+    DocumentDraftCreatedApiResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          example: DOCUMENT_DRAFT_CREATED
+        message:
+          type: string
+          example: Document draft created
+        data:
+          $ref: '#/components/schemas/DocumentDraftCreatedResponse'
+    DocumentDraftCreatedResponse:
+      type: object
+      additionalProperties: false
+      required: [versionId, documentId, versionNo, state, revision, sourceSha, createdAt]
+      properties:
+        versionId:
+          type: string
+          format: uuid
+        documentId:
+          type: string
+          format: uuid
+        versionNo:
+          type: integer
+          format: int32
+        state:
+          type: string
+          enum: [DRAFT]
+        revision:
+          type: integer
+          format: int64
+        sourceSha:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    DocumentDraftProblem:
+      type: object
+      required: [type, title, status, detail, instance, code, correlationId]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+        code:
+          type: string
+          enum: [INVALID_REQUEST, UNAUTHENTICATED, REVIEW_FORBIDDEN, DOCUMENT_NOT_FOUND,
+            SOURCE_TARGET_NOT_FOUND, TEMPLATE_VERSION_NOT_FOUND, NOT_ACCEPTABLE, IDEMPOTENCY_CONFLICT,
+            STALE_SHA, DOCUMENT_SOURCE_REQUIRED, CONCURRENT_REVIEW, UNSUPPORTED_MEDIA_TYPE,
+            PERSISTENCE_ERROR, AUTHORIZATION_UNAVAILABLE, SOURCE_RESOLVE_UNAVAILABLE]
+        correlationId:
+          type: string
+    VersionContentPatch:
+      type: object
+      additionalProperties: false
+      required: [content]
+      properties:
+        content:
+          type: string
+          description: Complete non-blank replacement, stored verbatim in the existing format. Maximum 262144 UTF-8 bytes. NUL is forbidden.
+    DocumentDraftContentApiResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          description: DOCUMENT_DRAFT_CONTENT_UPDATED for a saved edit or DOCUMENT_DRAFT_CONTENT_UNCHANGED for unchanged content.
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DocumentVersionView'
+    DocumentDraftContentProblem:
+      type: object
+      required: [type, title, status, detail, instance, code, correlationId]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+        code:
+          type: string
+          enum: [INVALID_REQUEST, INVALID_IF_MATCH, UNAUTHENTICATED, REVIEW_FORBIDDEN, DOCUMENT_VERSION_NOT_FOUND,
+            METHOD_NOT_ALLOWED, NOT_ACCEPTABLE, STATE_TRANSITION_FORBIDDEN, EDIT_SNAPSHOT_UNAVAILABLE,
+            CONCURRENT_REVIEW, REVISION_CONFLICT, UNSUPPORTED_MEDIA_TYPE, PRECONDITION_REQUIRED, PERSISTENCE_ERROR,
+            AUTHORIZATION_UNAVAILABLE]
+        correlationId:
+          type: string
+    DocumentVersionDetailsView:
+      type: object
+      properties:
+        versionId:
+          type: string
+          format: uuid
+        documentId:
+          type: string
+          format: uuid
+        versionNo:
+          type: integer
+        state:
+          type: string
+        reviewStage:
+          type: string
+          nullable: true
+        revision:
+          type: integer
+        creatorActorRef:
+          type: string
+        initiatedByIdentityId:
+          type: string
+          format: uuid
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        templateVersionId:
+          type: string
+          format: uuid
+          nullable: true
+        sourceSha:
+          type: string
+          nullable: true
+        sourceTargetKind:
+          type: string
+          nullable: true
+        sourceTargetRef:
+          type: string
+          nullable: true
+        sourceComparisonSha:
+          type: string
+          nullable: true
+        sourceConfigRevision:
+          type: string
+          nullable: true
+        sourceCapturedAt:
+          type: string
+          format: date-time
+          nullable: true
+        content:
+          type: string
+          nullable: true
+        contentFormat:
+          type: string
+          nullable: true
+        contentRef:
+          type: string
+          nullable: true
+        contentRevisionNo:
+          type: integer
+          nullable: true
+        editorIdentityId:
+          type: string
+          format: uuid
+          nullable: true
+        contentCreatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        versionOrigin: {type: string, enum: [UNVERIFIED, HUMAN_AUTHORED, AI_GENERATED, EXTERNAL_GIT_IMPORT, SYSTEM_GENERATED]}
+        contentProvenance: {$ref: '#/components/schemas/ContentProvenanceView', nullable: true}
+    ContentProvenanceView:
+      type: object
+      additionalProperties: false
+      description: >-
+        Immutable revision attribution. Legacy missing facts remain UNVERIFIED with no fabricated hash or identity.
+        LD-CONTENT-v1/SHA-256 hashes ASCII LD-CONTENT-v1 plus NUL, unsigned big-endian 32-bit UTF-8 format byte length,
+        exact format bytes, unsigned big-endian 64-bit UTF-8 content byte length, and exact stored content bytes.
+        Invalid Unicode is rejected; whitespace, Unicode normalization and line endings are preserved.
+        External identity is linked only with S01 verification evidence; an unlinked actor stays explicit.
+      properties:
+        revisionId: {type: string, format: uuid}
+        origin: {type: string, enum: [UNVERIFIED, HUMAN_AUTHORED, AI_GENERATED, EXTERNAL_GIT_IMPORT, SYSTEM_GENERATED]}
+        actorKind: {type: string, enum: [UNVERIFIED, IDENTITY, AI_EXECUTION, EXTERNAL_PRINCIPAL, SYSTEM_OPERATION]}
+        actorRef: {type: string, nullable: true}
+        initiatedByIdentityId: {type: string, format: uuid, nullable: true}
+        predecessorId: {type: string, format: uuid, nullable: true}
+        hashAlgorithm: {type: string, nullable: true}
+        contentHash: {type: string, nullable: true}
+        provenanceVerified: {type: boolean}
+        identityVerified: {type: boolean}
+        humanContributors:
+          type: array
+          items: {type: string, format: uuid}
+        evidence:
+          type: object
+          additionalProperties: {type: string}
+    DocumentVersionDetailsViewApiResponse:
+      type: object
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: string
+          enum:
+          - DOCUMENT_VERSION_LOADED
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DocumentVersionDetailsView'
+
+    DocumentReadProblem:
+      type: object
+      description: RFC 9457 Problem Details + extension code/correlationId.
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - instance
+      - code
+      - correlationId
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+        code:
+          type: string
+          enum:
+          - INVALID_REQUEST
+          - UNAUTHENTICATED
+          - REVIEW_FORBIDDEN
+          - DOCUMENT_NOT_FOUND
+          - DOCUMENT_VERSION_NOT_FOUND
+          - AUTHORIZATION_UNAVAILABLE
+          - METHOD_NOT_ALLOWED
+          - NOT_ACCEPTABLE
+          - PERSISTENCE_ERROR
+        correlationId:
+          type: string
+    ApprovalQueueApiResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          enum: [APPROVAL_QUEUE_LOADED]
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/ApprovalQueueView"
+    ApprovalQueueView:
+      type: object
+      additionalProperties: false
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApprovalQueueItem"
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+    ApprovalQueueItem:
+      type: object
+      additionalProperties: false
+      required: [documentId, versionId, documentTitle, versionNo, workspaceId, repositoryConnectionId, sourceSha, revision, state, reviewStage, staffPassedAt]
+      properties:
+        documentId:
+          type: string
+          format: uuid
+        versionId:
+          type: string
+          format: uuid
+        documentTitle:
+          type: string
+        versionNo:
+          type: integer
+          minimum: 1
+        workspaceId:
+          type: string
+          format: uuid
+        repositoryConnectionId:
+          type: string
+          format: uuid
+          nullable: true
+        sourceSha:
+          type: string
+          nullable: true
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+        state:
+          type: string
+          enum: [DRAFT, IN_REVIEW, APPROVED, PUBLISHED, NEEDS_REVALIDATION, REJECTED, SUPERSEDED]
+        reviewStage:
+          type: string
+          enum: [STAFF_REVIEW, MANAGER_APPROVAL]
+        staffPassedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Latest Staff PASS time; null for legacy rows without a PASS decision.
+    ApprovalContextApiResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          enum: [APPROVAL_CONTEXT_LOADED]
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/ApprovalContextView"
+    ApprovalContextView:
+      type: object
+      additionalProperties: false
+      required: [version, documentTitle, versionNo, workspaceId, awaitingManagerDecision, currentContent, staffDecisions, approvalDecisions, evidence]
+      properties:
+        version:
+          $ref: "#/components/schemas/DocumentVersionView"
+        documentTitle:
+          type: string
+        versionNo:
+          type: integer
+          minimum: 1
+        workspaceId:
+          type: string
+          format: uuid
+        awaitingManagerDecision:
+          type: boolean
+          description: True only at IN_REVIEW / MANAGER_APPROVAL. Does not evaluate No Self Final Approval or fresh authorization (API-124 does).
+        currentContent:
+          $ref: "#/components/schemas/ApprovalContent"
+        staffDecisions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApprovalStaffDecision"
+        approvalDecisions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApprovalManagerDecision"
+        evidence:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApprovalEvidence"
+    ApprovalContent:
+      type: object
+      nullable: true
+      additionalProperties: false
+      required: [revisionNo, contentRef, editorIdentityId, createdAt]
+      properties:
+        revisionNo:
+          type: integer
+          minimum: 1
+        contentRef:
+          type: string
+        editorIdentityId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+    ApprovalStaffDecision:
+      type: object
+      additionalProperties: false
+      required: [decisionId, roundNo, decision, reviewerIdentityId, reason, decidedAt]
+      properties:
+        decisionId:
+          type: string
+          format: uuid
+        roundNo:
+          type: integer
+          minimum: 1
+        decision:
+          type: string
+          enum: [PASS, RETURN_FOR_REVISION]
+        reviewerIdentityId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          nullable: true
+        decidedAt:
+          type: string
+          format: date-time
+    ApprovalManagerDecision:
+      type: object
+      additionalProperties: false
+      required: [decisionId, roundNo, decision, approverIdentityId, reason, decidedAt]
+      properties:
+        decisionId:
+          type: string
+          format: uuid
+        roundNo:
+          type: integer
+          minimum: 1
+        decision:
+          type: string
+          enum: [FINAL_APPROVE, RETURN_TO_STAFF, RETURN_TO_DEVELOPER, REJECT]
+        approverIdentityId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          nullable: true
+        decidedAt:
+          type: string
+          format: date-time
+    ApprovalEvidence:
+      type: object
+      additionalProperties: false
+      required: [evidenceId, evidenceType, sourceRef, artifactRef, attachedAt]
+      properties:
+        evidenceId:
+          type: string
+          format: uuid
+        evidenceType:
+          type: string
+        sourceRef:
+          type: string
+          nullable: true
+        artifactRef:
+          type: string
+          nullable: true
+        attachedAt:
+          type: string
+          format: date-time
