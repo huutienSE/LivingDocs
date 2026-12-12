@@ -25,7 +25,8 @@ public final class S01SourceServiceIdentityMapper implements SourceServiceIdenti
             path = "/internal/v1/source/validate";
         } else if ("workload:s04".equals(workload) && "source:candidate-validate".equals(operation)) {
             path = "/internal/v1/source/validate";
-        } else if ("workload:s03".equals(workload) && "source:content".equals(operation)) {
+        } else if (("workload:s03".equals(workload) || "workload:s04".equals(workload))
+                && "source:content".equals(operation)) {
             path = "/internal/v1/source/content";
         } else {
             throw invalidIdentity();
