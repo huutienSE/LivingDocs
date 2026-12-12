@@ -2862,7 +2862,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RepositoryConnectionDetailApiResponse'
-        '400':
+        '400': &id001
           $ref: '#/components/responses/Problem'
         '401':
           $ref: '#/components/responses/Problem'
