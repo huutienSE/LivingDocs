@@ -1,6 +1,21 @@
 package com.livingdocs.analysis.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import com.livingdocs.analysis.kafka.C1RepositoryEventDecoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.kafka.clients.admin.AdminClient;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.serialization.ByteArraySerializer;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.kafka.KafkaContainer;
 
 import com.livingdocs.analysis.ast.JavaParseResult.SourceRange;
 import com.livingdocs.analysis.entity.AnalysisFindingEntity;
@@ -91,6 +106,12 @@ class S03ReadControllersIntegrationTest {
 	private static HttpServer s01Stub;
 	private static Path secretFile;
 
+	private static final String DOCUMENT_TOPIC = "livingdocs.document.events.v1";
+	private static final AtomicInteger SOURCE_FAILURES = new AtomicInteger();
+
+	@Container
+	static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.1.2");
+
 	@Container
 	static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17")
 			.withDatabaseName("livingdocs")
@@ -112,7 +133,13 @@ class S03ReadControllersIntegrationTest {
 	}
 
 	@DynamicPropertySource
-	static void registerProperties(DynamicPropertyRegistry registry) {
+	static void registerProperties(DynamicPropertyRegistry registry) throws Exception {
+		try (var admin = AdminClient.create(Map.of("bootstrap.servers", KAFKA.getBootstrapServers()))) {
+			admin.createTopics(List.of(new NewTopic(C1RepositoryEventDecoder.TOPIC, 1, (short) 1),
+					new NewTopic(DOCUMENT_TOPIC, 1, (short) 1))).all().get(20, TimeUnit.SECONDS);
+		}
+		registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
+		registry.add("livingdocs.s03.consumer.enabled", () -> "true");
 		String base = "http://127.0.0.1:" + s01Stub.getAddress().getPort();
 		registry.add("DB_URL", POSTGRES::getJdbcUrl);
 		registry.add("DB_SCHEMA", () -> "intelligence");
@@ -410,6 +437,100 @@ class S03ReadControllersIntegrationTest {
 		assertThat(get("/v3/api-docs", token).statusCode()).isEqualTo(200);
 	}
 
+	@Autowired
+	JdbcTemplate jdbc;
+
+	@Test
+	void documentPublishedRetriesDeduplicatesAndResolvesOnlyCoveredCurrentIssues() throws Exception {
+		UUID document = UUID.randomUUID();
+		UUID issue = openIssue(document, "FILE:src/Order.java");
+		UUID unrelated = openIssue(document, "FILE:src/Other.java");
+		UUID unverified = openIssue(document, "Order.place()");
+		var admin = new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
+				POSTGRES.getPassword()));
+		var body = JSON.createObjectNode();
+		body.put("eventType", "DOCUMENT_PUBLISHED").put("schemaVersion", "1.0")
+				.put("occurredAt", Instant.now().toString()).put("publishedAt", Instant.now().toString())
+				.put("correlationId", "liv-131-publish").put("tenantId", TENANT_A.toString())
+				.put("workspaceId", WORKSPACE_A.toString()).put("repositoryConnectionId", REPO_A1.toString())
+				.put("documentId", document.toString()).put("documentVersionId", UUID.randomUUID().toString())
+				.put("documentVersion", 3).put("targetKind", "PULL_REQUEST").put("targetRef", "refs/pull/42/head")
+				.put("eventId", UUID.randomUUID().toString()).put("aggregateRevision", 5).put("boundSourceSha", SHA_1);
+		body.putArray("sourceLinks").addObject().put("sourceLinkId", UUID.randomUUID().toString())
+				.put("sourcePath", "src/Order.java");
+		byte[] key = ("v1:" + C1RepositoryEventDecoder.sha256(JSON.writeValueAsBytes(
+				List.of(TENANT_A, WORKSPACE_A, REPO_A1, document)))).getBytes(StandardCharsets.UTF_8);
+		try (var producer = new KafkaProducer<byte[], byte[]>(Map.of("bootstrap.servers", KAFKA.getBootstrapServers()),
+				new ByteArraySerializer(), new ByteArraySerializer())) {
+			// A malformed record must not block the next message on the same partition.
+			send(producer, key, "{}".getBytes(StandardCharsets.UTF_8));
+			send(producer, key, JSON.writeValueAsBytes(body));
+			awaitOutcome(document, 5, "STALE");
+			assertThat(issueState(issue)).isEqualTo("DETECTED");
+			body.put("eventId", UUID.randomUUID().toString()).put("aggregateRevision", 4).put("boundSourceSha", SHA_2);
+			send(producer, key, JSON.writeValueAsBytes(body));
+			awaitOutcome(document, 4, "OUT_OF_ORDER");
+			assertThat(issueState(issue)).isEqualTo("DETECTED");
+			AUTHZ_MODE.set("source-down");
+			body.put("eventId", UUID.randomUUID().toString()).put("aggregateRevision", 6);
+			byte[] payload = JSON.writeValueAsBytes(body);
+			send(producer, key, payload);
+			await().atMost(Duration.ofSeconds(20)).until(() -> SOURCE_FAILURES.get() > 0);
+			assertThat(issueState(issue)).isEqualTo("DETECTED");
+			assertThat(outcomes(document, 6)).isEmpty();
+			AUTHZ_MODE.set("allow");
+			awaitOutcome(document, 6, "PASS");
+			send(producer, key, payload);
+			send(producer, key, JSON.writeValueAsBytes(body.put("documentVersion", 4)));
+			await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(admin.queryForList(
+					"SELECT error_code FROM intelligence.document_event_quarantine ORDER BY record_offset", String.class))
+					.containsExactly("SCHEMA", "EVENT_ID_CONFLICT"));
+		}
+		assertThat(issueState(issue)).isEqualTo("RESOLVED");
+		assertThat(issueState(unrelated)).isEqualTo("DETECTED");
+		assertThat(issueState(unverified)).isEqualTo("DETECTED");
+		assertThat(tenantContext.readInTenant(TENANT_B, () -> jdbc.queryForObject(
+				"SELECT count(*) FROM intelligence.document_event_inbox WHERE tenant_id=?", Integer.class, TENANT_A)))
+				.isZero();
+		var response = get("/api/v1/drift-issues/" + issue + "/evidence", signUserToken(ACTOR_A));
+		assertThat(response.statusCode()).isEqualTo(200);
+		var items = JSON.readTree(response.body()).path("data").path("items");
+		assertThat(items.size()).isOne();
+		assertThat(items.get(0).path("findingId").isNull()).isTrue();
+		assertThat(items.get(0).path("impactOutcome").asString()).isEqualTo("RESOLVED");
+		assertThat(items.get(0).path("evidenceStatus").asString()).isEqualTo("VERIFIED");
+		assertThat(items.get(0).path("primaryReason").asString()).isEqualTo("DOCUMENT_PUBLISHED_RESOLVED");
+	}
+
+	private static void send(KafkaProducer<byte[], byte[]> producer, byte[] key, byte[] payload) throws Exception {
+		producer.send(new ProducerRecord<>(DOCUMENT_TOPIC, key, payload)).get(15, TimeUnit.SECONDS);
+	}
+
+	private UUID openIssue(UUID document, String subject) {
+		UUID id = UUID.randomUUID();
+		return tenantContext.writeInTenant(TENANT_A, () -> issueRepository.saveAndFlush(new DriftIssueEntity(
+				id, TENANT_A, WORKSPACE_A, REPO_A1, "PULL_REQUEST", "refs/pull/42/head", document, "2",
+				UUID.randomUUID().toString(), "claim", subject, "key-" + id, null,
+				"SEVERITY_NOT_EVALUATED", null, "DETECTED", SHA_2, Instant.now().minusSeconds(10))).getDriftIssueId());
+	}
+
+	private String issueState(UUID id) {
+		return tenantContext.readInTenant(TENANT_A, () -> issueRepository.findScopedByIssueId(TENANT_A, id)
+				.orElseThrow().getState());
+	}
+
+	private List<String> outcomes(UUID document, long revision) {
+		return tenantContext.readInTenant(TENANT_A, () -> jdbc.queryForList("""
+				SELECT resolution_outcome FROM intelligence.document_event_inbox
+				WHERE document_id = ? AND aggregate_revision = ?
+				""", String.class, document, revision));
+	}
+
+	private void awaitOutcome(UUID document, long revision, String outcome) {
+		await().atMost(Duration.ofSeconds(30)).untilAsserted(() ->
+				assertThat(outcomes(document, revision)).containsExactly(outcome));
+	}
+
 	private HttpResponse<String> get(String path, String token) throws Exception {
 		HttpRequest.Builder req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
 				.header("X-Correlation-ID", "test-corr-1")
@@ -471,6 +592,31 @@ class S03ReadControllersIntegrationTest {
 					"accessToken", "svc-assertion",
 					"tokenType", "Bearer",
 					"expiresIn", 60));
+			return;
+		}
+		if (path.equals("/internal/v1/source/resolve") || path.equals("/internal/v1/source/validate")) {
+			if ("source-down".equals(AUTHZ_MODE.get())) {
+				SOURCE_FAILURES.incrementAndGet();
+				problem(exchange, 503, "SOURCE_UNAVAILABLE");
+				return;
+			}
+			var data = new LinkedHashMap<String, Object>();
+			data.put("tenantId", TENANT_A);
+			data.put("workspaceId", WORKSPACE_A);
+			data.put("repositoryConnectionId", REPO_A1);
+			data.put("configRevision", "v1:1:1");
+			data.put("targetKind", "PR");
+			data.put("targetRef", "42");
+			data.put("targetState", "PRESENT");
+			data.put("resolvedSha", SHA_2);
+			data.put("validationStatus", "PASS");
+			data.put("reason", "CURRENT");
+			data.put("validationId", UUID.randomUUID());
+			data.put("validatedHeadSha", SHA_2);
+			data.put("sourceRevision", "42");
+			data.put("checkedAt", Instant.now().toString());
+			data.put("expiresAt", Instant.now().plusSeconds(60).toString());
+			ok(exchange, path.endsWith("/resolve") ? "SOURCE_RESOLVED" : "SOURCE_VALIDATED", data);
 			return;
 		}
 		if (path.equals("/internal/v1/authorization/evaluate")) {

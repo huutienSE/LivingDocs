@@ -72,12 +72,12 @@ class RepositoryEventInboxIntegrationTest {
         assertThat(migration.migrate().migrationsExecuted).isEqualTo(2);
         var current = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), "ld_s03_migrator", "test_migrator")
                 .schemas("intelligence").defaultSchema("intelligence").load();
-        assertThat(current.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(current.migrate().migrationsExecuted).isEqualTo(2);
         current.validate();
         assertThat(admin.queryForObject("""
                 SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='intelligence' AND c.relrowsecurity AND c.relkind='r'
-                """, Long.class)).isEqualTo(7);
+                """, Long.class)).isEqualTo(9);
         var ds = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "ld_s03_app", "test_app");
         app = new JdbcTemplate(ds);
         migrator = new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "ld_s03_migrator", "test_migrator"));

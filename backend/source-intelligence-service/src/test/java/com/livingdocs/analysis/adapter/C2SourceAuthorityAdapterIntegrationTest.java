@@ -306,6 +306,7 @@ class C2SourceAuthorityAdapterIntegrationTest {
 						Map.entry("targetRef", wireRef),
 						Map.entry("headSha", SHA_AFTER),
 						Map.entry("baseSha", SHA_BEFORE),
+						Map.entry("mergeBaseSha", SHA_BEFORE),
 						Map.entry("configRevision", "v1:1:1"),
 						Map.entry("targetGeneration", 1L),
 						Map.entry("snapshotFingerprint", FINGERPRINT),
