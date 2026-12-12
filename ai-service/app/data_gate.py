@@ -101,3 +101,24 @@ def content_chunks(snapshot: Snapshot) -> list[Chunk]:
                 byte_count += char_size
     flush()
     return chunks
+
+
+def execution_evidence(payload):
+    """Allow only structured facts from relative Java source paths for the v1 analyzer."""
+    allowed_text(payload.source_binding.target_ref, 512)
+    for candidate in payload.candidates:
+        for heading in candidate.section_path:
+            allowed_text(heading, 640)
+        for fact in candidate.source_facts:
+            parts = fact.path.split("/")
+            if (not fact.path.endswith(".java") or "\\" in fact.path
+                    or any(not part or part.startswith(".") or not re.fullmatch(r"[A-Za-z0-9_$.-]+", part)
+                           for part in parts)):
+                raise ContextFailure(422, "AI_POLICY_BLOCKED")
+            allowed_text(fact.path, 512)
+            allowed_text(fact.symbol, 512)
+            for side in (fact.before, fact.after):
+                if side is not None:
+                    allowed_text(side.value, 800)
+                    if side.signature is not None:
+                        allowed_text(side.signature, 800)
