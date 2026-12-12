@@ -308,11 +308,121 @@ class DocumentReadApiIntegrationTest extends PostgresTestSupport {
         assertThat(json.readTree(response.body()).path("code").asString()).isEqualTo("SOURCE_RESOLVE_UNAVAILABLE");
         assertThat(scalar("SELECT count(*) FROM document.document_versions WHERE document_id=?", f.document())).isEqualTo(1L);
     }
+    @Test void workspaceDocumentsReturnsPagedScopedMetadataAndHandlesEmptyWorkspace() throws Exception {
+        var f = readable();
+        var collection = scalar("SELECT collection_id FROM document.documents WHERE document_id=?", f.document());
+        var secondVersionId = UUID.randomUUID();
+        execute("INSERT INTO document.document_versions(document_version_id,tenant_id,document_id,version_no,state,creator_actor_ref) VALUES (?,?,?,2,'DRAFT','creator')",
+                secondVersionId, f.tenant(), f.document());
+
+        var docNoVersion = UUID.randomUUID();
+        execute("INSERT INTO document.documents(document_id,tenant_id,collection_id,repository_connection_id,title,ownership_ref,status,created_at,updated_at) VALUES (?,?,?,?,?,?, 'ACTIVE', now() + interval '1 second', now() + interval '1 second')",
+                docNoVersion, f.tenant(), collection, null, "Workspace Overview", f.actor().toString());
+
+        var response = get("/api/v1/workspaces/" + f.workspace() + "/documents?page=0&size=20", f, Map.of());
+        var d = data(response);
+        assertThat(json.readTree(response.body()).path("code").asString()).isEqualTo("WORKSPACE_DOCUMENTS_LOADED");
+        assertThat(response.body()).doesNotContain("tenantId");
+        assertThat(d.path("page").asInt()).isZero();
+        assertThat(d.path("size").asInt()).isEqualTo(20);
+        assertThat(d.path("totalElements").asLong()).isEqualTo(2L);
+        assertThat(d.path("totalPages").asInt()).isEqualTo(1);
+        assertThat(d.path("items")).hasSize(2);
+        assertThat(d.path("items").get(0).path("documentId").asString()).isEqualTo(docNoVersion.toString());
+        assertThat(d.path("items").get(0).path("latestVersionId").isNull()).isTrue();
+        assertThat(d.path("items").get(1).path("documentId").asString()).isEqualTo(f.document().toString());
+        assertThat(d.path("items").get(1).path("latestVersionId").asString()).isEqualTo(secondVersionId.toString());
+
+        var emptyWorkspace = UUID.randomUUID();
+        grant(f, f.tenant(), emptyWorkspace, List.of("DEVELOPER"), List.of("DOCUMENT_READ", "WORKSPACE_VIEW"), List.of());
+        var emptyData = data(get("/api/v1/workspaces/" + emptyWorkspace + "/documents", f, Map.of()));
+        assertThat(emptyData.path("items")).isEmpty();
+        assertThat(emptyData.path("totalElements").asLong()).isZero();
+        assertThat(emptyData.path("totalPages").asInt()).isZero();
+    }
+
+    @Test void workspaceDocumentsPaginationIsDeterministicAndRejectsInvalidQueries() throws Exception {
+        var f = readable();
+        var collection = scalar("SELECT collection_id FROM document.documents WHERE document_id=?", f.document());
+        var sameUpdatedAt = java.sql.Timestamp.from(java.time.Instant.parse("2026-12-12T00:00:00Z"));
+        execute("UPDATE document.documents SET updated_at=? WHERE document_id=?", sameUpdatedAt, f.document());
+        List<UUID> expectedIds = new ArrayList<>();
+        expectedIds.add(f.document());
+        for (int i = 0; i < 4; i++) {
+            var id = UUID.randomUUID();
+            expectedIds.add(id);
+            execute("INSERT INTO document.documents(document_id,tenant_id,collection_id,repository_connection_id,title,ownership_ref,status,created_at,updated_at) VALUES (?,?,?,?,?,?, 'ACTIVE', ?, ?)",
+                    id, f.tenant(), collection, f.repository(), "Doc " + i, f.actor().toString(), sameUpdatedAt, sameUpdatedAt);
+        }
+        expectedIds.sort(Comparator.comparing(UUID::toString));
+
+        List<String> actualIds = new ArrayList<>();
+        for (int page = 0; page < 3; page++) {
+            var d = data(get("/api/v1/workspaces/" + f.workspace() + "/documents?page=" + page + "&size=2", f, Map.of()));
+            assertThat(d.path("totalElements").asLong()).isEqualTo(5L);
+            assertThat(d.path("totalPages").asInt()).isEqualTo(3);
+            for (var item : d.path("items")) {
+                actualIds.add(item.path("documentId").asString());
+            }
+        }
+        assertThat(actualIds).containsExactlyElementsOf(expectedIds.stream().map(UUID::toString).toList());
+
+        problem(get("/api/v1/workspaces/not-a-uuid/documents", f, Map.of()), 400);
+        problem(get("/api/v1/workspaces/" + f.workspace() + "/documents?page=-1", f, Map.of()), 400);
+        problem(get("/api/v1/workspaces/" + f.workspace() + "/documents?size=0", f, Map.of()), 400);
+        problem(get("/api/v1/workspaces/" + f.workspace() + "/documents?size=101", f, Map.of()), 400);
+        problem(get("/api/v1/workspaces/" + f.workspace() + "/documents?unexpected=1", f, Map.of()), 400);
+    }
+
+    @Test void workspaceDocumentsEnforcesAuthScopeRlsAndReadOnlyInvariant() throws Exception {
+        var f = readable();
+        var other = readable();
+        var collection = scalar("SELECT collection_id FROM document.documents WHERE document_id=?", f.document());
+        var unlinkedDoc = UUID.randomUUID();
+        var otherRepoDoc = UUID.randomUUID();
+        execute("INSERT INTO document.documents(document_id,tenant_id,collection_id,repository_connection_id,title,ownership_ref,status) VALUES (?,?,?,?,?,?, 'ACTIVE')",
+                unlinkedDoc, f.tenant(), collection, null, "Unlinked Doc", f.actor().toString());
+        execute("INSERT INTO document.documents(document_id,tenant_id,collection_id,repository_connection_id,title,ownership_ref,status) VALUES (?,?,?,?,?,?, 'ACTIVE')",
+                otherRepoDoc, f.tenant(), collection, UUID.randomUUID(), "Other Repo Doc", f.actor().toString());
+
+        long docsBefore = ((Number) scalar("SELECT count(*) FROM document.documents")).longValue();
+        long versionsBefore = ((Number) scalar("SELECT count(*) FROM document.document_versions")).longValue();
+        long auditsBefore = ((Number) scalar("SELECT count(*) FROM document.document_audits")).longValue();
+
+        // User with repo grant sees granted-repo doc + unlinked doc, never otherRepoDoc
+        var scoped = data(get("/api/v1/workspaces/" + f.workspace() + "/documents", f, Map.of()));
+        assertThat(scoped.path("totalElements").asLong()).isEqualTo(2L);
+        assertThat(scoped.path("items")).extracting(n -> n.path("documentId").asString())
+                .containsExactlyInAnyOrder(f.document().toString(), unlinkedDoc.toString());
+
+        // User with empty repositoryIds sees only unlinked doc
+        grant(f, f.tenant(), f.workspace(), List.of("DEVELOPER"), List.of("DOCUMENT_READ", "WORKSPACE_VIEW"), List.of());
+        var unlinkedOnly = data(get("/api/v1/workspaces/" + f.workspace() + "/documents", f, Map.of()));
+        assertThat(unlinkedOnly.path("totalElements").asLong()).isEqualTo(1L);
+        assertThat(unlinkedOnly.path("items").get(0).path("documentId").asString()).isEqualTo(unlinkedDoc.toString());
+
+        // Unauthenticated, cross-tenant workspace, missing permission, and S01 outage fail closed
+        problem(get("/api/v1/workspaces/" + f.workspace() + "/documents", null, Map.of()), 401);
+        problem(get("/api/v1/workspaces/" + other.workspace() + "/documents", f, Map.of()), 403);
+        grant(f, f.tenant(), f.workspace(), List.of("DEVELOPER"), List.of("WORKSPACE_VIEW"), List.of(f.repository()));
+        problem(get("/api/v1/workspaces/" + f.workspace() + "/documents", f, Map.of()), 403);
+        ReviewAuthorityTestServer.STATUSES.put(f.actor(), 503);
+        try {
+            problem(get("/api/v1/workspaces/" + f.workspace() + "/documents", f, Map.of()), 503);
+        } finally {
+            ReviewAuthorityTestServer.STATUSES.remove(f.actor());
+        }
+
+        assertThat(((Number) scalar("SELECT count(*) FROM document.documents")).longValue()).isEqualTo(docsBefore);
+        assertThat(((Number) scalar("SELECT count(*) FROM document.document_versions")).longValue()).isEqualTo(versionsBefore);
+        assertThat(((Number) scalar("SELECT count(*) FROM document.document_audits")).longValue()).isEqualTo(auditsBefore);
+    }
+
     @Test void staticAndRuntimeReadContractsHaveConcreteMatchingDataShapes() throws Exception {
         var f=readable();var runtime=json.readTree(get("/v3/api-docs",f,Map.of()).body());
         var options=new org.yaml.snakeyaml.LoaderOptions();options.setMaxAliasesForCollections(1000);
         var spec=json.readTree(json.writeValueAsString(new org.yaml.snakeyaml.Yaml(options).load(java.nio.file.Files.readString(java.nio.file.Path.of("../../contracts/openapi/s04-document.yaml")))));
-        for(var entry:Map.of("/api/v1/documents/{documentId}","DocumentDetailsView","/api/v1/documents/{documentId}/versions","DocumentVersionPage","/api/v1/document-versions/{versionId}","DocumentVersionDetailsView",
+        for(var entry:Map.of("/api/v1/workspaces/{workspaceId}/documents","DocumentSummaryList","/api/v1/documents/{documentId}","DocumentDetailsView","/api/v1/documents/{documentId}/versions","DocumentVersionPage","/api/v1/document-versions/{versionId}","DocumentVersionDetailsView",
                 "/api/v1/document-versions/{versionId}/evidence","DocumentEvidenceView").entrySet()) {
             var actual=runtime.path("paths").path(entry.getKey()).path("get");var expected=spec.path("paths").path(entry.getKey()).path("get");
             assertThat(actual.path("operationId")).isEqualTo(expected.path("operationId"));
@@ -329,6 +439,7 @@ class DocumentReadApiIntegrationTest extends PostgresTestSupport {
             var view=resolve(runtime,envelope.path("properties").path("data"));
             shape(runtime,view,spec.path("components").path("schemas").path(entry.getValue()));
             if(entry.getValue().equals("DocumentVersionPage")) shape(runtime,resolve(runtime,view.path("properties").path("items").path("items")),spec.path("components").path("schemas").path("DocumentVersionSummary"));
+            if(entry.getValue().equals("DocumentSummaryList")) shape(runtime,resolve(runtime,view.path("properties").path("items").path("items")),spec.path("components").path("schemas").path("DocumentDetailsView"));
             if (entry.getValue().equals("DocumentEvidenceView")) {
                 var schemas = spec.path("components").path("schemas");
                 shape(runtime, resolve(runtime, view.path("properties").path("evidence").path("items")),
