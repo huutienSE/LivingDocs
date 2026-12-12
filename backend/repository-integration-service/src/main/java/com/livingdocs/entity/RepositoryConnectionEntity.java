@@ -55,6 +55,12 @@ public class RepositoryConnectionEntity {
     @Column(name = "status", nullable = false, length = 32)
     private String status;
 
+    @Column(name = "disconnected_at")
+    private Instant disconnectedAt;
+
+    @Column(name = "disconnect_reason", length = 500)
+    private String disconnectReason;
+
     @Generated(event = EventType.INSERT)
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private Instant createdAt;
@@ -78,5 +84,11 @@ public class RepositoryConnectionEntity {
         this.repositoryFullName = repositoryFullName;
         this.defaultBranch = defaultBranch;
         this.status = Objects.requireNonNull(status, "status");
+    }
+
+    public void markDisconnected(Instant disconnectedAt, String reason) {
+        this.status = "DISCONNECTED";
+        this.disconnectedAt = disconnectedAt;
+        this.disconnectReason = reason;
     }
 }

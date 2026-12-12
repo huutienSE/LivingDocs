@@ -50,7 +50,13 @@ public class WebhookFoundationImpl implements WebhookFoundation {
         List<Proposal> result=new ArrayList<>();
         for (var binding:directory.lookup(payload.installation(),payload.repository())) {
             SourceRequestDeadline.check();
-            var connection=connections.read(binding.tenant(),binding.repository());
+            final TrackedBranchStore.Snapshot connection;
+            try {
+                connection=connections.read(binding.tenant(),binding.repository());
+            } catch (com.livingdocs.exception.RepositoryConnectionException missing) {
+                if (missing.getError()==com.livingdocs.model.RepositoryConnectionError.REPOSITORY_NOT_FOUND) continue;
+                throw missing;
+            }
             if (!connection.workspaceId().equals(binding.workspace()) || !connection.externalRepoId().equals(payload.repository())
                     || !connection.installationRef().equals(payload.installation()) || connection.bindingRevision()<=0)
                 throw new IllegalStateException("Binding changed");
