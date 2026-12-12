@@ -3,7 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import { FolderOpen } from "lucide-react";
 import { useForm } from "react-hook-form";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { DriftSeverity } from "@/api/authoringApi";
 import { describeError } from "@/api/client/problem";
 import { queryKeys } from "@/api/queryKeys";
@@ -45,14 +45,16 @@ function driftTone(severity: DriftSeverity | null): "neutral" | "pending" | "dan
 }
 
 /**
- * Staff Review queue and inspector page scoped to the active workspace or all granted workspaces.
+ * Staff Review queue and split-view inspector scoped to the active workspace or all granted workspaces.
  */
 export function WorkspaceReviewPage() {
   const { workspaceId = "" } = useParams<{ workspaceId: string }>();
+  const [searchParams] = useSearchParams();
+  const requestedVersionId = searchParams.get("versionId")?.trim() ?? "";
   const { accessContext } = useAuth();
   const [scopeCurrentOnly, setScopeCurrentOnly] = React.useState(true);
   const [driftFilter, setDriftFilter] = React.useState<DriftSeverity | "">("");
-  const [selectedVersionId, setSelectedVersionId] = React.useState<string>("");
+  const [selectedVersionId, setSelectedVersionId] = React.useState<string>(requestedVersionId);
   const currentGrant = accessContext?.workspaceGrants.find((grant) => grant.workspaceId === workspaceId);
   const readableStaffGrants = accessContext?.workspaceGrants.filter(
     (grant) => grant.roles.includes("STAFF") &&
@@ -84,15 +86,19 @@ export function WorkspaceReviewPage() {
   });
 
   React.useEffect(() => {
+    if (requestedVersionId) {
+      setSelectedVersionId(requestedVersionId);
+      return;
+    }
+    setSelectedVersionId("");
+  }, [workspaceId, requestedVersionId]);
+
+  React.useEffect(() => {
     const items = queueQuery.data?.items ?? [];
     if (canReadQueue && !selectedVersionId && items.length > 0) {
       setSelectedVersionId(items[0].versionId);
     }
   }, [canReadQueue, queueQuery.data, selectedVersionId]);
-
-  React.useEffect(() => {
-    setSelectedVersionId("");
-  }, [workspaceId]);
 
   const selectedQueueItem = queueQuery.data?.items.find(
     (item) => item.versionId === selectedVersionId,
@@ -136,7 +142,7 @@ export function WorkspaceReviewPage() {
         <div>
           <h1 className="text-xl font-semibold text-[var(--text-primary)]">Staff Review</h1>
           <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            Review submitted documentation drafts, add feedback, make minor prose fixes, and pass or return versions.
+            Verify submitted draft changes against linked repository commits, confirm evidence, and record decisions.
           </p>
         </div>
 
