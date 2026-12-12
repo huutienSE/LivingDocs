@@ -116,6 +116,7 @@ public class ReviewSecurityConfiguration {
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/workspaces/{workspaceId}/documents").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/documents/{documentId}/versions").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/documents/{documentId}", "/api/v1/documents/{documentId}/versions").authenticated()
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/templates/{templateId}/versions").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/documents/{documentId}/source-links").authenticated()
                         .requestMatchers(org.springframework.http.HttpMethod.PUT, "/api/v1/documents/{documentId}/source-links").authenticated()
                         .requestMatchers("/api/v1/document-versions/**", "/api/v1/review-queue").authenticated()
