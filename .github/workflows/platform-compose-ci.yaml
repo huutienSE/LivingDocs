@@ -127,6 +127,7 @@ jobs:
           \getenv monitor_password LD_MONITOR_CI_PASSWORD
           CREATE ROLE ld_monitor LOGIN PASSWORD :'monitor_password';
           GRANT pg_monitor TO ld_monitor;
+          GRANT CONNECT ON DATABASE livingdocs TO ld_monitor;
           SQL
           # The pinned exporter reads the mounted file as uid 65534.
           password_file="$RUNNER_TEMP/liv199-exporter-password"
