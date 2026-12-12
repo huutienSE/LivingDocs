@@ -390,6 +390,9 @@ services:
       VECTOR_DB_NAME: ${FLOW2_S05_DB_NAME:-livingdocs_ai}
       VECTOR_DB_USER: ${FLOW2_S05_DB_USER:-ld_s05_app}
       VECTOR_DB_PASSWORD: ${FLOW2_S05_APP_PASSWORD:-}
+      S05_EXECUTION_ENABLED: "${S05_EXECUTION_ENABLED:-false}"
+      S05_EXECUTION_MAX_SECONDS: ${S05_EXECUTION_MAX_SECONDS:-300}
+      S05_LLM_MODEL_DIGEST: ${S05_LLM_MODEL_DIGEST:-}
       S05_INDEX_ENABLED: "${S05_INDEX_ENABLED:-false}"
       S05_LOCAL_HTTP_ALLOWED: "${S05_LOCAL_HTTP_ALLOWED:-false}"
       S05_DB_SSLMODE: ${S05_DB_SSLMODE:-verify-full}
@@ -422,6 +425,18 @@ services:
     volumes: *s05-context-secrets
     expose: ["8001"]
 
+  s05-execution-worker:
+    image: ${S05_INDEX_IMAGE:-livingdocs-ai-service}
+    profiles: ["s05-execution"]
+    command: ["python", "-m", "app.execution_worker"]
+    restart: "on-failure:3"
+    environment:
+      <<: *s05-context-environment
+      VECTOR_DB_USER: ld_s05_execution_worker
+      VECTOR_DB_PASSWORD: ${FLOW2_S05_EXECUTION_WORKER_PASSWORD:-}
+    volumes: *s05-context-secrets
+    expose: ["8002"]
+
   s05-flyway:
     image: redgate/flyway:13.14.0
     platform: ${S05_FLYWAY_PLATFORM:-linux/amd64}
@@ -444,6 +459,9 @@ services:
     image: ollama/ollama@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
     ports:
       - "127.0.0.1:${FLOW2_OLLAMA_HOST_PORT:-11434}:11434"
+    environment:
+      OLLAMA_MAX_LOADED_MODELS: ${S05_OLLAMA_MAX_LOADED_MODELS:-1}
+      OLLAMA_NUM_PARALLEL: ${S05_OLLAMA_NUM_PARALLEL:-1}
     volumes:
       - ollama_models:/root/.ollama
     healthcheck:
