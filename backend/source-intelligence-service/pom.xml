@@ -132,7 +132,10 @@
             <resource>
                 <directory>${project.basedir}/../../contracts/events</directory>
                 <targetPath>contracts/events</targetPath>
-                <includes><include>repository-source-event.v1.schema.json</include></includes>
+                <includes>
+                    <include>repository-source-event.v1.schema.json</include>
+                    <include>document-published.v1.schema.json</include>
+                </includes>
             </resource>
         </resources>
 		<plugins>

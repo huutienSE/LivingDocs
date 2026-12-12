@@ -145,6 +145,16 @@ public class DriftIssueEntity {
 		return "DETECTED".equals(state) || "ANALYZED".equals(state) || "SUGGESTED".equals(state);
 	}
 
+	public void resolveByDocumentPublished(String resolvedAtSha, Instant now) {
+		if (!isOpen()) {
+			throw new IllegalStateException("Cannot resolve closed drift issue");
+		}
+		state = "RESOLVED";
+		lastConsistentSha = Objects.requireNonNull(resolvedAtSha);
+		lastConsistentAt = Objects.requireNonNull(now);
+		updatedAt = now;
+	}
+
 	public void applyMismatchObservation(
 			String observedSha,
 			boolean promotedToAnalyzed,

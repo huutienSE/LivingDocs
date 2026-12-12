@@ -34,6 +34,10 @@ management:
         http.server.requests: true
 
 livingdocs:
+  s03:
+    document-consumer:
+      topic: ${LIVINGDOCS_S03_DOCUMENT_TOPIC:livingdocs.document.events.v1}
+      group-id: ${LIVINGDOCS_S03_DOCUMENT_GROUP_ID:livingdocs.s03.document-events.v1}
   security:
     issuer-uri: ${JWT_ISSUER_URI:}
     jwk-set-uri: ${JWT_JWK_SET_URI:}

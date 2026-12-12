@@ -249,14 +249,24 @@ public class AnalysisReadServiceImpl implements AnalysisReadService {
 			}
 			Set<UUID> findingIds = new LinkedHashSet<>();
 			for (DriftEvidenceEntity ev : evidenceList) {
-				findingIds.add(ev.getFindingId());
+				if (ev.getFindingId() != null) {
+					findingIds.add(ev.getFindingId());
+				}
 			}
 			Map<UUID, AnalysisFindingEntity> findingsById = new LinkedHashMap<>();
-			for (AnalysisFindingEntity f : findingRepository.findScopedByFindingIds(tenantId, findingIds)) {
-				findingsById.put(f.getFindingId(), f);
+			if (!findingIds.isEmpty()) {
+				for (AnalysisFindingEntity f : findingRepository.findScopedByFindingIds(tenantId, findingIds)) {
+					findingsById.put(f.getFindingId(), f);
+				}
 			}
 			List<DriftEvidenceView> mapped = new ArrayList<>(evidenceList.size());
 			for (DriftEvidenceEntity ev : evidenceList) {
+				if ("DOCUMENT_PUBLISHED_RESOLVED".equals(ev.getObservationKind())) {
+					mapped.add(new DriftEvidenceView(null, ev.getObservationKind(), ev.getEvaluatedTargetSha(),
+							ev.getDocumentVersion(), ev.getDocumentBoundSha(), ev.getObservedAt(),
+							"RESOLVED", "VERIFIED", ev.getObservationKind(), null));
+					continue;
+				}
 				AnalysisFindingEntity finding = findingsById.get(ev.getFindingId());
 				String impactOutcome = finding != null ? finding.getImpactOutcome() : "INCONCLUSIVE";
 				String evidenceStatus = finding != null ? finding.getEvidenceStatus() : "PARTIAL";

@@ -26,6 +26,18 @@ public interface DriftIssueRepository
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("""
 			SELECT i FROM DriftIssueEntity i
+			WHERE i.tenantId = :tenant AND i.workspaceId = :workspace
+				AND i.repositoryConnectionId = :repository AND i.documentId = :document
+				AND i.targetKind = :kind AND i.targetRef = :ref
+				AND i.state IN ('DETECTED', 'ANALYZED', 'SUGGESTED')
+			ORDER BY i.issueIdentityKey
+			""")
+	List<DriftIssueEntity> lockOpenForDocument(UUID tenant, UUID workspace, UUID repository,
+			UUID document, String kind, String ref);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("""
+			SELECT i FROM DriftIssueEntity i
 			WHERE i.tenantId = :tenantId
 				AND i.repositoryConnectionId = :repositoryConnectionId
 				AND i.targetKind = :targetKind

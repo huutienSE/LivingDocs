@@ -159,6 +159,8 @@ services:
       LIVINGDOCS_C2_DOCUMENT_BASE_URL: ${S03_DOCUMENT_BASE_URL:-http://document-governance-service:8084}
       LIVINGDOCS_C2_SECRET_PATH: /run/secrets/s03/s03.secret
       SPRING_KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:19092}
+      LIVINGDOCS_S03_DOCUMENT_TOPIC: ${LIVINGDOCS_S03_DOCUMENT_TOPIC:-livingdocs.document.events.v1}
+      LIVINGDOCS_S03_DOCUMENT_GROUP_ID: ${LIVINGDOCS_S03_DOCUMENT_GROUP_ID:-livingdocs.s03.document-events.v1}
       LIVINGDOCS_S03_CONSUMER_ENABLED: "${LIVINGDOCS_S03_CONSUMER_ENABLED:-false}"
       LIVINGDOCS_S03_WORKER_ENABLED: "${LIVINGDOCS_S03_WORKER_ENABLED:-false}"
       # Local Compose network only; deployed environments must use HTTPS.
