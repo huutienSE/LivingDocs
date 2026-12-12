@@ -231,11 +231,6 @@ public class TemplateServiceImpl implements TemplateService {
                     && "uq_active_template_scope_name".equalsIgnoreCase(cve.getConstraintName())) {
                 return true;
             }
-            if (cause instanceof org.postgresql.util.PSQLException psql
-                    && psql.getServerErrorMessage() != null
-                    && "uq_active_template_scope_name".equalsIgnoreCase(psql.getServerErrorMessage().getConstraint())) {
-                return true;
-            }
             if (cause.getMessage() != null && cause.getMessage().contains("uq_active_template_scope_name")) {
                 return true;
             }
