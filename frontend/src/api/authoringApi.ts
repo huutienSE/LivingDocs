@@ -179,6 +179,30 @@ export interface DocumentEvidenceView {
   totalElements: number;
 }
 
+export type RevalidationStage = "DRAFT" | "STAFF_REVIEW" | "MANAGER_APPROVAL" | "APPROVED";
+export type RevalidationOutcome = "NO_RELEVANT_IMPACT" | "RELEVANT_IMPACT";
+export type RevalidationCode = "DOCUMENT_REVALIDATED" | "DOCUMENT_REVALIDATION_BLOCKED" | string;
+
+export interface RevalidationResultView {
+  revalidationId: string;
+  documentVersionId: string;
+  priorStage: RevalidationStage;
+  resultingState: DocumentState;
+  resultingReviewStage: ReviewStage | null;
+  outcome: RevalidationOutcome;
+  evidenceStatus: string;
+  evaluatedHeadSha: string;
+  revision: number;
+  checkedAt: string;
+}
+
+export interface RevalidationResponse {
+  code: RevalidationCode;
+  message: string;
+  data: RevalidationResultView;
+  etag: string | null;
+}
+
 function buildPageParams(page?: number, size?: number): Record<string, number> | undefined {
   const params: Record<string, number> = {};
   if (page !== undefined) {
@@ -366,4 +390,24 @@ export async function replaceDocumentSourceLinks(
     data: payload,
   });
   return envelope.data;
+}
+
+/**
+ * Revalidates a NEEDS_REVALIDATION document version synchronously under If-Match ETag (API-114).
+ */
+export async function revalidateDocumentVersion(
+  versionId: string,
+  ifMatch: string,
+): Promise<RevalidationResponse> {
+  const envelope = await requestEnvelope<RevalidationResultView>({
+    method: "POST",
+    url: `/api/v1/document-versions/${versionId}/revalidations`,
+    ifMatch,
+  });
+  return {
+    code: envelope.code,
+    message: envelope.message,
+    data: envelope.data,
+    etag: envelope.etag,
+  };
 }
