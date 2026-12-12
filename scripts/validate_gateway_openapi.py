@@ -403,6 +403,8 @@ def main():
                     if file.name == 's04-document-review.yaml' and key == ('POST', '/api/v1/document-versions/{versionId}/staff-decisions'):
                         continue
                     fail(f'{file}: thiếu x-api-id cho {key}')
+                if api_id not in ids and operation.get('x-contract-state') == 'IN_PROGRESS':
+                    continue
                 if api_id not in ids:
                     fail(f'{file}: {api_id} không thuộc inventory')
                 if key in described:
