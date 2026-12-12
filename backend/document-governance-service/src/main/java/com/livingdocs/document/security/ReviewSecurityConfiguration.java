@@ -41,12 +41,15 @@ public class ReviewSecurityConfiguration {
     SecurityFilterChain mappingServiceChain(HttpSecurity http, ApiProblems problems,
             @org.springframework.beans.factory.annotation.Qualifier("mappingServiceJwtDecoder") JwtDecoder decoder)
             throws Exception {
-        return http.securityMatcher("/internal/v1/documents/source-links/lookup", "/internal/v1/documents/context")
+        return http.securityMatcher("/internal/v1/documents/source-links/lookup", "/internal/v1/documents/context",
+                        "/internal/v1/document-candidates", "/internal/v1/document-candidates/*")
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.POST, "/internal/v1/documents/source-links/lookup").hasAuthority("document-mapping:lookup")
                         .requestMatchers(HttpMethod.POST, "/internal/v1/documents/context").hasAuthority("document-context:read")
+                        .requestMatchers(HttpMethod.POST, "/internal/v1/document-candidates").hasAuthority("document-candidate:write")
+                        .requestMatchers(HttpMethod.GET, "/internal/v1/document-candidates/*").hasAuthority("document-candidate:read")
                         .anyRequest().denyAll())
                 .exceptionHandling(e -> e.authenticationEntryPoint((request, response, error) ->
                         problems.write(request, response, ReviewErrorCode.UNAUTHENTICATED, "Service token required."))
@@ -62,8 +65,14 @@ public class ReviewSecurityConfiguration {
                             && "document-context:read".equals(operation)
                             && "/internal/v1/documents/context".equals(path)
                             && jwt.getExpiresAt() != null && Instant.now().isBefore(jwt.getExpiresAt());
-                    if (!(mapping || context)
-                            || !"POST".equals(jwt.getClaimAsString("http_method"))
+                    boolean candidateWrite = "workload:s03".equals(jwt.getSubject())
+                            && "document-candidate:write".equals(operation)
+                            && "/internal/v1/document-candidates".equals(path);
+                    boolean candidateRead = "workload:s03".equals(jwt.getSubject())
+                            && "document-candidate:read".equals(operation) && path != null
+                            && path.matches("/internal/v1/document-candidates/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+                    if (!(mapping || context || candidateWrite || candidateRead)
+                            || !(candidateRead ? "GET" : "POST").equals(jwt.getClaimAsString("http_method"))
                             || jwt.hasClaim("action") || jwt.hasClaim("actor_token_sha256")) {
                         throw new BadCredentialsException("Invalid mapping service identity");
                     }
