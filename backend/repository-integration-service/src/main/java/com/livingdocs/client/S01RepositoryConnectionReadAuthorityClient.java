@@ -41,11 +41,17 @@ public class S01RepositoryConnectionReadAuthorityClient implements S01Repository
             GitHubAuthorizationUser actor,
             UUID workspaceId,
             String correlationId) {
-        if (actor == null || actor.getBearerToken() == null || actor.getBearerToken().isBlank()) {
-            throw new RepositoryConnectionException(RepositoryConnectionError.UNAUTHENTICATED);
-        }
         if (workspaceId == null) {
             throw new RepositoryConnectionException(RepositoryConnectionError.INVALID_REQUEST);
+        }
+        S01AccessSnapshot snapshot = readSnapshot(actor, correlationId);
+        return authorizeWorkspaceFromSnapshot(snapshot, actor, workspaceId);
+    }
+
+    @Override
+    public S01AccessSnapshot readSnapshot(GitHubAuthorizationUser actor, String correlationId) {
+        if (actor == null || actor.getBearerToken() == null || actor.getBearerToken().isBlank()) {
+            throw new RepositoryConnectionException(RepositoryConnectionError.UNAUTHENTICATED);
         }
 
         // [Reused: GitHubAuthorizationDeadline.check] Abort fast if request budget is already exhausted
@@ -76,7 +82,17 @@ public class S01RepositoryConnectionReadAuthorityClient implements S01Repository
         if (snapshot.getTenantId() == null) {
             throw new RepositoryConnectionException(RepositoryConnectionError.WORKSPACE_NOT_FOUND);
         }
+        return snapshot;
+    }
 
+    @Override
+    public RepositoryConnectionReadAuthorization authorizeWorkspaceFromSnapshot(
+            S01AccessSnapshot snapshot,
+            GitHubAuthorizationUser actor,
+            UUID workspaceId) {
+        if (snapshot == null || snapshot.getTenantId() == null || workspaceId == null) {
+            throw new RepositoryConnectionException(RepositoryConnectionError.WORKSPACE_NOT_FOUND);
+        }
         S01AccessSnapshot.WorkspaceGrant grant = snapshot.getWorkspaceGrants().get(workspaceId);
         if (grant == null || !grant.getPermissions().contains(listProperties.getReadPermission())) {
             throw new RepositoryConnectionException(RepositoryConnectionError.WORKSPACE_NOT_FOUND);
