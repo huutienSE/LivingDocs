@@ -128,6 +128,11 @@ public class ServiceTokenServiceImpl implements ServiceTokenService {
                     && "livingdocs-s02-internal".equals(request.getAudience())
                     && request.getWorkspaceId() != null && request.getRepositoryConnectionId() != null
                     && request.getAction() == null && request.getActorTokenSha256() == null;
+        } else if ("revalidation:impact".equals(request.getOperation())) {
+            allowed &= "s04".equals(workload.id())
+                    && "livingdocs-s03-internal".equals(request.getAudience())
+                    && "/internal/v1/revalidation/impact".equals(request.getPath())
+                    && backgroundScope(request);
         } else if ("document-mapping:lookup".equals(request.getOperation())) {
             allowed &= "s03".equals(workload.id())
                     && "livingdocs-s04-internal".equals(request.getAudience())
