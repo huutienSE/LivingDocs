@@ -35,6 +35,7 @@ public class JpaSourceObservationStore {
 
         var policy = policies.readInTransaction(target.getTenantId(), target.getWorkspaceId(), target.getRepositoryConnectionId());
         if (policy.revision() != event.policyRevision()
+                || (event.automaticDraftRequired() && !(policy.commitAutomation() && policy.mergeAutomation()))
                 || head.getSourceRevision() != event.targetGeneration()
                 || !Objects.equals(observation.sourceRepositoryId, event.sourceRepositoryId())
                 || (target.getTargetKind() == TargetKind.PR && (!Objects.equals(observation.baseRef, event.prBaseRef())
