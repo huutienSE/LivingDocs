@@ -33,16 +33,20 @@ SYSTEM_PROMPT = (
     "Return only the schema, with a short rationale and no extra claims."
 )
 ROUTE_EVIDENCE_RULE = (
-    "For API_ROUTE facts, before.value and after.value are exact route literals. "
-    "If they differ and one excerpt contains the old route and omits the new route, "
-    "return BEHAVIOR_MISMATCH for that candidate. This exact discrepancy is sufficient evidence. "
-    "Use the old route literal as documentQuote, the new route literal as observedValue, "
-    "and the IDs of the matching excerpt and source fact. "
-    "For a grounded API_ROUTE mismatch, include modelConfidence as a numeric judgment from 0 to 1. "
-    "For DOCUMENT_UPDATE_SUGGESTION with one matching section, also fill replacementMarkdown: "
-    "start with the original Markdown heading and copy all lines verbatim, substituting only before.value with after.value. "
-    "For example, '# Heading\\nGET /old returns status.' becomes '# Heading\\nGET /new returns status.' "
-    "The example is a formatting guide. Never cite its values as evidence. "
+    "For an API_ROUTE fact, decide by literal comparison, before attempting to write a replacement. "
+    "Read the old route from fact.before.value and the new route from fact.after.value. "
+    "When these strings differ, and a matching context.text contains the old literal and omits the new literal, "
+    "the verdict is BEHAVIOR_MISMATCH. No inference about the endpoint implementation or translation of the "
+    "document is needed. Markdown backticks around the literal do not change the comparison. "
+    "In that case claims must contain one item: factRef is the integer fact.factRef, contextRef is the integer "
+    "of the matching excerpt, documentQuote is exactly the old route literal copied from context.text, "
+    "and observedValue is exactly the new route literal. Supply modelConfidence as a JSON number from 0.0 to "
+    "1.0 based on the evidence. Use a fraction on that scale. Percentages and numbers greater than 1.0 violate "
+    "the schema. For DOCUMENT_UPDATE_SUGGESTION and a single matching complete excerpt where the old literal "
+    "occurs once, copy the entire matching context.text into replacementMarkdown, substituting only the old "
+    "literal with the new literal. Preserve the original heading, language, Markdown and other whitespace. "
+    "If a replacement is uncertain, omit it separately without changing a mismatch verdict supported by the "
+    "literal evidence. Use INCONCLUSIVE only if the literal evidence does not establish a mismatch or consistency. "
 )
 
 

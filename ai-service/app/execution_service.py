@@ -11,7 +11,7 @@ from .execution_contracts import (Assessment, Citation, Confidence, ExecutionReq
 from .execution_repository import execution_view, fingerprint
 from .workload_auth import Authority
 
-PROMPT_VERSION = "s05-execution-prompt-v4"
+PROMPT_VERSION = "s05-execution-prompt-v5"
 SCHEMA_VERSION = "s05-execution-result-v1"
 DATA_POLICY = "s05-execution-java-facts-v1"
 CONFIDENCE_POLICY = "ld-dec-020-v1"
