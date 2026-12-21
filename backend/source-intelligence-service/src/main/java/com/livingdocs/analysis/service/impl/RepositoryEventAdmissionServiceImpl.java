@@ -17,7 +17,7 @@ public class RepositoryEventAdmissionServiceImpl implements RepositoryEventAdmis
     private final S03TenantContext tenants;
 
     @Override
-    public UUID admit(Event event) {
+    public Admission admit(Event event) {
         return tenants.writeInTenant(event.tenantId(), () -> store.admit(event));
     }
 

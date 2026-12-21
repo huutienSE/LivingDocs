@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as authApi from "@/api/authApi";
 import type { AccessContext } from "@/api/authApi";
 import * as authoringApi from "@/api/authoringApi";
+import { apiClient } from "@/api/client/axiosInstance";
 import { ApiProblemError } from "@/api/client/problem";
 import * as githubIntegrationApi from "@/api/githubIntegrationApi";
 import { AppProviders } from "@/app/App";
@@ -29,6 +30,7 @@ function NavCapture({ onReady }: { onReady: (navigate: NavigateFunction) => void
 
 async function signInAuthor(options?: {
   permissions?: string[];
+  roles?: string[];
   extraWorkspaceGrants?: AccessContext["workspaceGrants"];
   initialEntries?: string[];
 }) {
@@ -42,7 +44,7 @@ async function signInAuthor(options?: {
     workspaceGrants: [
       {
         workspaceId: WS_ID,
-        roles: ["DEVELOPER"],
+        roles: options?.roles ?? ["DEVELOPER"],
         permissions: options?.permissions ?? ["WORKSPACE_VIEW", "DOCUMENT_READ", "DOCUMENT_AUTHOR"],
         repositoryIds: [REPO_ID],
         repositoryGrantStatuses: [],
@@ -102,6 +104,66 @@ describe("WorkspaceDocumentsPage", () => {
     cleanup();
     clearSession();
     vi.restoreAllMocks();
+  });
+
+  it("sends the S04 template contract, retains section input on rejection, and refreshes the list after creation", async () => {
+    const originalAdapter = apiClient.defaults.adapter;
+    const writes: unknown[] = [];
+    const metadata = {
+      templateId: DOC_ID, scopeType: "WORKSPACE", scopeRef: WS_ID, name: "Endpoint Reference",
+      documentType: "API_REFERENCE", status: "ACTIVE", createdAt: "2026-12-20T00:00:00Z",
+      updatedAt: "2026-12-20T00:00:00Z",
+    };
+    let created = false;
+    apiClient.defaults.adapter = async (config) => {
+      if (config.url !== `/api/v1/workspaces/${WS_ID}/templates`) {
+        throw new ApiProblemError({ status: 404, code: "NOT_FOUND" });
+      }
+      if (config.method === "post") {
+        const body = JSON.parse(config.data);
+        writes.push(body);
+        if (writes.length === 1) {
+          throw new ApiProblemError({ status: 409, code: "TEMPLATE_NAME_CONFLICT", detail: "A template with this name already exists." });
+        }
+        created = true;
+        return { config, headers: {}, status: 201, statusText: "Created", data: {
+          code: "TEMPLATE_CREATED", message: "Created", data: {
+            ...metadata, versionId: VER_ID, versionNo: 1, structureRef: "template://fixture/v1",
+            sections: body.sections, placeholders: [], formattingRules: {},
+          },
+        } };
+      }
+      return { config, headers: {}, status: 200, statusText: "OK", data: {
+        code: "TEMPLATES_LISTED", message: "OK", data: {
+          items: created ? [{ ...metadata, latestVersionId: VER_ID, latestVersionNo: 1 }] : [],
+          page: 0, size: 20, totalElements: Number(created), totalPages: Number(created),
+        },
+      } };
+    };
+    try {
+      const user = await signInAuthor({ roles: ["TECHNICAL_LEAD"] });
+      await user.click(screen.getByRole("button", { name: "Templates" }));
+      const save = screen.getByRole("button", { name: "Save Template" });
+      await user.type(screen.getByLabelText("Template Title"), "Endpoint Reference");
+      expect(save).toBeDisabled();
+      await user.type(screen.getByLabelText("Document Type"), "API_REFERENCE");
+      await user.click(screen.getByRole("button", { name: "Add Section" }));
+      await user.type(screen.getByLabelText("Section Title"), "Overview");
+      await user.type(screen.getByLabelText("Section Description"), "Use the verified HTTP route.");
+      await user.click(save);
+      await screen.findByText(/already exists|TEMPLATE_NAME_CONFLICT/i);
+      expect(screen.getByLabelText("Section Description")).toHaveValue("Use the verified HTTP route.");
+      await user.click(save);
+      expect(await screen.findByRole("cell", { name: "Endpoint Reference" })).toBeVisible();
+      expect(screen.getByRole("cell", { name: "API_REFERENCE" })).toBeVisible();
+      expect(writes).toEqual(Array(2).fill({
+        name: "Endpoint Reference",
+        documentType: "API_REFERENCE",
+        sections: [{ key: "section-1", title: "Overview", description: "Use the verified HTTP route.", required: true, order: 0 }],
+      }));
+    } finally {
+      apiClient.defaults.adapter = originalAdapter;
+    }
   });
 
   it("completes Create Document (verified repo select) -> Create Draft -> preserves edits on 412 -> Submit", async () => {

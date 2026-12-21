@@ -166,6 +166,7 @@ const USER_ERROR_MESSAGES: Record<string, string> = {
   COLLECTION_NOT_FOUND: "The selected collection could not be found in this workspace.",
   COLLECTION_NOT_ACTIVE: "The selected collection is inactive and cannot accept new documents.",
   DOCUMENT_NOT_FOUND: "The requested document could not be found.",
+  TEMPLATE_NAME_CONFLICT: "An active template with this name already exists.",
   TEMPLATE_VERSION_NOT_FOUND: "The selected template version could not be found.",
   SOURCE_TARGET_NOT_FOUND: "The selected branch or pull request could not be found in this repository.",
   SOURCE_PATH_NOT_FOUND:

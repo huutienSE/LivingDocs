@@ -110,7 +110,7 @@ jobs:
       # 6. Chờ JWKS, management health và Gateway auth guard trước khi chạy collection.
       - name: Wait for JWKS and Gateway health
         run: |
-          for attempt in $(seq 1 60); do
+          for _attempt in $(seq 1 60); do
             if curl -fsS -o /dev/null http://127.0.0.1:8081/.well-known/jwks.json &&
                curl -fsS -o /dev/null http://127.0.0.1:9091/actuator/health &&
                [ "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/users/me/access-context)" = 401 ]; then
@@ -166,39 +166,34 @@ jobs:
           test "$admin_functions_only" = t
 
       # 7. Một lượt Newman kiểm tra Login, JWT/JWKS, Gateway và Redis rate limit.
-      # Chỉ in báo cáo CLI; không lưu access token hoặc response thành artifact.
+      # Báo cáo chỉ giữ số liệu và kết quả assertion đã lọc.
       - name: Run LIV-137 HTTP security collection
         run: |
-          npx --yes newman@6.2.3 run tests/postman/liv137-login.postman_collection.json \
+          bash scripts/run_ci_newman.sh liv137 tests/postman/liv137-login.postman_collection.json \
             --env-var baseUrl=http://127.0.0.1:8081 \
-            --env-var gatewayUrl=http://127.0.0.1:8080 \
-            --reporters cli
+            --env-var gatewayUrl=http://127.0.0.1:8080
 
       - name: Run LIV-187 PR-B browser session HTTP collection
         run: |
           set -euo pipefail
           private_env="$(python3 tests/postman/setup-liv187-session-env.py --ci)"
           test -f "$private_env"
-          npx --yes newman@6.2.3 run tests/postman/liv187-session-lifecycle.postman_collection.json \
-            --environment "$private_env" --reporters cli
+          bash scripts/run_ci_newman.sh liv187 tests/postman/liv187-session-lifecycle.postman_collection.json \
+            --environment "$private_env"
 
       - name: Run LIV-138 API-038 and Gateway HTTP collection
         run: |
           set -euo pipefail
-          report="$(mktemp "${RUNNER_TEMP}/liv138-newman.XXXXXX.json")"
-          trap 'rm -f "$report"' EXIT
-          npx --yes newman@6.2.3 run tests/postman/liv138-access-context.postman_collection.json \
+          bash scripts/run_ci_newman.sh liv138 tests/postman/liv138-access-context.postman_collection.json \
             --env-var baseUrl=http://127.0.0.1:8081 \
             --env-var gatewayUrl=http://127.0.0.1:8080 \
             --env-var runProvisioned=false \
             --env-var runGateway=true \
             --env-var runRevoked=false \
-            --env-var runExpired=false \
-            --reporters cli,json \
-            --reporter-json-export "$report"
-          node - "$report" <<'JS'
+            --env-var runExpired=false
+          node - "$RUNNER_TEMP/ci-evidence/liv138.json" <<'JS'
           const fs = require('fs');
-          const { stats } = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')).run;
+          const { stats } = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
           if (stats.requests.total !== 9 || stats.requests.failed !== 0 ||
               stats.assertions.total !== 9 || stats.assertions.failed !== 0) {
             console.error('Expected 9 real HTTP requests and 9 passing assertions');
@@ -209,21 +204,21 @@ jobs:
 
       - name: Run LIV-162 Grant route fail-closed collection
         run: |
-          npx --yes newman@6.2.3 run tests/postman/liv162-grant-route-smoke.postman_collection.json \
-            --env-var gatewayUrl=http://127.0.0.1:8080 --reporters cli
+          bash scripts/run_ci_newman.sh liv162 tests/postman/liv162-grant-route-smoke.postman_collection.json \
+            --env-var gatewayUrl=http://127.0.0.1:8080
 
       - name: Run LIV-163 Administration route fail-closed collection
         run: |
-          npx --yes newman@6.2.3 run tests/postman/liv163-onboarding-admin.postman_collection.json \
+          bash scripts/run_ci_newman.sh liv163 tests/postman/liv163-onboarding-admin.postman_collection.json \
             --folder "Route smoke" \
-            --env-var gatewayUrl=http://127.0.0.1:8080 --reporters cli
+            --env-var gatewayUrl=http://127.0.0.1:8080
 
       - name: Run LIV-190 Tenant Provisioning Request collection
         run: |
           set -euo pipefail
           private_env="$(python3 tests/postman/setup-flow1-platform-requests-env.py)"
-          npx --yes newman@6.2.3 run tests/postman/flow1-platform-requests.postman_collection.json \
-            --environment "$private_env" --bail --reporters cli
+          bash scripts/run_ci_newman.sh liv190 tests/postman/flow1-platform-requests.postman_collection.json \
+            --environment "$private_env" --bail
 
       - name: Run Platform provisioning and administration collections
         run: |
@@ -247,14 +242,23 @@ jobs:
           docker compose --project-directory "$docker_dir" exec -T postgres psql \
             -U "$bootstrap_login" -d livingdocs -v initial_identity="$admin_id" \
             -v reason='LIV-191 isolated CI fixture bootstrap' < "$docker_dir/bootstrap-platform-admin.sql"
-          npx --yes newman@6.2.3 run tests/postman/flow1-platform-provisioning-decisions.postman_collection.json \
-            --environment "$private_env" --bail --reporters cli
+          bash scripts/run_ci_newman.sh liv191 tests/postman/flow1-platform-provisioning-decisions.postman_collection.json \
+            --environment "$private_env" --bail
           liv192_env="$(python3 tests/postman/setup-flow1-platform-provision-tenant-env.py --admin-environment "$private_env")"
-          npx --yes newman@6.2.3 run tests/postman/flow1-platform-provision-tenant.postman_collection.json \
-            --environment "$liv192_env" --bail --reporters cli
+          bash scripts/run_ci_newman.sh liv192 tests/postman/flow1-platform-provision-tenant.postman_collection.json \
+            --environment "$liv192_env" --bail
           liv194_env="$(python3 tests/postman/setup-flow1-platform-administration-env.py --admin-environment "$private_env")"
-          npx --yes newman@6.2.3 run tests/postman/flow1-platform-administration.postman_collection.json \
-            --environment "$liv194_env" --bail --reporters cli
+          bash scripts/run_ci_newman.sh liv194 tests/postman/flow1-platform-administration.postman_collection.json \
+            --environment "$liv194_env" --bail
+
+      - name: Upload sanitized test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: newman-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ci-evidence/*.json
+          if-no-files-found: ignore
+          retention-days: 30
 
       # 8. In trạng thái container để hỗ trợ chẩn đoán, không in key/pepper.
       - name: Show container status

@@ -167,14 +167,36 @@ class RepositoryConnectionListHttpContractTests {
         var commit=Mockito.mock(com.livingdocs.client.GitHubSourceClient.CommitObservation.class);
         when(trackedGithub.readBranch(any(),any())).thenReturn(java.util.Optional.of(commit));
         String path="/api/v1/repositories/"+repo+"/tracked-branches", bearer="Bearer "+validUserJwt();
-        var initial=mvc.perform(get(path).header("Authorization",bearer)).andExpect(status().isOk()).andReturn();
-        String revision=JSON.readTree(initial.getResponse().getContentAsString()).path("data").path("configRevision").asString();
-        mvc.perform(put(path).header("Authorization",bearer).contentType("application/json")
-                .content("{\"expectedConfigRevision\":\""+revision+"\",\"trackedBranches\":[\"refs/heads/main\"]}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.trackedBranches[0]").value("refs/heads/main"));
-        mvc.perform(get(path).header("Authorization",bearer)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.trackedBranches[0]").value("refs/heads/main"));
-        Mockito.verify(trackedAuthority).authorizeRepository(any(),Mockito.eq(tenant),Mockito.eq(workspace),Mockito.eq(repo),Mockito.eq("TRACKED_BRANCH_CONFIGURE"),any());
+        var initial = mvc.perform(get(path).header("Authorization", bearer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.trackedBranches").isEmpty()).andReturn();
+        String revision = JSON.readTree(initial.getResponse().getContentAsString())
+                .at("/data/configRevision").asString();
+        mvc.perform(put(path).header("Authorization", bearer).contentType("application/json")
+                .content("""
+                        {"branches":["refs/heads/main"]}
+                        """))
+                .andExpect(status().isBadRequest());
+
+        var configured = mvc.perform(put(path).header("Authorization", bearer).contentType("application/json")
+                .content("""
+                        {"expectedConfigRevision":"%s","trackedBranches":["refs/heads/main"]}
+                        """.formatted(revision)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.trackedBranches[0]").value("refs/heads/main")).andReturn();
+        String updatedRevision = JSON.readTree(configured.getResponse().getContentAsString())
+                .at("/data/configRevision").asString();
+        assertNotEquals(revision, updatedRevision);
+        mvc.perform(put(path).header("Authorization", bearer).contentType("application/json")
+                .content("""
+                        {"expectedConfigRevision":"%s","trackedBranches":["refs/heads/release"]}
+                        """.formatted(revision)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFIG_CHANGED"));
+        mvc.perform(get(path).header("Authorization", bearer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.trackedBranches[0]").value("refs/heads/main"))
+                .andExpect(jsonPath("$.data.configRevision").value(updatedRevision));
+        Mockito.verify(trackedAuthority, Mockito.times(2)).authorizeRepository(
+                any(), Mockito.eq(tenant), Mockito.eq(workspace), Mockito.eq(repo),
+                Mockito.eq("TRACKED_BRANCH_CONFIGURE"), any());
         mvc.perform(patch(path).header("Authorization",bearer)).andExpect(status().isMethodNotAllowed())
                 .andExpect(header().string("Allow","GET, PUT"));
     }

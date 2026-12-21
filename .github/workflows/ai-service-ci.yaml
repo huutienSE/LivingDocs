@@ -92,7 +92,9 @@ jobs:
 
       - name: S05 context contract and Data Gate tests
         working-directory: ai-service
-        run: python -m unittest discover -s tests -v
+        run: |
+          python ../scripts/ci_test_evidence.py python tests \
+            "$RUNNER_TEMP/ci-evidence/s05-unit.json" --suite s05-unit
 
       - name: S05 Flyway and PostgreSQL runtime-role integration
         env:
@@ -109,7 +111,7 @@ jobs:
             -e POSTGRES_PASSWORD=ephemeral-test-postgres \
             -p 127.0.0.1::5432 \
             pgvector/pgvector@sha256:89947206f52eac3a9df9b663df7e76987cbdc623be6576b3a524953d568700d7
-          for attempt in $(seq 1 30); do
+          for _attempt in $(seq 1 30); do
             if docker exec "$test_container" pg_isready -q -h 127.0.0.1 -U postgres; then break; fi
             sleep 1
           done
@@ -133,4 +135,14 @@ jobs:
           S05_TEST_PG_PORT="$(docker port "$test_container" 5432/tcp)"
           export S05_TEST_PG_PORT="${S05_TEST_PG_PORT##*:}"
           cd ai-service
-          python -m unittest discover -s tests -p 'test_*postgres.py' -v
+          python ../scripts/ci_test_evidence.py python tests \
+            "$RUNNER_TEMP/ci-evidence/s05-postgres.json" --suite s05-postgres --pattern 'test_*postgres.py'
+
+      - name: Upload sanitized test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s05-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ci-evidence/*.json
+          if-no-files-found: ignore
+          retention-days: 30

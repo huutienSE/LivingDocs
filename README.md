@@ -6,9 +6,9 @@ LivingDocs is an AI-assisted system designed to help engineering teams detect do
 
 ## Project Status
 
-Phạm vi release là **Integrated Flow 1 Baseline**. Luồng đã được nghiệm thu trên stack `livingdocs` gồm kết nối repository GitHub thật, xác minh source SHA, tạo Collection và tài liệu, Staff Review, Manager Approval và Publish qua API.
+Core Release là đợt tích hợp trước Full MVP. Core bao gồm kết nối repository và đọc GitHub source, cấu hình tracked branches, quản trị tài liệu và template theo quyền, Staff Review, Manager Approval và Publish. Analysis và Drift hiển thị kết quả từ sự kiện. Nghiệm thu liên tục Golden Flow 2 vẫn là release gate.
 
-Export, nút Publish trên frontend và nghiệm thu đầy đủ Flow 2 thuộc các lượt sau.
+Knowledge Search, linked-code index, Controlled Git Export, rollback tài liệu, resync/recheck thủ công, manual analysis trigger/replay và thao tác chỉnh drift policy nằm ngoài Core Release. Các API trong catalog có thể mô tả phạm vi Full MVP và các capability dự kiến.
 
 ## Project Management
 
@@ -64,7 +64,9 @@ LivingDocs/
 
 1. Cài Java 21, Docker Compose và Node.js. Từ `infrastructure/docker`, tạo `.env` từ `.env.example` nếu chưa có và cấu hình secret mounts ngoài repository. [Docker runbook](infrastructure/docker/README.md)
 2. Khởi động PostgreSQL và Redis. Với database mới, chuẩn bị DB roles theo runbook trước khi khởi động S01, S02 và S04. Sau đó bật Gateway và kiểm tra health của từng service.
-3. Kiểm tra Flyway đạt **S01 V20**, **S02 V10** và **S04 V13**. Với database hiện hữu, giữ volume và checksum migration, rồi dùng hướng dẫn nâng cấp tương ứng. [Backend và Flyway](backend/README.md)
+3. Kiểm tra Flyway đạt **S01 V21**, **S02 V14** và **S04 V19**. Với database hiện hữu, giữ volume và checksum migration, rồi dùng hướng dẫn nâng cấp tương ứng. [Backend và Flyway](backend/README.md)
 4. Từ `frontend/`, chạy `npm ci` rồi `npm run dev` với Gateway đã cấu hình. Giữ cấu hình HTTPS khi dùng OAuth với GitHub hoặc Google.
 
 Mỗi module Java có Maven Wrapper riêng. Chạy `./mvnw -B -ntp clean verify` trong thư mục module cần kiểm tra.
+
+CI lưu kết quả đã lọc trong 30 ngày, gắn với SHA và lần chạy. Artifact giữ số lượng, tên ca kiểm thử và trạng thái. Log, payload HTTP và dữ liệu mẫu nằm ngoài artifact.
