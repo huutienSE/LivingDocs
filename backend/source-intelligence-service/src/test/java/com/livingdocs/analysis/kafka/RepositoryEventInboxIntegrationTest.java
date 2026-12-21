@@ -100,7 +100,7 @@ class RepositoryEventInboxIntegrationTest {
     void controlledDraftLeaseRecoveryPreservesExecutionAndFencesOldClaim() throws Exception {
         UUID tenant = UUID.randomUUID();
         var event = event(tenant, BEFORE, AFTER, 1);
-        var admitted = admission.admit(decode(event));
+        var admitted = admission.admit(decode(event)).jobId();
         var wire = event.path("scope");
         var scope = new ControlledDraftWorkflow.Scope(tenant, UUID.fromString(wire.path("workspaceId").asText()),
                 UUID.fromString(wire.path("repositoryConnectionId").asText()));
@@ -151,7 +151,29 @@ class RepositoryEventInboxIntegrationTest {
             producer.send(good).get(10, TimeUnit.SECONDS);
             producer.send(poison).get(10, TimeUnit.SECONDS);
         }
-        var listener = new RepositorySourceEventListener(decoder, admission, new SimpleMeterRegistry());
+        try (var consumer = consumer();
+             var lock = java.sql.DriverManager.getConnection(
+                     POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            lock.setAutoCommit(false);
+            try (var statement = lock.createStatement()) {
+                statement.execute("LOCK TABLE intelligence.analysis_jobs IN ACCESS EXCLUSIVE MODE");
+            }
+            var blocked = next(consumer);
+            var listener = new RepositorySourceEventListener(decoder, admission, new SimpleMeterRegistry());
+            try {
+                assertThatThrownBy(() -> listener.consume(blocked, () -> {
+                    throw new AssertionError("acknowledged before durable admission");
+                })).isInstanceOf(DataAccessException.class);
+                assertThat(consumer.committed(Set.of(new TopicPartition(TOPIC, 0))).values())
+                        .allMatch(mark -> mark == null || mark.offset() <= blocked.offset());
+            } finally {
+                lock.rollback();
+            }
+            assertThat(count("analysis_jobs", tenant)).isZero();
+            assertThat(count("repository_event_inbox", tenant)).isZero();
+        }
+        var meters = new SimpleMeterRegistry();
+        var listener = new RepositorySourceEventListener(decoder, admission, meters);
         try (var consumer = consumer()) {
             var polled = next(consumer);
             long offset = polled.offset();
@@ -167,6 +189,8 @@ class RepositoryEventInboxIntegrationTest {
             var replay = next(restarted);
             listener.consume(replay, restarted::commitSync);
             assertThat(count("analysis_jobs", tenant)).isEqualTo(1);
+            assertThat(meters.counter("livingdocs.s03.inbox.records", "disposition", "duplicate").count())
+                    .isEqualTo(1);
             var invalid = next(restarted);
             listener.consume(invalid, () -> {
                 assertThat(migrator.queryForObject("""
@@ -192,10 +216,14 @@ class RepositoryEventInboxIntegrationTest {
         assertThat(count("analysis_jobs", tenant)).isZero();
         assertThat(count("repository_event_inbox", tenant)).isZero();
 
-        UUID initial = admission.admit(decoded);
-        assertThat(admission.admit(decoded)).isEqualTo(initial);
+        var admitted = admission.admit(decoded);
+        assertThat(admitted.duplicate()).isFalse();
+        UUID initial = admitted.jobId();
+        assertThat(admission.admit(decoded)).isEqualTo(
+                new com.livingdocs.analysis.service.RepositoryEventAdmissionService.Admission(initial, true));
         var alias = first.deepCopy().put("eventId", UUID.randomUUID().toString());
-        assertThat(admission.admit(decode(alias))).isEqualTo(initial);
+        assertThat(admission.admit(decode(alias))).isEqualTo(
+                new com.livingdocs.analysis.service.RepositoryEventAdmissionService.Admission(initial, true));
 
         var changed = first.deepCopy();
         ((ObjectNode) changed.get("scope")).put("policyRevision", 2);
@@ -216,7 +244,7 @@ class RepositoryEventInboxIntegrationTest {
         ((ObjectNode) reverse.get("source").get("comparison")).put("baseSha", AFTER).put("headSha", BEFORE);
         var again = first.deepCopy().put("eventId", UUID.randomUUID().toString());
         ((ObjectNode) again.get("source")).put("targetGeneration", 3);
-        assertThat(Set.of(initial, admission.admit(decode(reverse)), admission.admit(decode(again)))).hasSize(3);
+        assertThat(Set.of(initial, admission.admit(decode(reverse)).jobId(), admission.admit(decode(again)).jobId())).hasSize(3);
         assertThat(count("analysis_jobs", tenant)).isEqualTo(3);
         assertThat(count("repository_event_inbox", tenant)).isEqualTo(4);
     }

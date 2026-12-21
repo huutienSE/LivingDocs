@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as authApi from "@/api/authApi";
 import type { AccessContext } from "@/api/authApi";
+import { apiClient } from "@/api/client/axiosInstance";
 import { ApiProblemError } from "@/api/client/problem";
 import {
   rememberPendingGitHubContext,
@@ -112,6 +113,65 @@ describe("GitHub Authorization & Repository Connection flow", () => {
     window.sessionStorage.clear();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("refetches stale tracked-branch configuration and saves against the refreshed revision", async () => {
+    vi.spyOn(githubIntegrationApi, "getGitHubAuthorization").mockResolvedValue(buildAuthView("NONE"));
+    vi.spyOn(githubIntegrationApi, "listAllWorkspaceRepositoryConnections").mockResolvedValue([
+      { repositoryConnectionId: CONN_ID, repositoryFullName: "fixture/repo", defaultBranch: "main", status: "ACTIVE" },
+    ]);
+    vi.spyOn(repositoryGrantApi, "listRepositoryGrants").mockResolvedValue([]);
+    const originalAdapter = apiClient.defaults.adapter;
+    let configuration = {
+      repositoryConnectionId: CONN_ID, defaultBranch: "main", trackedBranches: ["refs/heads/main"], configRevision: "v1:1:1",
+    };
+    const writes: unknown[] = [];
+    let reads = 0;
+    apiClient.defaults.adapter = async (config) => {
+      if (config.url !== `/api/v1/repositories/${CONN_ID}/tracked-branches`) {
+        throw new ApiProblemError({ status: 404, code: "NOT_FOUND" });
+      }
+      if (config.method === "put") {
+        const body = JSON.parse(config.data);
+        writes.push(body);
+        if (writes.length === 1) {
+          configuration = { ...configuration, trackedBranches: ["refs/heads/main", "refs/heads/stable"], configRevision: "v1:1:2" };
+          throw new ApiProblemError({ status: 409, code: "CONFIG_CHANGED" });
+        }
+        configuration = { ...configuration, trackedBranches: body.trackedBranches, configRevision: "v1:1:3" };
+      } else {
+        reads++;
+      }
+      return { config, headers: {}, status: 200, statusText: "OK",
+        data: { code: "TRACKED_BRANCHES_READ", message: "OK", data: configuration },
+      };
+    };
+    try {
+      const user = await signInAtRoute("/login");
+      await user.click(await screen.findByRole("link", { name: "Repositories" }));
+      await user.click(await screen.findByRole("button", { name: "Inspect" }));
+      expect(await screen.findByText("refs/heads/main")).toBeVisible();
+      const branch = screen.getByLabelText("Add Tracked Branch Ref");
+      const save = screen.getByRole("button", { name: "Save Branches" });
+      await user.type(branch, "release/*");
+      expect(save).toBeDisabled();
+      await user.clear(branch);
+      await user.type(branch, "refs/heads/release");
+      await user.click(save);
+      expect(await screen.findByText(/review the refreshed list/i)).toBeVisible();
+      expect(await screen.findByText("refs/heads/stable")).toBeVisible();
+      expect(branch).toHaveValue("refs/heads/release");
+      expect(writes).toHaveLength(1);
+      await user.click(save);
+      expect(await screen.findByText("refs/heads/release")).toBeVisible();
+      expect(writes).toEqual([
+        { trackedBranches: ["refs/heads/main", "refs/heads/release"], expectedConfigRevision: "v1:1:1" },
+        { trackedBranches: ["refs/heads/main", "refs/heads/stable", "refs/heads/release"], expectedConfigRevision: "v1:1:2" },
+      ]);
+      await waitFor(() => expect(reads).toBe(3));
+    } finally {
+      apiClient.defaults.adapter = originalAdapter;
+    }
   });
 
   it("starts GitHub authorization, persists pending context, returns from callback, paginates, connects repo, and prefills RequestGrantDialog", async () => {

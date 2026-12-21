@@ -3,6 +3,7 @@ package com.livingdocs.analysis.repository;
 import com.livingdocs.analysis.kafka.C1RepositoryEventDecoder.Coordinates;
 import com.livingdocs.analysis.kafka.C1RepositoryEventDecoder.Event;
 import com.livingdocs.analysis.kafka.C1RepositoryEventDecoder.Rejected;
+import com.livingdocs.analysis.service.RepositoryEventAdmissionService.Admission;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -13,13 +14,13 @@ import org.springframework.stereotype.Repository;
 public class RepositoryEventInboxStore {
     private final JdbcTemplate jdbc;
 
-    public UUID admit(Event event) {
+    public Admission admit(Event event) {
         jdbc.execute("SET LOCAL statement_timeout = '10s'");
         jdbc.execute("SET LOCAL lock_timeout = '5s'");
         var existing = findEvent(event);
         if (existing != null) return reconcileEvent(event, existing);
 
-        jdbc.update("""
+        int jobsInserted = jdbc.update("""
                 INSERT INTO intelligence.analysis_jobs (
                   tenant_id, workspace_id, repository_connection_id, external_job_key,
                   target_kind, target_ref, comparison_intent, comparison_before_sha,
@@ -50,7 +51,7 @@ public class RepositoryEventInboxStore {
         // The unique index also sees other tenants. Only the scoped re-read can identify a replay.
         if (inserted == 0) return reconcileEvent(event, findEvent(event));
         if (job == null) throw new Rejected("OCCURRENCE_CONFLICT", event.correlationId());
-        return job;
+        return new Admission(job, jobsInserted == 0);
     }
 
     public void quarantine(Coordinates coordinates, String hash, String reason, UUID correlation) {
@@ -66,8 +67,10 @@ public class RepositoryEventInboxStore {
                 event.tenantId(), event.eventId());
     }
 
-    private UUID reconcileEvent(Event event, Receipt existing) {
-        if (existing != null && event.payloadHash().equals(existing.hash())) return existing.jobId();
+    private Admission reconcileEvent(Event event, Receipt existing) {
+        if (existing != null && event.payloadHash().equals(existing.hash())) {
+            return new Admission(existing.jobId(), true);
+        }
         throw new Rejected("EVENT_ID_CONFLICT", event.correlationId());
     }
 

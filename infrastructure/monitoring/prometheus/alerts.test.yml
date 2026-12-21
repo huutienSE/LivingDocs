@@ -72,3 +72,28 @@ tests:
             exp_annotations:
               summary: "Route s04 loi 5xx > 5%"
               description: "Gom 503 UPSTREAM_UNAVAILABLE va 504 UPSTREAM_TIMEOUT. Khong tinh 4xx."
+
+  - name: S03 Kafka sustained admission retries alert and clear after recovery
+    interval: 15s
+    input_series:
+      - series: 'livingdocs_s03_kafka_admission_retries_total{topic="livingdocs.repository.events.v1",partition="0"}'
+        values: '0+3x10 30x6'
+      - series: 'livingdocs_s03_kafka_admission_retries_total{topic="livingdocs.repository.events.v1",partition="1"}'
+        values: '0 1x16'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: S03KafkaAdmissionPartitionBlocked
+        exp_alerts: []
+      - eval_time: 2m15s
+        alertname: S03KafkaAdmissionPartitionBlocked
+        exp_alerts:
+          - exp_labels:
+              topic: livingdocs.repository.events.v1
+              partition: "0"
+              severity: critical
+            exp_annotations:
+              summary: "S03 Kafka admission retries persist"
+              description: "Topic livingdocs.repository.events.v1 partition 0 keeps retrying. Restore dependencies and verify committed offset advances."
+      - eval_time: 3m30s
+        alertname: S03KafkaAdmissionPartitionBlocked
+        exp_alerts: []

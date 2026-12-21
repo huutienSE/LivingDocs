@@ -68,6 +68,17 @@ groups:
         annotations:
           summary: "{{ $labels.application }} Hikari pool gan day hoac co request cho connection"
 
+  - name: livingdocs-kafka
+    rules:
+      - alert: S03KafkaAdmissionPartitionBlocked
+        expr: sum by (topic, partition) (increase(livingdocs_s03_kafka_admission_retries_total[1m])) > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "S03 Kafka admission retries persist"
+          description: "Topic {{ $labels.topic }} partition {{ $labels.partition }} keeps retrying. Restore dependencies and verify committed offset advances."
+
   - name: livingdocs-business
     rules:
       - alert: LoginFailureSpike

@@ -1,20 +1,20 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, RefreshCw } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { formatGrantReason } from "@/api/authApi";
-import { describeError, isEndpointNotImplemented } from "@/api/client/problem";
+import { describeError, isEndpointNotImplemented, toApiProblem } from "@/api/client/problem";
 import { getSessionConnections, subscribeSessionConnections } from "@/api/client/sessionConnections";
 import {
   listAllWorkspaceRepositoryConnections,
+  listRepositoryCommits,
+  listRepositoryPullRequests,
   type WorkspaceRepositoryConnectionItem,
 } from "@/api/githubIntegrationApi";
 import {
   getTrackedBranches,
-  listRepositoryCommits,
-  listRepositoryPullRequests,
-  requestRepositoryResync,
   updateTrackedBranches,
+  type TrackedBranchUpdate,
 } from "@/api/workspaceExtendedApi";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -157,44 +157,42 @@ export function WorkspaceRepositoriesPage() {
   });
 
   const prsQuery = useQuery({
-    queryKey: queryKeys.repoPullRequests(inspectedRepoId),
-    queryFn: ({ signal }) => listRepositoryPullRequests(inspectedRepoId, signal),
+    queryKey: queryKeys.repoPullRequestsList(inspectedRepoId, "open"),
+    queryFn: ({ signal }) => listRepositoryPullRequests(inspectedRepoId, { state: "open" }, signal),
     enabled: Boolean(inspectedRepoId && inspectorTab === "prs"),
     retry: false,
   });
 
   const commitsQuery = useQuery({
-    queryKey: queryKeys.repoCommits(inspectedRepoId),
-    queryFn: ({ signal }) => listRepositoryCommits(inspectedRepoId, signal),
+    queryKey: queryKeys.repoCommitsList(inspectedRepoId, ""),
+    queryFn: ({ signal }) => listRepositoryCommits(inspectedRepoId, {}, signal),
     enabled: Boolean(inspectedRepoId && inspectorTab === "commits"),
     retry: false,
   });
 
   const updateBranchesMutation = useMutation({
-    mutationFn: (branches: string[]) => updateTrackedBranches(inspectedRepoId, branches),
-    onSuccess: async () => {
+    mutationFn: ({ repositoryId, ...payload }: TrackedBranchUpdate & { repositoryId: string }) =>
+      updateTrackedBranches(repositoryId, payload),
+    onSuccess: async (configuration, { repositoryId }) => {
       setBranchInput("");
       setInspectorMessage({ variant: "success", text: "Tracked branches updated." });
-      await queryClient.invalidateQueries({ queryKey: queryKeys.repoTrackedBranches(inspectedRepoId) });
+      const queryKey = queryKeys.repoTrackedBranches(repositoryId);
+      queryClient.setQueryData(queryKey, configuration);
+      await queryClient.invalidateQueries({ queryKey });
     },
-    onError: (err) => {
+    onError: async (err, { repositoryId }) => {
+      if (toApiProblem(err).code === "CONFIG_CHANGED") {
+        setInspectorMessage({
+          variant: "info",
+          text: "Tracked branches changed since you loaded them. Review the refreshed list before saving again.",
+        });
+        await queryClient.invalidateQueries({ queryKey: queryKeys.repoTrackedBranches(repositoryId) });
+        return;
+      }
       setInspectorMessage({
         variant: isEndpointNotImplemented(err) ? "info" : "danger",
         text: isEndpointNotImplemented(err)
           ? "Tracked branch updates are not enabled in this environment yet."
-          : describeError(err),
-      });
-    },
-  });
-
-  const resyncMutation = useMutation({
-    mutationFn: (repositoryId: string) => requestRepositoryResync(repositoryId),
-    onSuccess: () => setInspectorMessage({ variant: "success", text: "Repository resync requested." }),
-    onError: (err) => {
-      setInspectorMessage({
-        variant: isEndpointNotImplemented(err) ? "info" : "danger",
-        text: isEndpointNotImplemented(err)
-          ? "Repository resync is not enabled in this environment yet."
           : describeError(err),
       });
     },
@@ -206,6 +204,15 @@ export function WorkspaceRepositoriesPage() {
 
   const isTenantOwner = accessContext.tenantRoles.includes("TENANT_OWNER");
   const isTechnicalLead = Boolean(workspaceGrant?.roles.includes("TECHNICAL_LEAD"));
+  const branchConfiguration = branchesQuery.data;
+  const canSaveBranch = Boolean(
+    branchConfiguration?.configRevision &&
+    !branchesQuery.isError &&
+    !branchesQuery.isFetching &&
+    !updateBranchesMutation.isPending &&
+    /^refs\/heads\/[^\s*?]+$/.test(branchInput.trim()) &&
+    branchInput.trim().length <= 512
+  );
   const canConnectGitHub = Boolean(workspaceGrant?.permissions.includes("REPOSITORY_CONNECT"));
   const canReadAnalysis = Boolean(workspaceGrant?.permissions.includes("ANALYSIS_READ"));
   const canReadDrift = Boolean(workspaceGrant?.permissions.includes("DRIFT_READ"));
@@ -341,7 +348,9 @@ export function WorkspaceRepositoriesPage() {
                       <div className="flex justify-end gap-1.5">
                         <Button
                           size="sm"
+                          disabled={updateBranchesMutation.isPending}
                           onClick={() => {
+                            setBranchInput("");
                             setInspectedRepoId((prev) =>
                               prev === conn.repositoryConnectionId ? "" : conn.repositoryConnectionId,
                             );
@@ -381,14 +390,6 @@ export function WorkspaceRepositoriesPage() {
                   </span>
                 </strong>
               </div>
-              <Button
-                size="sm"
-                disabled={resyncMutation.isPending}
-                onClick={() => resyncMutation.mutate(inspectedRepoId)}
-              >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                Request Resync
-              </Button>
             </div>
 
             {inspectorMessage ? (
@@ -419,40 +420,52 @@ export function WorkspaceRepositoriesPage() {
 
             {inspectorTab === "branches" ? (
               <div className="space-y-3">
-                {branchesQuery.isError && isEndpointNotImplemented(branchesQuery.error) ? (
-                  <Alert variant="info">
-                    Tracked branch configuration is currently read-only until enabled in this environment.
-                  </Alert>
+                {branchesQuery.isError ? (
+                  <ErrorState
+                    message={describeError(branchesQuery.error)}
+                    onRetry={() => void branchesQuery.refetch()}
+                  />
+                ) : branchesQuery.isLoading ? (
+                  <LoadingState label="Loading tracked branches..." />
                 ) : (
-                  <div className="flex flex-wrap gap-1.5">
-                    {(branchesQuery.data ?? []).length === 0 ? (
-                      <span className="text-xs text-[var(--text-muted)]">
-                        Default branch tracking active ({repoById.get(inspectedRepoId)?.defaultBranch ?? "main"}).
-                      </span>
-                    ) : (
-                      branchesQuery.data?.map((branch) => (
-                        <Lozenge key={branch}>{branch}</Lozenge>
-                      ))
-                    )}
-                  </div>
+                  <>
+                    {branchConfiguration?.defaultBranch ? (
+                      <p className="text-xs text-[var(--text-secondary)]">
+                        GitHub default branch: {branchConfiguration.defaultBranch}
+                      </p>
+                    ) : null}
+                    <div className="flex flex-wrap gap-1.5">
+                      {branchConfiguration?.trackedBranches.length ? (
+                        branchConfiguration.trackedBranches.map((branch) => (
+                          <Lozenge key={branch}>{branch}</Lozenge>
+                        ))
+                      ) : (
+                        <span className="text-xs text-[var(--text-muted)]">No tracked branches configured.</span>
+                      )}
+                    </div>
+                  </>
                 )}
                 <form
                   className="flex flex-wrap items-end gap-2"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    const trimmed = branchInput.trim();
-                    if (!trimmed) return;
-                    const next = Array.from(new Set([...(branchesQuery.data ?? []), trimmed]));
-                    updateBranchesMutation.mutate(next);
+                    if (!canSaveBranch || !branchConfiguration) return;
+                    setInspectorMessage(null);
+                    updateBranchesMutation.mutate({
+                      repositoryId: inspectedRepoId,
+                      trackedBranches: [...new Set([...branchConfiguration.trackedBranches, branchInput.trim()])],
+                      expectedConfigRevision: branchConfiguration.configRevision,
+                    });
                   }}
                 >
                   <div className="min-w-[200px] space-y-1">
-                    <Label htmlFor="repo-tracked-branch">Add Tracked Branch Pattern</Label>
+                    <Label htmlFor="repo-tracked-branch">Add Tracked Branch Ref</Label>
                     <Input
                       id="repo-tracked-branch"
                       value={branchInput}
                       onChange={(event) => setBranchInput(event.target.value)}
-                      placeholder="release/*"
+                      placeholder="refs/heads/release"
+                      disabled={updateBranchesMutation.isPending}
                       className="font-mono text-xs"
                     />
                   </div>
@@ -460,23 +473,21 @@ export function WorkspaceRepositoriesPage() {
                     type="submit"
                     size="sm"
                     variant="primary"
-                    disabled={!branchInput.trim() || updateBranchesMutation.isPending}
+                    disabled={!canSaveBranch}
                   >
                     Save Branches
                   </Button>
                 </form>
               </div>
             ) : inspectorTab === "prs" ? (
-              prsQuery.isError && isEndpointNotImplemented(prsQuery.error) ? (
-                <Alert variant="info">
-                  Pull request ingestion history is not enabled in this environment yet.
-                </Alert>
+              prsQuery.isError ? (
+                <ErrorState message={describeError(prsQuery.error)} onRetry={() => void prsQuery.refetch()} />
               ) : prsQuery.isLoading ? (
                 <LoadingState label="Loading pull requests..." />
-              ) : !(prsQuery.data?.length) ? (
+              ) : !(prsQuery.data?.items.length) ? (
                 <EmptyState
-                  title="No pull requests ingested"
-                  description="Pull requests opened against tracked branches will appear here."
+                  title="No open pull requests"
+                  description="Open pull requests from GitHub appear here."
                 />
               ) : (
                 <Table>
@@ -488,26 +499,24 @@ export function WorkspaceRepositoriesPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {prsQuery.data.map((pr) => (
-                      <TableRow key={pr.prNumber}>
-                        <TableCell className="font-mono-meta">#{pr.prNumber}</TableCell>
+                    {prsQuery.data.items.map((pr) => (
+                      <TableRow key={pr.number}>
+                        <TableCell className="font-mono-meta">#{pr.number}</TableCell>
                         <TableCell>{pr.title}</TableCell>
-                        <TableCell><Lozenge>{pr.status}</Lozenge></TableCell>
+                        <TableCell><Lozenge>{pr.state}</Lozenge></TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
               )
-            ) : commitsQuery.isError && isEndpointNotImplemented(commitsQuery.error) ? (
-              <Alert variant="info">
-                Commit ingestion history is not enabled in this environment yet.
-              </Alert>
+            ) : commitsQuery.isError ? (
+              <ErrorState message={describeError(commitsQuery.error)} onRetry={() => void commitsQuery.refetch()} />
             ) : commitsQuery.isLoading ? (
               <LoadingState label="Loading commits..." />
-            ) : !(commitsQuery.data?.length) ? (
+            ) : !(commitsQuery.data?.items.length) ? (
               <EmptyState
-                title="No ingested commits yet"
-                description="Recent commits synced from GitHub appear here."
+                title="No commits found"
+                description="Recent commits reported by GitHub appear here."
               />
             ) : (
               <Table>
@@ -519,12 +528,12 @@ export function WorkspaceRepositoriesPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {commitsQuery.data.map((commit) => (
-                    <TableRow key={commit.commitSha}>
-                      <TableCell className="font-mono-meta">{commit.commitSha.slice(0, 8)}</TableCell>
-                      <TableCell>{commit.message}</TableCell>
+                  {commitsQuery.data.items.map((commit) => (
+                    <TableRow key={commit.sha}>
+                      <TableCell className="font-mono-meta">{commit.shortSha}</TableCell>
+                      <TableCell>{commit.messageHeadline}</TableCell>
                       <TableCell className="text-xs text-[var(--text-secondary)]">
-                        {commit.author ?? "—"}
+                        {commit.authorName ?? commit.authorLogin ?? "—"}
                       </TableCell>
                     </TableRow>
                   ))}

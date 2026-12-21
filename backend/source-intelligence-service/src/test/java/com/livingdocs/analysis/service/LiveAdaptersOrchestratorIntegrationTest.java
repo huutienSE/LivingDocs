@@ -382,7 +382,7 @@ class LiveAdaptersOrchestratorIntegrationTest {
         String key = C1RepositoryEventDecoder.sha256((kind + offset).getBytes(StandardCharsets.UTF_8));
         return admission.admit(new Event(UUID.randomUUID(), UUID.randomUUID(), "fixture-delivery", TENANT_ID,
                 WORKSPACE_ID, REPO_ID, kind, targetRef, baseSha, SHA_AFTER, key, key, key, immutableFacts,
-                new Coordinates(C1RepositoryEventDecoder.TOPIC, 0, offset)));
+                new Coordinates(C1RepositoryEventDecoder.TOPIC, 0, offset))).jobId();
     }
 
 	private HttpResponse<String> get(String path, String jwt) throws Exception {

@@ -143,7 +143,15 @@ export function WorkspaceDocumentsPage() {
   const [newCollectionName, setNewCollectionName] = React.useState("");
   const [newCollectionDesc, setNewCollectionDesc] = React.useState("");
   const [newTemplateName, setNewTemplateName] = React.useState("");
-  const [newTemplateBody, setNewTemplateBody] = React.useState("## Overview\n\n## Details\n");
+  const [newTemplateType, setNewTemplateType] = React.useState("");
+  const [templateSections, setTemplateSections] = React.useState<
+    { id: number; title: string; description: string; required: boolean }[]
+  >([]);
+  const nextTemplateSectionId = React.useRef(1);
+  const canCreateTemplate = hasWorkspaceView && workspaceGrant?.roles.includes("TECHNICAL_LEAD");
+  const templateFormValid =
+    Boolean(newTemplateName.trim() && newTemplateType.trim()) &&
+    templateSections.every((section) => Boolean(section.title.trim()));
   const [sectionNotice, setSectionNotice] = React.useState<{
     variant: "success" | "info" | "danger";
     text: string;
@@ -666,10 +674,20 @@ export function WorkspaceDocumentsPage() {
     mutationFn: () =>
       createWorkspaceTemplate(workspaceId, {
         name: newTemplateName.trim(),
-        content: newTemplateBody,
+        documentType: newTemplateType.trim(),
+        sections: templateSections.map((section, order) => ({
+          key: `section-${section.id}`,
+          title: section.title.trim(),
+          required: section.required,
+          description: section.description.trim() || null,
+          order,
+        })),
       }),
+    onMutate: () => setSectionNotice(null),
     onSuccess: async () => {
       setNewTemplateName("");
+      setNewTemplateType("");
+      setTemplateSections([]);
       setSectionNotice({ variant: "success", text: "Template created." });
       await queryClient.invalidateQueries({ queryKey: queryKeys.workspaceTemplates(workspaceId) });
     },
@@ -892,7 +910,7 @@ export function WorkspaceDocumentsPage() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Template Name</TableHead>
-                      <TableHead>Category</TableHead>
+                      <TableHead>Document Type</TableHead>
                       <TableHead>Status</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -900,9 +918,9 @@ export function WorkspaceDocumentsPage() {
                     {templatesQuery.data.map((tpl) => (
                       <TableRow key={tpl.templateId}>
                         <TableCell className="font-medium">{tpl.name}</TableCell>
-                        <TableCell>{tpl.category ?? "General"}</TableCell>
+                        <TableCell>{tpl.documentType}</TableCell>
                         <TableCell>
-                          <Lozenge tone="success">{tpl.status ?? "Active"}</Lozenge>
+                          <Lozenge tone={statusTone(tpl.status)}>{formatWorkflowLabel(tpl.status)}</Lozenge>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -912,46 +930,105 @@ export function WorkspaceDocumentsPage() {
             </CardContent>
           </Card>
 
-          <Card className="h-fit p-5">
-            <h2 className="mb-3 text-sm font-semibold text-[var(--text-primary)]">Create Template</h2>
-            <form
-              className="space-y-3"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (newTemplateName.trim()) {
-                  createTemplateMutation.mutate();
-                }
-              }}
-            >
-              <div className="space-y-1">
-                <Label htmlFor="ws-template-name">Template Title</Label>
-                <Input
-                  id="ws-template-name"
-                  value={newTemplateName}
-                  onChange={(event) => setNewTemplateName(event.target.value)}
-                  placeholder="e.g. REST Endpoint Reference"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="ws-template-body">Starter Markdown Structure</Label>
-                <Textarea
-                  id="ws-template-body"
-                  rows={5}
-                  className="font-mono text-xs"
-                  value={newTemplateBody}
-                  onChange={(event) => setNewTemplateBody(event.target.value)}
-                />
-              </div>
-              <Button
-                type="submit"
-                variant="primary"
-                size="sm"
-                disabled={!newTemplateName.trim() || createTemplateMutation.isPending}
+          {canCreateTemplate ? (
+            <Card className="h-fit p-5">
+              <h2 className="mb-3 text-sm font-semibold text-[var(--text-primary)]">Create Template</h2>
+              <form
+                className="space-y-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (templateFormValid && !createTemplateMutation.isPending) {
+                    createTemplateMutation.mutate();
+                  }
+                }}
               >
-                {createTemplateMutation.isPending ? "Saving..." : "Save Template"}
-              </Button>
-            </form>
-          </Card>
+                <fieldset className="space-y-3" disabled={createTemplateMutation.isPending}>
+                  <div className="space-y-1">
+                    <Label htmlFor="ws-template-name">Template Title</Label>
+                    <Input
+                      id="ws-template-name"
+                      required
+                      maxLength={255}
+                      value={newTemplateName}
+                      onChange={(event) => setNewTemplateName(event.target.value)}
+                      placeholder="e.g. REST Endpoint Reference"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="ws-template-type">Document Type</Label>
+                    <Input
+                      id="ws-template-type"
+                      required
+                      maxLength={100}
+                      value={newTemplateType}
+                      onChange={(event) => setNewTemplateType(event.target.value)}
+                      placeholder="e.g. API_REFERENCE"
+                    />
+                  </div>
+                  {templateSections.map((section, index) => {
+                    const updateSection = (patch: Partial<typeof section>) =>
+                      setTemplateSections((current) =>
+                        current.map((item) => item.id === section.id ? { ...item, ...patch } : item),
+                      );
+                    return (
+                      <fieldset key={section.id} className="space-y-2 rounded border p-3">
+                        <legend className="text-xs font-medium">Section {index + 1}</legend>
+                        <Label htmlFor={`ws-template-title-${section.id}`}>Section Title</Label>
+                        <Input
+                          id={`ws-template-title-${section.id}`}
+                          required
+                          maxLength={200}
+                          value={section.title}
+                          onChange={(event) => updateSection({ title: event.target.value })}
+                        />
+                        <Label htmlFor={`ws-template-description-${section.id}`}>Section Description</Label>
+                        <Textarea
+                          id={`ws-template-description-${section.id}`}
+                          rows={3}
+                          maxLength={1000}
+                          value={section.description}
+                          onChange={(event) => updateSection({ description: event.target.value })}
+                        />
+                        <label className="flex items-center gap-2 text-xs">
+                          <input
+                            type="checkbox"
+                            checked={section.required}
+                            onChange={(event) => updateSection({ required: event.target.checked })}
+                          />
+                          Required section
+                        </label>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => setTemplateSections((current) =>
+                            current.filter((item) => item.id !== section.id),
+                          )}
+                        >
+                          Remove Section
+                        </Button>
+                      </fieldset>
+                    );
+                  })}
+                  <div>
+                    <Button type="button" size="sm" onClick={() => {
+                      const id = nextTemplateSectionId.current++;
+                      setTemplateSections((current) => [...current, { id, title: "", description: "", required: true }]);
+                    }}>
+                      Add Section
+                    </Button>
+                  </div>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    disabled={!templateFormValid || createTemplateMutation.isPending}
+                  >
+                    {createTemplateMutation.isPending ? "Saving..." : "Save Template"}
+                  </Button>
+                </fieldset>
+              </form>
+            </Card>
+          ) : null}
         </div>
       ) : (
         <>

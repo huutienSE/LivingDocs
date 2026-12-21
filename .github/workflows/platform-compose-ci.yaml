@@ -43,6 +43,9 @@ jobs:
           python -m unittest discover -s ../../tests/contracts -p 'test_flow2_c1_contract.py'
           python -m unittest discover -s ../../tests/infrastructure -p 'test_kafka_observability_lab.py'
 
+      - name: Verify CI evidence sanitization
+        run: python -m unittest discover -s ../../tests/infrastructure -p 'test_ci_test_evidence.py'
+
       - name: Prepare local environment
         run: |
           cp .env.example .env
@@ -93,7 +96,7 @@ jobs:
           ui_container=$(docker compose --profile observability ps -q kafka-ui)
           ui_memory=$(docker inspect --format '{{.HostConfig.Memory}}' "$ui_container")
           test "$ui_memory" -ge 760000000 && test "$ui_memory" -le 810000000
-          for attempt in $(seq 1 30); do
+          for _attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:8091/api/clusters/livingdocs-local/topics > /dev/null; then
               docker compose --profile observability logs kafka-ui | grep -Fq 'Picked up JAVA_TOOL_OPTIONS'
               echo 'Kafka UI connected to existing broker'
@@ -143,7 +146,7 @@ jobs:
           docker compose --profile observability up -d --no-deps --wait --wait-timeout 90 \
             postgres-exporter prometheus grafana
           export LIV199_GRAFANA_PASSWORD="$GRAFANA_ADMIN_PASSWORD"
-          for attempt in $(seq 1 20); do
+          for _attempt in $(seq 1 20); do
             if python3 ../../scripts/verify_monitoring_runtime.py check --infra-only \
               --grafana-url http://127.0.0.1:3001; then
               python3 ../../scripts/validate_monitoring_dashboards.py \
@@ -153,6 +156,21 @@ jobs:
             sleep 3
           done
           exit 1
+
+      - name: Export sanitized infrastructure gate results
+        if: always()
+        run: |
+          python3 ../../scripts/ci_test_evidence.py infrastructure "$RUNNER_TEMP/f2a-ci-evidence.json" \
+            "$RUNNER_TEMP/ci-evidence/flow2-infrastructure.json" --suite flow2-infrastructure
+
+      - name: Upload sanitized test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: infrastructure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ci-evidence/*.json
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Show container status
         if: always()

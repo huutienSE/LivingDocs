@@ -107,6 +107,7 @@ class S03ReadControllersIntegrationTest {
 	private static Path secretFile;
 
 	private static final String DOCUMENT_TOPIC = "livingdocs.document.events.v1";
+	private static final String DOCUMENT_GROUP = "livingdocs.s03.document-events.v1";
 	private static final AtomicInteger SOURCE_FAILURES = new AtomicInteger();
 
 	@Container
@@ -172,6 +173,9 @@ class S03ReadControllersIntegrationTest {
 
 	@LocalServerPort
 	int port;
+
+	@Autowired
+	io.micrometer.core.instrument.MeterRegistry metrics;
 
 	@Autowired
 	S03TenantContext tenantContext;
@@ -492,12 +496,28 @@ class S03ReadControllersIntegrationTest {
 			AUTHZ_MODE.set("source-down");
 			body.put("eventId", UUID.randomUUID().toString()).put("aggregateRevision", 6);
 			byte[] payload = JSON.writeValueAsBytes(body);
-			send(producer, key, payload);
-			await().atMost(Duration.ofSeconds(20)).until(() -> SOURCE_FAILURES.get() > 0);
-			assertThat(issueState(issue)).isEqualTo("DETECTED");
-			assertThat(outcomes(document, 6)).isEmpty();
-			AUTHZ_MODE.set("allow");
-			awaitOutcome(document, 6, "PASS");
+			long blockedOffset = send(producer, key, payload);
+			var partition = new org.apache.kafka.common.TopicPartition(DOCUMENT_TOPIC, 0);
+			try (var kafka = AdminClient.create(Map.of("bootstrap.servers", KAFKA.getBootstrapServers()))) {
+				long followingOffset = send(producer, key, JSON.writeValueAsBytes(body.deepCopy()
+						.put("eventId", UUID.randomUUID().toString()).put("aggregateRevision", 7)));
+				try {
+					await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
+							assertThat(metrics.counter("livingdocs.s03.kafka.admission.retries",
+									"topic", DOCUMENT_TOPIC, "partition", "0").count()).isGreaterThanOrEqualTo(2));
+					assertThat(SOURCE_FAILURES.get()).isGreaterThan(0);
+					assertThat(committedOffset(kafka, partition)).isEqualTo(blockedOffset);
+					assertThat(issueState(issue)).isEqualTo("DETECTED");
+					assertThat(outcomes(document, 6)).isEmpty();
+					assertThat(outcomes(document, 7)).isEmpty();
+				} finally {
+					AUTHZ_MODE.set("allow");
+				}
+				awaitOutcome(document, 6, "PASS");
+				await().atMost(Duration.ofSeconds(30)).untilAsserted(() ->
+						assertThat(committedOffset(kafka, partition)).isEqualTo(followingOffset + 1));
+				assertThat(outcomes(document, 7)).hasSize(1);
+			}
 			send(producer, key, payload);
 			send(producer, key, JSON.writeValueAsBytes(body.put("documentVersion", 4)));
 			await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(admin.queryForList(
@@ -520,8 +540,14 @@ class S03ReadControllersIntegrationTest {
 		assertThat(items.get(0).path("primaryReason").asString()).isEqualTo("DOCUMENT_PUBLISHED_RESOLVED");
 	}
 
-	private static void send(KafkaProducer<byte[], byte[]> producer, byte[] key, byte[] payload) throws Exception {
-		producer.send(new ProducerRecord<>(DOCUMENT_TOPIC, key, payload)).get(15, TimeUnit.SECONDS);
+	private static long send(KafkaProducer<byte[], byte[]> producer, byte[] key, byte[] payload) throws Exception {
+		return producer.send(new ProducerRecord<>(DOCUMENT_TOPIC, key, payload)).get(15, TimeUnit.SECONDS).offset();
+	}
+
+	private static long committedOffset(AdminClient kafka, org.apache.kafka.common.TopicPartition partition)
+			throws Exception {
+		return kafka.listConsumerGroupOffsets(DOCUMENT_GROUP).partitionsToOffsetAndMetadata()
+				.get(5, TimeUnit.SECONDS).get(partition).offset();
 	}
 
 	private UUID openIssue(UUID document, String subject) {

@@ -9,6 +9,14 @@
 
 **Lưu ý:** `CANDIDATE`, `PLANNED`, `IN_PROGRESS` không đồng nghĩa với đã có controller. `x-contract-state` đánh dấu tình trạng. Tên DTO có trong LD-API-001 chưa chắc đã có schema field-level; các operation như vậy sử dụng `CandidateObject` và bắt buộc owner xác nhận DTO trước khi codegen/đánh dấu API stable. Không tự nhận một YAML rộng với schema placeholder là hợp đồng đã hoàn tất.
 
+### Core Release (F-12)
+
+- API-053/055 đọc danh sách PR/commit từ source authority của S02. API-057/058 đọc và thay thế các ref theo `configRevision`. Việc theo dõi default branch cần được cấu hình riêng.
+- API-139 tạo workspace template có `documentType` và các section có cấu trúc. API-138 đọc danh sách theo phân trang. Nội dung Markdown tự do thuộc luồng authoring tài liệu.
+- Knowledge Search, Controlled Git Export và các thao tác thủ công resync/recheck, trigger/replay và chỉnh drift policy là phạm vi ngoài Core. Route allowlist và canonical contracts vẫn dùng để trace phạm vi đã được chốt.
+- API-109 v1.0 có hai chế độ đã được phê duyệt. Handler version changes và governance listing còn thiếu. Lịch sử audit/version hiện có trên UI dùng các API đã triển khai khác.
+- API-110 hiện ở mức contract. UI so sánh nội dung từ các version đọc được. API-120 Staff Decision hoạt động theo schema trong `s04-document-review.yaml`. API-163 Source Guard là contract nội bộ dự kiến.
+
 ## File theo service
 
 | File | Nội dung |

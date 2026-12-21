@@ -120,3 +120,16 @@ Execute only after Owner confirms a safe window and no Draft/governance activity
 - **Prometheus** — Capture the Gateway counter snapshot, stop only Prometheus and record the Unix epoch once it has stopped. Run the monitoring Newman folder once while it is stopped. Keep the outage at least 60 seconds. Record the end epoch before start prometheus and allow 45 seconds for recovery samples. Run verify_monitoring_runtime.py check-gap START_EPOCH END_EPOCH, check all scrape targets again and capture the Grafana gap over the same period. A 30-second freshness horizon tolerates two scrape intervals and exposes prolonged loss of data.
 
 Keep sanitized timing, counts, status, PromQL and reviewed screenshots in docs/implementation. Keep raw reports, credentials, documents and identifying labels private. Rule firing on Prometheus is distinct from external notification delivery. Full LIV-135 requires the remaining platform and business gates.
+
+### S03 Kafka admission recovery (F-03)
+
+| Condition | S03 behavior |
+| --- | --- |
+| Permanently invalid record or authoritative conflict | Write the quarantine receipt in PostgreSQL, then acknowledge. A quarantine write failure uses the infrastructure retry path. |
+| Duplicate event or equivalent logical occurrence | Reuse the existing job. Persist any new receipt before acknowledging. |
+| Infrastructure failure during admission or publish reconciliation | Retry the failed record in place with the existing two-second backoff. The broker offset stays at or behind that record. |
+| Business processing failure after admission | Follow the analysis worker lease, retry and terminal-outcome policy. The inbox record has already been committed. |
+
+`S03KafkaAdmissionPartitionBlocked` fires on persistent retries over two minutes. Its topic and partition labels identify where work is accumulating. Check S03 readiness, dependency availability, consumer-group committed offsets and lag, then use the S03 logs to identify the affected offset and correlation. Restore the failed dependency and check the original offset advances, retained records drain and the corresponding inbox or quarantine receipts are present. The alert clears once retries leave the query window. Escalate to the S03 operator and Owner if dependency recovery stalls or broker retention risks expiring the pending record. Preserve the consumer group and offset. Any forced replay, offset change or quarantine override needs separate approval.
+
+The Prometheus rule and recovery tests cover local rule evaluation and retry behavior. Alert routing and notification delivery are part of the deployment acceptance.

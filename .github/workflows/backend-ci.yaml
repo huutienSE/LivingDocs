@@ -181,6 +181,23 @@ jobs:
 
           echo "Database migration and RLS verification passed."
 
+      - name: Export sanitized JUnit results
+        if: always()
+        run: |
+          python3 scripts/ci_test_evidence.py junit "${{ matrix.path }}/target/surefire-reports" \
+            "$RUNNER_TEMP/ci-evidence/surefire.json" --suite "${{ matrix.path }}/surefire"
+          python3 scripts/ci_test_evidence.py junit "${{ matrix.path }}/target/failsafe-reports" \
+            "$RUNNER_TEMP/ci-evidence/failsafe.json" --suite "${{ matrix.path }}/failsafe"
+
+      - name: Upload sanitized test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: java-${{ matrix.db_schema }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ci-evidence/*.json
+          if-no-files-found: ignore
+          retention-days: 30
+
   # Services that do not require the database profile
   build-non-db-services:
     name: Build ${{ matrix.name }}
@@ -219,3 +236,20 @@ jobs:
           jar=$(find backend/source-intelligence-service/target -maxdepth 1 -name '*.jar' -print -quit)
           unzip -p "$jar" BOOT-INF/classes/contracts/events/repository-source-event.v1.schema.json |
             cmp - contracts/events/repository-source-event.v1.schema.json
+
+      - name: Export sanitized JUnit results
+        if: always()
+        run: |
+          python3 scripts/ci_test_evidence.py junit "${{ matrix.path }}/target/surefire-reports" \
+            "$RUNNER_TEMP/ci-evidence/surefire.json" --suite "${{ matrix.path }}/surefire"
+          python3 scripts/ci_test_evidence.py junit "${{ matrix.path }}/target/failsafe-reports" \
+            "$RUNNER_TEMP/ci-evidence/failsafe.json" --suite "${{ matrix.path }}/failsafe"
+
+      - name: Upload sanitized test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: java-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ci-evidence/*.json
+          if-no-files-found: ignore
+          retention-days: 30
