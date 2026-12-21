@@ -7,7 +7,6 @@ import {
   Menu,
   MessageSquare,
   Play,
-  Search,
   Shield,
 } from "lucide-react";
 import { NavLink, Outlet, useNavigate, useParams } from "react-router-dom";
@@ -48,7 +47,6 @@ export function WorkspaceShell() {
         items: [
           { to: `/workspaces/${workspaceId}`, label: "Overview", Icon: Info, end: true },
           { to: `/workspaces/${workspaceId}/documents`, label: "Documents", Icon: FileText, end: false },
-          { to: `/workspaces/${workspaceId}/knowledge`, label: "Knowledge Search", Icon: Search, end: false },
         ],
       },
       {

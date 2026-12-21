@@ -27,10 +27,12 @@ public class RepositorySourceEventListener {
     public void consume(ConsumerRecord<byte[], byte[]> record, Acknowledgment acknowledgment) {
         try {
             var event = decoder.decode(record);
-            var job = admission.admit(event);
-            metrics.counter("livingdocs.s03.inbox.records", "disposition", "accepted").increment();
-            log.info("S03 event admitted eventId={} correlationId={} deliveryId={} jobId={} partition={} offset={}",
-                    event.eventId(), event.correlationId(), event.deliveryId(), job, record.partition(), record.offset());
+            var result = admission.admit(event);
+            String disposition = result.duplicate() ? "duplicate" : "accepted";
+            metrics.counter("livingdocs.s03.inbox.records", "disposition", disposition).increment();
+            log.info("S03 event {} eventId={} correlationId={} deliveryId={} jobId={} partition={} offset={}",
+                    disposition, event.eventId(), event.correlationId(), event.deliveryId(), result.jobId(),
+                    record.partition(), record.offset());
         } catch (Rejected rejected) {
             admission.quarantine(C1RepositoryEventDecoder.coordinates(record), C1RepositoryEventDecoder.sha256(record.value()),
                     rejected.getMessage(), rejected.correlationId());

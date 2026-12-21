@@ -42,7 +42,8 @@ class TemplateCreateApiIntegrationTest extends PostgresTestSupport {
         String validPayload = JSON.writeValueAsString(Map.of(
                 "name", "  API Reference Standard  ",
                 "documentType", "API_REFERENCE",
-                "sections", List.of(Map.of("key", "overview", "title", "Overview", "required", true, "order", 1)),
+                "sections", List.of(Map.of("key", "section-1", "title", "Overview", "required", true,
+                        "description", "Use the verified HTTP route.", "order", 0)),
                 "placeholders", List.of(Map.of("name", "endpoint", "codeEntityType", "CONTROLLER",
                         "bindingPath", "src/Controller.java", "required", true)),
                 "formattingRules", Map.of("headingStyle", "ATX", "maxLineLength", 120)));
@@ -55,6 +56,11 @@ class TemplateCreateApiIntegrationTest extends PostgresTestSupport {
                 .isEqualTo(400);
         assertThat(post(workspace, leadToken, "application/json",
                 "{\"name\":\"Valid\",\"documentType\":\"ADR\",\"unknownField\":true}").statusCode()).isEqualTo(400);
+
+        assertThat(post(workspace, leadToken, "application/json",
+                """
+                {"name":"Legacy UI payload","content":"## Overview"}
+                """).statusCode()).isEqualTo(400);
 
         ReviewAuthorityTestServer.STATUSES.put(lead, 503);
         assertThat(post(workspace, leadToken, "application/json", validPayload).statusCode()).isEqualTo(503);
@@ -72,6 +78,19 @@ class TemplateCreateApiIntegrationTest extends PostgresTestSupport {
         assertThat(data.path("versionNo").asInt()).isEqualTo(1);
         assertThat(data.path("sections").size()).isEqualTo(1);
         assertThat(data.path("placeholders").size()).isEqualTo(1);
+
+        var detail = get("/api/v1/templates/" + templateId, leadToken);
+        assertThat(detail.statusCode()).isEqualTo(200);
+        var persisted = JSON.readTree(detail.body()).path("data");
+        assertThat(persisted.path("documentType").asString()).isEqualTo("API_REFERENCE");
+        assertThat(persisted.path("sections")).isEqualTo(data.path("sections"));
+        assertThat(persisted.at("/sections/0/description").asString()).isEqualTo("Use the verified HTTP route.");
+
+        var list = get("/api/v1/workspaces/" + workspace + "/templates", leadToken);
+        assertThat(list.statusCode()).isEqualTo(200);
+        var summary = JSON.readTree(list.body()).at("/data/items/0");
+        assertThat(summary.path("templateId").asString()).isEqualTo(templateId.toString());
+        assertThat(summary.path("documentType").asString()).isEqualTo("API_REFERENCE");
 
         // Case-insensitive trimmed duplicate name -> 409 TEMPLATE_NAME_CONFLICT
         String duplicatePayload = JSON.writeValueAsString(Map.of(
@@ -106,6 +125,13 @@ class TemplateCreateApiIntegrationTest extends PostgresTestSupport {
                         () -> audit.executeQuery("SELECT * FROM document.template_audits"));
             }
         }
+    }
+
+    private HttpResponse<String> get(String path, String token) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .header("Authorization", "Bearer " + token)
+                .GET().build();
+        return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> post(UUID workspaceId, String token, String contentType, String body)
