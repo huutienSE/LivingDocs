@@ -150,7 +150,7 @@ docker compose --profile gateway ps
 docker compose --profile gateway logs --tail=100 api-gateway
 ```
 
-Gateway được publish trên host `127.0.0.1:8080`; port management `127.0.0.1:9091` được khai báo trong Compose. **Chưa bảo đảm health endpoint ở 9091 truy cập được từ host:** `application.yaml` cố định `management.server.address: 127.0.0.1`, trong khi Compose truyền `GATEWAY_MANAGEMENT_ADDRESS: 0.0.0.0` nhưng YAML chưa sử dụng biến này. Cần đồng bộ cấu hình và test runtime riêng trước khi coi 9091 qua Docker là PASS.
+Gateway được publish trên host `127.0.0.1:8080`; port management `127.0.0.1:9091` được khai báo trong Compose. Gateway nhận `GATEWAY_MANAGEMENT_ADDRESS` từ Compose. Sau khi khởi động, kiểm tra `http://127.0.0.1:9091/actuator/health` trả về trạng thái `UP`. Kiểm tra thêm một route bảo vệ trả HTTP 401 khi thiếu JWT.
 
 **Nếu bạn chỉ cần hoàn thành LIV-133**, không chạy bước này: dùng Python validators, Gateway Maven build và `docker compose config --quiet` là đủ để kiểm chứng baseline tĩnh. Các bài E2E/JWT thuộc giai đoạn service integration.
 
