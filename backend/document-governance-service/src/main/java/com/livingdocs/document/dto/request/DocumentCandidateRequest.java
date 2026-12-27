@@ -75,5 +75,11 @@ public record DocumentCandidateRequest(
             @NotBlank @Size(max = 256) String sourcePath,
             @NotBlank @Size(max = 800) String documentQuote,
             @NotBlank @Size(max = 400) String oldValue,
-            @NotBlank @Size(max = 400) String observedValue) {}
+            @NotBlank @Size(max = 400) String observedValue,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            UUID sourceBindingId) {
+        public Claim(String evidenceId, String sourcePath, String documentQuote, String oldValue, String observedValue) {
+            this(evidenceId, sourcePath, documentQuote, oldValue, observedValue, null);
+        }
+    }
 }

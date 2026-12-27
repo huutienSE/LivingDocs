@@ -3191,10 +3191,22 @@ components:
         documentQuote: {type: string}
         oldValue: {type: string}
         observedValue: {type: string}
+        sourceBindingId: {type: string, format: uuid, nullable: true}
     DocumentCandidateResponse:
       type: object
       required: [operationId, draftVersionId, publishedVersionId, confidenceBand, needsAttention]
       properties:
+        correctivePublication:
+          type: object
+          nullable: true
+          required: [documentId, documentVersionId, contentRevisionId, headSha, sectionHash, evidenceIds]
+          properties:
+            documentId: {type: string, format: uuid}
+            documentVersionId: {type: string, format: uuid}
+            contentRevisionId: {type: string, format: uuid}
+            headSha: {type: string}
+            sectionHash: {type: string}
+            evidenceIds: {type: array, items: {type: string}}
         operationId: {type: string, format: uuid}
         draftVersionId: {type: string, format: uuid}
         publishedVersionId: {type: string, format: uuid}
