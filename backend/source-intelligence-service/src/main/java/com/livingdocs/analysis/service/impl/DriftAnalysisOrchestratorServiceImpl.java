@@ -783,7 +783,9 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 				var binding = bindings.getFirst();
 				String identity = AnalysisHashing.sha256LengthPrefixed(List.of(binding.documentId(), binding.documentVersion(),
 						binding.bindingId(), change.path(), change.symbol(), source.comparisonSha(), source.headSha()));
-				if (!change.observations().isEmpty() && command.targetKind() != TargetKind.PULL_REQUEST) continue;
+				// projectBehavior has already checked the mode. A tracked trigger alone is insufficient.
+				if (command.targetKind() == TargetKind.TRACKED_BRANCH
+						&& (change.observations().size() != 7 || !source.targetRef().startsWith("refs/heads/"))) continue;
 				var supporting = change.observations().stream().map(o -> o.fact(identity)).toList();
 				String fingerprint = supporting.isEmpty() ? identity : AnalysisHashing.sha256LengthPrefixed(
 						supporting.stream().map(ControlledDraftWorkflow.Fact::evidenceId).toList());
