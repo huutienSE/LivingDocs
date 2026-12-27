@@ -4,6 +4,38 @@ LivingDocs keeps source authority on the repository side and publication authori
 
 ## System context
 
+### Local Core acceptance topology
+
+```mermaid
+flowchart LR
+  Browser -->|loopback 13000| Nginx --> Gateway
+  Gateway -->|private host route| S01[Existing Compose S01]
+  Probe[Local Kubernetes probe] --> DNS[Gateway ClusterIP]
+  DNS --> A[Gateway Pod A]
+  DNS --> B[Gateway Pod B]
+  A --> S01
+  B --> S01
+  Prometheus[Isolated Prometheus] --> Alertmanager --> Receiver[Internal status receiver]
+```
+
+Run the Compose and Kubernetes checks separately. The Kubernetes exercise targets
+S01 only, uses an internal Service and disables service account token mounting.
+Its Secret reference supplies issuer and audience settings. Signing keys stay with
+S01. Pod recovery on one host cannot establish physical host availability.
+The database recovery check uses a separate, network-isolated PostgreSQL fixture.
+
+### Local release boundaries
+
+| Boundary | Risk | Required check before access |
+| --- | --- | --- |
+| Browser and GitHub | A broad tunnel exposes private APIs or management paths | Keep the browser local. Limit any webhook tunnel to the approved POST path. Verify TLS, callback origin, signature rejection and delivery deduplication separately. |
+| Host and containers | A published data port can expose tenant data | Bind host ports to loopback. Keep PostgreSQL, Redis, Kafka, model inference and management endpoints off the public ingress. Review the effective port list after each deployment. |
+| Operator and workload | A leaked environment file or privileged DB login defeats separation | Keep keys outside the checkout and image layers. Use runtime roles for requests. Reserve migration credentials for the migration process. Test replacement credentials before revoking the old ones. |
+| Package and runtime | A mutable tag or local mount changes the reviewed build | Compare the archive to an independently retained checksum, then match revision, platform, input hash and running image IDs. Refuse application overlays. |
+| Host failure | One laptop holds the database and local image cache | Verify recovery with an isolated restore and retain a protected copy on a separate, approved device before claiming recovery from host loss. |
+
+### Product context
+
 ```mermaid
 flowchart LR
     Developer[Developer]
