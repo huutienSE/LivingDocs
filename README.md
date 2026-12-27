@@ -59,8 +59,8 @@ Use `./mvnw -B -ntp clean verify` inside a Java module. The database-backed suit
 
 - Knowledge Search, the linked-code index, Controlled Git Export and governed document rollback are outside the Core Release.
 - Manual resync, analysis trigger/replay and drift-policy editing are deferred. The CLI and runtime runbooks document supported maintenance operations.
-- Java is the supported AST path. A proposed edit is limited by verified coverage and source authority. AI output requires human review.
-- The continuous Golden Flow acceptance, deployed alert delivery, infrastructure recovery, performance targets and Kubernetes remain separate gates.
+- Source analysis covers Java and supported JavaScript/JSX patterns. Parsing a file alone does not establish behavioral coverage. Proposals require verified source bindings and human review.
+- One tracked-branch change completed the [Golden Flow 2 acceptance scenario](docs/evidence.md). Deployed alert delivery, infrastructure recovery, performance targets and Kubernetes require separate verification.
 
 ## Contributing and security
 

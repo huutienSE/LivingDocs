@@ -101,9 +101,13 @@ sequenceDiagram
     GitHub->>S02: PR preview or tracked-branch push
     S02->>Kafka: Publish authorized source event from outbox
     Kafka->>S03: Admit event and persist job before offset commit
-    S03->>S03: Analyze AST, pin source and verify coverage
+    S03->>S03: Verify pinned snapshots, analyze Java and JS/JSX, check coverage
     alt PR preview
-        S03->>S03: Record preview findings only
+        opt Eligible evidence and AI execution enabled
+            S03->>S05: Request a grounded preview
+            S05-->>S03: Return findings and proposed edits when supported
+        end
+        S03->>S03: Record preview results without creating an official draft
     else Eligible tracked-branch change
         S03->>S05: Request scoped retrieval and inference
         S05->>S04: Read authorized published snapshot

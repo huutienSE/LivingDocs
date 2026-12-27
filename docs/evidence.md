@@ -1,5 +1,24 @@
 # Engineering evidence
 
+## Core candidate after PR #119
+
+[Develop at 863dd696](https://github.com/huutienSE/LivingDocs/commit/863dd6962d76a5ed7dff4d2b7b6b7375bba976a0) has the same Git tree as the reviewed feature head `f3835a12`. All seven push workflows succeeded on attempt 1. Nine JSON report archives across five categories matched the candidate SHA and their run IDs.
+
+| Candidate evidence | Result and scope |
+| --- | --- |
+| [Backend](https://github.com/huutienSE/LivingDocs/actions/runs/52132902622) | Five JUnit reports, 1,520 passed and 6 skipped. Two S02 cases require live GitHub opt-in. Four S03 cases require a real parser or pinned comparison fixture. |
+| [Frontend](https://github.com/huutienSE/LivingDocs/actions/runs/52132902653) | 249 Vitest cases passed. |
+| [AI service](https://github.com/huutienSE/LivingDocs/actions/runs/52132902657) | Discovery passed 24 and skipped 4 PostgreSQL cases. Those same four passed in the dedicated database phase. |
+| [Authentication chain](https://github.com/huutienSE/LivingDocs/actions/runs/52132902567) | 201 Newman requests, 340 assertions, zero failures. |
+| [Compose](https://github.com/huutienSE/LivingDocs/actions/runs/52132902539) | Eight gates passed. Model provisioning, live inference and business regression were outside this CI profile. |
+| [OpenAPI](https://github.com/huutienSE/LivingDocs/actions/runs/52132902606) and [tracked secrets](https://github.com/huutienSE/LivingDocs/actions/runs/52132902520) | Both checks passed. |
+
+The fresh checkout built six service images and passed frontend tests, typecheck and build, 11 Node parser tests, 21 focused S03 tests and 6 S04 tests. The S03 run included the four parser cases skipped by CI. The replay used the original PR base and head with the behavioral chain assertion enabled. Local reruns overlap the CI suites.
+
+The build initially exhausted Docker VM storage. After reclaiming unused build cache and restarting the existing Kafka broker, the two S03 consumer groups reported zero lag across four partitions. Migration history, runtime roles and readiness were checked on the existing Compose installation. No empty database was provisioned for this checkout.
+
+The owner accepted a live Golden Flow 2 demonstration before merge. A tracked-branch change produced a grounded draft. Staff review, Manager approval and publication led to reconciliation of the same drift. That run measured 130.006 seconds for inference, 279.777 seconds from push to draft receipt and 4.353 seconds from publication to resolution. These are single-run observations. The post-merge replay verified the parser and selected workflow components without duplicating the original webhook or creating another draft.
+
 ## Core remediation integration
 
 [PR #118](https://github.com/huutienSE/LivingDocs/pull/118) merged into `develop` at [967e960e](https://github.com/huutienSE/LivingDocs/commit/967e960efaff34bddbf154e644eb9412a5811d2a). The merged tree uses the S05 execution prompt v4. Prompt v5 qualification has separate local evidence.

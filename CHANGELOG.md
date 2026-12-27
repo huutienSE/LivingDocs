@@ -2,6 +2,9 @@
 
 ## Unreleased — Core Release acceptance
 
+- [PR #119](https://github.com/huutienSE/LivingDocs/pull/119) adds pinned Java and JavaScript/JSX evidence for supported behavioral changes, grounded PR previews and controlled draft creation on eligible tracked-branch updates.
+- Publication reconciliation checks the affected section and its source evidence before resolving the corresponding drift. Staff review and independent Manager approval remain required.
+
 - Aligned Template Create and Tracked Branches with the existing S04 and S02 contracts. The browser client preserves input on failed template creates and reloads branch configuration on a stale revision.
 - Clarified the workspace controls and documentation for implemented and deferred capabilities.
 - Added S03 Kafka admission retry metrics, a partition-blocking alert, and recovery tests for offset and duplicate-job behavior.
