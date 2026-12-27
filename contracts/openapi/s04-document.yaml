@@ -3172,7 +3172,34 @@ components:
         promptVersion: {type: string}
         schemaVersion: {type: string}
         indexVersion: {type: string}
+    BehavioralEdit:
+      type: object
+      required: [documentQuote, replacement, evidenceIds]
+      properties:
+        documentQuote: {type: string, minLength: 1, maxLength: 400}
+        replacement: {type: string, minLength: 1, maxLength: 400}
+        evidenceIds:
+          type: array
+          minItems: 1
+          maxItems: 8
+          uniqueItems: true
+          items: {type: string, minLength: 1, maxLength: 128}
+    CandidateSupportLocator:
+      type: object
+      required: [path, symbol, sha, startLine, endLine]
+      properties:
+        path: {type: string, minLength: 1, maxLength: 256}
+        symbol: {type: string, minLength: 1, maxLength: 256}
+        sha: {type: string, pattern: '^(?!0{40}$)[0-9a-f]{40}$'}
+        startLine: {type: integer, minimum: 1}
+        endLine: {type: integer, minimum: 1}
     CandidateSectionPatch:
+      description: |
+        Literal patches retain exact old-value substitution. A tracked behavioral patch must supply
+        behavioralEdits and eight ordered claims, each with sourceSha, symbol, startLine, endLine and supports.
+        Only the unique Published FILE binding anchors the edit. Supporting observations must form
+        the verified chain and all paths must pass S02 inspection at the current head.
+        Supporting paths confer no document authority and do not change Published mappings.
       type: object
       required: [sectionPath, chunkId, chunkOrdinal, baseSectionSha256, replacementMarkdown, claims]
       properties:
@@ -3181,6 +3208,11 @@ components:
         chunkOrdinal: {type: integer, minimum: 0, maximum: 255}
         baseSectionSha256: {type: string, pattern: '^[0-9a-f]{64}$'}
         replacementMarkdown: {type: string, minLength: 1, maxLength: 2048}
+        behavioralEdits:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items: {$ref: '#/components/schemas/BehavioralEdit'}
         claims: {type: array, minItems: 1, maxItems: 8, items: {$ref: '#/components/schemas/CandidateGroundedClaim'}}
     CandidateGroundedClaim:
       type: object
@@ -3191,10 +3223,30 @@ components:
         documentQuote: {type: string}
         oldValue: {type: string}
         observedValue: {type: string}
+        sourceBindingId: {type: string, format: uuid, nullable: true}
+        sourceSha: {type: string, pattern: '^(?!0{40}$)[0-9a-f]{40}$'}
+        symbol: {type: string, minLength: 1, maxLength: 256}
+        startLine: {type: integer, minimum: 1}
+        endLine: {type: integer, minimum: 1}
+        supports:
+          type: array
+          maxItems: 3
+          items: {$ref: '#/components/schemas/CandidateSupportLocator'}
     DocumentCandidateResponse:
       type: object
       required: [operationId, draftVersionId, publishedVersionId, confidenceBand, needsAttention]
       properties:
+        correctivePublication:
+          type: object
+          nullable: true
+          required: [documentId, documentVersionId, contentRevisionId, headSha, sectionHash, evidenceIds]
+          properties:
+            documentId: {type: string, format: uuid}
+            documentVersionId: {type: string, format: uuid}
+            contentRevisionId: {type: string, format: uuid}
+            headSha: {type: string}
+            sectionHash: {type: string}
+            evidenceIds: {type: array, items: {type: string}}
         operationId: {type: string, format: uuid}
         draftVersionId: {type: string, format: uuid}
         publishedVersionId: {type: string, format: uuid}

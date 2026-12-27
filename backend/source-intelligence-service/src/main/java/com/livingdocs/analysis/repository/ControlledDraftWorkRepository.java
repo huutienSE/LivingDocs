@@ -1,10 +1,13 @@
 package com.livingdocs.analysis.repository;
 
 import com.livingdocs.analysis.model.ControlledDraftWorkflow.*;
+import com.livingdocs.analysis.entity.DriftIssueEntity;
 import com.livingdocs.analysis.security.S03TenantContext;
+import com.livingdocs.analysis.util.AnalysisHashing;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,23 +24,43 @@ public class ControlledDraftWorkRepository {
     private final JdbcTemplate jdbc;
     private final S03TenantContext tenants;
     private final JsonMapper json;
+    private final DriftIssueRepository driftIssues;
     private final boolean enabled;
     private final int deadlineSeconds;
+    private final BehaviorMode behaviorMode;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public ControlledDraftWorkRepository(JdbcTemplate jdbc, S03TenantContext tenants, JsonMapper json,
+            DriftIssueRepository driftIssues,
             @Value("${livingdocs.s03.ai.enabled:false}") boolean enabled,
-            @Value("${livingdocs.s03.ai.deadline-seconds:300}") int deadlineSeconds) {
+            @Value("${livingdocs.s03.ai.deadline-seconds:300}") int deadlineSeconds,
+            @Value("${livingdocs.s03.ai.behavior.mode:OFF}") BehaviorMode behaviorMode) {
+        this.behaviorMode = behaviorMode;
         if (deadlineSeconds < 1 || deadlineSeconds > 300) throw new IllegalArgumentException("Invalid C3 deadline");
         this.jdbc = jdbc;
         this.tenants = tenants;
         this.json = json;
+        this.driftIssues = driftIssues;
         this.enabled = enabled;
         this.deadlineSeconds = deadlineSeconds;
+    }
+
+    public ControlledDraftWorkRepository(JdbcTemplate jdbc, S03TenantContext tenants, JsonMapper json,
+                                         boolean enabled, int deadlineSeconds) {
+        this(jdbc, tenants, json, null, enabled, deadlineSeconds, BehaviorMode.OFF);
     }
 
     /** Part of the original, fenced AST result transaction. Replays cannot generate new execution identities. */
     public void enqueue(Scope scope, UUID jobId, String attempt, Seed seed) {
         if (!enabled || seed == null) return;
+        for (var candidate : seed.candidates()) {
+            if (candidate.supportingFacts().isEmpty()) continue;
+            var source = seed.source();
+            if (seed.candidates().size() != 1 || !behaviorMode.admits(source.targetKind())
+                    || !candidate.pinnedChain(source)) {
+                throw new IllegalArgumentException("Unpinned behavioral chain");
+            }
+        }
         bind(scope);
         jdbc.update("""
                 INSERT INTO intelligence.controlled_draft_work
@@ -72,6 +95,16 @@ public class ControlledDraftWorkRepository {
     }
 
     public boolean current(Work work) {
+        return current(work, false);
+    }
+
+    public boolean currentForCompletedPreview(Work work) {
+        return work.state() == State.EXECUTING && work.execution() != null
+                && work.seed().source().targetKind() == com.livingdocs.analysis.impact.ImpactClassifier.TargetKind.PULL_REQUEST
+                && current(work, true);
+    }
+
+    private boolean current(Work work, boolean previewRead) {
         var c = work.claim();
         var s = work.seed().source();
         return Boolean.TRUE.equals(tenants.readInTenant(c.scope().tenantId(), () -> {
@@ -85,14 +118,16 @@ public class ControlledDraftWorkRepository {
                       AND f.target_kind = j.target_kind AND f.target_ref = j.target_ref
                     WHERE w.tenant_id = ? AND w.workspace_id = ? AND w.repository_connection_id = ?
                       AND w.job_id = ? AND w.lease = ? AND w.lease_until > clock_timestamp()
-                      AND w.deadline_at > clock_timestamp()
+                      AND (w.deadline_at > clock_timestamp() OR
+                           (? AND j.target_kind = 'PULL_REQUEST' AND w.state = 'EXECUTING'
+                              AND w.execution_id = ? AND w.execution_request IS NOT NULL))
                       AND j.workspace_id = w.workspace_id AND j.repository_connection_id = w.repository_connection_id
                       AND j.applied_attempt_id = w.attempt_id AND j.result_disposition = 'APPLIED_CURRENT'
                       AND f.last_fenced_job_id = j.job_id AND f.latest_source_revision = ?
                       AND f.latest_validated_sha = ?
                 )
                 """, Boolean.class, c.scope().tenantId(), c.scope().workspaceId(), c.scope().repositoryConnectionId(),
-                c.jobId(), c.lease(), s.authority().targetGeneration(), s.headSha());
+                c.jobId(), c.lease(), previewRead, work.executionId(), s.authority().targetGeneration(), s.headSha());
         }));
     }
 
@@ -104,12 +139,77 @@ public class ControlledDraftWorkRepository {
     }
 
     public void checkpointCandidate(Work work, JsonNode payload, JsonNode summary) {
+        if ("BEHAVIOR".equals(work.seed().candidates().getFirst().fact().facet())) {
+            checkpointGroundedBehavior(work, payload, summary);
+            return;
+        }
         update(work, """
                 SET state = 'MATERIALIZING', candidate_request = CAST(? AS jsonb), candidate_fingerprint = ?,
                     result_provenance = CAST(? AS jsonb), lease = NULL, lease_until = NULL,
                     next_poll_at = clock_timestamp(), reason = NULL
                 """, "AND candidate_request IS NULL AND deadline_at > clock_timestamp()",
                 payload.toString(), hash(payload), summary.toString());
+    }
+
+    private void checkpointGroundedBehavior(Work work, JsonNode payload, JsonNode summary) {
+        var scope = work.claim().scope();
+        var source = work.seed().source();
+        var candidate = work.seed().candidates().getFirst();
+        if (source.targetKind() != com.livingdocs.analysis.impact.ImpactClassifier.TargetKind.TRACKED_BRANCH) {
+            throw new IllegalArgumentException("Only tracked branch work can record a behavioral drift candidate");
+        }
+        tenants.writeInTenant(scope.tenantId(), () -> {
+            bind(scope);
+            var fence = jdbc.queryForList("""
+                    SELECT last_fenced_job_id FROM intelligence.target_analysis_fences
+                     WHERE tenant_id=? AND repository_connection_id=? AND target_kind=? AND target_ref=?
+                        AND latest_source_revision=? AND latest_validated_sha=? FOR UPDATE
+                    """, UUID.class, scope.tenantId(), scope.repositoryConnectionId(), source.targetKind().name(),
+                    source.targetRef(), source.authority().targetGeneration(), source.headSha());
+            if (!fence.equals(List.of(work.claim().jobId())) || !current(work)) return false;
+            String subject = "BEHAVIOR:" + candidate.fact().path() + "#" + candidate.fact().symbol();
+            String identity = AnalysisHashing.sha256LengthPrefixed(List.of(candidate.documentId().toString(),
+                    candidate.bindingId().toString(), candidate.claimId(), subject));
+            var now = jdbc.queryForObject("SELECT clock_timestamp()", (rs, row) -> rs.getTimestamp(1).toInstant());
+            var issue = driftIssues.findOpenForUpdate(scope.tenantId(), scope.repositoryConnectionId(),
+                    source.targetKind().name(), source.targetRef(), identity)
+                    .orElseGet(() -> new DriftIssueEntity(UUID.randomUUID(), scope.tenantId(), scope.workspaceId(),
+                            scope.repositoryConnectionId(), source.targetKind().name(), source.targetRef(),
+                            candidate.documentId(), candidate.documentVersionId().toString(), candidate.bindingId().toString(),
+                            candidate.claimId(), subject, identity, "SEMANTIC", "SEVERITY_NOT_EVALUATED", null,
+                            "ANALYZED", source.headSha(), now));
+            issue.applyMismatchObservation(source.headSha(), true, "SEMANTIC", "SEVERITY_NOT_EVALUATED", null, now);
+            driftIssues.saveAndFlush(issue);
+            var metadata = json.createObjectNode();
+            summary.properties().forEach(field -> metadata.set(field.getKey(), field.getValue()));
+            metadata.put("behaviorDriftId", issue.getDriftIssueId().toString());
+            int count = jdbc.update("""
+                    UPDATE intelligence.controlled_draft_work
+                       SET state='MATERIALIZING',candidate_request=CAST(? AS jsonb),candidate_fingerprint=?,
+                           result_provenance=CAST(? AS jsonb),lease=NULL,lease_until=NULL,next_poll_at=clock_timestamp()
+                    """ + MATCH + " AND candidate_request IS NULL AND deadline_at > clock_timestamp()",
+                    payload.toString(), hash(payload), metadata.toString(), scope.tenantId(), scope.workspaceId(),
+                    scope.repositoryConnectionId(), work.claim().jobId(), work.claim().lease());
+            if (count != 1) throw new IllegalStateException("Behavior candidate lease expired during checkpoint");
+            return true;
+        });
+    }
+
+    public record BehavioralReceipt(UUID operation, UUID driftId, String headSha, JsonNode claims, String section) {}
+
+    public Optional<BehavioralReceipt> behavioralReceipt(Scope scope, UUID draftVersion) {
+        bind(scope);
+        var matches = jdbc.query("""
+                SELECT operation_id, result_provenance->>'behaviorDriftId' AS drift_id,
+                       candidate_request->'source'->>'headSha' AS head, candidate_request->'patch'->'claims' AS claims,
+                       candidate_request->'patch'->>'replacementMarkdown' AS section_text
+                  FROM intelligence.controlled_draft_work
+                 WHERE tenant_id=? AND workspace_id=? AND repository_connection_id=? AND draft_version_id=?
+                    AND state='DRAFT_CREATED' AND result_provenance->>'behaviorDriftId' IS NOT NULL
+                """, (rs, row) -> new BehavioralReceipt(id(rs, "operation_id"),
+                UUID.fromString(rs.getString("drift_id")), rs.getString("head"), parse(rs.getString("claims")), rs.getString("section_text")),
+                scope.tenantId(), scope.workspaceId(), scope.repositoryConnectionId(), draftVersion);
+        return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
     }
 
     public void reschedule(Work work, State state, String reason, int delaySeconds) {
@@ -134,11 +234,13 @@ public class ControlledDraftWorkRepository {
         bind(scope);
         return jdbc.query("""
                 SELECT state, reason, execution_id, draft_version_id, confidence_band, needs_attention,
-                       result_provenance->>'verdict' AS verdict
+                       result_provenance->>'verdict' AS verdict,
+                       CASE WHEN state = 'PREVIEW' THEN result_provenance->'previewPatch' END AS preview_patch
                 FROM intelligence.controlled_draft_work
                 WHERE tenant_id = ? AND workspace_id = ? AND repository_connection_id = ? AND job_id = ?
                 """, (rs, row) -> new Readback(rs.getString("state"), rs.getString("reason"), id(rs, "execution_id"),
-                id(rs, "draft_version_id"), rs.getString("confidence_band"), rs.getBoolean("needs_attention"), rs.getString("verdict")),
+                id(rs, "draft_version_id"), rs.getString("confidence_band"), rs.getBoolean("needs_attention"), rs.getString("verdict"),
+                parse(rs.getString("preview_patch"))),
                 scope.tenantId(), scope.workspaceId(), scope.repositoryConnectionId(), jobId)
                 .stream().findFirst().orElse(null);
     }

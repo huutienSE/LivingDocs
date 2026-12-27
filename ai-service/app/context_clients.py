@@ -11,7 +11,7 @@ from .context_contracts import ContextFailure, Scope, Snapshot
 from .workload_auth import Authority, S04_CONTEXT, Transport, WorkloadAuth
 
 DIMENSIONS = 1024
-BATCH_SIZE = 16
+BATCH_SIZE = 2
 MODEL = "bge-m3:latest"
 
 

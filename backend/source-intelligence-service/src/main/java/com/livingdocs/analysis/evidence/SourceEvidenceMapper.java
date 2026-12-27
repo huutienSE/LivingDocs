@@ -26,6 +26,7 @@ import com.livingdocs.analysis.ast.JavaStructuralRepresentation;
 import com.livingdocs.analysis.ast.JavaStructuralRepresentation.FacetKind;
 import com.livingdocs.analysis.ast.JavaStructuralRepresentation.ProvenanceRef;
 import com.livingdocs.analysis.diff.StructuralDiff.ChangeKind;
+import com.livingdocs.analysis.util.AnalysisHashing;
 import com.livingdocs.analysis.diff.StructuralDiff.ContextChangeKind;
 import com.livingdocs.analysis.diff.StructuralDiff.DiagnosticCode;
 import com.livingdocs.analysis.diff.StructuralDiff.DiffDiagnostic;
@@ -2562,7 +2563,7 @@ public final class SourceEvidenceMapper {
 			}
 		}
 
-		var sideCheck = verifyAllDiffSides(ctx, diff, false, indices.snapshotIndex);
+		var sideCheck = verifyAllDiffSides(ctx, diff, false, indices.snapshotIndex, true);
 		if (!sideCheck.failureReasons().isEmpty()) {
 			return unverifiedWithTrace(selector.witnessId(), sideCheck.failureReasons().getFirst(), sideCheck.locators());
 		}
@@ -3140,6 +3141,15 @@ public final class SourceEvidenceMapper {
 			StructuralDiffResult diff,
 			boolean requireFullContent,
 			SnapshotIndex snapshotIndex) {
+		return verifyAllDiffSides(ctx, diff, requireFullContent, snapshotIndex, false);
+	}
+
+	private static SideCheckResult verifyAllDiffSides(
+			AssessmentContext ctx,
+			StructuralDiffResult diff,
+			boolean requireFullContent,
+			SnapshotIndex snapshotIndex,
+			boolean verifyNonJavaFingerprint) {
 		var locators = new ArrayList<SourceLocator>();
 		var failures = new ArrayList<EvidenceReason>();
 		var rawSources = new HashMap<SideRole, String>();
@@ -3186,13 +3196,22 @@ public final class SourceEvidenceMapper {
 
 			Optional<SideContextFacts> sideCtx = role == SideRole.BEFORE ? diff.beforeContext() : diff.afterContext();
 			ContentCheck cc = verifyPresentContent(proof, sideCtx, snapshotIndex);
+			boolean verifiedNonJavaIdentity = false;
+			if (verifyNonJavaFingerprint && cc.status() == ContentCheckStatus.NO_M2_HASH
+					&& prov.nonJavaContentFingerprint().isPresent()) {
+				String actual = AnalysisHashing.sha256LengthPrefixed(List.of(proof.exactDecodedSource().orElseThrow()));
+				verifiedNonJavaIdentity = prov.nonJavaContentFingerprint().get().equals(actual);
+				if (!verifiedNonJavaIdentity) {
+					cc = new ContentCheck(ContentCheckStatus.MISMATCH, Optional.of(EvidenceReason.CONTENT_MISMATCH));
+				}
+			}
 			if (cc.status() == ContentCheckStatus.VERIFIED) {
 				rawSources.put(role, proof.exactDecodedSource().get());
 				locators.add(new SourceLocator(
 						ctx.repository(), role, prov.snapshot().sha(), prov.path(),
 						SidePresence.PRESENT, SourceBasis.FILE_CONTENT,
 						Optional.empty(), Optional.empty(), Optional.empty(), List.of()));
-			} else if (cc.status() == ContentCheckStatus.NO_SOURCE && !requireFullContent) {
+			} else if (verifiedNonJavaIdentity || (cc.status() == ContentCheckStatus.NO_SOURCE && !requireFullContent)) {
 				locators.add(new SourceLocator(
 						ctx.repository(), role, prov.snapshot().sha(), prov.path(),
 						SidePresence.PRESENT, SourceBasis.FILE_IDENTITY,

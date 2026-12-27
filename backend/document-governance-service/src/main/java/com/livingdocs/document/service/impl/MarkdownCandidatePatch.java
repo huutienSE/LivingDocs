@@ -34,22 +34,47 @@ final class MarkdownCandidatePatch {
         }
         if (selected == null) throw invalid();
         String old = document.substring(selected.start(), selected.end());
-        String expected = old;
+        if (patch.behavioralEdits() != null) {
+            String verified = BehavioralCandidateValidator.rebuild(old, patch);
+            if (bytes(verified) > MAX_CHUNK || !firstLine(verified).equals(firstLine(old))
+                    || !verified.equals(patch.replacementMarkdown())) throw invalid();
+            return document.substring(0, selected.start()) + verified + document.substring(selected.end());
+        }
+        var edits = new ArrayList<Edit>();
         for (var claim : patch.claims()) {
             String quote = claim.documentQuote();
-            int at = expected.indexOf(quote);
+            int at = old.indexOf(quote);
             int value = quote.indexOf(claim.oldValue());
-            if (at < 0 || expected.indexOf(quote, at + 1) >= 0 || value < 0
+            if (at < 0 || old.indexOf(quote, at + 1) >= 0 || value < 0
                     || quote.indexOf(claim.oldValue(), value + 1) >= 0
                     || quote.contains(claim.observedValue()) || claim.oldValue().equals(claim.observedValue())) throw invalid();
             int from = at + value;
-            expected = expected.substring(0, from) + claim.observedValue()
-                    + expected.substring(from + claim.oldValue().length());
+            edits.add(new Edit(from, from + claim.oldValue().length(), claim.observedValue()));
         }
+        edits.sort(java.util.Comparator.comparingInt(Edit::from));
+        var rebuilt = new StringBuilder();
+        int cursor = 0;
+        for (var edit : edits) {
+            if (edit.from() < cursor) throw invalid();
+            rebuilt.append(old, cursor, edit.from()).append(edit.value());
+            cursor = edit.to();
+        }
+        String expected = rebuilt.append(old.substring(cursor)).toString();
         String replacement = patch.replacementMarkdown();
         if (bytes(expected) > MAX_CHUNK || !stripLf(expected).equals(stripLf(replacement))
                 || !firstLine(expected).equals(firstLine(old))) throw invalid();
         return document.substring(0, selected.start()) + expected + document.substring(selected.end());
+    }
+
+    private record Edit(int from, int to, String value) {}
+
+    static String uniqueSectionHash(String document, List<String> sectionPath) {
+        var matches = sections(document).stream().filter(section -> section.path().equals(sectionPath)).toList();
+        if (matches.size() != 1) throw invalid();
+        var section = matches.getFirst();
+        String content = document.substring(section.start(), section.end());
+        if (bytes(content) > MAX_CHUNK) throw invalid();
+        return sha256(content);
     }
 
     private static List<Section> sections(String document) {

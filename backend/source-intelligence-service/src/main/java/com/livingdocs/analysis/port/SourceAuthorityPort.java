@@ -23,6 +23,11 @@ public interface SourceAuthorityPort {
 
 	ResolvedSnapshotsResult resolveSnapshots(SnapshotResolutionRequest request);
 
+	/** Dependency blobs stay outside the changed-file manifest and its coverage. */
+	default List<SnapshotProof> resolveDependencies(SnapshotResolutionRequest request, String anchor, List<String> paths) {
+		return List.of();
+	}
+
 	enum CurrentnessVerdict {
 		CURRENT,
 		STALE,

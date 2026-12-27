@@ -62,6 +62,188 @@ def prediction(verdict="BEHAVIOR_MISMATCH", quote="/previous", value="/current",
 
 
 class ExecutionBoundaryTest(unittest.TestCase):
+    def test_verified_chain_generates_cited_edits_and_rejects_unrelated_changes(self):
+        from app.execution_contracts import ChainDecision, SupportLocator
+        from app.execution_service import chain_assessment, provider_candidate
+        from app.data_gate import CHAIN_VALUES
+        from app.execution_worker import ExecutionWorker
+        from test_data_gate import snapshot
+        payload = execution_payload()
+        payload.task_kind = "DOCUMENT_UPDATE_SUGGESTION"
+        payload.source_binding.target_kind = "PULL_REQUEST"
+        text = ("# Statuses\n\nOn page load, the client creates a new basket. Keep this. "
+                "It does not find an unfinished basket or restore data. "
+                "On return, the client uses a new basket ID.\n")
+        candidate, hit, published = context(payload, text)
+        source = snapshot(text, content_revision_id=hit.content_revision_id)
+        hit.content_hash = source.content_hash
+        stub = candidate.source_facts[0]
+        facts = []
+        for i, action in enumerate(CHAIN_VALUES):
+            f = stub.model_copy(deep=True)
+            f.path, f.symbol, f.facet = ("ui.jsx" if i < 6 else "Cart.java"), "cart.create", "BEHAVIOR"
+            f.evidence_id = f"e{i}"
+            f.before.value, f.after.value = "REACT_EFFECT", action
+            for side in (f.before, f.after):
+                side.start_line = side.end_line = 2
+                side.signature = None
+            if i:
+                f.before = None
+            facts.append(f)
+        def loc(i):
+            return SupportLocator(path=facts[i].path, symbol=facts[i].symbol, sha=facts[i].after.sha,
+                                  start_line=2, end_line=2)
+        for f, refs in zip(facts, [[], [1, 2, 6], [1, 0], [7], [3], [4], [6, 6, 7], [7]], strict=True):
+            f.supports = [loc(i) for i in refs]
+        candidate.source_facts = facts
+        execution_evidence(payload)
+        mapped = provider_candidate(candidate, [hit], 1)
+        self.assertFalse(ExecutionWorker.prompt_oversized(payload, [mapped]))
+        self.assertEqual([q["quoteRef"] for q in mapped["quotes"]], [1, 3, 4])
+        decision = ChainDecision(verdict="BEHAVIOR_MISMATCH", grounded_edits=[
+            {"quoteRef": 1, "replacementMarkdown": "On load the app checks for an unfinished basket to resume or create a new one."},
+            {"quoteRef": 3, "replacementMarkdown": "It restores saved data and selects the first missing item, or the last item if complete."},
+            {"quoteRef": 4, "replacementMarkdown": "On return, resuming uses the existing basket ID."},
+        ], model_confidence=0.8)
+        self.assertIn("saved", mapped["facts"][3]["restore"])
+        self.assertIn("identifier", mapped["facts"][3]["observation"])
+        self.assert_chain_prompt(mapped, payload.task_kind)
+        client = Mock()
+        client.clients.snapshots.return_value = [source]
+        worker = ExecutionWorker(ExecutionService(Mock(), client, Mock(), 300), Mock())
+        result, = worker.validate_assessments(payload, [([hit], None)], {candidate.document_id: published},
+                                              Authority(1, 1), decision)
+        self.assertEqual(len(result.grounded_claims), 8)
+        self.assertIn("Keep this.", result.suggestion.replacement_markdown)
+        self.assertIn("first missing item", result.suggestion.replacement_markdown)
+        for missing in (0, 1, 2):
+            partial = decision.model_copy(deep=True)
+            partial.grounded_edits.pop(missing)
+            self.assertEqual(chain_assessment(candidate, [hit], published, partial).verdict, "INCONCLUSIVE")
+        refused = decision.model_copy(update={"verdict": "INCONCLUSIVE"})
+        self.assertEqual(chain_assessment(candidate, [hit], published, refused).verdict, "INCONCLUSIVE")
+        stale = hit.model_copy(update={"content_hash": "0" * 64})
+        self.assertIsNone(worker.service.replacement(payload, candidate, [stale], Authority(1, 1),
+                                                     decision, result.grounded_claims))
+        self.assertIsNone(result.suggestion.behavioral_edits)
+        tracked = payload.model_copy(deep=True)
+        tracked.source_binding.target_kind = "TRACKED_BRANCH"
+        current, = tracked.candidates
+        current.binding_id = str(uuid4())
+        current.claim_id = "link:" + current.binding_id
+        tracked = ExecutionRequest.model_validate(tracked.model_dump())
+        execution_evidence(tracked)
+        official, = worker.validate_assessments(tracked, [([hit], None)], {candidate.document_id: published},
+                                                Authority(1, 1), decision)
+        edits = official.suggestion.behavioral_edits
+        self.assertEqual(len(edits), 3)
+        self.assertEqual({i for edit in edits for i in edit.evidence_ids}, {f.evidence_id for f in facts})
+        self.assertEqual(official.suggestion.replacement_markdown, result.suggestion.replacement_markdown)
+        for field, value in (("claim_id", "link:wrong"), ("document_bound_sha", "d" * 40)):
+            invalid = tracked.model_copy(deep=True)
+            setattr(invalid.candidates[0], field, value)
+            with self.assertRaises(ContextFailure):
+                execution_evidence(invalid)
+        original = decision.grounded_edits[1]
+        for invalid in ("[click](javascript:alert)", "The app deletes items.",
+                        original.replacement_markdown + " Admin access is guaranteed.",
+                        original.replacement_markdown + "\\n# heading"):
+            changed = decision.model_copy(deep=True)
+            changed.grounded_edits[1].replacement_markdown = invalid
+            self.assertEqual(chain_assessment(candidate, [hit], published, changed).verdict, "INCONCLUSIVE")
+        duplicate = decision.model_copy(deep=True)
+        duplicate.grounded_edits[1].quote_ref = 1
+        self.assertEqual(chain_assessment(candidate, [hit], published, duplicate).verdict, "INCONCLUSIVE")
+        decision.grounded_edits[1].quote_ref = 2
+        self.assertEqual(chain_assessment(candidate, [hit], published, decision).verdict, "INCONCLUSIVE")
+        facts[2].supports[0].sha = "0" * 40
+        with self.assertRaises(ContextFailure):
+            execution_evidence(payload)
+        facts[2].supports[0] = loc(1)
+        payload.source_binding.target_kind = "TRACKED_BRANCH"
+        with self.assertRaises(ContextFailure):
+            execution_evidence(payload)
+
+    def assert_chain_prompt(self, mapped, task_kind):
+        import json
+
+        digest = "b" * 64
+
+        def handle(request):
+            if request.url.path == "/api/tags":
+                return httpx.Response(200, json={"models": [{"name": MODEL, "digest": digest}]})
+            body = json.loads(request.content)
+            self.assertNotIn("tools", body)
+            edits = json.loads(body["messages"][1]["content"])
+            self.assertEqual([q["quoteRef"] for q in edits], [1, 3, 4])
+            self.assertNotIn("creates a new basket", body["messages"][1]["content"])
+            self.assertIn("Restore saved entries then select", edits[1]["after"][0])
+            self.assertIn("existing identifier", edits[2]["after"][1])
+            refusal = {"groundedEdits": [], "verdict": "INCONCLUSIVE", "modelConfidence": 0.1}
+            return httpx.Response(200, json={"model": MODEL, "done": True, "done_reason": "stop",
+                                             "message": {"content": json.dumps(refusal)}})
+
+        with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+            provider = object.__new__(OllamaExecutionClient)
+            provider.transport = SimpleNamespace(http=client)
+            provider.base, provider.digest = "https://ollama.test", digest
+            decision, _, _ = provider.generate(task_kind, [mapped], lambda: 5, lambda: None)
+            self.assertEqual(decision.verdict, "INCONCLUSIVE")
+
+    def test_grounded_prose_preserves_emphasis_and_rejects_negation(self):
+        from app.data_gate import safe_edit
+        from app.execution_service import supported_change
+
+        old = "Khi mở trang, ứng dụng **tạo giỏ mới**."
+        new = "Khi mở trang, ứng dụng tìm giỏ đang dở để tiếp tục hoặc **tạo giỏ mới**."
+        self.assertTrue(safe_edit(old, new))
+        self.assertTrue(supported_change("entry", old, new))
+        self.assertFalse(safe_edit(old, new.replace("**", "")))
+        self.assertFalse(safe_edit(old, old))
+        self.assertFalse(safe_edit(old, new + " Tự động nộp."))
+        self.assertFalse(supported_change("entry", old, new.replace("tìm", "không tìm")))
+        self.assertFalse(supported_change("identity", "Khi quay lại, dùng mã mới.",
+                                          "Khi tiếp tục, dùng lại mã cũ hoặc tạo mã mới."))
+
+    def test_behavior_replaces_only_the_trigger_in_a_pinned_section(self):
+        from test_data_gate import snapshot
+        for symbol, quote, phrase in (
+            ("billing.start", "Khi màn hình thanh toán được mở hoặc tải lại, frontend gọi luồng khởi tạo **hóa đơn**.",
+             "Trong hàm xử lý sự kiện trên giao diện"),
+            ("catalog.loadItems", "On page load, the client loads the **catalog**.", "In a UI event handler"),
+        ):
+            payload = execution_payload()
+            payload.task_kind = "DOCUMENT_UPDATE_SUGGESTION"
+            payload.source_binding.target_kind = "PULL_REQUEST"
+            candidate, hit, published = context(payload, f"# Statuses\n\n{quote} Other text.\n")
+            fact = candidate.source_facts[0]
+            fact.path, fact.symbol, fact.facet = "src/Screen.jsx", symbol, "BEHAVIOR"
+            fact.before.value, fact.after.value = "REACT_EFFECT", "JSX_CALLBACK"
+            for side in (fact.before, fact.after):
+                side.start_line = side.end_line = 12
+                side.signature = None
+            execution_evidence(payload)
+            model = prediction(quote=quote, value="JSX_CALLBACK")
+            assessment = ground(candidate, [hit], published, model)
+            self.assertEqual(assessment.verdict, "BEHAVIOR_MISMATCH")
+            client = Mock()
+            source = snapshot(hit.text).model_copy(update={"content_revision_id": hit.content_revision_id})
+            client.clients.snapshots.return_value = [source]
+            service = ExecutionService(Mock(), client, Mock(), 300)
+            def replace(text):
+                model.replacement_markdown = text
+                return service.replacement(payload, candidate, [hit], Authority(1, 1), model, assessment.grounded_claims)
+            self.assertEqual(replace(phrase).replacement_markdown, hit.text.replace(quote.split(",")[0], phrase))
+            self.assertIsNone(replace(phrase + " and restores saved answers"))
+            self.assertIsNone(replace(hit.text.replace("Other text.", "Changed.")))
+            client.clients.snapshots.return_value = [source.model_copy(update={"content_revision_id": uuid4()})]
+            self.assertIsNone(replace(phrase))
+            for text in (hit.text + quote, hit.text.replace(quote, ""), hit.text.replace(quote, "If ready, " + quote)):
+                self.assertEqual(ground(candidate, [hit.model_copy(update={"text": text})], published, model).verdict,
+                                 "INCONCLUSIVE")
+            fact.symbol = "billing.delete"
+            self.assertEqual(ground(candidate, [hit], published, model).verdict, "INCONCLUSIVE")
+
     def test_contract_and_disabled_routes(self):
         with TestClient(app) as client:
             schema = client.get("/openapi.json").json()
@@ -126,6 +308,31 @@ class ExecutionBoundaryTest(unittest.TestCase):
             service.admit(payload, "key", Authority(1, 1), str(uuid4()))
         self.assertEqual(blocked.exception.code, "AI_POLICY_BLOCKED")
         repo.admit.assert_not_called()
+
+    def test_js_trigger_fact_requires_preview_range_and_production_path(self):
+        payload = execution_payload()
+        payload.source_binding.target_kind = "PULL_REQUEST"
+        fact = payload.candidates[0].source_facts[0]
+        fact.path = "src/ui/Invoice.jsx"
+        fact.symbol = "invoice.open"
+        fact.facet = "BEHAVIOR"
+        fact.before.value = "REACT_EFFECT"
+        fact.after.value = "JSX_CALLBACK"
+        for side in (fact.before, fact.after):
+            side.start_line = side.end_line = 2
+            side.signature = None
+        execution_evidence(payload)
+        fact.path = "src/ui/Invoice.test.jsx"
+        with self.assertRaises(ContextFailure):
+            execution_evidence(payload)
+        fact.path = "src/ui/Invoice.jsx"
+        fact.after.end_line = None
+        with self.assertRaises(ContextFailure):
+            execution_evidence(payload)
+        fact.after.end_line = 2
+        payload.source_binding.target_kind = "TRACKED_BRANCH"
+        with self.assertRaises(ContextFailure):
+            execution_evidence(payload)
 
     def test_section_replacement_only_accepts_verifiable_edits(self):
         payload = execution_payload()
@@ -240,6 +447,42 @@ class ExecutionBoundaryTest(unittest.TestCase):
             service.result(payload.scope, payload.execution_id, Authority(1, 1))
         self.assertEqual(changed.exception.code, "AUTHORITY_CHANGED")
         repo.get.assert_not_called()
+
+    def test_thread_override_is_bounded_and_chain_only(self):
+        import os
+        from unittest.mock import patch
+        from app.llm_client import inference_options
+
+        baseline = {"temperature": 0.1, "seed": 42, "num_ctx": 8192, "num_predict": 768}
+        with patch.dict(os.environ):
+            os.environ.pop("S05_CHAIN_NUM_THREADS", None)
+            self.assertEqual(inference_options(True), dict(baseline, num_thread=6))
+            self.assertEqual(inference_options(False), baseline)
+        for threads in ("auto", "4", "6", "8", "0", "64", "invalid"):
+            with self.subTest(threads=threads), patch.dict(os.environ, S05_CHAIN_NUM_THREADS=threads):
+                self.assertEqual(inference_options(False), baseline)
+                if threads == "auto":
+                    self.assertEqual(inference_options(True), baseline)
+                elif threads in ("4", "6", "8"):
+                    self.assertEqual(inference_options(True), dict(baseline, num_thread=int(threads)))
+                else:
+                    with self.assertRaises(ContextFailure):
+                        inference_options(True)
+
+    def test_provider_timeout_preserves_failure_code_and_deadline(self):
+        def handle(request):
+            if request.url.path == "/api/tags":
+                return httpx.Response(200, json={"models": [{"name": MODEL, "digest": "a" * 64}]})
+            self.assertEqual(request.extensions["timeout"]["read"], 2)
+            raise httpx.ReadTimeout("deadline", request=request)
+
+        with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+            provider = object.__new__(OllamaExecutionClient)
+            provider.transport = SimpleNamespace(http=client)
+            provider.base, provider.digest = "https://ollama.test", "a" * 64
+            with self.assertRaises(ContextFailure) as error:
+                provider.generate("SEMANTIC_ASSESSMENT", [{"candidateRef": 1}], lambda: 2, lambda: None)
+            self.assertEqual(error.exception.code, "LLM_TIMEOUT")
 
     def test_provider_never_uses_tools_and_rejects_schema_and_429(self):
         responses = iter((httpx.Response(200, json={"model": MODEL, "done": True, "done_reason": "stop",

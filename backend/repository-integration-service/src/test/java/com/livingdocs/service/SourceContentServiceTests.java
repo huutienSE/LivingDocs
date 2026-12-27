@@ -114,4 +114,17 @@ class SourceContentServiceTests {
                 0, 50, null, null, null, null, null, null, null, List.of("src/App.java"))));
         assertEquals(SourceApiError.UNKNOWN_REF, unknown.getError());
     }
+
+    @Test
+    void dependencyReadRejectsUnboundedOrNonSourcePathsBeforeContactingGitHub() {
+        for (var paths : List.of(List.of("../escape.js"), List.of("src/.private/config.js"),
+                List.of("src/safe.js", "src/other.js"), List.of("src/.env"))) {
+            var request = new Request(REPO, TargetKind.BRANCH, "refs/heads/main", SHA, BLOB,
+                    Mode.DEPENDENCY_FILE, 0, 1, null, null, 2L, "v1:1:1", "f".repeat(64),
+                    null, null, paths, "src/Screen.jsx");
+            var rejection = assertThrows(SourceApiException.class, () -> service.read(SCOPE, request));
+            assertEquals(SourceApiError.INVALID_REQUEST, rejection.getError());
+        }
+        verifyNoInteractions(resolver, connections, github);
+    }
 }

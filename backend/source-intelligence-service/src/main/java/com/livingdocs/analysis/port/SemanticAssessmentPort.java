@@ -30,6 +30,8 @@ public interface SemanticAssessmentPort {
 
 		JsonNode reconcile(Work work);
 
+		JsonNode readStatus(Work work);
+
 		JsonNode result(Work work);
 
 		void cancel(Work work, String reason);
@@ -37,6 +39,12 @@ public interface SemanticAssessmentPort {
 		JsonNode materialize(Work work);
 
 		JsonNode receipt(Work work);
+
+		default JsonNode publicationReceipt(com.livingdocs.analysis.model.ControlledDraftWorkflow.Scope scope,
+				java.util.UUID operation) {
+			throw new com.livingdocs.analysis.model.C2Models.DependencyFailure(
+					com.livingdocs.analysis.model.C2Models.Outcome.UNAVAILABLE);
+		}
 	}
 
 	enum ExecutionStatus {

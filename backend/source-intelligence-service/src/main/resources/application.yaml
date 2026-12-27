@@ -1,4 +1,9 @@
 spring:
+  task:
+    scheduling:
+      pool:
+        # Analysis and draft reconciliation must progress independently under fixed delay.
+        size: 2
   application:
     name: source-intelligence-service
   config:

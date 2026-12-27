@@ -1,5 +1,8 @@
 package com.livingdocs.analysis.service.impl;
 
+import com.livingdocs.analysis.adapter.JavaScriptProjectionAdapter;
+import com.livingdocs.analysis.ast.BehavioralChangeFacts.Change;
+import com.livingdocs.analysis.impact.ImpactClassifier.TargetKind;
 import com.livingdocs.analysis.ast.SpringRouteFacts;
 import com.livingdocs.analysis.evidence.SourceEvidenceMapper.Coverage;
 import java.util.UUID;
@@ -109,6 +112,8 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 	private final StructuralDiff structuralDiff;
 	private final ImpactClassifier classifier;
 	private final SourceEvidenceMapper evidenceMapper;
+	private final JavaScriptProjectionAdapter javaScriptProjection;
+	private final ControlledDraftWorkflow.BehaviorMode behaviorMode;
 
 	@Autowired
 	public DriftAnalysisOrchestratorServiceImpl(
@@ -120,7 +125,10 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 			S03TenantContext tenantContext,
 			AnalysisJobRepository jobRepository,
 			AnalysisFindingRepository findingRepository,
-			JsonMapper jsonMapper) {
+			JsonMapper jsonMapper,
+			JavaScriptProjectionAdapter javaScriptProjection,
+			@org.springframework.beans.factory.annotation.Value("${livingdocs.s03.ai.behavior.mode:OFF}")
+			ControlledDraftWorkflow.BehaviorMode behaviorMode) {
 		this(
 				scopeAuthorizationPortProvider.getIfAvailable(DriftAnalysisOrchestratorServiceImpl::unconfiguredScopeAuthPort),
 				sourceAuthorityPortProvider.getIfAvailable(DriftAnalysisOrchestratorServiceImpl::unconfiguredSourceAuthorityPort),
@@ -131,7 +139,8 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 				jobRepository,
 				findingRepository,
 				jsonMapper,
-				Clock.systemUTC());
+				Clock.systemUTC(),
+				javaScriptProjection, behaviorMode);
 	}
 
 	public DriftAnalysisOrchestratorServiceImpl(
@@ -144,7 +153,19 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 			AnalysisJobRepository jobRepository,
 			AnalysisFindingRepository findingRepository,
 			JsonMapper jsonMapper,
-			Clock clock) {
+			Clock clock,
+			JavaScriptProjectionAdapter javaScriptProjection) {
+		this(scopeAuthorizationPort, sourceAuthorityPort, documentMappingPort, semanticAssessmentPort, writerService,
+				tenantContext, jobRepository, findingRepository, jsonMapper, clock, javaScriptProjection,
+				ControlledDraftWorkflow.BehaviorMode.OFF);
+	}
+
+	public DriftAnalysisOrchestratorServiceImpl(
+			ScopeAuthorizationPort scopeAuthorizationPort, SourceAuthorityPort sourceAuthorityPort,
+			DocumentMappingPort documentMappingPort, SemanticAssessmentPort semanticAssessmentPort,
+			AnalysisResultWriterService writerService, S03TenantContext tenantContext, AnalysisJobRepository jobRepository,
+			AnalysisFindingRepository findingRepository, JsonMapper jsonMapper, Clock clock,
+			JavaScriptProjectionAdapter javaScriptProjection, ControlledDraftWorkflow.BehaviorMode behaviorMode) {
 		this.scopeAuthorizationPort = Objects.requireNonNull(scopeAuthorizationPort, "scopeAuthorizationPort");
 		this.sourceAuthorityPort = Objects.requireNonNull(sourceAuthorityPort, "sourceAuthorityPort");
 		this.documentMappingPort = Objects.requireNonNull(documentMappingPort, "documentMappingPort");
@@ -158,6 +179,8 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 		this.structuralDiff = new StructuralDiff();
 		this.classifier = new ImpactClassifier();
 		this.evidenceMapper = new SourceEvidenceMapper();
+		this.javaScriptProjection = Objects.requireNonNull(javaScriptProjection, "javaScriptProjection");
+		this.behaviorMode = Objects.requireNonNull(behaviorMode, "behaviorMode");
 	}
 
 	@Override
@@ -261,7 +284,7 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 		}
 
 		// 4. Pinned Snapshot & Manifest Resolution (S02).
-		ResolvedSnapshotsResult resolved = sourceAuthorityPort.resolveSnapshots(new SnapshotResolutionRequest(
+		var snapshotRequest = new SnapshotResolutionRequest(
 				command.tenantId(),
 				command.workspaceId(),
 				command.repositoryConnectionId(),
@@ -270,7 +293,8 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 				command.intent(),
 				command.comparisonBeforeSha(),
 				command.authoritativeTargetSha(),
-				command.configRevision(), command.eventAuthority()));
+				command.configRevision(), command.eventAuthority());
+		ResolvedSnapshotsResult resolved = sourceAuthorityPort.resolveSnapshots(snapshotRequest);
 		if (resolved.status() == ResolutionStatus.DENIED) {
 			return deniedResult(resolved.unavailableOrDenyReason().or(() -> Optional.of("SNAPSHOT_SCOPE_DENIED")));
 		}
@@ -280,6 +304,19 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 		if (!validatePinnedSnapshots(command, resolved)) {
 			return contractViolationResult("UNPINNED_OR_WRONG_SNAPSHOT_SHA");
 		}
+
+		// PR diagnostics share the same pinned snapshots and never enter evidence or candidate admission.
+		var behavior = command.intent() == Intent.REVISION_COMPARISON && command.eventAuthority() != null
+				&& behaviorMode.admits(command.targetKind())
+				? javaScriptProjection.projectBehavior(command.analysisBeforeSha().orElseThrow(),
+						command.authoritativeTargetSha(), resolved,
+						(anchor, paths) -> sourceAuthorityPort.resolveDependencies(snapshotRequest, anchor, paths))
+				: null;
+		var scriptDiagnostics = behavior != null ? behavior.diagnostic()
+				: command.targetKind() == TargetKind.PULL_REQUEST && command.intent() == Intent.REVISION_COMPARISON
+				? javaScriptProjection.project(command.analysisBeforeSha().orElseThrow(),
+						command.authoritativeTargetSha(), resolved)
+				: null;
 
 		String repoStr = command.repositoryConnectionId().toString();
 		ScopeCompleteness declaredScopeCompleteness = deriveScopeCompleteness(resolved);
@@ -312,6 +349,14 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 				resolved.scopeManifest());
 
 		List<DocumentLookupKey> lookupKeys = ImpactClassifier.buildLookupKeys(ctx, diffResults);
+		if (behavior != null && !behavior.changes().isEmpty()) {
+			var requested = new LinkedHashSet<>(lookupKeys);
+			behavior.changes().stream().map(change -> new DocumentLookupKey(ctx.tenantId(), ctx.workspaceId(),
+					ctx.repository(), ctx.targetKind(), ctx.targetRef(), SideRole.BEFORE,
+					command.analysisBeforeSha().orElseThrow(), change.path(), ImpactClassifier.LookupGranularity.FILE,
+					Optional.empty())).forEach(requested::add);
+			lookupKeys = List.copyOf(requested);
+		}
 		List<DocumentLookupResponse> lookupResponses;
 		if (lookupKeys.isEmpty()) {
 			lookupResponses = List.of();
@@ -390,7 +435,8 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 				proof,
 				finalEvidence,
 				clock.instant(),
-				pendingSemanticReconcile, seed(command, resolved, candidates, finalEvidence)));
+				pendingSemanticReconcile, seed(command, resolved, candidates, finalEvidence,
+						behavior == null ? List.of() : behavior.changes(), lookupResponses), scriptDiagnostics));
 
 		// 9. Map Writer Outcome & Checkpoint Decision.
 		OrchestrationStatus status = switch (persistOutcome.status()) {
@@ -687,7 +733,8 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 	}
 
 	private static ControlledDraftWorkflow.Seed seed(AnalyzeTargetCommand command, ResolvedSnapshotsResult resolved,
-			List<SemanticCandidate> candidates, EvidenceResult evidence) {
+			List<SemanticCandidate> candidates, EvidenceResult evidence, List<Change> behavior,
+			List<DocumentLookupResponse> lookups) {
 		if (command.eventAuthority() == null || command.analysisBeforeSha().isEmpty()) return null;
 		var source = new ControlledDraftWorkflow.Source(command.targetKind(), command.targetRef(),
 				command.authoritativeTargetSha(), command.analysisBeforeSha().get(),
@@ -715,6 +762,43 @@ public class DriftAnalysisOrchestratorServiceImpl implements DriftAnalysisOrches
 							candidate.documentBoundSha(), binding, candidate.claimId(), change.method(), fact));
 				});
 			}
+		}
+		if (verified.isEmpty() && !behavior.isEmpty()) {
+			var behaviorCandidates = new LinkedHashSet<ControlledDraftWorkflow.Candidate>();
+			for (Change change : behavior) {
+				var bindings = lookups.stream().filter(lookup -> lookup.key().sideRole() == SideRole.BEFORE
+						&& lookup.key().path().equals(change.path())
+						&& lookup.key().pinnedSha().equals(change.before().sha())
+						&& lookup.completeness() == LookupCompleteness.COMPLETE)
+						.flatMap(lookup -> lookup.bindings().stream())
+						.filter(binding -> binding.granularity() == ImpactClassifier.BindingGranularity.FILE_ONLY
+								&& binding.boundPath().equals(change.path())
+								&& binding.documentBoundSha().equals(change.before().sha())
+								&& binding.tenantId().equals(command.tenantId().toString())
+								&& binding.workspaceId().equals(command.workspaceId().toString())
+								&& binding.repository().equals(command.repositoryConnectionId().toString()))
+						.distinct().toList();
+				if (bindings.size() != 1 || !source.comparisonSha().equals(change.before().sha())
+						|| !source.headSha().equals(change.after().sha())) continue;
+				var binding = bindings.getFirst();
+				String identity = AnalysisHashing.sha256LengthPrefixed(List.of(binding.documentId(), binding.documentVersion(),
+						binding.bindingId(), change.path(), change.symbol(), source.comparisonSha(), source.headSha()));
+				// projectBehavior has already checked the mode. A tracked trigger alone is insufficient.
+				if (command.targetKind() == TargetKind.TRACKED_BRANCH
+						&& (change.observations().size() != 7 || !source.targetRef().startsWith("refs/heads/"))) continue;
+				var supporting = change.observations().stream().map(o -> o.fact(identity)).toList();
+				String fingerprint = supporting.isEmpty() ? identity : AnalysisHashing.sha256LengthPrefixed(
+						supporting.stream().map(ControlledDraftWorkflow.Fact::evidenceId).toList());
+				var fact = new ControlledDraftWorkflow.Fact("behavior:" + fingerprint, change.path(), change.symbol(),
+						"BEHAVIOR", change.before(), change.after());
+				behaviorCandidates.add(new ControlledDraftWorkflow.Candidate("candidate:" + fingerprint,
+						UUID.fromString(binding.documentId()), UUID.fromString(binding.documentVersion()),
+						binding.documentBoundSha(), UUID.fromString(binding.bindingId()), "link:" + binding.bindingId(),
+						null, fact, binding.sectionRef().orElse(null), supporting));
+			}
+			return new ControlledDraftWorkflow.Seed(source,
+					behaviorCandidates.size() == 1 ? List.copyOf(behaviorCandidates) : List.of(),
+					behaviorCandidates.size() == 1 ? null : "BEHAVIOR_DOCUMENT_BINDING_UNVERIFIED");
 		}
 		// PR3 handles one unambiguous, grounded replacement per source occurrence.
 		return verified.size() == 1 ? new ControlledDraftWorkflow.Seed(source, List.copyOf(verified), null)

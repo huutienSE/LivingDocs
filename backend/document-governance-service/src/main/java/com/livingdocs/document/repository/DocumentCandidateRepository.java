@@ -8,6 +8,7 @@ import com.livingdocs.document.model.DocumentCandidateOperation.Scope;
 import com.livingdocs.document.model.DocumentVersion;
 import jakarta.persistence.EntityManager;
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -87,7 +88,7 @@ public class DocumentCandidateRepository {
                 request.source().headSha(), request.source().targetGeneration()));
     }
 
-    public Optional<String> mappedPath(Scope scope, DocumentCandidateRequest request) {
+    public Optional<String> mappedPath(Scope scope, DocumentCandidateRequest request, UUID bindingId) {
         return jdbc.queryForList("""
                   SELECT l.source_path FROM document.source_mapping_assessments a
                   JOIN document.source_links l ON l.tenant_id=a.tenant_id AND l.document_id=a.document_id
@@ -95,7 +96,50 @@ public class DocumentCandidateRepository {
                   WHERE a.tenant_id=? AND a.document_id=? AND a.document_version_id=?
                     AND a.repository_connection_id=? AND a.completeness='COMPLETE' AND l.source_link_id=?
                 """, String.class, scope.tenantId(), request.documentId(), request.publishedVersionId(),
-                scope.repositoryConnectionId(), request.bindingId()).stream().findFirst();
+                scope.repositoryConnectionId(), bindingId).stream().findFirst();
+    }
+
+    /** Only an unambiguous file binding on the exact Published version can anchor a chain. */
+    public List<UUID> fileBindings(Scope scope, DocumentCandidateRequest request, String path) {
+        return jdbc.queryForList("""
+                SELECT l.source_link_id FROM document.source_links l
+                  JOIN document.source_mapping_assessments a
+                    USING (tenant_id, document_id, document_version_id, repository_connection_id)
+                 WHERE l.tenant_id=? AND l.document_id=? AND l.document_version_id=?
+                   AND l.repository_connection_id=? AND a.completeness='COMPLETE'
+                   AND l.source_path=? AND l.symbol IS NULL
+                """, UUID.class, scope.tenantId(), request.documentId(), request.publishedVersionId(),
+                scope.repositoryConnectionId(), path);
+    }
+
+    public record Publication(UUID documentId, UUID versionId, UUID contentId, String headSha, String content,
+                              String contentHash, String materializedEvidence) {}
+
+    public Optional<Publication> publication(Scope scope, UUID operationId) {
+        var results = jdbc.query("""
+                SELECT r.document_id, r.draft_version_id, c.content_revision_id, v.source_sha,
+                       c.content_text, c.content_hash, a.metadata::text AS materialized_evidence
+                  FROM document.document_candidate_receipts r
+                  JOIN document.document_versions v ON v.tenant_id=r.tenant_id AND v.document_id=r.document_id
+                       AND v.document_version_id=r.draft_version_id AND v.state='PUBLISHED'
+                       AND v.source_sha=r.source_head_sha
+                  JOIN document.document_audits a ON a.tenant_id=r.tenant_id AND a.workspace_id=r.workspace_id
+                       AND a.repository_connection_id=r.repository_connection_id AND a.document_id=r.document_id
+                       AND a.document_version_id=v.document_version_id AND a.action='DOCUMENT_CANDIDATE_MATERIALIZED'
+                       AND a.metadata->>'operationId'=r.operation_id::text
+                  JOIN document.document_audits p ON p.tenant_id=r.tenant_id AND p.workspace_id=r.workspace_id
+                       AND p.repository_connection_id=r.repository_connection_id AND p.document_id=r.document_id
+                       AND p.document_version_id=v.document_version_id AND p.action='DOCUMENT_PUBLISHED'
+                  JOIN document.content_revisions c ON c.tenant_id=r.tenant_id AND c.document_version_id=v.document_version_id
+                       AND c.content_revision_id::text=p.metadata->>'contentRevisionId'
+                       AND c.content_format='MARKDOWN' AND c.provenance_verified
+                 WHERE r.tenant_id=? AND r.workspace_id=? AND r.repository_connection_id=? AND r.operation_id=?
+                """, (rs, row) -> new Publication(rs.getObject("document_id", UUID.class),
+                rs.getObject("draft_version_id", UUID.class), rs.getObject("content_revision_id", UUID.class),
+                rs.getString("source_sha"), rs.getString("content_text"), rs.getString("content_hash"),
+                rs.getString("materialized_evidence")), scope.tenantId(), scope.workspaceId(),
+                scope.repositoryConnectionId(), operationId);
+        return results.size() == 1 ? Optional.of(results.getFirst()) : Optional.empty();
     }
 
     public void persistVersion(DocumentVersionEntity version) {

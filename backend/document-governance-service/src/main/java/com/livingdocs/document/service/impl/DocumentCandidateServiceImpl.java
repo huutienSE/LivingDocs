@@ -17,7 +17,9 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -33,6 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class DocumentCandidateServiceImpl implements DocumentCandidateService {
     private final ObjectProvider<S02SourceReviewValidator> validators;
     private final DocumentCandidateRepository candidates;
+    private final com.livingdocs.document.client.DocumentSourcePathInspector inspector;
     private final DocumentContextRepository context;
     private final DocumentVersionJpaRepository versions;
     private final PlatformTransactionManager transactions;
@@ -63,6 +66,8 @@ public class DocumentCandidateServiceImpl implements DocumentCandidateService {
                 .put("policyRevision", source.policyRevision()).put("targetGeneration", source.targetGeneration())
                 .put("providerRepositoryId", source.providerRepositoryId()).put("sourceRepositoryId", source.sourceRepositoryId());
         var authority = validator.validateCandidate(validationTarget, correlation, event);
+        // Remote verification must not hold a document lock. Authority is checked again before commit.
+        var verifiedPaths = BehavioralCandidateValidator.inspect(request, inspector, correlation);
 
         return new TransactionTemplate(transactions).execute(status -> {
             candidates.bind(scope);
@@ -83,13 +88,28 @@ public class DocumentCandidateServiceImpl implements DocumentCandidateService {
             if (candidates.hasDraftConflict(scope, request)) {
                 throw problem(ReviewErrorCode.CANDIDATE_DRAFT_CONFLICT, "A candidate or active version already exists.");
             }
-            String mappedPath = candidates.mappedPath(scope, request)
-                    .orElseThrow(() -> problem(ReviewErrorCode.SOURCE_EVIDENCE_INSUFFICIENT, "Published source mapping is incomplete."));
-            if (!request.patch().claims().stream().allMatch(claim -> claim.sourcePath().equals(mappedPath))) {
-                throw problem(ReviewErrorCode.SOURCE_EVIDENCE_INSUFFICIENT, "Candidate evidence is outside the Published mapping.");
-            }
+            requireClaimMappings(scope, request, verifiedPaths);
             return insert(scope, request, key, fingerprint, authority, base.content(), correlation);
         });
+    }
+
+    private void requireClaimMappings(Scope scope, DocumentCandidateRequest request, java.util.Set<String> verifiedPaths) {
+        if (request.patch().behavioralEdits() != null) {
+            BehavioralCandidateValidator.requireMappings(request, verifiedPaths,
+                    path -> candidates.fileBindings(scope, request, path));
+            return;
+        }
+        var evidenceIds = new java.util.HashSet<String>();
+        boolean primary = false;
+        for (var claim : request.patch().claims()) {
+            UUID binding = claim.sourceBindingId() == null ? request.bindingId() : claim.sourceBindingId();
+            primary |= request.bindingId().equals(binding);
+            if (!evidenceIds.add(claim.evidenceId())
+                    || candidates.mappedPath(scope, request, binding).filter(claim.sourcePath()::equals).isEmpty()) {
+                throw problem(ReviewErrorCode.SOURCE_EVIDENCE_INSUFFICIENT, "Candidate evidence is outside the Published mapping.");
+            }
+        }
+        if (!primary) throw problem(ReviewErrorCode.SOURCE_EVIDENCE_INSUFFICIENT, "Primary Published source mapping is absent.");
     }
 
     private static void requireDeadline(DocumentCandidateRequest request) {
@@ -104,9 +124,31 @@ public class DocumentCandidateServiceImpl implements DocumentCandidateService {
         validator().requireCandidateScope(scope.tenantId(), scope.workspaceId(), scope.repositoryConnectionId(), correlation);
         return read().execute(status -> {
             candidates.bind(scope);
-            return candidates.receipt(scope, operationId, null).map(DocumentCandidateServiceImpl::response)
-                    .orElseThrow(DocumentCandidateServiceImpl::missing);
+            var operation = candidates.receipt(scope, operationId, null).orElseThrow(DocumentCandidateServiceImpl::missing);
+            var proof = candidates.publication(scope, operationId).flatMap(this::publicationProof).orElse(null);
+            return new DocumentCandidateResponse(operation.operationId(), operation.draftVersionId(),
+                    operation.publishedVersionId(), operation.confidenceBand(), "MEDIUM".equals(operation.confidenceBand()), proof);
         });
+    }
+
+    private Optional<DocumentCandidateResponse.PublicationProof> publicationProof(DocumentCandidateRepository.Publication row) {
+        var metadata = json.readTree(row.materializedEvidence());
+        var path = metadata.path("correctiveSectionPath");
+        var ids = metadata.path("sourceEvidenceIds");
+        if (!path.isArray() || path.isEmpty() || !ids.isArray() || ids.isEmpty() || row.content() == null
+                || !ContentHash.digest(ContentFormat.MARKDOWN, row.content()).equals(row.contentHash())) return Optional.empty();
+        var section = new java.util.ArrayList<String>();
+        path.forEach(item -> section.add(item.asString()));
+        var evidence = new java.util.ArrayList<String>();
+        ids.forEach(item -> evidence.add(item.asString()));
+        try {
+            String hash = MarkdownCandidatePatch.uniqueSectionHash(row.content(), section);
+            if (!hash.equals(metadata.path("correctiveSectionHash").asString())) return Optional.empty();
+            return Optional.of(new DocumentCandidateResponse.PublicationProof(row.documentId(), row.versionId(),
+                    row.contentId(), row.headSha(), hash, List.copyOf(evidence)));
+        } catch (DocumentCandidateException changedSection) {
+            return Optional.empty();
+        }
     }
 
     private DocumentCandidateResponse insert(Scope scope, DocumentCandidateRequest request, String key, String fingerprint,
@@ -151,6 +193,8 @@ public class DocumentCandidateServiceImpl implements DocumentCandidateService {
                 .put("needsAttention", "MEDIUM".equals(evidence.band())).put("confidencePolicy", evidence.confidencePolicyVersion());
         var ids = metadata.putArray("sourceEvidenceIds");
         request.patch().claims().forEach(claim -> ids.add(claim.evidenceId()));
+        metadata.set("correctiveSectionPath", json.valueToTree(request.patch().sectionPath()));
+        metadata.put("correctiveSectionHash", MarkdownCandidatePatch.uniqueSectionHash(content, request.patch().sectionPath()));
         var audit = DocumentAuditEntity.builder().id(UUID.randomUUID()).tenantId(scope.tenantId())
                 .workspaceId(scope.workspaceId()).repositoryConnectionId(scope.repositoryConnectionId())
                 .documentId(request.documentId()).versionId(draft.getId()).actorRef(request.executionId().toString())

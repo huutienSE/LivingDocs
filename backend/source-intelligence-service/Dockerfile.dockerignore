@@ -7,6 +7,8 @@
 !backend/source-intelligence-service/.mvn/**
 !backend/source-intelligence-service/src/
 !backend/source-intelligence-service/src/**
+backend/source-intelligence-service/src/main/js/node_modules
+backend/source-intelligence-service/src/main/js/project-source.test.mjs
 !contracts/
 !contracts/events/
 !contracts/events/repository-source-event.v1.schema.json

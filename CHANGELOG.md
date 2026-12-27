@@ -1,0 +1,11 @@
+# Changelog
+
+## Unreleased — Core Release acceptance
+
+- Aligned Template Create and Tracked Branches with the existing S04 and S02 contracts. The browser client preserves input on failed template creates and reloads branch configuration on a stale revision.
+- Clarified the workspace controls and documentation for implemented and deferred capabilities.
+- Added S03 Kafka admission retry metrics, a partition-blocking alert, and recovery tests for offset and duplicate-job behavior.
+- Added 30-day retention for sanitized Java, frontend, S05, Newman and infrastructure CI results.
+- Started the final Core Release verification from the develop integration of [PR #118](https://github.com/huutienSE/LivingDocs/pull/118).
+
+The [evidence index](docs/evidence.md) records the checked commit and open acceptance conditions.

@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field, model_validator
+from pydantic import AwareDatetime, Field, model_serializer, model_validator
 
 from .context_contracts import Contract, Scope, Target
 
@@ -76,11 +76,29 @@ class SourceSide(Contract):
         return self
 
 
+class SupportLocator(Contract):
+    path: Annotated[str, Field(min_length=1, max_length=256)]
+    symbol: Annotated[str, Field(min_length=1, max_length=256)]
+    sha: Sha
+    start_line: Annotated[int, Field(strict=True, ge=1, le=1_000_000)]
+    end_line: Annotated[int, Field(strict=True, ge=1, le=1_000_000)]
+
+
 class SourceFact(Contract):
     evidence_id: Ref
     path: Annotated[str, Field(min_length=1, max_length=256)]
     symbol: Annotated[str, Field(min_length=1, max_length=256)]
     facet: Literal["METHOD_SIGNATURE", "API_ROUTE", "HTTP_METHOD", "LITERAL_VALUE", "BEHAVIOR"]
+    supports: Annotated[list[SupportLocator], Field(max_length=3)] = Field(default_factory=list)
+
+    @model_serializer(mode="wrap")
+    def wire(self, handler):
+        # Preserve canonical request fingerprints for pre-chain idempotent replays.
+        result = handler(self)
+        if not self.supports:
+            result.pop("supports", None)
+        return result
+
     before: SourceSide | None = None
     after: SourceSide | None = None
 
@@ -129,6 +147,8 @@ class ExecutionRequest(Contract):
             if versions.setdefault(item.document_id, item.document_version_id) != item.document_version_id:
                 raise ValueError("A single Published version is permitted per document")
             for fact in item.source_facts:
+                if any(s.sha != self.source_binding.head_sha or s.end_line < s.start_line for s in fact.supports):
+                    raise ValueError("Invalid supporting locator")
                 if fact.before is not None and fact.before.sha != self.source_binding.comparison_sha:
                     raise ValueError("Before evidence must reference comparison SHA")
                 if fact.after is not None and fact.after.sha != self.source_binding.head_sha:
@@ -154,6 +174,18 @@ class ExecutionView(Contract):
     finished_at: AwareDatetime | None
     reason_code: str | None
     correlation_id: UUID
+
+
+class GroundedEdit(Contract):
+    """Reference a server-pinned quote and its immutable source evidence group."""
+    quote_ref: Annotated[int, Field(strict=True, ge=1, le=32)]
+    replacement_markdown: Annotated[str, Field(min_length=1, max_length=400)]
+
+
+class ChainDecision(Contract):
+    grounded_edits: Annotated[list[GroundedEdit], Field(max_length=8)]
+    verdict: Literal["BEHAVIOR_MISMATCH", "INCONCLUSIVE"]
+    model_confidence: UnitScore
 
 
 class ModelClaim(Contract):
@@ -207,7 +239,14 @@ class Confidence(Contract):
     reason_codes: list[str]
 
 
+class BehavioralEdit(Contract):
+    document_quote: EvidenceValue
+    replacement: Annotated[str, Field(min_length=1, max_length=400)]
+    evidence_ids: Annotated[list[Ref], Field(min_length=1, max_length=8)]
+
+
 class SectionReplacement(Contract):
+    behavioral_edits: Annotated[list[BehavioralEdit], Field(min_length=1, max_length=8)] | None = None
     operation: Literal["REPLACE_SECTION"] = "REPLACE_SECTION"
     base_document_version_id: UUID
     base_content_revision_id: UUID

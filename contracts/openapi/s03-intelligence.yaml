@@ -1117,6 +1117,43 @@ components:
         confidenceBand: {type: string, nullable: true, enum: [HIGH, MEDIUM, LOW, NOT_EVALUATED, null]}
         needsAttention: {type: boolean}
         verdict: {type: string, nullable: true, enum: [BEHAVIOR_MISMATCH, BEHAVIOR_CONSISTENT, INCONCLUSIVE, null]}
+        previewPatch:
+          type: object
+          nullable: true
+          description: Grounded PR Preview only. A verified scoped chain requires one claim per source fact. NOT_ASSERTED indicates no before observation for a supporting fact. Structural coverage alone never authorizes an edit.
+          required: [sectionPath, replacementMarkdown, claims]
+          properties:
+            sectionPath:
+              type: array
+              items: {type: string}
+            replacementMarkdown: {type: string}
+            claims:
+              type: array
+              items:
+                type: object
+                required: [evidenceId, sourcePath, documentQuote, oldValue, observedValue]
+                properties:
+                  evidenceId: {type: string}
+                  sourcePath: {type: string}
+                  documentQuote: {type: string}
+                  oldValue: {type: string}
+                  observedValue: {type: string}
+                  sourceSha: {type: string, pattern: '^[0-9a-f]{40}$'}
+                  symbol: {type: string}
+                  startLine: {type: integer, minimum: 1}
+                  endLine: {type: integer, minimum: 1}
+                  supports:
+                    type: array
+                    maxItems: 3
+                    items:
+                      type: object
+                      required: [path, symbol, sha, startLine, endLine]
+                      properties:
+                        path: {type: string}
+                        symbol: {type: string}
+                        sha: {type: string, pattern: '^[0-9a-f]{40}$'}
+                        startLine: {type: integer, minimum: 1}
+                        endLine: {type: integer, minimum: 1}
     AnalysisJobStatus:
       type: string
       enum:

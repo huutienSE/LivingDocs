@@ -1,72 +1,67 @@
 # LivingDocs
 
-**LivingDocs — Design and Implementation of an AI-Assisted Self-Updating Document System for Engineering Teams**
+LivingDocs helps engineering teams keep documentation aligned with the code it describes. It connects to GitHub, analyzes supported source changes, and can propose documentation updates grounded in source facts and existing document content. Staff review the work and an eligible Manager approves it before publication.
 
-LivingDocs is an AI-assisted system designed to help engineering teams detect documentation drift, generate documentation from source code, and maintain documentation consistency as software evolves.
+## Core Release scope
 
-## Project Status
+- Connect GitHub repositories, verify repository access, and configure tracked branches.
+- Create documents and templates, link documents to source, and manage versioned drafts.
+- Review with separate Developer, Staff, and Manager roles, then publish a governed document version.
+- Process repository events asynchronously, inspect drift and evidence, and evaluate eligible updates with S05. GitHub PR preview is separate from official tracked-branch processing.
+- Inspect service health, Kafka admission retries, and CI evidence without exposing business payloads.
 
-Core Release là đợt tích hợp trước Full MVP. Core bao gồm kết nối repository và đọc GitHub source, cấu hình tracked branches, quản trị tài liệu và template theo quyền, Staff Review, Manager Approval và Publish. Analysis và Drift hiển thị kết quả từ sự kiện. Nghiệm thu liên tục Golden Flow 2 vẫn là release gate.
+The project is in Core Release acceptance. See the [engineering evidence index](docs/evidence.md) for verified results and remaining gates. Production deployment, scaling, recoverability and the full MVP have separate acceptance criteria.
 
-Knowledge Search, linked-code index, Controlled Git Export, rollback tài liệu, resync/recheck thủ công, manual analysis trigger/replay và thao tác chỉnh drift policy nằm ngoài Core Release. Các API trong catalog có thể mô tả phạm vi Full MVP và các capability dự kiến.
+## Quick start
 
-## Project Management
+You need Git, Java 21, Node.js 22, Python 3.12, Docker with Compose v2, and OpenSSL. The CPU-only AI runtime also needs enough memory for the configured Qwen and embedding models.
 
-- **Jira:** [LivingDocs (LIV)](https://huutiense25.atlassian.net/jira/software/projects/LIV)
-- **Confluence:** [LivingDocs Project Knowledge Base](https://huutiense25.atlassian.net/wiki/spaces/LPKB)
+1. Clone the repository and check out the commit you want to verify. Record it with `git rev-parse HEAD`.
+2. Follow the [fresh local setup guide](docs/local-setup.md) to prepare a new Compose project, an explicitly named PostgreSQL volume, database roles, and secret mounts. Provision and validate the migrations before exercising API flows.
+3. Start the browser client after the Gateway is reachable.
 
-## Repository
-
-This repository serves as the shared source-code and technical implementation workspace for the LivingDocs project.
-
-## Repository Structure
-
-LivingDocs is organized as a monorepo with independently built services.
-
-```text
-LivingDocs/
-├── backend/
-├── ai-service/
-├── frontend/
-├── infrastructure/
-├── contracts/
-├── scripts/
-├── tests/
-├── docs/
-├── .github/
-├── .gitignore
-├── README.md
-└── LICENSE
+```bash
+cd frontend
+npm ci
+npm run dev
 ```
 
-### Directory Responsibilities
+Open the Vite URL printed in the terminal. The development proxy forwards `/api` to `http://127.0.0.1:8080` by default. GitHub and Google browser OAuth require a trusted HTTPS certificate and matching callback URLs.
 
-| Directory | Purpose |
-|-----------|---------|
-| `backend/` | S01 Identity, S02 Repository Integration, S03 Source Intelligence, and S04 Document Governance. |
-| `ai-service/` | S05 AI runtime. |
-| `frontend/` | Browser application. |
-| `infrastructure/` | API Gateway, Docker Compose, and monitoring configuration. |
-| `contracts/` | OpenAPI and event contracts. |
-| `scripts/` | Contract validators and acceptance runners. |
-| `tests/` | Cross-component integration, end-to-end, and performance tests. |
-| `docs/` | Architecture decisions, database and operational documentation. |
-| `.github/` | CI workflows and build configuration. |
+The [architecture guide](docs/architecture.md) covers the service boundaries and both Golden Flows. The [Compose runbook](infrastructure/docker/README.md) covers profile options and existing installations. The [API catalog](contracts/openapi/README.md) includes implementation and candidate contract states.
 
-### Architecture Status
+## Architecture and stack
 
-- Gateway xác thực JWT. Các service kiểm tra quyền và phạm vi dữ liệu theo nghiệp vụ. Flyway quản lý schema PostgreSQL theo từng service.
-- S01 quản lý Identity và quyền truy cập, S02 quản lý repository và source SHA, còn S04 quản lý trạng thái và lịch sử tài liệu.
-- Xem các trạng thái API và hợp đồng sự kiện trong [`contracts/`](contracts/openapi/README.md). Quyết định kiến trúc của dự án được lưu trên Confluence.
+| Area | Technology and responsibility |
+| --- | --- |
+| Frontend | React and TypeScript with Vite. Repository management, authoring, review and approvals. |
+| Gateway | Spring Cloud Gateway. Routes public requests and verifies S01-issued JWTs. |
+| S01–S04 | Java 21 and Spring Boot 4.1.1. Identity, repository authority, source analysis, and document governance. |
+| S05 | Python 3.12 and FastAPI. Scoped retrieval, model execution and grounded-output validation. |
+| Data and events | PostgreSQL 17 with Flyway and row-level security, pgvector, Kafka 4.1.2 and Redis 8.2. |
+| Source and AI | JavaParser, BGE-M3 embeddings and Qwen 2.5 Coder via Ollama. |
+| Operations | Docker Compose, Prometheus, Grafana and GitHub Actions. |
 
+Backend services, the Gateway and S05 are built independently. The principal directories are `frontend/`, `backend/`, `ai-service/`, `infrastructure/`, `contracts/` and `tests/`.
 
-## Quick Start — Integrated Flow 1
+## Testing
 
-1. Cài Java 21, Docker Compose và Node.js. Từ `infrastructure/docker`, tạo `.env` từ `.env.example` nếu chưa có và cấu hình secret mounts ngoài repository. [Docker runbook](infrastructure/docker/README.md)
-2. Khởi động PostgreSQL và Redis. Với database mới, chuẩn bị DB roles theo runbook trước khi khởi động S01, S02 và S04. Sau đó bật Gateway và kiểm tra health của từng service.
-3. Kiểm tra Flyway đạt **S01 V21**, **S02 V14** và **S04 V19**. Với database hiện hữu, giữ volume và checksum migration, rồi dùng hướng dẫn nâng cấp tương ứng. [Backend và Flyway](backend/README.md)
-4. Từ `frontend/`, chạy `npm ci` rồi `npm run dev` với Gateway đã cấu hình. Giữ cấu hình HTTPS khi dùng OAuth với GitHub hoặc Google.
+```bash
+cd frontend
+npm test
+npm run typecheck
+npm run build
+```
 
-Mỗi module Java có Maven Wrapper riêng. Chạy `./mvnw -B -ntp clean verify` trong thư mục module cần kiểm tra.
+Use `./mvnw -B -ntp clean verify` inside a Java module. The database-backed suites require Docker. Use `python -m unittest discover -s tests -v` from `ai-service/` after installing its dependencies. The S05 PostgreSQL suite runs against a separate pgvector fixture. GitHub Actions publishes sanitized reports for Java, frontend, S05, Newman and infrastructure checks.
 
-CI lưu kết quả đã lọc trong 30 ngày, gắn với SHA và lần chạy. Artifact giữ số lượng, tên ca kiểm thử và trạng thái. Log, payload HTTP và dữ liệu mẫu nằm ngoài artifact.
+## Known limitations
+
+- Knowledge Search, the linked-code index, Controlled Git Export and governed document rollback are outside the Core Release.
+- Manual resync, analysis trigger/replay and drift-policy editing are deferred. The CLI and runtime runbooks document supported maintenance operations.
+- Java is the supported AST path. A proposed edit is limited by verified coverage and source authority. AI output requires human review.
+- The continuous Golden Flow acceptance, deployed alert delivery, infrastructure recovery, performance targets and Kubernetes remain separate gates.
+
+## Contributing and security
+
+Read [Contributing](CONTRIBUTING.md), [Security](SECURITY.md) and the [Changelog](CHANGELOG.md). This project is distributed under the [MIT License](LICENSE).

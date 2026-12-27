@@ -59,6 +59,21 @@ public class SourceContentServiceImpl implements SourceContentService {
         var comparison = github.compare(githubAccess, comparisonBase, request.headSha());
         boolean complete = comparison.complete();
         List<ChangedFile> files = comparison.files().stream().sorted(Comparator.comparing(ChangedFile::path)).toList();
+        if (request.mode() == Mode.DEPENDENCY_FILE) {
+            if (!complete || files.stream().noneMatch(file -> request.dependencyAnchorPath().equals(file.path()))) {
+                throw invalid();
+            }
+            String path = request.paths().getFirst();
+            ExactBlob before = readDependency(githubAccess, comparisonBase, path);
+            ExactBlob after = readDependency(githubAccess, request.headSha(), path);
+            verifyStillPinned(scope, request, first);
+            boolean readable = dependencyReadable(before) && dependencyReadable(after);
+            return new Result(request.repositoryConnectionId(), request.targetKind(), request.targetRef(),
+                    request.headSha().toLowerCase(Locale.ROOT), head.getSourceRepositoryId(), connection.configRevision(),
+                    head.getBaseRef(), request.baseSha(), comparisonBase, head.getSourceRevision(),
+                    readable ? "COMPLETE" : "PARTIAL", 0, 1, files.size(), false,
+                    head.getSnapshotFingerprint(), List.of(), before, after);
+        }
         int offset;
         try { offset = Math.multiplyExact(request.page(), request.size()); }
         catch (ArithmeticException failure) { throw invalid(); }
@@ -93,6 +108,16 @@ public class SourceContentServiceImpl implements SourceContentService {
                 }
             }
         }
+        verifyStillPinned(scope, request, first);
+        return new Result(request.repositoryConnectionId(), request.targetKind(), request.targetRef(),
+                request.headSha().toLowerCase(Locale.ROOT), head.getSourceRepositoryId(), connection.configRevision(),
+                head.getBaseRef(), request.baseSha(), head.getMergeBaseSha(), head.getSourceRevision(),
+                complete ? "COMPLETE" : "PARTIAL", request.page(), request.size(), files.size(),
+                request.mode() == Mode.MANIFEST && end < files.size(), head.getSnapshotFingerprint(),
+                request.mode() == Mode.MANIFEST ? List.copyOf(manifest) : List.of(), before, after);
+    }
+
+    private void verifyStillPinned(SourceScope scope, Request request, com.livingdocs.model.SourceResolveResult first) {
         var last = resolve(scope, request);
         if (!first.sourceRevision().equals(last.sourceRevision())
                 || !request.configRevision().equals(last.configRevision())
@@ -104,12 +129,22 @@ public class SourceContentServiceImpl implements SourceContentService {
                 .filter(context -> context.isAllowed() && context.getConnection().active())
                 .orElseThrow(() -> new SourceApiException(SourceApiError.STALE_SHA));
         requirePinned(request, current.getObservedHead(), current.getConnection().configRevision());
-        return new Result(request.repositoryConnectionId(), request.targetKind(), request.targetRef(),
-                request.headSha().toLowerCase(Locale.ROOT), head.getSourceRepositoryId(), connection.configRevision(),
-                head.getBaseRef(), request.baseSha(), head.getMergeBaseSha(), head.getSourceRevision(),
-                complete ? "COMPLETE" : "PARTIAL", request.page(), request.size(), files.size(),
-                request.mode() == Mode.MANIFEST && end < files.size(), head.getSnapshotFingerprint(),
-                request.mode() == Mode.MANIFEST ? List.copyOf(manifest) : List.of(), before, after);
+    }
+
+    private ExactBlob readDependency(GitHubInstallationTokenProvider.RepositoryAccess access, String sha, String path) {
+        BlobMetadata metadata = github.inspectBlob(access, sha, path);
+        if (metadata == null || "MISSING".equals(metadata.getAvailability())) {
+            return new ExactBlob(path, null, null, 0, "MISSING");
+        }
+        if (metadata.getByteSize() == null || metadata.getByteSize() > 128 * 1024) {
+            return new ExactBlob(path, metadata.getBlobSha(), null,
+                    metadata.getByteSize() == null ? 0 : metadata.getByteSize(), "TOO_LARGE");
+        }
+        return readBlob(access, metadata, path);
+    }
+
+    private static boolean dependencyReadable(ExactBlob blob) {
+        return "AVAILABLE".equals(blob.getAvailability()) || "MISSING".equals(blob.getAvailability());
     }
 
     private com.livingdocs.model.SourceResolveResult resolve(SourceScope scope, Request request) {
@@ -204,7 +239,12 @@ public class SourceContentServiceImpl implements SourceContentService {
             }
             return;
         }
-        if (request.paths() != null && !request.paths().isEmpty()) {
+        if (request.mode() == Mode.DEPENDENCY_FILE) {
+            if (request.page() != 0 || request.size() != 1 || !dependencyPath(request.dependencyAnchorPath())
+                    || request.paths() == null || request.paths().size() != 1 || !dependencyPath(request.paths().getFirst())
+                    || request.beforePath() != null || request.afterPath() != null
+                    || request.beforeBlobSha() != null || request.afterBlobSha() != null) throw invalid();
+        } else if (request.dependencyAnchorPath() != null || request.paths() != null && !request.paths().isEmpty()) {
             throw invalid();
         }
         if (request.page() < 0 || request.size() < 1 || request.size() > 100
@@ -215,6 +255,11 @@ public class SourceContentServiceImpl implements SourceContentService {
                 || request.mode() == Mode.FILE && (request.beforePath() == null && request.afterPath() == null
                     || request.beforePath() != null && !sha(request.beforeBlobSha())
                     || request.afterPath() != null && !sha(request.afterBlobSha()))) throw invalid();
+    }
+
+    private static boolean dependencyPath(String path) {
+        return validPath(path) && path.matches("(?:[a-zA-Z0-9_@.-]+/)*[a-zA-Z0-9_@.-]+\\.jsx?")
+                && java.util.Arrays.stream(path.split("/")).noneMatch(segment -> segment.startsWith("."));
     }
 
     private static boolean validPath(String path) {

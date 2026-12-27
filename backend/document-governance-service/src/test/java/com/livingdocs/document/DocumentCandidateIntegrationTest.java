@@ -66,6 +66,20 @@ class DocumentCandidateIntegrationTest extends PostgresTestSupport {
         });
     }
 
+    @Test void incompleteBehavioralEditsCannotTurnLiteralEvidenceIntoADraft() throws Exception {
+        var f = fixture();
+        var r = published(f, false);
+        var p = r.patch();
+        var mixed = new Patch(p.sectionPath(), p.chunkId(), p.chunkOrdinal(), p.baseSectionSha256(),
+                p.replacementMarkdown(), p.claims(), List.of(new BehavioralEdit("Old.", "New.", List.of("evidence"))));
+        var invalid = new DocumentCandidateRequest(r.operationId(), r.tenantId(), r.workspaceId(),
+                r.repositoryConnectionId(), r.jobId(), r.attemptId(), r.executionId(), r.candidateId(), r.documentId(),
+                r.publishedVersionId(), r.contentRevisionId(), r.contentHash(), r.bindingId(), r.claimId(),
+                r.deadlineAt(), r.source(), r.evidence(), mixed);
+        assertThat(send(f, invalid).get().body()).contains("SOURCE_EVIDENCE_INSUFFICIENT");
+        assertThat(scalar("select count(*) from document.document_versions where document_id=?", f.document())).isEqualTo(1L);
+    }
+
     @Test void concurrentReplayCommitsExactlyOneFullDraftAndAuditIncludingInheritedMapping() throws Exception {
         var f = fixture();
         var request = published(f, false);

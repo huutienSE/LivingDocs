@@ -34,6 +34,17 @@ export interface ControlledDraftProgress {
   confidenceBand: "HIGH" | "MEDIUM" | "LOW" | "NOT_EVALUATED" | null;
   needsAttention: boolean;
   verdict: "BEHAVIOR_MISMATCH" | "BEHAVIOR_CONSISTENT" | "INCONCLUSIVE" | null;
+  previewPatch?: {
+    sectionPath: string[];
+    replacementMarkdown: string;
+    claims: {
+      evidenceId: string;
+      sourcePath: string;
+      documentQuote: string;
+      oldValue: string;
+      observedValue: string;
+    }[];
+  } | null;
 }
 
 export const IN_FLIGHT_AI_WORKFLOW_STATES: readonly ControlledDraftProgress["state"][] =
