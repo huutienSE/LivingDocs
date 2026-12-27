@@ -34,6 +34,12 @@ final class MarkdownCandidatePatch {
         }
         if (selected == null) throw invalid();
         String old = document.substring(selected.start(), selected.end());
+        if (patch.behavioralEdits() != null) {
+            String verified = BehavioralCandidateValidator.rebuild(old, patch);
+            if (bytes(verified) > MAX_CHUNK || !firstLine(verified).equals(firstLine(old))
+                    || !verified.equals(patch.replacementMarkdown())) throw invalid();
+            return document.substring(0, selected.start()) + verified + document.substring(selected.end());
+        }
         var edits = new ArrayList<Edit>();
         for (var claim : patch.claims()) {
             String quote = claim.documentQuote();

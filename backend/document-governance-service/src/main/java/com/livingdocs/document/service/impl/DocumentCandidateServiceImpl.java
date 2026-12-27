@@ -35,6 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class DocumentCandidateServiceImpl implements DocumentCandidateService {
     private final ObjectProvider<S02SourceReviewValidator> validators;
     private final DocumentCandidateRepository candidates;
+    private final com.livingdocs.document.client.DocumentSourcePathInspector inspector;
     private final DocumentContextRepository context;
     private final DocumentVersionJpaRepository versions;
     private final PlatformTransactionManager transactions;
@@ -65,6 +66,8 @@ public class DocumentCandidateServiceImpl implements DocumentCandidateService {
                 .put("policyRevision", source.policyRevision()).put("targetGeneration", source.targetGeneration())
                 .put("providerRepositoryId", source.providerRepositoryId()).put("sourceRepositoryId", source.sourceRepositoryId());
         var authority = validator.validateCandidate(validationTarget, correlation, event);
+        // Remote verification must not hold a document lock. Authority is checked again before commit.
+        var verifiedPaths = BehavioralCandidateValidator.inspect(request, inspector, correlation);
 
         return new TransactionTemplate(transactions).execute(status -> {
             candidates.bind(scope);
@@ -85,12 +88,17 @@ public class DocumentCandidateServiceImpl implements DocumentCandidateService {
             if (candidates.hasDraftConflict(scope, request)) {
                 throw problem(ReviewErrorCode.CANDIDATE_DRAFT_CONFLICT, "A candidate or active version already exists.");
             }
-            requireClaimMappings(scope, request);
+            requireClaimMappings(scope, request, verifiedPaths);
             return insert(scope, request, key, fingerprint, authority, base.content(), correlation);
         });
     }
 
-    private void requireClaimMappings(Scope scope, DocumentCandidateRequest request) {
+    private void requireClaimMappings(Scope scope, DocumentCandidateRequest request, java.util.Set<String> verifiedPaths) {
+        if (request.patch().behavioralEdits() != null) {
+            BehavioralCandidateValidator.requireMappings(request, verifiedPaths,
+                    path -> candidates.fileBindings(scope, request, path));
+            return;
+        }
         var evidenceIds = new java.util.HashSet<String>();
         boolean primary = false;
         for (var claim : request.patch().claims()) {
