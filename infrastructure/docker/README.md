@@ -253,6 +253,21 @@ Lệnh psql macOS/Windows, thứ tự đặt password, manifest A/B/C và cách 
 **Ranh giới:** login DB cá nhân vẫn là credential vận hành mạnh; giới hạn network access, quản lý trong secret store, rotation/revoke kịp thời và đối chiếu DB audit. Platform Admin không tự thành Tenant Owner hay Document reviewer. Nếu V3 đã có Flyway checksum ở môi trường dùng chung, giữ V3 bất biến; V4 là migration tiếp theo. PR 1 không mở `VERIFIED`/attestation từ S02 và không mở CLI `REVOKE_REPOSITORY_GRANT`; các bước này là BLOCKED, không dùng SQL trực tiếp để tạo bằng chứng PASS.
 ## 5. Lệnh vận hành / troubleshooting
 
+### Kiểm tra dung lượng và cảnh báo Kafka
+
+Trước khi build, kiểm tra dung lượng còn trống trong Docker Desktop và filesystem chứa PostgreSQL. Khi broker báo `No space left on device`, dừng build, xác nhận dung lượng với người vận hành và giữ nguyên volume, inbox và offset. Sau khi khôi phục broker, kiểm tra cả trạng thái consumer group và lag từng partition.
+
+Với profile observability đang chạy, dùng đúng project và cấu hình môi trường của stack hiện tại. Từ thư mục `infrastructure/docker`, so sánh hai SHA-256 dưới đây và kiểm tra rule đã được nạp.
+
+```bash
+shasum -a 256 ../monitoring/prometheus/alerts.yml
+docker compose --profile observability exec -T prometheus sha256sum /etc/prometheus/alerts.yml
+docker compose --profile observability exec -T -w /etc/prometheus prometheus promtool test rules alerts.test.yml
+curl -fsS http://127.0.0.1:9090/api/v1/rules | python3 -c 'import json,sys; print([(r["name"], r.get("health"), r.get("state")) for g in json.load(sys.stdin)["data"]["groups"] for r in g["rules"] if r["name"] == "S03KafkaAdmissionPartitionBlocked"])'
+```
+
+Nếu SHA khác nhau hoặc danh sách rule rỗng, kiểm tra bind mount `/etc/prometheus` có còn trỏ sang checkout cũ hay không. Target UP chỉ xác nhận scrape được metric. Cần kiểm tra thêm nơi nhận cảnh báo và thử nghiệm chuyển phát trước khi xác nhận trực vận hành.
+
 ```bash
 docker compose ps
 docker compose --profile gateway ps

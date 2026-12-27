@@ -4,6 +4,8 @@ These steps are for a new local fixture. Use a named Compose project, an explici
 
 ## 1. Prepare source and settings
 
+Check Docker storage before building. Run `docker system df` and check the Docker Desktop disk image limit and usage. On a running installation, check free space inside the database container with `docker compose exec -T postgres df -h /var/lib/postgresql/data` using the existing project configuration. Host free space alone cannot establish Docker VM capacity. If headroom is low, pause the build and review storage with the operator.
+
 ```bash
 git clone https://github.com/huutienSE/LivingDocs.git
 cd LivingDocs
@@ -55,6 +57,14 @@ ld_compose ps
 ```
 
 Check each service’s management health, Gateway rejection of an unauthenticated protected request, and S05 `/health`. Verify that the PostgreSQL, Kafka and Redis containers are healthy. The AI health endpoint also responds with business features disabled. For AI acceptance, verify model names and digests, scoped retrieval and real inference separately. See the [AI environment runbook](../docs/implementation/flow2-phasea-infrastructure-readiness.md).
+
+Verify the parser packaged in S03 without executing repository code. Compare the versions with the S03 Dockerfile and the lockfile in `backend/source-intelligence-service/src/main/js`. At `863dd696` they are Node 24.22.2 and Babel parser 7.29.17.
+
+```bash
+ld_compose --profile services exec -T source-intelligence-service /opt/livingdocs/bin/node --version
+ld_compose --profile services exec -T source-intelligence-service /opt/livingdocs/bin/node \
+  -p 'require("/opt/livingdocs/s03-js/node_modules/@babel/parser/package.json").version'
+```
 
 ## 4. Run the client and verify a fixture
 
