@@ -116,6 +116,16 @@ def is_chain(candidate):
                     for f, value in zip(candidate.source_facts, CHAIN_VALUES, strict=True)))
 
 
+def chain_target(payload, candidate):
+    source = payload.source_binding
+    if source.target_kind == "PULL_REQUEST":
+        return True  # SourceBinding validates PR number and PR base at admission.
+    return (source.target_kind == "TRACKED_BRANCH" and source.target_ref.startswith("refs/heads/")
+            and source.pr_base_sha is None and source.comparison_sha == candidate.document_bound_sha
+            and source.head_sha != source.comparison_sha and candidate.claim_id == "link:" + candidate.binding_id
+            and re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", candidate.binding_id) is not None)
+
+
 def check_chain(payload, facts):
     def require(condition):
         if not condition:
@@ -129,7 +139,7 @@ def check_chain(payload, facts):
         allowed_text(path, 512)
         allowed_text(symbol, 512)
 
-    require(payload.source_binding.target_kind == "PULL_REQUEST" and len(payload.candidates) == 1
+    require(len(payload.candidates) == 1 and chain_target(payload, payload.candidates[0])
             and payload.task_kind == "DOCUMENT_UPDATE_SUGGESTION")
     require(facts[0].before and facts[0].before.value == "REACT_EFFECT"
             and facts[0].before.sha == payload.source_binding.comparison_sha)
