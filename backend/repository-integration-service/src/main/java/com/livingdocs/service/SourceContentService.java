@@ -14,7 +14,15 @@ public interface SourceContentService {
     record Request(UUID repositoryConnectionId, TargetKind targetKind, String targetRef, String headSha,
                    String baseSha, Mode mode, int page, int size, String beforePath, String afterPath,
                    Long targetGeneration, String configRevision, String snapshotFingerprint,
-                   String beforeBlobSha, String afterBlobSha, List<String> paths) {
+                   String beforeBlobSha, String afterBlobSha, List<String> paths, String dependencyAnchorPath) {
+        public Request(UUID repositoryConnectionId, TargetKind targetKind, String targetRef, String headSha,
+                       String baseSha, Mode mode, int page, int size, String beforePath, String afterPath,
+                       Long targetGeneration, String configRevision, String snapshotFingerprint,
+                       String beforeBlobSha, String afterBlobSha, List<String> paths) {
+            this(repositoryConnectionId, targetKind, targetRef, headSha, baseSha, mode, page, size,
+                    beforePath, afterPath, targetGeneration, configRevision, snapshotFingerprint,
+                    beforeBlobSha, afterBlobSha, paths, null);
+        }
         public Request(UUID repositoryConnectionId, TargetKind targetKind, String targetRef, String headSha,
                        String baseSha, Mode mode, int page, int size, String beforePath, String afterPath,
                        Long targetGeneration, String configRevision, String snapshotFingerprint,

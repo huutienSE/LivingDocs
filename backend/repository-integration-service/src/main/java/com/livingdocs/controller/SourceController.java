@@ -124,6 +124,10 @@ public class SourceController {
         checkTarget(body.getTargetKind(), body.getTargetRef());
         var request = mapper.toDomain(body);
         String caller = identity.getName();
+        if (request.mode() == SourceContentHttpRequest.Mode.DEPENDENCY_FILE
+                && !"s03".equals(caller) && !"workload:s03".equals(caller)) {
+            throw new SourceApiException(SourceApiError.FORBIDDEN_SCOPE);
+        }
         if (request.mode() != SourceContentHttpRequest.Mode.INSPECT_PATHS
                 && ("s04".equals(caller) || "workload:s04".equals(caller))) {
             throw new SourceApiException(SourceApiError.FORBIDDEN_SCOPE);
