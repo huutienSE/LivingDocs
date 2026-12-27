@@ -1,0 +1,106 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ld-core-acceptance
+  labels:
+    livingdocs-scope: m2-acceptance
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: gateway-settings, namespace: ld-core-acceptance}
+data:
+  GATEWAY_PORT: "8080"
+  GATEWAY_BIND_ADDRESS: "0.0.0.0"
+  GATEWAY_MANAGEMENT_PORT: "9091"
+  GATEWAY_MANAGEMENT_ADDRESS: "0.0.0.0"
+  MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=55 -XX:ActiveProcessorCount=2"
+  JWT_JWK_SET_URI: "http://host.docker.internal:8081/.well-known/jwks.json"
+  S01_SERVICE_URI: "http://host.docker.internal:8081"
+  S02_SERVICE_URI: "http://127.0.0.1:1"
+  S03_SERVICE_URI: "http://127.0.0.1:1"
+  S04_SERVICE_URI: "http://127.0.0.1:1"
+---
+apiVersion: v1
+kind: Service
+metadata: {name: gateway, namespace: ld-core-acceptance}
+spec:
+  type: ClusterIP
+  selector: {app: ld-core-gateway}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: gateway, namespace: ld-core-acceptance}
+spec:
+  replicas: 2
+  revisionHistoryLimit: 2
+  minReadySeconds: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 1, maxSurge: 0}
+  selector:
+    matchLabels: {app: ld-core-gateway}
+  template:
+    metadata:
+      labels: {app: ld-core-gateway}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: gateway
+          image: GATEWAY_IMAGE
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          envFrom:
+            - configMapRef: {name: gateway-settings}
+            - secretRef: {name: gateway-identity}
+          resources:
+            requests: {cpu: 200m, memory: 384Mi}
+            limits: {cpu: "1", memory: 768Mi}
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: metrics, containerPort: 9091}
+          startupProbe:
+            httpGet: {path: /actuator/health/liveness, port: metrics}
+            periodSeconds: 3
+            failureThreshold: 45
+          readinessProbe:
+            httpGet: {path: /actuator/health/readiness, port: metrics}
+            periodSeconds: 3
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet: {path: /actuator/health/liveness, port: metrics}
+            periodSeconds: 10
+            timeoutSeconds: 3
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: probe
+  namespace: ld-core-acceptance
+  labels: {app: ld-core-probe}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: probe
+      image: PROBE_IMAGE
+      imagePullPolicy: Never
+      command: ["python", "-B", "-c", "import time; time.sleep(1800)"]
+      resources:
+        requests: {cpu: 10m, memory: 32Mi}
+        limits: {cpu: 100m, memory: 96Mi}
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: ["ALL"]}

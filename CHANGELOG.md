@@ -2,6 +2,9 @@
 
 ## Unreleased — Core Release acceptance
 
+- Add local ARM64 packaging, a non-root Nginx frontend, image checksums and a Compose smoke test for the frontend and Gateway.
+- Add isolated PostgreSQL recovery and alert delivery checks, a manual packaging workflow and a single-node Kubernetes Gateway exercise.
+
 - [PR #119](https://github.com/huutienSE/LivingDocs/pull/119) adds pinned Java and JavaScript/JSX evidence for supported behavioral changes, grounded PR previews and controlled draft creation on eligible tracked-branch updates.
 - Publication reconciliation checks the affected section and its source evidence before resolving the corresponding drift. Staff review and independent Manager approval remain required.
 
