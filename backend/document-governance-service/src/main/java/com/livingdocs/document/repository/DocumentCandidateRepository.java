@@ -8,6 +8,7 @@ import com.livingdocs.document.model.DocumentCandidateOperation.Scope;
 import com.livingdocs.document.model.DocumentVersion;
 import jakarta.persistence.EntityManager;
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -96,6 +97,19 @@ public class DocumentCandidateRepository {
                     AND a.repository_connection_id=? AND a.completeness='COMPLETE' AND l.source_link_id=?
                 """, String.class, scope.tenantId(), request.documentId(), request.publishedVersionId(),
                 scope.repositoryConnectionId(), bindingId).stream().findFirst();
+    }
+
+    /** Only an unambiguous file binding on the exact Published version can anchor a chain. */
+    public List<UUID> fileBindings(Scope scope, DocumentCandidateRequest request, String path) {
+        return jdbc.queryForList("""
+                SELECT l.source_link_id FROM document.source_links l
+                  JOIN document.source_mapping_assessments a
+                    USING (tenant_id, document_id, document_version_id, repository_connection_id)
+                 WHERE l.tenant_id=? AND l.document_id=? AND l.document_version_id=?
+                   AND l.repository_connection_id=? AND a.completeness='COMPLETE'
+                   AND l.source_path=? AND l.symbol IS NULL
+                """, UUID.class, scope.tenantId(), request.documentId(), request.publishedVersionId(),
+                scope.repositoryConnectionId(), path);
     }
 
     public record Publication(UUID documentId, UUID versionId, UUID contentId, String headSha, String content,
