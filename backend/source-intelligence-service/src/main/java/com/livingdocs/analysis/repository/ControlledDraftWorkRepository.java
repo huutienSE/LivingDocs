@@ -27,12 +27,15 @@ public class ControlledDraftWorkRepository {
     private final DriftIssueRepository driftIssues;
     private final boolean enabled;
     private final int deadlineSeconds;
+    private final BehaviorMode behaviorMode;
 
     @org.springframework.beans.factory.annotation.Autowired
     public ControlledDraftWorkRepository(JdbcTemplate jdbc, S03TenantContext tenants, JsonMapper json,
             DriftIssueRepository driftIssues,
             @Value("${livingdocs.s03.ai.enabled:false}") boolean enabled,
-            @Value("${livingdocs.s03.ai.deadline-seconds:300}") int deadlineSeconds) {
+            @Value("${livingdocs.s03.ai.deadline-seconds:300}") int deadlineSeconds,
+            @Value("${livingdocs.s03.ai.behavior.mode:OFF}") BehaviorMode behaviorMode) {
+        this.behaviorMode = behaviorMode;
         if (deadlineSeconds < 1 || deadlineSeconds > 300) throw new IllegalArgumentException("Invalid C3 deadline");
         this.jdbc = jdbc;
         this.tenants = tenants;
@@ -44,7 +47,7 @@ public class ControlledDraftWorkRepository {
 
     public ControlledDraftWorkRepository(JdbcTemplate jdbc, S03TenantContext tenants, JsonMapper json,
                                          boolean enabled, int deadlineSeconds) {
-        this(jdbc, tenants, json, null, enabled, deadlineSeconds);
+        this(jdbc, tenants, json, null, enabled, deadlineSeconds, BehaviorMode.OFF);
     }
 
     /** Part of the original, fenced AST result transaction. Replays cannot generate new execution identities. */
@@ -53,12 +56,8 @@ public class ControlledDraftWorkRepository {
         for (var candidate : seed.candidates()) {
             if (candidate.supportingFacts().isEmpty()) continue;
             var source = seed.source();
-            if (source.targetKind() != com.livingdocs.analysis.impact.ImpactClassifier.TargetKind.PULL_REQUEST
-                    || candidate.verifiedFacts().size() != 8 || candidate.verifiedFacts().stream()
-                    .map(Fact::evidenceId).distinct().count() != 8
-                    || candidate.verifiedFacts().stream().anyMatch(f -> !"BEHAVIOR".equals(f.facet())
-                    || f.after() == null || !source.headSha().equals(f.after().sha())
-                    || f.supports().stream().anyMatch(s -> !source.headSha().equals(s.sha())))) {
+            if (seed.candidates().size() != 1 || !behaviorMode.admits(source.targetKind())
+                    || !candidate.pinnedChain(source)) {
                 throw new IllegalArgumentException("Unpinned behavioral chain");
             }
         }
@@ -196,18 +195,19 @@ public class ControlledDraftWorkRepository {
         });
     }
 
-    public record BehavioralReceipt(UUID operation, UUID driftId, String headSha, JsonNode claims) {}
+    public record BehavioralReceipt(UUID operation, UUID driftId, String headSha, JsonNode claims, String section) {}
 
     public Optional<BehavioralReceipt> behavioralReceipt(Scope scope, UUID draftVersion) {
         bind(scope);
         var matches = jdbc.query("""
                 SELECT operation_id, result_provenance->>'behaviorDriftId' AS drift_id,
-                       candidate_request->'source'->>'headSha' AS head, candidate_request->'patch'->'claims' AS claims
+                       candidate_request->'source'->>'headSha' AS head, candidate_request->'patch'->'claims' AS claims,
+                       candidate_request->'patch'->>'replacementMarkdown' AS section_text
                   FROM intelligence.controlled_draft_work
                  WHERE tenant_id=? AND workspace_id=? AND repository_connection_id=? AND draft_version_id=?
                     AND state='DRAFT_CREATED' AND result_provenance->>'behaviorDriftId' IS NOT NULL
                 """, (rs, row) -> new BehavioralReceipt(id(rs, "operation_id"),
-                UUID.fromString(rs.getString("drift_id")), rs.getString("head"), parse(rs.getString("claims"))),
+                UUID.fromString(rs.getString("drift_id")), rs.getString("head"), parse(rs.getString("claims")), rs.getString("section_text")),
                 scope.tenantId(), scope.workspaceId(), scope.repositoryConnectionId(), draftVersion);
         return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
     }

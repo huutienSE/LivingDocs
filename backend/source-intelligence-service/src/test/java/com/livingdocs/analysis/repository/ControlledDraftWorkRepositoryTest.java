@@ -29,6 +29,16 @@ class ControlledDraftWorkRepositoryTest {
                 state, json.createObjectNode(), null, 3);
     }
 
+    @Test void deniesTrackedChainWhenDisabledBeforeTouchingStorage() {
+        var target = work(TargetKind.TRACKED_BRANCH, State.PREPARING).seed().source();
+        var fact = new Fact("e", "app.jsx", "start", "BEHAVIOR", null, null);
+        var candidate = new Candidate("c", UUID.randomUUID(), UUID.randomUUID(), "base", UUID.randomUUID(),
+                "link:invalid", null, fact, null, List.of(fact));
+        assertThrows(IllegalArgumentException.class, () -> store.enqueue(scope, UUID.randomUUID(), "attempt",
+                new Seed(target, List.of(candidate), null)));
+        verifyNoInteractions(jdbc);
+    }
+
     @Test void excludesTrackedAndMaterializing() {
         assertFalse(store.currentForCompletedPreview(work(TargetKind.TRACKED_BRANCH, State.EXECUTING)));
         assertFalse(store.currentForCompletedPreview(work(TargetKind.PULL_REQUEST, State.MATERIALIZING)));
