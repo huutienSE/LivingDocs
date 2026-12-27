@@ -16,10 +16,44 @@ public final class ControlledDraftWorkflow {
 
     public record SourceSide(String sha, String value, int startLine, int endLine) {}
 
-    public record Fact(String evidenceId, String path, String symbol, String facet, SourceSide before, SourceSide after) {}
+    public record Locator(String path, String symbol, String sha, int startLine, int endLine) {}
+
+    public record Fact(String evidenceId, String path, String symbol, String facet, SourceSide before, SourceSide after,
+                       @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+                       List<Locator> supports) {
+        public Fact(String id, String path, String symbol, String facet, SourceSide before, SourceSide after) {
+            this(id, path, symbol, facet, before, after, List.of());
+        }
+        public Fact { supports = supports == null ? List.of() : List.copyOf(supports); }
+    }
 
     public record Candidate(String candidateId, UUID documentId, UUID documentVersionId, String documentBoundSha,
-                            UUID bindingId, String claimId, String httpMethod, Fact fact) {}
+                            UUID bindingId, String claimId, String httpMethod, Fact fact, String sectionHint,
+                            List<Fact> supportingFacts) {
+        public Candidate {
+            supportingFacts = supportingFacts == null ? List.of() : List.copyOf(supportingFacts);
+            if (supportingFacts.size() > 7) throw new IllegalArgumentException("Source evidence budget exceeded");
+        }
+        public Candidate(String id, UUID doc, UUID version, String bound, UUID binding, String claim,
+                         String method, Fact fact, String hint) {
+            this(id, doc, version, bound, binding, claim, method, fact, hint, List.of());
+        }
+        public List<Fact> verifiedFacts() {
+            return java.util.stream.Stream.concat(java.util.stream.Stream.of(fact), supportingFacts.stream()).toList();
+        }
+        public Candidate(String candidateId, UUID documentId, UUID documentVersionId, String documentBoundSha,
+                         UUID bindingId, String claimId, String httpMethod, Fact fact) {
+            this(candidateId, documentId, documentVersionId, documentBoundSha, bindingId, claimId, httpMethod, fact, null);
+        }
+    }
+
+    public enum BehaviorMode {
+        OFF, PREVIEW_ONLY, OFFICIAL_ENABLED;
+
+        public boolean admits(TargetKind kind) {
+            return this == OFFICIAL_ENABLED || (this == PREVIEW_ONLY && kind == TargetKind.PULL_REQUEST);
+        }
+    }
 
     public record Seed(Source source, List<Candidate> candidates, String reason) {
         public Seed {
@@ -38,5 +72,10 @@ public final class ControlledDraftWorkflow {
                        Seed seed, State state, JsonNode execution, JsonNode materialization, int polls) {}
 
     public record Readback(String state, String reason, UUID executionId, UUID draftVersionId,
-                           String confidenceBand, boolean needsAttention, String verdict) {}
+                           String confidenceBand, boolean needsAttention, String verdict, JsonNode previewPatch) {
+        public Readback(String state, String reason, UUID executionId, UUID draftVersionId,
+                        String confidenceBand, boolean needsAttention, String verdict) {
+            this(state, reason, executionId, draftVersionId, confidenceBand, needsAttention, verdict, null);
+        }
+    }
 }

@@ -10,6 +10,7 @@ import com.livingdocs.analysis.model.ControlledDraftWorkflow.*;
 import com.livingdocs.analysis.port.SourceAuthorityPort;
 import com.livingdocs.analysis.port.SourceAuthorityPort.CurrentnessCheckRequest;
 import com.livingdocs.analysis.repository.ControlledDraftWorkRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -28,17 +29,22 @@ import tools.jackson.databind.node.ObjectNode;
 @Component
 @ConditionalOnProperty(name = "livingdocs.s03.ai.enabled", havingValue = "true")
 public class ControlledDraftWorker {
+    private static final org.slf4j.Logger LOG = LoggerFactory.getLogger(ControlledDraftWorker.class);
     private final ControlledDraftWorkRepository store;
     private final SourceAuthorityPort source;
     private final SemanticAssessmentPort.Durable c3;
     private final JsonMapper json;
+    private final BehaviorMode behaviorMode;
 
     public ControlledDraftWorker(ControlledDraftWorkRepository store, SourceAuthorityPort source,
-                                 SemanticAssessmentPort.Durable c3, JsonMapper json) {
+                                 SemanticAssessmentPort.Durable c3, JsonMapper json,
+                                 @org.springframework.beans.factory.annotation.Value("${livingdocs.s03.ai.behavior.mode:OFF}")
+                                 BehaviorMode behaviorMode) {
         this.store = store;
         this.source = source;
         this.c3 = c3;
         this.json = json;
+        this.behaviorMode = behaviorMode;
     }
 
     @Scheduled(fixedDelayString = "${livingdocs.s03.ai.poll-delay:1000}")
@@ -46,7 +52,7 @@ public class ControlledDraftWorker {
         try {
             store.claim().flatMap(store::load).ifPresent(this::process);
         } catch (RuntimeException failure) {
-            LoggerFactory.getLogger(getClass()).warn("Controlled Draft poll deferred ({})",
+            LOG.warn("Controlled Draft poll deferred ({})",
                     failure.getClass().getSimpleName());
         }
     }
@@ -57,11 +63,15 @@ public class ControlledDraftWorker {
                 // A receipt may have committed before a timeout. Lookup is read-only and never admits another Draft.
                 if (work.state() == State.MATERIALIZING && lookupCommittedDraft(work)) return;
                 if (!Instant.now().isBefore(work.deadline())) {
+                    if (previewExecution(work)) {
+                        execution(work);
+                        return;
+                    }
                     cancel(work, "CALLER_DEADLINE");
                     finish(work, State.TIMED_OUT, "EXECUTION_DEADLINE", null, null);
                     return;
                 }
-                if (!current(work)) return;
+                if (!current(work, previewExecution(work))) return;
                 switch (work.state()) {
                     case PREPARING, INDEXING -> prepare(work);
                     case EXECUTING -> execution(work);
@@ -73,7 +83,7 @@ public class ControlledDraftWorker {
                     finish(work, State.BLOCKED, "SCOPE_DENIED", null, null);
                 } else if (failure.status() >= 500 || failure.status() == 429) {
                     if (!Instant.now().isBefore(work.deadline()) && work.state() != State.MATERIALIZING) {
-                        cancel(work, "CALLER_DEADLINE");
+                        if (!previewExecution(work)) cancel(work, "CALLER_DEADLINE");
                         finish(work, State.TIMED_OUT, "DEPENDENCY_UNAVAILABLE_AT_DEADLINE", null, null);
                     } else if (!Instant.now().isBefore(work.deadline().plusSeconds(300))) {
                         finish(work, State.BLOCKED, "C4_RECEIPT_RECONCILIATION_UNAVAILABLE", null, null);
@@ -87,15 +97,15 @@ public class ControlledDraftWorker {
                 if (failure.getOutcome() == Outcome.DENIED) finish(work, State.BLOCKED, "SCOPE_DENIED", null, null);
                 else if (Instant.now().isBefore(work.deadline())) defer(work, work.state(), "AUTHORITY_UNAVAILABLE");
                 else finish(work, State.BLOCKED, "AUTHORITY_UNAVAILABLE_AT_DEADLINE", null, null);
-            } catch (IllegalArgumentException invalid) {
+            } catch (IllegalArgumentException | java.time.format.DateTimeParseException invalid) {
                 finish(work, State.BLOCKED, "INVALID_SCOPED_RESPONSE", null, null);
             }
         }
     }
 
-    private boolean current(Work work) {
-        if (!store.current(work)) {
-            cancel(work, "SOURCE_SUPERSEDED");
+    private boolean current(Work work, boolean previewRead) {
+        if (!(previewRead ? store.currentForCompletedPreview(work) : store.current(work))) {
+            if (!previewRead) cancel(work, "SOURCE_SUPERSEDED");
             finish(work, State.STALE, "ANALYSIS_FENCE_SUPERSEDED", null, null);
             return false;
         }
@@ -117,11 +127,13 @@ public class ControlledDraftWorker {
                 yield true;
             }
             case UNKNOWN -> {
-                defer(work, work.state(), "SOURCE_AUTHORITY_UNAVAILABLE");
+                if (previewRead && !Instant.now().isBefore(work.deadline())) {
+                    finish(work, State.BLOCKED, "AUTHORITY_UNAVAILABLE_AT_DEADLINE", null, null);
+                } else defer(work, work.state(), "SOURCE_AUTHORITY_UNAVAILABLE");
                 yield false;
             }
             case DENIED, STALE -> {
-                cancel(work, "SOURCE_SUPERSEDED");
+                if (!previewRead) cancel(work, "SOURCE_SUPERSEDED");
                 finish(work, State.STALE, "SOURCE_AUTHORITY_CHANGED", null, null);
                 yield false;
             }
@@ -130,9 +142,16 @@ public class ControlledDraftWorker {
 
     private void prepare(Work work) {
         Candidate candidate = work.seed().candidates().getFirst();
+        boolean behavior = "BEHAVIOR".equals(candidate.fact().facet());
+        if (behavior && !behaviorMode.admits(work.seed().source().targetKind())) {
+            finish(work, State.BLOCKED, "BEHAVIOR_MODE_BLOCKED", null, null);
+            return;
+        }
         ObjectNode body = json.createObjectNode();
         body.set("scope", json.valueToTree(work.claim().scope()));
-        body.put("queryText", candidate.httpMethod() + " " + candidate.fact().before().value());
+        body.put("queryText", behavior ? candidate.fact().symbol() + " initialization start on screen open or reload "
+                + "khởi tạo khi mở hoặc tải lại màn hình"
+                : candidate.httpMethod() + " " + candidate.fact().before().value());
         body.put("topK", 10);
         var target = body.putArray("targets").addObject();
         target.put("documentId", candidate.documentId().toString());
@@ -153,7 +172,7 @@ public class ControlledDraftWorker {
         }
         List<JsonNode> matching = elements(result.path("contextRefs")).stream()
                 .filter(chunk -> isTarget(chunk, candidate) && candidate.documentBoundSha().equals(text(chunk, "sourceSha")))
-                .filter(chunk -> containsRoute(text(chunk, "text"), candidate))
+                .filter(chunk -> behavior ? selectsBehaviorSection(chunk, candidate) : containsRoute(text(chunk, "text"), candidate))
                 .filter(chunk -> chunk.path("sectionPath").isArray() && !chunk.path("sectionPath").isEmpty()).toList();
         if (matching.size() != 1) {
             finish(work, State.INCONCLUSIVE, "EXACT_SECTION_UNVERIFIED", null, null);
@@ -178,8 +197,14 @@ public class ControlledDraftWorker {
                 .put("documentBoundSha", candidate.documentBoundSha()).put("bindingId", candidate.bindingId().toString())
                 .put("claimId", candidate.claimId());
         selected.set("sectionPath", matching.getFirst().path("sectionPath"));
-        selected.putArray("sourceFacts").add(json.valueToTree(candidate.fact()));
+        if (!candidate.supportingFacts().isEmpty() && (source.targetKind() != TargetKind.PULL_REQUEST
+                || candidate.verifiedFacts().size() != 8)) {
+            finish(work, State.BLOCKED, "UNVERIFIED_BEHAVIOR_SCOPE", null, null);
+            return;
+        }
+        selected.set("sourceFacts", json.valueToTree(candidate.verifiedFacts()));
         store.checkpointExecution(work, request);
+        logBudget(work, "checkpoint");
     }
 
     private void synchronizeIndex(Work work, Candidate candidate) {
@@ -202,15 +227,48 @@ public class ControlledDraftWorker {
         }
     }
 
+    private static boolean previewExecution(Work work) {
+        return work.state() == State.EXECUTING && work.execution() != null
+                && work.seed().source().targetKind() == TargetKind.PULL_REQUEST;
+    }
+
+    private static void logBudget(Work work, String phase) {
+        LOG.info("Draft executionId={} phase={} polls={} remainingMs={}",
+                work.executionId(), phase, work.polls(), Duration.between(Instant.now(), work.deadline()).toMillis());
+    }
+
     private void execution(Work work) {
-        JsonNode status = c3.reconcile(work);
+        boolean preview = previewExecution(work);
+        boolean finalRead = preview && !Instant.now().isBefore(work.deadline());
+        if (finalRead && !current(work, true)) return;
+        logBudget(work, finalRead ? "finalRead" : "reconcile");
+        JsonNode status;
+        try {
+            status = finalRead ? c3.readStatus(work) : c3.reconcile(work);
+        } catch (WorkflowFailure failure) {
+            if (!preview || failure.status() != 404 || Instant.now().isBefore(work.deadline())) throw failure;
+            finish(work, State.TIMED_OUT, "EXECUTION_DEADLINE", null, null);
+            return;
+        }
         verifyIdentity(work, status);
         switch (text(status, "status")) {
-            case "QUEUED", "RUNNING" -> defer(work, State.EXECUTING, "S05_" + text(status, "status"));
+            case "QUEUED", "RUNNING" -> {
+                if (finalRead) finish(work, State.TIMED_OUT, "EXECUTION_DEADLINE", null, null);
+                else defer(work, State.EXECUTING, "S05_" + text(status, "status"));
+            }
             case "SUCCEEDED", "INCONCLUSIVE" -> {
+                if (preview && (!Instant.parse(text(status, "deadlineAt")).equals(work.deadline())
+                        || Instant.parse(text(status, "finishedAt")).isAfter(work.deadline()))) {
+                    finish(work, State.TIMED_OUT, "EXECUTION_DEADLINE", null, null);
+                    return;
+                }
                 JsonNode result = c3.result(work);
                 verifyIdentity(work, result);
-                if (current(work)) acceptResult(work, result);
+                if (preview && Instant.parse(text(result, "completedAt")).isAfter(work.deadline())) {
+                    finish(work, State.TIMED_OUT, "EXECUTION_DEADLINE", null, null);
+                    return;
+                }
+                if (current(work, preview)) acceptResult(work, result);
             }
             case "TIMED_OUT" -> finish(work, State.TIMED_OUT, "S05_" + safe(text(status, "reasonCode")), null, null);
             case "STALE" -> finish(work, State.STALE, "S05_STALE", null, null);
@@ -239,8 +297,18 @@ public class ControlledDraftWorker {
             if (result.hasNonNull(field)) metadata.set(field, result.path(field));
         }
         metadata.set("confidence", confidence);
+        if (result.hasNonNull("dataPolicyVersion")) metadata.set("dataPolicyVersion", result.path("dataPolicyVersion"));
         String reason = safe(text(assessment, "reasonCode"));
         if (work.seed().source().targetKind() == TargetKind.PULL_REQUEST) {
+            if ("BEHAVIOR".equals(work.seed().candidates().getFirst().fact().facet())) {
+                if (!"ASSESSED".equals(text(result, "outcome"))
+                        || !"BEHAVIOR_MISMATCH".equals(text(assessment, "verdict"))
+                        || !assessment.path("suggestion").isObject()) {
+                    finish(work, State.INCONCLUSIVE, reason, band, metadata);
+                    return;
+                }
+                metadata.set("previewPatch", candidateRequest(work, result, assessment).path("patch"));
+            }
             finish(work, State.PREVIEW, reason, band, metadata);
             return;
         }
@@ -304,17 +372,41 @@ public class ControlledDraftWorker {
                 .put("replacementMarkdown", text(suggestion, "replacementMarkdown"));
         patch.set("sectionPath", suggestion.path("sectionPath"));
         var claims = elements(assessment.path("groundedClaims"));
-        if (claims.size() != 1) throw new IllegalArgumentException("An unambiguous route claim is required");
-        var claim = claims.getFirst();
-        if (!pinned.fact().evidenceId().equals(text(claim, "evidenceId"))
-                || !pinned.fact().after().value().equals(text(claim, "observedValue"))
-                || !text(citation, "chunkId").equals(text(claim, "chunkId"))) {
-            throw new IllegalArgumentException("Unexpected grounded claim");
+        var verified = matchClaims(pinned, claims, text(citation, "chunkId"));
+        var rows = patch.putArray("claims");
+        for (var fact : pinned.verifiedFacts()) {
+            var claim = verified.get(fact.evidenceId());
+            var row = rows.addObject().put("evidenceId", fact.evidenceId()).put("sourcePath", fact.path())
+                    .put("documentQuote", text(claim, "documentQuote"))
+                    .put("oldValue", fact.before() == null ? "NOT_ASSERTED" : fact.before().value())
+                    .put("observedValue", fact.after().value());
+            if (!pinned.supportingFacts().isEmpty()) {
+                row.put("sourceSha", fact.after().sha()).put("symbol", fact.symbol())
+                        .put("startLine", fact.after().startLine()).put("endLine", fact.after().endLine());
+                row.set("supports", json.valueToTree(fact.supports()));
+            }
         }
-        patch.putArray("claims").addObject().put("evidenceId", pinned.fact().evidenceId())
-                .put("sourcePath", pinned.fact().path()).put("documentQuote", text(claim, "documentQuote"))
-                .put("oldValue", pinned.fact().before().value()).put("observedValue", pinned.fact().after().value());
         return req;
+    }
+
+    static java.util.Map<String, JsonNode> matchClaims(Candidate pinned, List<JsonNode> claims, String chunk) {
+        var matched = new java.util.HashMap<String, JsonNode>();
+        if (claims.size() != pinned.verifiedFacts().size() || chunk.isBlank()) {
+            throw new IllegalArgumentException("Incomplete claim set");
+        }
+        for (var claim : claims) {
+            if (!chunk.equals(text(claim, "chunkId")) || text(claim, "documentQuote").isBlank()
+                    || matched.put(text(claim, "evidenceId"), claim) != null) {
+                throw new IllegalArgumentException("Invalid citation");
+            }
+        }
+        for (var fact : pinned.verifiedFacts()) {
+            var claim = matched.get(fact.evidenceId());
+            if (claim == null || !fact.after().value().equals(text(claim, "observedValue"))) {
+                throw new IllegalArgumentException("Unexpected grounded claim");
+            }
+        }
+        return matched;
     }
 
     private static boolean sameFields(JsonNode expected, JsonNode actual) {
@@ -364,6 +456,18 @@ public class ControlledDraftWorker {
         String route = Pattern.quote(candidate.fact().before().value());
         return Pattern.compile("\\b" + candidate.httpMethod() + "[ \\t`]+" + route + "(?![a-zA-Z0-9/_-])")
                 .matcher(chunk).find();
+    }
+
+    private static boolean selectsBehaviorSection(JsonNode chunk, Candidate candidate) {
+        var path = chunk.path("sectionPath");
+        if (!path.isArray() || path.isEmpty()) return false;
+        if (candidate.sectionHint() != null && !candidate.sectionHint().equals(path.get(path.size() - 1).asString())) {
+            return false;
+        }
+        // This is a retrieval heuristic. Grounding and section validation still run against the exact Published excerpt.
+        String body = text(chunk, "text");
+        return Pattern.compile("(?iu)\\b(?:on (?:page |screen )?(?:open|load|mount)|khi.{0,110}(?:mở|tải lại))\\b")
+                .matcher(body).find();
     }
 
     private static boolean isTarget(JsonNode item, Candidate candidate) {

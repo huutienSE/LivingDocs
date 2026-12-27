@@ -149,13 +149,22 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 		// Pre-serialize deterministic JSON payloads outside DB lock.
 		String coverageJson = toJson(CoverageJsonPayload.from(result.coverage()));
 		String diagnosticsJson = toJson(result.diagnostics().stream().map(DiagnosticJsonPayload::from).toList());
+		String currentDiagnosticsJson = diagnosticsJson;
+		if (proof.state() == CurrentnessReceiptState.CURRENT && command.javaScriptProjection() != null) {
+			List<Object> currentDiagnostics = new ArrayList<>();
+			result.diagnostics().stream().map(DiagnosticJsonPayload::from).forEach(currentDiagnostics::add);
+			currentDiagnostics.add(command.javaScriptProjection().forSeed(command.controlledDraft()));
+			currentDiagnosticsJson = toJson(currentDiagnostics);
+		}
+		String currentDiagnostics = currentDiagnosticsJson;
 		Map<String, String> findingPayloadJsonByKey = new LinkedHashMap<>();
 		for (FindingEvidence fe : result.findings()) {
 			findingPayloadJsonByKey.put(fe.findingId(), toJson(FindingEvidenceJsonPayload.from(fe)));
 		}
 
 		return tenantContext.writeInTenant(tenantId, () -> executeTransactionalWrite(
-				command, tenantId, workspaceId, repoId, coverageJson, diagnosticsJson, findingPayloadJsonByKey));
+				command, tenantId, workspaceId, repoId, coverageJson, diagnosticsJson, currentDiagnostics,
+				findingPayloadJsonByKey));
 	}
 
 	private PersistAnalysisOutcome executeTransactionalWrite(
@@ -165,6 +174,7 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 			UUID repoId,
 			String coverageJson,
 			String diagnosticsJson,
+			String currentDiagnosticsJson,
 			Map<String, String> findingPayloadJsonByKey) {
 		Instant now = clock.instant();
 		AuthorizedJobWriteContext jobCtx = command.jobContext();
@@ -277,7 +287,7 @@ public class AnalysisResultWriterServiceImpl implements AnalysisResultWriterServ
 					evidenceStatus, coverageJson, diagnosticsJson, underLockNow);
 		} else {
 			job.markAppliedCurrent(ctx.attemptId(), receipt.sourceRevision(), procStatus, overallOutcome,
-					evidenceStatus, coverageJson, diagnosticsJson, underLockNow);
+					evidenceStatus, coverageJson, currentDiagnosticsJson, underLockNow);
 		}
         if (job.getEventAuthority() != null && !job.hasActiveLeaseFor(ctx.attemptId(), databaseNow())) {
             throw new StaleAttemptException("Durable job lease expired during result persistence");

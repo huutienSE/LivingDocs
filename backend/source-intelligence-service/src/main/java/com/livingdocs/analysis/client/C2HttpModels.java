@@ -41,6 +41,26 @@ public final class C2HttpModels {
         private String snapshotFingerprint; private String mode; private int page; private int size;
         private String beforePath; private String afterPath; private String beforeBlobSha; private String afterBlobSha;
     }
+    @Getter @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class DependencyRequest extends ContentRequest {
+        private final List<String> paths;
+        private final String dependencyAnchorPath;
+
+        public DependencyRequest(ContentRequest source, String anchor, String path) {
+            setRepositoryConnectionId(source.getRepositoryConnectionId());
+            setTargetKind(source.getTargetKind());
+            setTargetRef(source.getTargetRef());
+            setHeadSha(source.getHeadSha());
+            setBaseSha(source.getBaseSha());
+            setConfigRevision(source.getConfigRevision());
+            setTargetGeneration(source.getTargetGeneration());
+            setSnapshotFingerprint(source.getSnapshotFingerprint());
+            setMode(source.getMode());
+            setSize(1);
+            paths = List.of(path);
+            dependencyAnchorPath = anchor;
+        }
+    }
     @Getter @Setter @NoArgsConstructor @JsonIgnoreProperties(ignoreUnknown=true)
     public static class BlobMetadata { private String blobSha; private Long byteSize; private String availability; }
     @Getter @Setter @NoArgsConstructor @JsonIgnoreProperties(ignoreUnknown=true)

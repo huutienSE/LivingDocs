@@ -41,6 +41,7 @@ import com.livingdocs.analysis.diff.StructuralDiffInput.Present;
 import com.livingdocs.analysis.diff.StructuralDiffInput.Side;
 import com.livingdocs.analysis.diff.StructuralDiffInput.SnapshotRef;
 import com.livingdocs.analysis.diff.StructuralDiffInput.Unavailable;
+import com.livingdocs.analysis.util.AnalysisHashing;
 
 /**
  * Deterministic structural comparison entry point for one file association.
@@ -1384,8 +1385,11 @@ public final class StructuralDiff {
 
 	private static SnapshotProvenance toSnapshotProvenance(Side side) {
 		if (side instanceof Present present) {
+			// Non-Java sides have no Java AST context but still need an exact content proof for exclusion.
+			Optional<String> nonJavaContentFingerprint = isJavaPath(present.path()) ? Optional.empty()
+					: Optional.of(AnalysisHashing.sha256LengthPrefixed(List.of(present.source().sourceContent())));
 			return new SnapshotProvenance(present.snapshot(), present.path(), SidePresence.PRESENT,
-					Optional.empty(), Optional.empty());
+					Optional.empty(), Optional.empty(), nonJavaContentFingerprint);
 		}
 		if (side instanceof Absent absent) {
 			return new SnapshotProvenance(absent.snapshot(), absent.path(), SidePresence.ABSENT,
@@ -1585,7 +1589,13 @@ public final class StructuralDiff {
 			String path,
 			SidePresence presence,
 			Optional<String> absenceReason,
-			Optional<String> unavailableDiagnostic) {
+			Optional<String> unavailableDiagnostic,
+			Optional<String> nonJavaContentFingerprint) {
+
+		public SnapshotProvenance(SnapshotRef snapshot, String path, SidePresence presence,
+				Optional<String> absenceReason, Optional<String> unavailableDiagnostic) {
+			this(snapshot, path, presence, absenceReason, unavailableDiagnostic, Optional.empty());
+		}
 
 		public SnapshotProvenance {
 			Objects.requireNonNull(snapshot, "snapshot");
@@ -1598,6 +1608,12 @@ public final class StructuralDiff {
 			Objects.requireNonNull(presence, "presence");
 			Objects.requireNonNull(absenceReason, "absenceReason");
 			Objects.requireNonNull(unavailableDiagnostic, "unavailableDiagnostic");
+			Objects.requireNonNull(nonJavaContentFingerprint, "nonJavaContentFingerprint");
+			if (nonJavaContentFingerprint.isPresent()
+					&& (presence != SidePresence.PRESENT || isJavaPath(path)
+							|| !nonJavaContentFingerprint.get().matches("[0-9a-f]{64}"))) {
+				throw new IllegalArgumentException("Content fingerprint requires a present non-Java snapshot");
+			}
 			switch (presence) {
 				case PRESENT -> {
 					if (absenceReason.isPresent() || unavailableDiagnostic.isPresent()) {

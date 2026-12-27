@@ -107,7 +107,8 @@ public final class AnalysisPersistenceModels {
 			CurrentnessProof currentnessProof,
 			EvidenceResult evidenceResult,
 			Instant observedAt,
-			boolean pendingSemanticReconcile, ControlledDraftWorkflow.Seed controlledDraft) {
+			boolean pendingSemanticReconcile, ControlledDraftWorkflow.Seed controlledDraft,
+			JavaScriptProjectionDiagnostic javaScriptProjection) {
 
 		public PersistAnalysisCommand(
 				AuthorizedJobWriteContext jobContext,
@@ -122,12 +123,43 @@ public final class AnalysisPersistenceModels {
 			this(jobContext, currentnessProof, evidenceResult, observedAt, pendingSemanticReconcile, null);
 		}
 
+		public PersistAnalysisCommand(AuthorizedJobWriteContext jobContext, CurrentnessProof currentnessProof,
+				EvidenceResult evidenceResult, Instant observedAt, boolean pendingSemanticReconcile,
+				ControlledDraftWorkflow.Seed controlledDraft) {
+			this(jobContext, currentnessProof, evidenceResult, observedAt, pendingSemanticReconcile, controlledDraft, null);
+		}
+
 		public PersistAnalysisCommand {
 			Objects.requireNonNull(jobContext, "jobContext");
 			Objects.requireNonNull(currentnessProof, "currentnessProof");
 			Objects.requireNonNull(evidenceResult, "evidenceResult");
 			Objects.requireNonNull(observedAt, "observedAt");
 		}
+	}
+
+	/** Bounded preview telemetry. It never contributes to findings, checkpoints, or draft admission. */
+	public record JavaScriptProjectionDiagnostic(
+			String code, String baseSha, String headSha, int changedFiles, int parsedFiles,
+			int verifiedStructuralFiles, String status, String behavioralEvidence,
+			List<JavaScriptFileDiagnostic> files) {
+		public JavaScriptProjectionDiagnostic forSeed(ControlledDraftWorkflow.Seed seed) {
+			if (seed == null || seed.candidates().size() != 1
+					|| seed.candidates().getFirst().supportingFacts().size() != 7) return this;
+			return new JavaScriptProjectionDiagnostic(code, baseSha, headSha, changedFiles, parsedFiles,
+					verifiedStructuralFiles, status, "VERIFIED_SCOPED_CHAIN", files);
+		}
+	}
+
+	public record JavaScriptFileDiagnostic(
+			String path, String classification, boolean parsed, boolean verifiedStructural,
+			String referenceStatus, String reason, int changedFacts, List<JavaScriptChangeLocator> sampleChanges) {
+	}
+
+	public record JavaScriptChangeLocator(String change, JavaScriptFactLocator before, JavaScriptFactLocator after) {
+	}
+
+	public record JavaScriptFactLocator(String kind, String sha, String path, String symbol,
+			int startLine, int startColumn, int endLine, int endColumn) {
 	}
 
 	public record PersistAnalysisOutcome(

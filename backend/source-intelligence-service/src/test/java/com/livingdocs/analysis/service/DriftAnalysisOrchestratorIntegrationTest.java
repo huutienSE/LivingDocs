@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.livingdocs.analysis.adapter.JavaScriptProjectionAdapter;
 import com.livingdocs.analysis.ast.JavaParseResult.Kind;
 import com.livingdocs.analysis.ast.JavaParseResult.SymbolKey;
 import com.livingdocs.analysis.ast.JavaParseResult.SyntacticTypeKey;
@@ -1524,7 +1525,8 @@ class DriftAnalysisOrchestratorIntegrationTest {
 				jobRepository,
 				findingRepository,
 				jsonMapper,
-				clock);
+				clock,
+				new JavaScriptProjectionAdapter(jsonMapper));
 	}
 
 	private static AnalyzeTargetCommand revisionCommand(

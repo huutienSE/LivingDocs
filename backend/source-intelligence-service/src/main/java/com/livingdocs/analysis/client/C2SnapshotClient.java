@@ -108,6 +108,10 @@ public class C2SnapshotClient {
         return content(target,request);
     }
 
+    public ContentPage dependency(Target target, Snapshot snapshot, String anchor, String path) {
+        return content(target, new C2HttpModels.DependencyRequest(request(target, snapshot, "DEPENDENCY_FILE", 0), anchor, path));
+    }
+
     public MappingPage mapping(Target target,List<String> paths,int page) {
         return authorized(target,"document-mapping:lookup","/internal/v1/documents/source-links/lookup",properties.getDocumentBaseUrl(),
                 mapper.mapping(target,paths,page),

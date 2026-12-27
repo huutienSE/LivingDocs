@@ -58,11 +58,16 @@ public class DurableSemanticAssessmentAdapter implements SemanticAssessmentPort.
     }
 
     @Override
+    public JsonNode readStatus(Work work) {
+        return client.workflow(s05, work.claim().scope(), WorkflowCall.STATUS, work.executionId(), null, null);
+    }
+
+    @Override
     public JsonNode reconcile(Work work) {
         try {
-            return client.workflow(s05, work.claim().scope(), WorkflowCall.STATUS, work.executionId(), null, null);
+            return readStatus(work);
         } catch (WorkflowFailure missing) {
-            if (missing.status() != 404) throw missing;
+            if (missing.status() != 404 || !java.time.Instant.now().isBefore(work.deadline())) throw missing;
             return client.workflow(s05, work.claim().scope(), WorkflowCall.START, null,
                     "s03-c3-v1:" + work.executionId(), work.execution());
         }
@@ -88,6 +93,12 @@ public class DurableSemanticAssessmentAdapter implements SemanticAssessmentPort.
 
     @Override
     public JsonNode receipt(Work work) {
-        return client.workflow(s05, work.claim().scope(), WorkflowCall.RECEIPT, work.operationId(), null, null).path("data");
+        return publicationReceipt(work.claim().scope(), work.operationId());
+    }
+
+    @Override
+    public JsonNode publicationReceipt(com.livingdocs.analysis.model.ControlledDraftWorkflow.Scope scope,
+                                       java.util.UUID operation) {
+        return client.workflow(s05, scope, WorkflowCall.RECEIPT, operation, null, null).path("data");
     }
 }

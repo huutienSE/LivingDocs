@@ -1630,6 +1630,69 @@ class SourceEvidenceMapperTest {
 	}
 
 	@Test
+	@DisplayName("Five pinned JS/JSX snapshots are verified outside Java AST scope without losing coverage")
+	void verifiesNonJavaExclusionsWithExactContentProofs() {
+		var ctx = branchContext(SHA_B, SHA_C, false);
+		var diffs = new ArrayList<StructuralDiffResult>();
+		var proofs = new ArrayList<SnapshotProof>();
+		var base = new SnapshotRef(REPO, SHA_B);
+		var head = new SnapshotRef(REPO, SHA_C);
+		for (String path : List.of("frontend/PracticeSession.jsx", "frontend/practiceService.js")) {
+			String before = "export const ready = false;";
+			String after = "export const ready = true;";
+			diffs.add(diff.compare(new StructuralDiffInput(REPO, Intent.REVISION_COMPARISON,
+					Optional.of(new Present(base, new SourceInput(path, before))),
+					new Present(head, new SourceInput(path, after)), Optional.empty())));
+			proofs.add(presentProof(SideRole.BEFORE, SHA_B, path, before));
+			proofs.add(presentProof(SideRole.AFTER, SHA_C, path, after));
+		}
+		for (String path : List.of("frontend/Chooser.jsx", "frontend/progress.js", "frontend/progress.test.js")) {
+			String after = "export const resumed = true;";
+			diffs.add(diff.compare(new StructuralDiffInput(REPO, Intent.REVISION_COMPARISON,
+					Optional.of(new Absent(base, path, "ADDED_IN_TARGET_REVISION")),
+					new Present(head, new SourceInput(path, after)), Optional.empty())));
+			proofs.add(absentProof(SideRole.BEFORE, SHA_B, path, "ADDED_IN_TARGET_REVISION"));
+			proofs.add(presentProof(SideRole.AFTER, SHA_C, path, after));
+		}
+		var report = classifier.classify(new ImpactClassificationInput(
+				ctx, diffs, List.of(), List.of(), List.of(), List.of()));
+		var verified = mapper.map(emptyInput(ctx, report, diffs, proofs, List.of()));
+		assertEquals(EvidenceStatus.VERIFIED, verified.status());
+		assertEquals(Optional.of(new Coverage(0, 5, 0, true)), verified.coverage());
+		assertTrue(verified.findings().stream().allMatch(f -> f.disposition() == UnitDisposition.EXCLUDED));
+		assertTrue(verified.overallOutcome().isEmpty());
+
+		// Same SHA/path with different bytes must still invalidate the affected exclusion.
+		proofs.set(1, presentProof(SideRole.AFTER, SHA_C, "frontend/PracticeSession.jsx", "export const ready = null;"));
+		var mismatch = mapper.map(emptyInput(ctx, report, diffs, proofs, List.of()));
+		assertEquals(Optional.of(new Coverage(0, 4, 1, false)), mismatch.coverage());
+		assertTrue(mismatch.findings().stream().flatMap(f -> f.witnesses().stream())
+				.anyMatch(w -> w.reasons().contains(EvidenceReason.CONTENT_MISMATCH)));
+	}
+
+	@Test
+	@DisplayName("Outside Java AST scope does not recover missing or unavailable snapshot proof")
+	void stillRejectsUnverifiedNonJavaSnapshots() {
+		var ctx = branchContext(SHA_B, SHA_C, false);
+		String path = "frontend/PracticeSession.jsx";
+		String source = "export const ready = true;";
+		var compare = diff.compare(new StructuralDiffInput(REPO, Intent.REVISION_COMPARISON,
+				Optional.of(new Absent(new SnapshotRef(REPO, SHA_B), path, "ADDED_IN_TARGET_REVISION")),
+				new Present(new SnapshotRef(REPO, SHA_C), new SourceInput(path, source)), Optional.empty()));
+		var report = classifier.classify(new ImpactClassificationInput(
+				ctx, List.of(compare), List.of(), List.of(), List.of(), List.of()));
+		var absent = absentProof(SideRole.BEFORE, SHA_B, path, "ADDED_IN_TARGET_REVISION");
+		for (List<SnapshotProof> proofs : List.of(
+				List.of(absent),
+				List.of(absent, unavailableProof(SideRole.AFTER, SHA_C, path, "blob unavailable")),
+				List.of(absent, presentProof(SideRole.AFTER, SHA_A, path, source)))) {
+			var result = mapper.map(emptyInput(ctx, report, List.of(compare), proofs, List.of()));
+			assertEquals(Optional.of(new Coverage(0, 0, 1, false)), result.coverage());
+			assertEquals(Optional.of(ImpactOutcome.INCONCLUSIVE), result.overallOutcome());
+		}
+	}
+
+	@Test
 	@DisplayName("M4-RV-15: Exclusions (NON_JAVA_OUT_OF_SCOPE, CALLER_EXCLUSION_RULE, CONTROLLED_EXPORT_PROVENANCE symbol & whole-file) and coverage recomputation")
 	void rv15ExclusionsAndCoverageRecomputation() throws Exception {
 		var ctx = branchContext(SHA_B, SHA_C, false);

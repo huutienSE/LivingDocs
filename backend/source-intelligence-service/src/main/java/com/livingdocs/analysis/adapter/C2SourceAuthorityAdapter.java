@@ -352,6 +352,52 @@ public class C2SourceAuthorityAdapter implements SourceAuthorityPort {
 		return null;
 	}
 
+	@Override
+	public List<SnapshotProof> resolveDependencies(SnapshotResolutionRequest request, String anchor, List<String> paths) {
+		if (request.intent() != Intent.REVISION_COMPARISON || request.eventAuthority() == null
+				|| paths.isEmpty() || paths.size() > 4 || new java.util.HashSet<>(paths).size() != paths.size()) {
+			return List.of();
+		}
+		try {
+			var wire = S02TargetRefCodec.toS02Wire(request.targetKind(), request.targetRef());
+			var target = new Target(request.tenantId(), request.workspaceId(), request.repositoryConnectionId(),
+					wire.targetKind(), wire.targetRef(), request.comparisonBeforeSha().orElseThrow(),
+					request.authoritativeTargetSha());
+			Snapshot snapshot = c2Client.resolve(target);
+			if (validateResolvedSnapshot(request, snapshot) != null) return List.of();
+			String repo = request.repositoryConnectionId().toString();
+			String base = request.targetKind() == TargetKind.PULL_REQUEST
+					? request.eventAuthority().prMergeBaseSha() : request.comparisonBeforeSha().orElseThrow();
+			var proof = new ArrayList<SnapshotProof>();
+			for (String path : paths) {
+				var page = c2Client.dependency(target, snapshot, anchor, path);
+				if (!isValidContentPage(request, snapshot, page, 0) || !"COMPLETE".equals(page.getCompleteness())
+						|| !page.getFiles().isEmpty()) return List.of();
+				var before = dependencyProof(path, new SnapshotRef(repo, base), SideRole.BEFORE, page.getBefore());
+				var after = dependencyProof(path, new SnapshotRef(repo, request.authoritativeTargetSha()),
+						SideRole.AFTER, page.getAfter());
+				if (before == null || after == null) return List.of();
+				proof.add(before);
+				proof.add(after);
+			}
+			return List.copyOf(proof);
+		} catch (DependencyFailure failure) {
+			if (failure.getOutcome() == Outcome.DENIED || failure.getOutcome() == Outcome.STALE) throw failure;
+			return List.of();
+		}
+	}
+
+	private static SnapshotProof dependencyProof(String path, SnapshotRef ref, SideRole role, Blob blob) {
+		if (blob == null || !path.equals(blob.getPath())) return null;
+		if ("MISSING".equals(blob.getAvailability()) && blob.getContent() == null && blob.getBlobSha() == null) {
+			return new SnapshotProof(role, new SnapshotProvenance(ref, path, SidePresence.ABSENT,
+					Optional.of("DEPENDENCY_NOT_FOUND"), Optional.empty()), Optional.empty());
+		}
+		if (!isValidDecodedBlob(blob, blob, path) || blob.getByteSize() > 128 * 1024) return null;
+		return new SnapshotProof(role, new SnapshotProvenance(ref, path, SidePresence.PRESENT, Optional.empty(),
+				Optional.empty()), Optional.of(blob.getContent()));
+	}
+
 	private boolean isValidContentPage(
 			SnapshotResolutionRequest request,
 			Snapshot snapshot,
