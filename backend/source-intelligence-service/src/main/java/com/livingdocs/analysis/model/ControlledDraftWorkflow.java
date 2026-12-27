@@ -38,6 +38,24 @@ public final class ControlledDraftWorkflow {
                          String method, Fact fact, String hint) {
             this(id, doc, version, bound, binding, claim, method, fact, hint, List.of());
         }
+        private static final List<String> OBSERVATIONS = List.of("EFFECT_GET_DEFAULT_BASE",
+                "CONDITIONAL_REUSE_OR_CREATE", "RESTORE_FIELDS_AND_KEYED_ITEMS", "FIRST_MISSING_KEY",
+                "NO_GAP_LAST_ITEM", "PRINCIPAL_PARAMETER_NULL_FILTER_DESC_FIRST", "RETURN_RECORD_OR_NULL");
+
+        public boolean pinnedChain(Source source) {
+            return supportingFacts.size() == 7 && fact.before() != null && source.authority() != null
+                    && ("link:" + bindingId).equals(claimId) && documentBoundSha.equals(source.comparisonSha())
+                    && documentBoundSha.equals(fact.before().sha()) && !documentBoundSha.equals(source.headSha())
+                    && "REACT_EFFECT".equals(fact.before().value()) && fact.after() != null
+                    && "JSX_CALLBACK".equals(fact.after().value())
+                    && supportingFacts.stream().noneMatch(f -> f.before() != null || f.after() == null)
+                    && supportingFacts.stream().map(f -> f.after().value()).toList().equals(OBSERVATIONS)
+                    && verifiedFacts().stream().map(Fact::evidenceId).distinct().count() == 8
+                    && verifiedFacts().stream().allMatch(f -> "BEHAVIOR".equals(f.facet())
+                        && f.after() != null && source.headSha().equals(f.after().sha())
+                        && f.supports().stream().allMatch(loc -> source.headSha().equals(loc.sha())));
+        }
+
         public List<Fact> verifiedFacts() {
             return java.util.stream.Stream.concat(java.util.stream.Stream.of(fact), supportingFacts.stream()).toList();
         }
@@ -51,7 +69,8 @@ public final class ControlledDraftWorkflow {
         OFF, PREVIEW_ONLY, OFFICIAL_ENABLED;
 
         public boolean admits(TargetKind kind) {
-            return this == OFFICIAL_ENABLED || (this == PREVIEW_ONLY && kind == TargetKind.PULL_REQUEST);
+            return (kind == TargetKind.PULL_REQUEST && this != OFF)
+                    || (kind == TargetKind.TRACKED_BRANCH && this == OFFICIAL_ENABLED);
         }
     }
 

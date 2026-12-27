@@ -52,6 +52,12 @@ import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
 class DriftAnalysisOrchestratorProjectionTest {
+	@Test void onlyOfficialModeAdmitsTrackedBehavior() {
+		for (var mode : com.livingdocs.analysis.model.ControlledDraftWorkflow.BehaviorMode.values()) {
+			assertEquals(mode.name().equals("OFFICIAL_ENABLED"), mode.admits(TargetKind.TRACKED_BRANCH));
+			assertEquals(!mode.name().equals("OFF"), mode.admits(TargetKind.PULL_REQUEST));
+		}
+	}
 
 	private static final String BASE = "a".repeat(40);
 	private static final String HEAD = "b".repeat(40);
