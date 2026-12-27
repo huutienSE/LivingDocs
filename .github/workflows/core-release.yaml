@@ -1,0 +1,36 @@
+name: Core release package check
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Reviewed 40-character SHA on develop or main
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  package:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') &&
+      github.sha == inputs.revision
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    environment: local-core-review
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify inputs and build local images
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -B scripts/check-tracked-secrets.py
+          python3 -B scripts/test_core_release.py
+          python3 -B scripts/core_release.py build "$RUNNER_TEMP/core" --apply
+          python3 -B scripts/core_release.py archive "$RUNNER_TEMP/core" --apply
+          cd "$RUNNER_TEMP/core"
+          sha256sum -c SHA256SUMS
+          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
