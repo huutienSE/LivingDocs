@@ -1,0 +1,79 @@
+# Merge after compose.yaml. The acceptance command selects only the two edge services.
+x-runtime: &runtime
+  pull_policy: never
+  restart: "on-failure:3"
+  logging:
+    driver: local
+    options: {max-size: "10m", max-file: "3"}
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  frontend:
+    <<: *runtime
+    image: ${RC_FRONTEND:?verified frontend image required}
+    profiles: [gateway]
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=32m,mode=1777"]
+    ports: ["127.0.0.1:13000:8080"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      retries: 8
+      timeout: 3s
+  api-gateway:
+    <<: *runtime
+    build: !reset null
+    image: ${RC_API_GATEWAY:?verified gateway image required}
+    ports: !override ["127.0.0.1:18080:8080", "127.0.0.1:19091:9091"]
+    environment:
+      GATEWAY_ALLOWED_ORIGINS: http://localhost:13000
+      S01_SERVICE_URI: ${RC_S01_URI:-http://identity-organization-service:8081}
+      JWT_JWK_SET_URI: ${RC_S01_URI:-http://identity-organization-service:8081}/.well-known/jwks.json
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=58 -XX:ActiveProcessorCount=2"
+    mem_limit: 768m
+  identity-organization-service:
+    <<: *runtime
+    build: !reset null
+    image: ${RC_IDENTITY_ORGANIZATION_SERVICE:?verified S01 required}
+  repository-integration-service:
+    <<: *runtime
+    build: !reset null
+    image: ${RC_REPOSITORY_INTEGRATION_SERVICE:?verified S02 required}
+  source-intelligence-service:
+    <<: *runtime
+    build: !reset null
+    image: ${RC_SOURCE_INTELLIGENCE_SERVICE:?verified S03 required}
+  document-governance-service:
+    <<: *runtime
+    build: !reset null
+    image: ${RC_DOCUMENT_GOVERNANCE_SERVICE:?verified S04 required}
+  ai-service:
+    <<: *runtime
+    build: !reset null
+    image: ${RC_AI_SERVICE:?verified S05 required}
+  s05-execution-worker:
+    <<: *runtime
+    image: ${RC_AI_SERVICE:?verified S05 required}
+  s05-index-worker:
+    <<: *runtime
+    image: ${RC_AI_SERVICE:?verified S05 required}
+  alertmanager:
+    <<: *runtime
+    profiles: [local-alerts]
+    image: prom/alertmanager@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
+    command: ["--config.file=/config.yml", "--cluster.listen-address="]
+    volumes: ["../monitoring/alertmanager.yml:/config.yml:ro"]
+  alert-receiver:
+    <<: *runtime
+    profiles: [local-alerts]
+    image: ${RC_AI_SERVICE:?verified S05 required}
+    command: ["python","-B","/receiver.py","--receive"]
+    volumes: ["../../scripts/verify_core_alert_delivery.py:/receiver.py:ro"]
+  prometheus:
+    configs:
+      - source: core_delivery
+        target: /etc/livingdocs-alerts/core-alertmanager.json
+configs:
+  core_delivery:
+    content: '[{"targets":["alertmanager:9093"]}]'
