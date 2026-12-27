@@ -5,6 +5,15 @@ global:
   scrape_timeout: 10s
   evaluation_interval: 15s
 
+# Optional file discovery keeps the development stack independent.
+# BEGIN local receiver
+alerting:
+  alertmanagers:
+    - file_sd_configs:
+        - files: ["/etc/livingdocs-alerts/core-alertmanager*.json"]
+          refresh_interval: 10s
+# END local receiver
+
 rule_files:
   - /etc/prometheus/alerts.yml
 
