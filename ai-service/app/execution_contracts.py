@@ -239,7 +239,14 @@ class Confidence(Contract):
     reason_codes: list[str]
 
 
+class BehavioralEdit(Contract):
+    document_quote: EvidenceValue
+    replacement: Annotated[str, Field(min_length=1, max_length=400)]
+    evidence_ids: Annotated[list[Ref], Field(min_length=1, max_length=8)]
+
+
 class SectionReplacement(Contract):
+    behavioral_edits: Annotated[list[BehavioralEdit], Field(min_length=1, max_length=8)] | None = None
     operation: Literal["REPLACE_SECTION"] = "REPLACE_SECTION"
     base_document_version_id: UUID
     base_content_revision_id: UUID
