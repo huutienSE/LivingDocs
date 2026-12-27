@@ -1199,13 +1199,34 @@ components:
       - snapshotFingerprint
       - sourceSha
       title: PublishedStamp
+    BehavioralEdit:
+      type: object
+      required: [documentQuote, replacement, evidenceIds]
+      properties:
+        documentQuote: {type: string, minLength: 1, maxLength: 400}
+        replacement: {type: string, minLength: 1, maxLength: 400}
+        evidenceIds:
+          type: array
+          minItems: 1
+          maxItems: 8
+          uniqueItems: true
+          items: {type: string, minLength: 1, maxLength: 128}
     SectionReplacement:
       description: |
-        For a PR behavior chain, the model proposes bounded replacements by quote reference.
+        For PR and tracked branch behavior chains, the model proposes bounded replacements by quote reference.
+        PR results are previews. Only a new TRACKED_BRANCH request for a current ref with comparisonSha
+        equal to documentBoundSha and eight pinned facts can receive structured behavioralEdits.
+        S05 does not authorize or create document versions.
         The server resolves each reference to a unique exact Published sentence and its source evidence IDs,
         validates supported changes and rebuilds only the pinned section, preserving other text and Markdown.
         Missing evidence, ambiguous citations, or unsafe edits yield no suggestion.
       properties:
+        behavioralEdits:
+          type: array
+          nullable: true
+          minItems: 1
+          maxItems: 8
+          items: {$ref: '#/components/schemas/BehavioralEdit'}
         operation:
           type: string
           title: Operation
@@ -1331,7 +1352,7 @@ components:
         endLine: {type: integer, minimum: 1, maximum: 1000000}
     SourceFact:
       description: |
-        Production PR behavior chains have one before/after trigger and seven head observations.
+        Production PR and tracked branch behavior chains have one before/after trigger and seven head observations.
         Ordered after values are JSX_CALLBACK, EFFECT_GET_DEFAULT_BASE, CONDITIONAL_REUSE_OR_CREATE,
         RESTORE_FIELDS_AND_KEYED_ITEMS, FIRST_MISSING_KEY, NO_GAP_LAST_ITEM,
         PRINCIPAL_PARAMETER_NULL_FILTER_DESC_FIRST and RETURN_RECORD_OR_NULL.
