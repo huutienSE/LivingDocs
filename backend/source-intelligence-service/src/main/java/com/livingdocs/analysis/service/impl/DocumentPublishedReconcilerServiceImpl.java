@@ -80,15 +80,35 @@ public class DocumentPublishedReconcilerServiceImpl implements DocumentPublished
 					|| !event.documentVersionId().toString().equals(proof.path("documentVersionId").asString())
 					|| !event.boundSourceSha().equals(proof.path("headSha").asString())
 					|| !proof.path("sectionHash").asString().matches("[0-9a-f]{64}")) return null;
-			var expected = new java.util.HashSet<String>();
-			candidate.claims().forEach(claim -> expected.add(claim.path("evidenceId").asString()));
-			var observed = new java.util.HashSet<String>();
-			proof.path("evidenceIds").forEach(id -> observed.add(id.asString()));
-			if (expected.isEmpty() || expected.contains("") || !expected.equals(observed)) return null;
+			if (!matchesProof(candidate, proof) || event.sourceLinks().stream().noneMatch(link ->
+					link.symbol() == null && link.sourcePath().equals(candidate.claims().get(0).path("sourcePath").asString()))) {
+				return null;
+			}
 			return candidate.driftId();
 		} catch (WorkflowFailure failure) {
 			if (failure.status() == 429 || failure.status() >= 500) throw new DependencyFailure(Outcome.UNAVAILABLE);
 			return null;
+		}
+	}
+
+	static boolean matchesProof(ControlledDraftWorkRepository.BehavioralReceipt receipt,
+			tools.jackson.databind.JsonNode proof) {
+		var claims = receipt.claims();
+		var ids = proof.path("evidenceIds");
+		if (receipt.section() == null || !claims.isArray() || claims.isEmpty()
+				|| !ids.isArray() || ids.size() != claims.size()) return false;
+		var expected = new java.util.HashSet<String>();
+		for (var claim : claims) {
+			String id = claim.path("evidenceId").asString("");
+			if (id.isBlank() || !expected.add(id)) return false;
+		}
+		for (var id : ids) if (!id.isString() || !expected.remove(id.asString())) return false;
+		try {
+			var digest = java.security.MessageDigest.getInstance("SHA-256");
+			var hash = digest.digest(receipt.section().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+			return java.util.HexFormat.of().formatHex(hash).equals(proof.path("sectionHash").asString(""));
+		} catch (java.security.NoSuchAlgorithmException impossible) {
+			throw new IllegalStateException(impossible);
 		}
 	}
 
