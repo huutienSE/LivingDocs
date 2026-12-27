@@ -4,6 +4,11 @@ LivingDocs helps engineering teams keep documentation aligned with the code it d
 
 ## Core Release scope
 
+The local Core candidate targets Apple Silicon. Development uses the regular Compose
+stack. The [packaging and recovery checks](docs/local-setup.md#local-core-package-check)
+use seven Linux ARM64 images and a separate, loopback-only frontend and Gateway.
+See [verification limits](docs/evidence.md#local-core-packaging) before using these results.
+
 - Connect GitHub repositories, verify repository access, and configure tracked branches.
 - Create documents and templates, link documents to source, and manage versioned drafts.
 - Review with separate Developer, Staff, and Manager roles, then publish a governed document version.
