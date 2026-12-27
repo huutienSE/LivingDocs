@@ -6,8 +6,8 @@ from math import isfinite
 import re
 
 from .context_contracts import ContextFailure, ScopedRetrievalRequest, Target
-from .data_gate import CHUNKING_VERSION, allowed_text, content_chunks, execution_evidence, is_chain, safe_edit
-from .execution_contracts import (Assessment, Citation, Confidence, ExecutionRequest, ExecutionResult,
+from .data_gate import CHUNKING_VERSION, allowed_text, content_chunks, execution_evidence, is_chain, safe_edit, chain_target
+from .execution_contracts import (Assessment, BehavioralEdit, Citation, Confidence, ExecutionRequest, ExecutionResult,
                                   ExecutionState, GroundedClaim, PublishedStamp, SectionReplacement)
 from .execution_repository import execution_view, fingerprint
 from .workload_auth import Authority
@@ -23,6 +23,8 @@ CONFIDENCE_POLICY = "ld-dec-020-v1"
 
 def data_policy_for(payload):
     if any(is_chain(c) for c in payload.candidates):
+        if payload.source_binding.target_kind == "TRACKED_BRANCH":
+            return "s05-execution-tracked-chain-v1"
         return "s05-execution-pinned-chain-v1"
     if any(fact.path.endswith((".js", ".jsx")) for candidate in payload.candidates for fact in candidate.source_facts):
         return BEHAVIOR_DATA_POLICY
@@ -170,12 +172,19 @@ class ExecutionService:
             return None
         expected = hit.text
         facts = {fact.evidence_id: fact for fact in candidate.source_facts}
+        behavioral_edits = None
         if chain:
             edits, _ = validate_edits(candidate, hit, model)
-            if (not edits or payload.source_binding.target_kind != "PULL_REQUEST"
+            if (not edits or not chain_target(payload, candidate)
                     or snapshot.content_hash != hit.content_hash or len(grounded) != len(facts)
                     or {c.evidence_id for c in grounded} != set(facts)):
                 return None
+            if payload.source_binding.target_kind == "TRACKED_BRANCH":
+                behavioral_edits = [
+                    BehavioralEdit(document_quote=old, replacement=new,
+                                   evidence_ids=[candidate.source_facts[i - 1].evidence_id for i in refs])
+                    for old, new, refs in edits
+                ]
             rebuilt, cursor = [], 0
             for old, new, refs in edits:
                 start = hit.text.index(old)
@@ -210,7 +219,7 @@ class ExecutionService:
             base_document_version_id=hit.document_version_id, base_content_revision_id=hit.content_revision_id,
             base_content_hash=hit.content_hash, section_path=hit.section_path, base_chunk_id=hit.chunk_id,
             base_chunk_ordinal=hit.chunk_ordinal, base_section_sha256=sha256(hit.text.encode()).hexdigest(),
-            replacement_markdown=expected,
+            replacement_markdown=expected, behavioral_edits=behavioral_edits,
         )
 
 

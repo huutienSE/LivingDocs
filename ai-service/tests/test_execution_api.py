@@ -125,6 +125,25 @@ class ExecutionBoundaryTest(unittest.TestCase):
         stale = hit.model_copy(update={"content_hash": "0" * 64})
         self.assertIsNone(worker.service.replacement(payload, candidate, [stale], Authority(1, 1),
                                                      decision, result.grounded_claims))
+        self.assertIsNone(result.suggestion.behavioral_edits)
+        tracked = payload.model_copy(deep=True)
+        tracked.source_binding.target_kind = "TRACKED_BRANCH"
+        current, = tracked.candidates
+        current.binding_id = str(uuid4())
+        current.claim_id = "link:" + current.binding_id
+        tracked = ExecutionRequest.model_validate(tracked.model_dump())
+        execution_evidence(tracked)
+        official, = worker.validate_assessments(tracked, [([hit], None)], {candidate.document_id: published},
+                                                Authority(1, 1), decision)
+        edits = official.suggestion.behavioral_edits
+        self.assertEqual(len(edits), 3)
+        self.assertEqual({i for edit in edits for i in edit.evidence_ids}, {f.evidence_id for f in facts})
+        self.assertEqual(official.suggestion.replacement_markdown, result.suggestion.replacement_markdown)
+        for field, value in (("claim_id", "link:wrong"), ("document_bound_sha", "d" * 40)):
+            invalid = tracked.model_copy(deep=True)
+            setattr(invalid.candidates[0], field, value)
+            with self.assertRaises(ContextFailure):
+                execution_evidence(invalid)
         original = decision.grounded_edits[1]
         for invalid in ("[click](javascript:alert)", "The app deletes items.",
                         original.replacement_markdown + " Admin access is guaranteed.",
