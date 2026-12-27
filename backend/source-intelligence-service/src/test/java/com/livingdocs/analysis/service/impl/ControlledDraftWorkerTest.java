@@ -117,6 +117,42 @@ class ControlledDraftWorkerTest {
         verifyNoMoreInteractions(c3);
     }
 
+    @Test void permitsOnlyPinnedTrackedChainInOfficialMode() {
+        var sample = prepare("RUNNING", deadline, deadline);
+        var tracked = new Source(TargetKind.TRACKED_BRANCH, "refs/heads/main", "head", "base", "rev",
+                new RepositoryEventAuthority(1, 1, 4, "1", "1", null, null, null));
+        var binding = UUID.randomUUID();
+        var trigger = new Fact("root", "ui.jsx", "start", "BEHAVIOR",
+                new SourceSide("base", "REACT_EFFECT", 1, 2), new SourceSide("head", "JSX_CALLBACK", 3, 4));
+        var observations = List.of("EFFECT_GET_DEFAULT_BASE", "CONDITIONAL_REUSE_OR_CREATE",
+                "RESTORE_FIELDS_AND_KEYED_ITEMS", "FIRST_MISSING_KEY", "NO_GAP_LAST_ITEM",
+                "PRINCIPAL_PARAMETER_NULL_FILTER_DESC_FIRST", "RETURN_RECORD_OR_NULL").stream().map(value ->
+                new Fact("e" + value, "ui.jsx", "load", "BEHAVIOR", null, new SourceSide("head", value, 1, 1))).toList();
+        var candidate = new Candidate("c", UUID.randomUUID(), UUID.randomUUID(), "base", binding,
+                "link:" + binding, null, trigger, null, observations);
+        var official = new ControlledDraftWorker(store, source, c3, json, BehaviorMode.OFFICIAL_ENABLED);
+        var work = new Work(sample.claim(), "attempt", sample.executionId(), sample.operationId(),
+                Instant.now().plusSeconds(10), new Seed(tracked, List.of(candidate), null),
+                State.PREPARING, null, null, 1);
+        org.junit.jupiter.api.Assertions.assertFalse(worker.allowsWork(work));
+        org.junit.jupiter.api.Assertions.assertTrue(official.allowsWork(work));
+        var other = new Source(TargetKind.TRACKED_BRANCH, "refs/heads/main", "next", "base", "rev", tracked.authority());
+        org.junit.jupiter.api.Assertions.assertFalse(candidate.pinnedChain(other));
+    }
+
+    @Test void neverMaterializesPreviewOrPromotesItsTriggerToTrackedWork() {
+        var work = prepare("RUNNING", deadline, deadline);
+        var tracked = new Source(TargetKind.TRACKED_BRANCH, "refs/heads/main", "head", "base", "rev",
+                work.seed().source().authority());
+        for (var source : List.of(work.seed().source(), tracked)) {
+            var pending = new Work(work.claim(), "attempt", work.executionId(), work.operationId(), deadline,
+                    new Seed(source, work.seed().candidates(), null), State.MATERIALIZING, null, null, 1);
+            org.junit.jupiter.api.Assertions.assertFalse(worker.allowsWork(pending));
+            var official = new ControlledDraftWorker(store, this.source, c3, json, BehaviorMode.OFFICIAL_ENABLED);
+            org.junit.jupiter.api.Assertions.assertFalse(official.allowsWork(pending));
+        }
+    }
+
     @Test void rejectsChangedFenceAfterResult() {
         var work = prepare("INCONCLUSIVE", deadline, deadline);
         when(store.currentForCompletedPreview(work)).thenReturn(true, false);

@@ -62,6 +62,10 @@ public class ControlledDraftWorker {
             try {
                 // A receipt may have committed before a timeout. Lookup is read-only and never admits another Draft.
                 if (work.state() == State.MATERIALIZING && lookupCommittedDraft(work)) return;
+                if (!allowsWork(work)) {
+                    finish(work, State.BLOCKED, "BEHAVIOR_MODE_BLOCKED", null, null);
+                    return;
+                }
                 if (!Instant.now().isBefore(work.deadline())) {
                     if (previewExecution(work)) {
                         execution(work);
@@ -101,6 +105,18 @@ public class ControlledDraftWorker {
                 finish(work, State.BLOCKED, "INVALID_SCOPED_RESPONSE", null, null);
             }
         }
+    }
+
+    boolean allowsWork(Work work) {
+        var source = work.seed().source();
+        if (work.state() == State.MATERIALIZING && source.targetKind() != TargetKind.TRACKED_BRANCH) return false;
+        for (var candidate : work.seed().candidates()) {
+            if (!"BEHAVIOR".equals(candidate.fact().facet())) continue;
+            if (!behaviorMode.admits(source.targetKind())) return false;
+            if (source.targetKind() == TargetKind.TRACKED_BRANCH
+                    && (!candidate.pinnedChain(source) || !source.targetRef().startsWith("refs/heads/"))) return false;
+        }
+        return true;
     }
 
     private boolean current(Work work, boolean previewRead) {
@@ -197,8 +213,7 @@ public class ControlledDraftWorker {
                 .put("documentBoundSha", candidate.documentBoundSha()).put("bindingId", candidate.bindingId().toString())
                 .put("claimId", candidate.claimId());
         selected.set("sectionPath", matching.getFirst().path("sectionPath"));
-        if (!candidate.supportingFacts().isEmpty() && (source.targetKind() != TargetKind.PULL_REQUEST
-                || candidate.verifiedFacts().size() != 8)) {
+        if (!candidate.supportingFacts().isEmpty() && !candidate.pinnedChain(source)) {
             finish(work, State.BLOCKED, "UNVERIFIED_BEHAVIOR_SCOPE", null, null);
             return;
         }
@@ -371,6 +386,14 @@ public class ControlledDraftWorker {
                 .put("baseSectionSha256", text(suggestion, "baseSectionSha256"))
                 .put("replacementMarkdown", text(suggestion, "replacementMarkdown"));
         patch.set("sectionPath", suggestion.path("sectionPath"));
+        if (!pinned.supportingFacts().isEmpty() && work.seed().source().targetKind() == TargetKind.TRACKED_BRANCH) {
+            if (!pinned.pinnedChain(work.seed().source()) || !allowsWork(work)
+                    || !"s05-execution-tracked-chain-v1".equals(text(result, "dataPolicyVersion"))
+                    || !suggestion.path("behavioralEdits").isArray() || suggestion.path("behavioralEdits").isEmpty()) {
+                throw new IllegalArgumentException("Unverified tracked edits");
+            }
+            patch.set("behavioralEdits", suggestion.path("behavioralEdits"));
+        }
         var claims = elements(assessment.path("groundedClaims"));
         var verified = matchClaims(pinned, claims, text(citation, "chunkId"));
         var rows = patch.putArray("claims");
