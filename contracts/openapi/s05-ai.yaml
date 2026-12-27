@@ -1077,6 +1077,7 @@ components:
           format: date-time
           title: Updatedat
         finishedAt:
+          description: Durable terminal timestamp. A delayed PR preview reader must verify this and result completedAt against the original deadlineAt before accepting a result.
           title: Finishedat
           type: string
           format: date-time
@@ -1199,6 +1200,11 @@ components:
       - sourceSha
       title: PublishedStamp
     SectionReplacement:
+      description: |
+        For a PR behavior chain, the model proposes bounded replacements by quote reference.
+        The server resolves each reference to a unique exact Published sentence and its source evidence IDs,
+        validates supported changes and rebuilds only the pinned section, preserving other text and Markdown.
+        Missing evidence, ambiguous citations, or unsafe edits yield no suggestion.
       properties:
         operation:
           type: string
@@ -1313,8 +1319,29 @@ components:
       - configRevision
       - targetGeneration
       title: SourceBinding
-    SourceFact:
+    SupportLocator:
+      type: object
+      additionalProperties: false
+      required: [path, symbol, sha, startLine, endLine]
       properties:
+        path: {type: string, minLength: 1, maxLength: 256}
+        symbol: {type: string, minLength: 1, maxLength: 256}
+        sha: {type: string, pattern: '^[0-9a-f]{40}$'}
+        startLine: {type: integer, minimum: 1, maximum: 1000000}
+        endLine: {type: integer, minimum: 1, maximum: 1000000}
+    SourceFact:
+      description: |
+        Production PR behavior chains have one before/after trigger and seven head observations.
+        Ordered after values are JSX_CALLBACK, EFFECT_GET_DEFAULT_BASE, CONDITIONAL_REUSE_OR_CREATE,
+        RESTORE_FIELDS_AND_KEYED_ITEMS, FIRST_MISSING_KEY, NO_GAP_LAST_ITEM,
+        PRINCIPAL_PARAMETER_NULL_FILTER_DESC_FIRST and RETURN_RECORD_OR_NULL.
+        Supports reference pinned head declarations. Model-generated non-overlapping edits require
+        a grounded citation per fact in the same published section.
+      properties:
+        supports:
+          type: array
+          maxItems: 3
+          items: {$ref: '#/components/schemas/SupportLocator'}
         evidenceId:
           type: string
           maxLength: 128

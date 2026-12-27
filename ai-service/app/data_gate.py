@@ -103,15 +103,104 @@ def content_chunks(snapshot: Snapshot) -> list[Chunk]:
     return chunks
 
 
+CHAIN_VALUES = (
+    "JSX_CALLBACK", "EFFECT_GET_DEFAULT_BASE", "CONDITIONAL_REUSE_OR_CREATE",
+    "RESTORE_FIELDS_AND_KEYED_ITEMS", "FIRST_MISSING_KEY", "NO_GAP_LAST_ITEM",
+    "PRINCIPAL_PARAMETER_NULL_FILTER_DESC_FIRST", "RETURN_RECORD_OR_NULL",
+)
+
+
+def is_chain(candidate):
+    return (len(candidate.source_facts) == len(CHAIN_VALUES)
+            and all(f.facet == "BEHAVIOR" and f.after and f.after.value == value
+                    for f, value in zip(candidate.source_facts, CHAIN_VALUES, strict=True)))
+
+
+def check_chain(payload, facts):
+    def require(condition):
+        if not condition:
+            raise ContextFailure(422, "AI_POLICY_BLOCKED")
+
+    def production(path, symbol, java):
+        require(path.endswith(".java") if java else path.endswith((".js", ".jsx")))
+        require(re.fullmatch(r"(?:[A-Za-z0-9_@-][A-Za-z0-9_@.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*", path))
+        require(not re.search(r"(?i)(^|/)(tests?|__tests__|specs?|__specs__)/|(?:Tests?|Spec)\.java$|\.(test|spec)\.jsx?$", path))
+        require(re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$.]{0,255}", symbol))
+        allowed_text(path, 512)
+        allowed_text(symbol, 512)
+
+    require(payload.source_binding.target_kind == "PULL_REQUEST" and len(payload.candidates) == 1
+            and payload.task_kind == "DOCUMENT_UPDATE_SUGGESTION")
+    require(facts[0].before and facts[0].before.value == "REACT_EFFECT"
+            and facts[0].before.sha == payload.source_binding.comparison_sha)
+    expected = [(), (False, False, True), (False, False), (True,), (False,), (False,), (True, True, True), (True,)]
+    for i, fact in enumerate(facts):
+        production(fact.path, fact.symbol, i >= 6)
+        require(i == 0 or fact.before is None)
+        require(fact.after.sha == payload.source_binding.head_sha and len(fact.supports) == len(expected[i]))
+        for side in (fact.before, fact.after):
+            if side:
+                require(side.start_line and side.end_line and side.start_line <= side.end_line and side.signature is None)
+        for loc, java in zip(fact.supports, expected[i], strict=True):
+            production(loc.path, loc.symbol, java)
+            require(loc.sha == payload.source_binding.head_sha and loc.start_line <= loc.end_line)
+    require(facts[1].supports[0].symbol == facts[1].symbol and facts[1].supports[2] == facts[6].supports[0])
+    require(facts[3].supports[0] == facts[7].supports[0])
+    require(facts[0].path == facts[1].path == facts[3].path == facts[5].path)
+    for loc, fact in ((facts[4].supports[0], facts[3]), (facts[5].supports[0], facts[4]), (facts[6].supports[2], facts[7])):
+        require((loc.path, loc.symbol, loc.start_line, loc.end_line) ==
+                (fact.path, fact.symbol, fact.after.start_line, fact.after.end_line))
+    creator = facts[2].supports[1]
+    require(creator.path == facts[0].path and creator.start_line <= facts[0].after.start_line
+            <= facts[0].after.end_line <= creator.end_line)
+
+
+def safe_edit(quote, replacement):
+    """Generated edits are plain prose with exact preservation of existing emphasis."""
+    allowed_text(quote, 800)
+    allowed_text(replacement, 800)
+    if (not replacement.strip() or replacement != replacement.strip() or replacement == quote
+            or any(unicodedata.category(c) in {"Cf", "Cc", "Zl", "Zp"} for c in replacement)
+            or re.search(r"(?i)[<>\[\]{}#_|~`\\]|https?:|www\.|javascript:|data:|\d|[:;=]", replacement)
+            or re.search(r"(?i)\b(admin|permissions?|password|token|access|billing|payment|delete|automatically submits?|"
+                         r"scores?|grading|guarantee|always|quyền|xóa|xoá|mật khẩu|thanh toán|tính điểm|điểm|"
+                         r"bảo đảm|luôn luôn|tự động nộp|vĩnh viễn|bắt buộc)\b", replacement)):
+        return False
+    emphasis = r"\*\*[^*\n]+\*\*"
+    return (re.findall(emphasis, quote) == re.findall(emphasis, replacement)
+            and all("*" not in re.sub(emphasis, "", s) for s in (quote, replacement)))
+
+
 def execution_evidence(payload):
-    """Allow only structured facts from relative Java source paths for the v1 analyzer."""
+    """Admit only typed facts from scoped production paths."""
     allowed_text(payload.source_binding.target_ref, 512)
     for candidate in payload.candidates:
+        chain = is_chain(candidate)
+        if chain:
+            check_chain(payload, candidate.source_facts)
+        elif any(f.supports for f in candidate.source_facts):
+            raise ContextFailure(422, "AI_POLICY_BLOCKED")
         for heading in candidate.section_path:
             allowed_text(heading, 640)
         for fact in candidate.source_facts:
+            if chain:
+                continue
             parts = fact.path.split("/")
-            if (not fact.path.endswith(".java") or "\\" in fact.path
+            script = fact.path.endswith((".js", ".jsx"))
+            allowed_script = script and fact.facet == "BEHAVIOR" and fact.before is not None and fact.after is not None
+            if allowed_script:
+                allowed_script = (
+                    payload.source_binding.target_kind == "PULL_REQUEST"
+                    and fact.before.value == "REACT_EFFECT"
+                    and fact.after.value == "JSX_CALLBACK"
+                    and all(side.start_line is not None and side.end_line is not None and side.signature is None
+                            for side in (fact.before, fact.after))
+                    and re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$.]{1,160}", fact.symbol) is not None
+                    and not any(part.lower() in {"test", "tests", "__tests__", "spec", "specs", "__specs__"}
+                                for part in parts)
+                    and re.search(r"\.(test|spec)\.jsx?$", fact.path, re.IGNORECASE) is None
+                )
+            if (not (fact.path.endswith(".java") or allowed_script) or "\\" in fact.path
                     or any(not part or part.startswith(".") or not re.fullmatch(r"[A-Za-z0-9_$.-]+", part)
                            for part in parts)):
                 raise ContextFailure(422, "AI_POLICY_BLOCKED")
