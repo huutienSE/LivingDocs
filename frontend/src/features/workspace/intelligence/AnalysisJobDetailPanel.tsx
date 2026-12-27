@@ -243,6 +243,18 @@ export function AnalysisJobDetailPanel({
                 </>
               ) : null}
             </dl>
+            {ai.state === "PREVIEW" && ai.previewPatch ? (
+              <section aria-label="Proposed document update" className="space-y-2">
+                <p className="font-medium">{ai.previewPatch.sectionPath.join(" / ")}</p>
+                {ai.previewPatch.claims.map((claim) => (
+                  <blockquote key={claim.evidenceId} className="text-[var(--text-secondary)]">
+                    <p>{claim.documentQuote}</p>
+                    <cite>{claim.sourcePath}</cite>
+                  </blockquote>
+                ))}
+                <pre className="whitespace-pre-wrap break-words">{ai.previewPatch.replacementMarkdown}</pre>
+              </section>
+            ) : null}
             {aiRequiresAttentionGuard ? (
               <Alert variant="warning">
                 Automated proposal cannot bypass Staff Review or Manager Approval and requires explicit human verification.
