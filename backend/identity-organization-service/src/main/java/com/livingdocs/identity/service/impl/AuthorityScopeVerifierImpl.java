@@ -52,6 +52,31 @@ public class AuthorityScopeVerifierImpl implements AuthorityScopeVerifier {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public void requireLeadGrantRequest(UUID tenant, UUID workspace, UUID recipientId, UUID actor) {
+        requireOwnTenant(tenant, actor);
+        var leads = jdbc.queryForList("""
+                SELECT m.workspace_membership_id FROM identity.workspace_memberships m
+                JOIN identity.workspace_role_assignments r
+                  ON r.tenant_id=m.tenant_id AND r.workspace_id=m.workspace_id
+                 AND r.workspace_membership_id=m.workspace_membership_id
+                WHERE m.tenant_id=? AND m.workspace_id=? AND m.identity_id=?
+                  AND m.status='ACTIVE' AND r.status='ACTIVE' AND r.role_code='TECHNICAL_LEAD'
+                """, UUID.class, tenant, workspace, actor);
+        require(leads.size() == 1, "Active workspace Technical Lead required");
+        checks.activeWorkspaceMember(tenant, workspace, leads.getFirst());
+        var recipient = checks.activeWorkspaceMember(tenant, workspace, recipientId);
+        checks.activeIdentity(recipient.getIdentityId());
+        if (recipientId.equals(leads.getFirst())) return;
+        Boolean eligible = jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM identity.workspace_role_assignments
+                  WHERE tenant_id=? AND workspace_id=? AND workspace_membership_id=?
+                    AND status='ACTIVE' AND role_code IN ('DEVELOPER', 'STAFF', 'MANAGER'))
+                """, Boolean.class, tenant, workspace, recipientId);
+        require(Boolean.TRUE.equals(eligible), "Ineligible grant recipient");
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void requireOwnTechnicalLead(UUID tenant, UUID workspace, UUID memberId, UUID actor) {
         requireOwnTenant(tenant, actor);
         var member = checks.activeWorkspaceMember(tenant, workspace, memberId);
