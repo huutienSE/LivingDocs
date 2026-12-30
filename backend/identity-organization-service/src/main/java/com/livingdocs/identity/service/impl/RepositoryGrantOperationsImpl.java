@@ -6,6 +6,7 @@ import com.livingdocs.identity.model.AuthorityCommands.RequestRepositoryGrant;
 import com.livingdocs.identity.model.AuthorityCommands.RevokeAuthority;
 import com.livingdocs.identity.repository.RepositoryGrantRepository;
 import com.livingdocs.identity.repository.WorkspaceRoleAssignmentRepository;
+import com.livingdocs.identity.service.AuthorityScopeVerifier;
 import com.livingdocs.identity.service.RepositoryGrantOperations;
 import jakarta.persistence.EntityManager;
 import java.util.UUID;
@@ -21,6 +22,7 @@ import static com.livingdocs.identity.service.impl.AuthorityInvariants.required;
 @RequiredArgsConstructor
 public class RepositoryGrantOperationsImpl implements RepositoryGrantOperations {
     private final AuthorityInvariants checks;
+    private final AuthorityScopeVerifier scope;
     private final WorkspaceRoleAssignmentRepository roles;
     private final RepositoryGrantRepository grants;
     private final EntityManager entities;
@@ -45,6 +47,18 @@ public class RepositoryGrantOperationsImpl implements RepositoryGrantOperations 
         return persistPending(command, actorIdentityId, member);
     }
 
+
+    // HTTP only. The provisioning CLI remains self-service.
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public UUID requestPendingForLead(RequestRepositoryGrant command, UUID actorIdentityId) {
+        checks.lockTenant(command.tenantId());
+        scope.requireLeadGrantRequest(command.tenantId(), command.workspaceId(),
+                command.workspaceMembershipId(), actorIdentityId);
+        var recipient = checks.activeWorkspaceMember(command.tenantId(),
+                command.workspaceId(), command.workspaceMembershipId());
+        return persistPending(command, actorIdentityId, recipient);
+    }
 
     // Tenant Owner request cho một thành viên Workspace.
     // Kiểm membership hợp lệ; quyền Owner đã được kiểm ở Service.
