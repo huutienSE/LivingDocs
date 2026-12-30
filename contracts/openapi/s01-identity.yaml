@@ -2159,6 +2159,13 @@ paths:
       x-api-id: LIV-162-GRANT-REQUEST
       x-contract-state: IN_PROGRESS
       summary: Request a PENDING Repository Grant
+      description: |
+        A Technical Lead may request access for themselves or an active Developer,
+        Staff member or Manager in their own workspace. The recipient ID is a
+        workspace membership ID. A Tenant Owner may request for an active member.
+        The operator is the authenticated requester. A different Tenant Owner
+        must verify against the live binding before access can become effective.
+        Delegated Lead receipts redact memberEmail and confer no recipient read access.
       security: [{bearerAuth: []}]
       parameters:
         - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}, example: 99999999-9999-4999-8999-999999999999}
@@ -3290,7 +3297,7 @@ components:
         tenantId: {type: string, format: uuid}
         workspaceId: {type: string, format: uuid}
         workspaceMembershipId: {type: string, format: uuid}
-        memberEmail: {type: string, format: email}
+        memberEmail: {type: string, format: email, nullable: true, description: Redacted for delegated Technical Lead receipts.}
         operatorIdentityId: {type: string, format: uuid}
         provenance: {type: string}
         repositoryConnectionId: {type: string, format: uuid}
