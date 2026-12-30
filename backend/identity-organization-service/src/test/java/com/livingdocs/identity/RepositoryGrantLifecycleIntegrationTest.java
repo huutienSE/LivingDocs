@@ -302,6 +302,103 @@ class RepositoryGrantLifecycleIntegrationTest {
                 .content(evaluation)).andExpect(status().isOk()).andExpect(jsonPath("$.data.decision").value("ALLOW"));
     }
 
+    @Test void leadDelegationIsScopedPendingAndIndependentlyVerified() throws Exception {
+        UUID lead = registration.registerLocal("lead-" + UUID.randomUUID() + "@example.com", "A-secure-password-123");
+        UUID owner = registration.registerLocal("owner-" + UUID.randomUUID() + "@example.com", "A-secure-password-123");
+        UUID tenant = UUID.randomUUID(), workspace = UUID.randomUUID(), member = UUID.randomUUID();
+        UUID connection = UUID.randomUUID(), tmLead = UUID.randomUUID(), tmOwner = UUID.randomUUID();
+        expectedTenant = tenant; expectedWorkspace = workspace; expectedConnection = connection;
+        JdbcTemplate admin = new JdbcTemplate(new DriverManagerDataSource(DB.getJdbcUrl(), "postgres", "postgres"));
+        admin.update("INSERT INTO identity.tenants(tenant_id,name) VALUES (?,'Grant test')", tenant);
+        admin.update("INSERT INTO identity.tenant_memberships(membership_id,tenant_id,identity_id) VALUES (?,?,?)", tmLead, tenant, lead);
+        admin.update("INSERT INTO identity.tenant_memberships(membership_id,tenant_id,identity_id) VALUES (?,?,?)", tmOwner, tenant, owner);
+        admin.update("INSERT INTO identity.tenant_role_assignments(tenant_id,tenant_membership_id,role_code) VALUES (?,?,'TENANT_OWNER')", tenant, tmOwner);
+        admin.update("INSERT INTO identity.workspaces(workspace_id,tenant_id,name) VALUES (?,?,'Grant test')", workspace, tenant);
+        admin.update("INSERT INTO identity.workspace_memberships(workspace_membership_id,tenant_id,workspace_id,tenant_membership_id,identity_id) VALUES (?,?,?,?,?)", member, tenant, workspace, tmLead, lead);
+        admin.update("INSERT INTO identity.workspace_role_assignments(tenant_id,workspace_id,workspace_membership_id,role_code) VALUES (?,?,?,'TECHNICAL_LEAD')", tenant, workspace, member);
+        admin.update("INSERT INTO identity.workspace_role_assignments(tenant_id,workspace_id,workspace_membership_id,role_code) VALUES (?,?,?,'DEVELOPER')", tenant, workspace, member);
+        String path = "/api/v1/tenants/" + tenant + "/workspaces/" + workspace + "/repository-grants";
+        String payload = "{\"workspaceMembershipId\":\"" + member + "\",\"repositoryConnectionId\":\"" + connection
+                + "\",\"provenance\":\"Requested for controlled S02 test\"}";
+        String leadJwt = tokens.issue(lead), ownerJwt = tokens.issue(owner);
+        UUID other = UUID.randomUUID();
+        admin.update("INSERT INTO identity.workspaces(workspace_id,tenant_id,name) VALUES (?,?,'Other')", other, tenant);
+        for (String role : java.util.List.of("DEVELOPER", "STAFF", "MANAGER")) {
+            UUID target = registration.registerLocal("target-" + UUID.randomUUID() + "@example.com", "A-secure-password-123");
+            UUID parent = UUID.randomUUID(), recipient = UUID.randomUUID();
+            admin.update("INSERT INTO identity.tenant_memberships(membership_id,tenant_id,identity_id) VALUES (?,?,?)",
+                    parent, tenant, target);
+            admin.update("INSERT INTO identity.workspace_memberships(workspace_membership_id,tenant_id,workspace_id,tenant_membership_id,identity_id) VALUES (?,?,?,?,?)",
+                    recipient, tenant, workspace, parent, target);
+            String body = payload.replace(member.toString(), recipient.toString());
+            String targetJwt = tokens.issue(target);
+            denyRequest(path, leadJwt, body);
+            admin.update("INSERT INTO identity.workspace_role_assignments(tenant_id,workspace_id,workspace_membership_id,role_code) VALUES (?,?,?,?)",
+                    tenant, workspace, recipient, role);
+            denyRequest(path, targetJwt, payload);
+            denyRequest(path.replace(tenant.toString(), UUID.randomUUID().toString()), leadJwt, body);
+            UUID elsewhere = UUID.randomUUID();
+            admin.update("INSERT INTO identity.workspace_memberships(workspace_membership_id,tenant_id,workspace_id,tenant_membership_id,identity_id) VALUES (?,?,?,?,?)",
+                    elsewhere, tenant, other, parent, target);
+            admin.update("INSERT INTO identity.workspace_role_assignments(tenant_id,workspace_id,workspace_membership_id,role_code) VALUES (?,?,?,?)",
+                    tenant, other, elsewhere, role);
+            String outside = payload.replace(member.toString(), elsewhere.toString());
+            denyRequest(path, leadJwt, outside);
+            denyRequest(path.replace(workspace.toString(), other.toString()), leadJwt, outside);
+            UUID requestKey = UUID.randomUUID();
+            String response = mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON)
+                            .header("Authorization", "Bearer " + leadJwt).header("Idempotency-Key", requestKey).content(body))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.data.verificationStatus").value("PENDING"))
+                    .andExpect(jsonPath("$.data.workspaceMembershipId").value(recipient.toString()))
+                    .andExpect(jsonPath("$.data.operatorIdentityId").value(lead.toString()))
+                    .andExpect(jsonPath("$.data.memberEmail").doesNotExist())
+                    .andExpect(jsonPath("$.data.effective").value(false)).andReturn().getResponse().getContentAsString();
+            UUID grant = UUID.fromString(JSON.readTree(response).path("data").path("grantId").asText());
+            assertThat(admin.queryForObject("""
+                    SELECT count(*) FROM identity.authorization_audit a
+                    JOIN identity.repository_grants g ON a.target_id=g.grant_id
+                    WHERE a.actor_identity_id=? AND g.grant_id=? AND g.workspace_membership_id=?
+                    """, Integer.class, lead, grant, recipient)).isEqualTo(1);
+            mvc.perform(get(path + "/" + grant).header("Authorization", "Bearer " + leadJwt))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).header("Authorization", "Bearer " + leadJwt)
+                    .header("Idempotency-Key", requestKey).content(body)).andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.grantId").value(grant.toString()));
+            mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).header("Authorization", "Bearer " + leadJwt)
+                    .header("Idempotency-Key", UUID.randomUUID()).content(body)).andExpect(status().isConflict());
+            if ("DEVELOPER".equals(role)) {
+                String evaluation = "{\"action\":\"DOCUMENT_AUTHOR\",\"tenantId\":\"" + tenant + "\",\"workspaceId\":\""
+                        + workspace + "\",\"repositoryConnectionId\":\"" + connection + "\"}";
+                ServiceTokenRequest request = new ServiceTokenRequest();
+                request.setAudience("livingdocs-s01-internal"); request.setOperation("authorization:evaluate");
+                request.setMethod("POST"); request.setPath("/internal/v1/authorization/evaluate");
+                request.setTenantId(tenant); request.setWorkspaceId(workspace); request.setRepositoryConnectionId(connection);
+                request.setAction("DOCUMENT_AUTHOR");
+                request.setActorTokenSha256(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                        .digest(targetJwt.getBytes(StandardCharsets.US_ASCII))));
+                String assertion = serviceTokens.issue("s04", request);
+                mvc.perform(post("/internal/v1/authorization/evaluate").secure(true).contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "Bearer " + targetJwt).header("X-LD-Service-Assertion", "Bearer " + assertion)
+                        .content(evaluation)).andExpect(status().isOk()).andExpect(jsonPath("$.data.decision").value("DENY"));
+            }
+            String verify = path + "/" + grant + "/verify";
+            S02_STATE.set("WRONG_SCOPE");
+            mvc.perform(post(verify).header("Authorization", "Bearer " + ownerJwt)).andExpect(status().isConflict());
+            S02_STATE.set("ACTIVE");
+            mvc.perform(post(verify).header("Authorization", "Bearer " + ownerJwt)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.effective").value(true));
+            assertThat(admin.queryForObject("SELECT actor_identity_id FROM identity.authorization_audit WHERE target_id=? ORDER BY authz_revision DESC LIMIT 1",
+                    UUID.class, grant)).isEqualTo(owner);
+            admin.update("UPDATE identity.workspace_memberships SET status='ENDED', ended_at=now() WHERE workspace_membership_id=?", recipient);
+            denyRequest(path, leadJwt, body);
+        }
+    }
+
+    private void denyRequest(String path, String jwt, String body) throws Exception {
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).header("Authorization", "Bearer " + jwt)
+                .header("Idempotency-Key", UUID.randomUUID()).content(body)).andExpect(status().isForbidden());
+    }
+
     @Test void runtimeOpenApiExposesAllFiveGrantOperations() throws Exception {
         String runtime = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
