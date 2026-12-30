@@ -208,6 +208,8 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
     await screen.findByRole("heading", { name: "Repository Access Queue" });
     expect((await screen.findAllByRole("cell", { name: "core-platform-docs" })).length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "New Request" }));
+    expect(screen.getByText(/You cannot verify your own request/)).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /another workspace member/ })).not.toBeInTheDocument();
     await user.type(
       screen.getByLabelText("Repository Connection ID"),
       "ffffffff-ffff-4fff-8fff-ffffffffffff",
@@ -332,7 +334,8 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
     expect(revokeSpy).toHaveBeenCalledWith(TENANT_ID, WS_ID, "gr-1");
   });
 
-  it("populates repository selector from API-048 in RequestGrantDialog and toggles manual ID entry", async () => {
+  it.each([false, true])("selects repository and submits the correct membership (delegated=%s)", async (delegated) => {
+    const target = delegated ? "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" : "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     vi.spyOn(githubIntegrationApi, "getGitHubAuthorization").mockRejectedValue(
       new ApiProblemError({ status: 503, code: "GITHUB_AUTHORIZATION_CONFIG_UNAVAILABLE" }),
     );
@@ -387,6 +390,12 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
 
     const requestButtons = screen.getAllByRole("button", { name: "Request Access" });
     await user.click(requestButtons[0]);
+    const toggle = screen.getByRole("checkbox", { name: /another workspace member/ });
+    await user.click(toggle);
+    const input = screen.getByLabelText("Workspace Member");
+    expect(input).toHaveValue("");
+    await user.type(input, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+    if (!delegated) await user.click(toggle);
 
     const repoSelect = await screen.findByLabelText("Repository Connection ID");
     expect(repoSelect.tagName).toBe("SELECT");
@@ -407,7 +416,7 @@ describe("AdminGrantsPage & WorkspaceRepositoriesPage", () => {
       TENANT_ID,
       WS_ID,
       {
-        workspaceMembershipId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        workspaceMembershipId: target,
         repositoryConnectionId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
         provenance: "Requesting manual repository access fallback verification.",
       },
