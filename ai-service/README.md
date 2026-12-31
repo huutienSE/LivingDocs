@@ -108,7 +108,7 @@ following from the repository root. S05 bootstrap is additive and does not
 modify existing Flow 1/S03 grants.
 
 ~~~sh
-python3 infrastructure/docker/flow2-db-provision.py --s05-only --env-file /path/to/private.env --apply
+python3 infrastructure/database/provision.py --s05-only --env-file /path/to/private.env --apply
 # In the existing Compose context, with the private environment and current overlays:
 docker compose --profile s05-index run --rm --no-deps s05-flyway
 docker compose --profile s05-index run --rm --no-deps s05-flyway validate
@@ -138,17 +138,18 @@ a general classifier for arbitrary PII or an approval to send outside Ollama.
 Run `python -m unittest discover -s tests -v` from `ai-service`. The PostgreSQL
 suite is opt-in and must target an isolated migrated database. For the live
 Newman suite, use a repo-bound document published through Flow 1 and the matching
-workload secrets. Generate the private environment from the repository root:
+workload secrets. Generate the private environment from the repository root. Set `LIVINGDOCS_FIXTURE_POSTGRES` to the isolated fixture container. The helper performs read-only SQL. Check the endpoint values in the generated environment before running Newman.
 
 ~~~sh
-python3 tests/postman/setup-liv129-context-env.py \
+collection=$(python3 -B tests/postman/run.py export --module ai --function "Context index")
+python3 -B tests/postman/run.py prepare --profile context-index --allow-live \
   --document-id "$LIV129_DOCUMENT_ID" --version-id "$LIV129_VERSION_ID" \
   --s03-secret-file "$LIV129_S03_SECRET_PATH" --s05-secret-file "$LIV129_S05_SECRET_PATH" \
   --output /private/tmp/liv129.private.postman_environment.json
-npx --yes newman@6.2.1 run tests/postman/liv129-s05-context-index.postman_collection.json \
+npx --yes newman@6.2.1 run "$collection" \
   -e /private/tmp/liv129.private.postman_environment.json \
   --folder "Real Published positive" --bail
-npx --yes newman@6.2.1 run tests/postman/liv129-s05-context-index.postman_collection.json \
+npx --yes newman@6.2.1 run "$collection" \
   -e /private/tmp/liv129.private.postman_environment.json \
   --folder "Runtime security and Data Gate"
 ~~~
@@ -224,7 +225,7 @@ admission remain independent.
    method/path token for each, including the concrete UUID for item routes.
    Retain the `s05` document-context grant and PR1 workload operations.
 3. Provision the execution login with
-   `python3 infrastructure/docker/flow2-db-provision.py --s05-only --s05-execution --apply --env-file <private-env>`.
+   `python3 infrastructure/database/provision.py --s05-only --s05-execution --apply --env-file <private-env>`.
    Supply a new private `FLOW2_S05_EXECUTION_WORKER_PASSWORD`. Existing login
    passwords are preserved. Run the existing Compose wrapper with
    `run --rm --no-deps s05-flyway migrate` and then `validate`.
@@ -247,12 +248,13 @@ Keep credentials local. Newman requires a real scoped C3 request JSON and a
 separate private environment. Start the full sequence before its pinned deadline.
 
 ```bash
-python3 tests/postman/setup-liv129-execution-env.py \
+collection=$(python3 -B tests/postman/run.py export --module ai --function "Execution")
+python3 -B tests/postman/run.py prepare --profile execution --allow-live \
   --request /path/to/private-c3-request.json \
   --s03-secret-file /path/to/s03.secret \
-  --model-digest <full-approved-digest> \
+  --model-digest "$APPROVED_MODEL_DIGEST" \
   --output /path/to/PRIVATE.execution.postman_environment.json
-newman run tests/postman/liv129-s05-execution.postman_collection.json \
+newman run "$collection" \
   -e /path/to/PRIVATE.execution.postman_environment.json \
   --folder "C3 execution lifecycle" --folder "Cancellation and isolation" \
   --delay-request 1500 --bail

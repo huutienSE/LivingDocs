@@ -116,8 +116,8 @@ jobs:
             sleep 1
           done
           docker exec "$test_container" pg_isready -q -h 127.0.0.1 -U postgres
-          python infrastructure/docker/flow2-db-provision.py --container "$test_container" --admin-user postgres --s05-only --s05-execution --apply
-          python infrastructure/docker/flow2-db-provision.py --container "$test_container" --admin-user postgres --s05-only --s05-execution --apply
+          python infrastructure/database/provision.py --container "$test_container" --admin-user postgres --s05-only --s05-execution --apply
+          python infrastructure/database/provision.py --container "$test_container" --admin-user postgres --s05-only --s05-execution --apply
           export FLYWAY_URL="jdbc:postgresql://127.0.0.1:5432/livingdocs_ai?sslmode=disable"
           export FLYWAY_USER=ld_s05_migrator FLYWAY_PASSWORD="$FLOW2_S05_MIGRATOR_PASSWORD"
           for action in migrate-v1 migrate validate; do

@@ -24,10 +24,13 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from postman.run import suite_file
+
 ROOT = Path(__file__).resolve().parents[3]
 S01 = ROOT / "backend/identity-organization-service"
 S04 = ROOT / "backend/document-governance-service"
-COLLECTION = ROOT / "tests/postman/liv118-review.postman_collection.json"
 
 
 def java_executable():
@@ -72,14 +75,15 @@ def request(base, path, token=None, payload=None, headers=None):
 
 def run_newman(folder, variables, cli, temporary):
     """Persist only sanitized statistics; ephemeral environment and raw responses stay temporary."""
-    collection = json.loads(COLLECTION.read_text(encoding="utf-8"))
+    collection_path = suite_file("review", "Review decisions")
+    collection = json.loads(collection_path.read_text(encoding="utf-8"))
     expected = len(next(group for group in collection["item"] if group["name"] == folder)["item"])
     environment, raw_report = temporary / "newman-environment.json", temporary / "newman-report.json"
     environment.write_text(json.dumps({"name": "disposable-liv118", "values": [
         {"key": key, "value": value, "enabled": True, "type": "secret"}
         for key, value in variables.items()]}), encoding="utf-8")
     environment.chmod(0o600)
-    result = subprocess.run([shutil.which("node"), str(cli), "run", str(COLLECTION),
+    result = subprocess.run([shutil.which("node"), str(cli), "run", str(collection_path),
                              "--folder", folder, "--environment", str(environment),
                              "--timeout-request", "10000", "--timeout", "120000",
                              "--reporters", "json", "--reporter-json-export", str(raw_report)],
@@ -127,7 +131,8 @@ def main():
               "checks": []}
     if args.newman:
         report["newman"] = []
-        report["artifactsSha256"][str(COLLECTION.relative_to(ROOT))] = hashlib.sha256(COLLECTION.read_bytes()).hexdigest()
+        suite = suite_file("review", "Review decisions")
+        report["artifactsSha256"][suite.name] = hashlib.sha256(suite.read_bytes()).hexdigest()
     containers, processes, logs = [], [], []
     run_id = uuid4().hex[:12]
     args.output = args.output.resolve()

@@ -26,11 +26,14 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from postman.run import suite_file
+
 ROOT = Path(__file__).resolve().parents[3]
 S01 = ROOT / "backend/identity-organization-service"
 S04 = ROOT / "backend/document-governance-service"
 GATEWAY = ROOT / "infrastructure/api-gateway"
-COLLECTION = ROOT / "tests/postman/liv143-submit.postman_collection.json"
 
 
 def java_executable():
@@ -75,9 +78,12 @@ def request(base, path, token=None, payload=None, headers=None):
 
 def run_newman(folder, variables, cli, temporary, collection_path=None):
     """Keep credentials and raw Newman response data only in the temporary directory."""
-    collection_path = collection_path or COLLECTION
+    collection_path = collection_path or suite_file("authoring", "Submit")
     collection = json.loads(collection_path.read_text(encoding="utf-8"))
-    expected = len(next(group for group in collection["item"] if group["name"] == folder)["item"])
+    matches = [g for g in collection["item"] if g["name"] == folder and g.get("item")]
+    if len(matches) != 1:
+        raise ValueError("Missing or ambiguous Newman phase")
+    expected = len(matches[0]["item"])
     environment = temporary / "newman-environment.json"
     raw_report = temporary / "newman-report.json"
     environment.write_text(json.dumps({"name": "disposable-liv143", "values": [
@@ -132,7 +138,8 @@ def main():
     if args.gateway_newman:
         report["scope"] = "Real Gateway/S01/S04 + API-113/API-120 Newman, Service JWT/API-039 for Staff Return; disposable authority/Draft/VERIFIED-grant fixtures; no S02."
         report["newman"] = []
-        report["artifactsSha256"][str(COLLECTION.relative_to(ROOT))] = hashlib.sha256(COLLECTION.read_bytes()).hexdigest()
+        suite = suite_file("authoring", "Submit")
+        report["artifactsSha256"][suite.name] = hashlib.sha256(suite.read_bytes()).hexdigest()
     containers, processes, logs = [], [], []
     run_id = uuid4().hex[:12]
     args.output = args.output.resolve()

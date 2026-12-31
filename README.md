@@ -197,20 +197,26 @@ LivingDocs/
 │   └── events/                           # Kafka schemas and fixtures
 ├── infrastructure/
 │   ├── api-gateway/
-│   ├── docker/
+│   ├── database/                         # Bootstrap, operators and role scripts
+│   ├── docker/                           # Compose and optional overrides/
+│   ├── kubernetes/                       # Gateway acceptance
 │   └── monitoring/
 ├── scripts/                              # Validation and packaging
 ├── tests/
 │   ├── acceptance/
 │   ├── contracts/
 │   ├── infrastructure/
-│   └── postman/
+│   ├── e2e/
+│   ├── security/
+│   └── postman/                          # Ten API modules and a shared CLI
 └── docs/                                 # Architecture and operating guides
 ```
 
 ---
 
 ## Setup Instructions
+
+See [Testing LivingDocs](docs/testing.md) for offline checks, the Postman CLI and isolated acceptance fixtures.
 
 ### Prerequisites
 - Git, Docker with Compose v2 and OpenSSL

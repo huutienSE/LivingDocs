@@ -19,6 +19,10 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from postman.run import suite_file
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -271,7 +275,7 @@ def run_newman(runner, version, ca_file):
                   "workspaceId": runner.v["workspaceId"], "repositoryConnectionId": runner.v["repositoryConnectionId"],
                   "versionId": version, "unknownTemplateId": str(uuid4())}
         environment.write_text(json.dumps({"values": [{"key": k, "value": v, "enabled": True} for k, v in values.items()]}), encoding="utf-8")
-        collection = ROOT / "tests/postman/liv144-review-queue-live.postman_collection.json"
+        collection = suite_file("review", "Live queue")
         result = subprocess.run([npx, "--yes", "newman@6.2.3", "run", str(collection), "--environment", str(environment),
             "--ssl-extra-ca-certs", str(ca_file.resolve()), "--timeout-request", "40000", "--timeout", "240000",
             "--reporters", "json", "--reporter-json-export", str(report)], capture_output=True, timeout=260)

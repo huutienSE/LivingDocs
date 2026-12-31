@@ -10,9 +10,8 @@ Modes:
   - Manual Postman Desktop (default): writes
       backend/document-governance-service/target/liv180-postman/PRIVATE.postman_environment.json
     and prints READY JSON manifest until STOP file is created or Ctrl+C is pressed.
-  - Automated Newman (`--newman`): runs
-      tests/postman/liv180-manager-approval-history.postman_collection.json
-    and exits with Newman's exit code after cleaning up all processes/containers.
+  - Automated Newman (`--newman`): runs the isolated suite exported by the Postman CLI
+    and exits with Newman's exit code after cleanup.
 
 Never prints passwords, JWTs, or workload secrets.
 """
@@ -37,12 +36,14 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 import zipfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from postman.run import suite_file
+
 ROOT = Path(__file__).resolve().parents[3]
 S01 = ROOT / "backend/identity-organization-service"
 S02 = ROOT / "backend/repository-integration-service"
 S04 = ROOT / "backend/document-governance-service"
 GATEWAY = ROOT / "infrastructure/api-gateway"
-COLLECTION = ROOT / "tests/postman/liv180-manager-approval-history.postman_collection.json"
 CONVENIENCE_DIR = S04 / "target/liv180-postman"
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -250,6 +251,7 @@ def summarize_newman(report_path):
 
 
 def main():
+    collection_path = suite_file("approval", "Manager decision history")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--newman", action="store_true", help="Run Newman against the isolated stack and exit")
     parser.add_argument("--output-dir", type=Path, default=CONVENIENCE_DIR, help="Directory for PRIVATE.postman_environment.json & logs")
@@ -775,7 +777,7 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
             report_path = out_dir / "newman-report.json"
             proc = subprocess.run(
                 [
-                    npx_bin, "--yes", "newman@6.2.3", "run", str(COLLECTION),
+                    npx_bin, "--yes", "newman@6.2.3", "run", str(collection_path),
                     "-e", str(session_env),
                     "--reporters", "cli,json",
                     "--reporter-json-export", str(report_path),
@@ -786,7 +788,7 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
             summary = summarize_newman(report_path) if report_path.is_file() else {}
             result_doc = {
                 "mode": "newman",
-                "collection": str(COLLECTION),
+                "collection": str(collection_path),
                 "newmanReport": str(report_path),
                 "exitCode": proc.returncode,
                 "summary": summary,
@@ -803,11 +805,11 @@ Files.writeString(Path.of(a[1]), BCrypt.hashpw(Files.readString(Path.of(a[0])), 
             "gateway": gateway_base,
             "directS04": s04_base,
             "s01": s01_base,
-            "collectionPath": str(COLLECTION),
+            "collectionPath": str(collection_path),
             "environmentPath": str(convenience_env),
             "stopPath": str(stop_path),
             "notes": [
-                "Import liv180-manager-approval-history.postman_collection.json and PRIVATE.postman_environment.json into Postman Desktop.",
+                "Import the file at collectionPath and PRIVATE.postman_environment.json into Postman Desktop.",
                 "Click Run Collection directly; all 00-07 folders execute sequentially with zero manual token copy/paste.",
                 "Create the STOP file (or press Ctrl+C) to shut down all services and disposable Docker containers cleanly.",
             ],

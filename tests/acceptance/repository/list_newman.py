@@ -29,12 +29,13 @@ from uuid import uuid4
 import zipfile
 from urllib.parse import urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from postman.run import suite_file
+
 ROOT = Path(__file__).resolve().parents[3]
 S01 = ROOT / "backend/identity-organization-service"
 S02 = ROOT / "backend/repository-integration-service"
 GATEWAY = ROOT / "infrastructure/api-gateway"
-COLLECTION = ROOT / "tests/postman/liv153-repository-connection-list.postman_collection.json"
-TRACKED_COLLECTION = ROOT / "tests/postman/liv160-161-tracked-branches.postman_collection.json"
 CONVENIENCE_DIR = S02 / "target/liv153-postman"
 TRACKED_DIR = S02 / "target/liv160-161-postman"
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -166,7 +167,7 @@ def main():
     if args.tracked_live and args.output_dir == CONVENIENCE_DIR:
         args.output_dir = TRACKED_DIR
 
-    collection = TRACKED_COLLECTION if args.tracked_live else COLLECTION
+    collection = suite_file("repository", "Tracked branches") if args.tracked_live else suite_file("repository", "List connections")
     live_values = live_binding = None
     source_proxy = None
 

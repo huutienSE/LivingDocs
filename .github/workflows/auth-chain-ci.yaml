@@ -74,9 +74,9 @@ jobs:
           GRANT USAGE ON SCHEMA identity TO ld_s01_app, ld_s01_bootstrap;
           SQL
           docker compose exec -T postgres psql -U postgres -d livingdocs \
-            -v ON_ERROR_STOP=1 < http-writer-role.sql
+            -v ON_ERROR_STOP=1 < ../database/roles/http-writer-role.sql
           docker compose exec -T postgres psql -U postgres -d livingdocs \
-            -v ON_ERROR_STOP=1 < platform-provisioning-writer-role.sql
+            -v ON_ERROR_STOP=1 < ../database/roles/platform-provisioning-writer-role.sql
 
       # 5. Cache Maven dependency layers across CI runs; build the images sequentially.
       - name: Set up Docker Buildx
@@ -169,22 +169,25 @@ jobs:
       # Báo cáo chỉ giữ số liệu và kết quả assertion đã lọc.
       - name: Run LIV-137 HTTP security collection
         run: |
-          bash scripts/run_ci_newman.sh liv137 tests/postman/liv137-login.postman_collection.json \
+          suite="$(python3 -B tests/postman/run.py export --module identity --function 'Login')"
+          bash scripts/run_ci_newman.sh liv137 "$suite" \
             --env-var baseUrl=http://127.0.0.1:8081 \
             --env-var gatewayUrl=http://127.0.0.1:8080
 
       - name: Run LIV-187 PR-B browser session HTTP collection
         run: |
           set -euo pipefail
-          private_env="$(python3 tests/postman/setup-liv187-session-env.py --ci)"
+          private_env="$(python3 tests/postman/run.py prepare --profile session --ci)"
           test -f "$private_env"
-          bash scripts/run_ci_newman.sh liv187 tests/postman/liv187-session-lifecycle.postman_collection.json \
+          suite="$(python3 -B tests/postman/run.py export --module identity --function 'Session lifecycle')"
+          bash scripts/run_ci_newman.sh liv187 "$suite" \
             --environment "$private_env"
 
       - name: Run LIV-138 API-038 and Gateway HTTP collection
         run: |
           set -euo pipefail
-          bash scripts/run_ci_newman.sh liv138 tests/postman/liv138-access-context.postman_collection.json \
+          suite="$(python3 -B tests/postman/run.py export --module identity --function 'Access context')"
+          bash scripts/run_ci_newman.sh liv138 "$suite" \
             --env-var baseUrl=http://127.0.0.1:8081 \
             --env-var gatewayUrl=http://127.0.0.1:8080 \
             --env-var runProvisioned=false \
@@ -204,26 +207,29 @@ jobs:
 
       - name: Run LIV-162 Grant route fail-closed collection
         run: |
-          bash scripts/run_ci_newman.sh liv162 tests/postman/liv162-grant-route-smoke.postman_collection.json \
+          suite="$(python3 -B tests/postman/run.py export --module workspace --function 'Grant route smoke')"
+          bash scripts/run_ci_newman.sh liv162 "$suite" \
             --env-var gatewayUrl=http://127.0.0.1:8080
 
       - name: Run LIV-163 Administration route fail-closed collection
         run: |
-          bash scripts/run_ci_newman.sh liv163 tests/postman/liv163-onboarding-admin.postman_collection.json \
+          suite="$(python3 -B tests/postman/run.py export --module workspace --function 'Onboarding administration')"
+          bash scripts/run_ci_newman.sh liv163 "$suite" \
             --folder "Route smoke" \
             --env-var gatewayUrl=http://127.0.0.1:8080
 
       - name: Run LIV-190 Tenant Provisioning Request collection
         run: |
           set -euo pipefail
-          private_env="$(python3 tests/postman/setup-flow1-platform-requests-env.py)"
-          bash scripts/run_ci_newman.sh liv190 tests/postman/flow1-platform-requests.postman_collection.json \
+          private_env="$(python3 tests/postman/run.py prepare --profile platform-requests)"
+          suite="$(python3 -B tests/postman/run.py export --module platform --function 'Provisioning requests')"
+          bash scripts/run_ci_newman.sh liv190 "$suite" \
             --environment "$private_env" --bail
 
       - name: Run Platform provisioning and administration collections
         run: |
           set -euo pipefail
-          private_env="$(python3 tests/postman/setup-flow1-platform-provisioning-decisions-env.py --ci)"
+          private_env="$(python3 tests/postman/run.py prepare --profile provisioning-decisions --ci)"
           docker_dir="$GITHUB_WORKSPACE/infrastructure/docker"
           bootstrap_login=ld_bootstrap_liv191
           cleanup() {
@@ -232,23 +238,26 @@ jobs:
             if [ -n "${liv194_env:-}" ]; then rm -f "$liv194_env"; fi
             docker compose --project-directory "$docker_dir" exec -T postgres psql \
               -U postgres -d livingdocs -v bootstrap_login="$bootstrap_login" \
-              < "$docker_dir/bootstrap-disable.sql"
+              < "$docker_dir/../database/bootstrap/bootstrap-disable.sql"
           }
           admin_id="$(node -e 'const fs = require("node:fs"); const vars = JSON.parse(fs.readFileSync(process.argv[1])).values; process.stdout.write(vars.find(v => v.key === "adminIdentityId").value);' "$private_env")"
           docker compose --project-directory "$docker_dir" exec -T postgres psql \
             -U postgres -d livingdocs -v bootstrap_login="$bootstrap_login" \
-            < "$docker_dir/bootstrap-login.sql"
+            < "$docker_dir/../database/bootstrap/bootstrap-login.sql"
           trap cleanup EXIT
           docker compose --project-directory "$docker_dir" exec -T postgres psql \
             -U "$bootstrap_login" -d livingdocs -v initial_identity="$admin_id" \
-            -v reason='LIV-191 isolated CI fixture bootstrap' < "$docker_dir/bootstrap-platform-admin.sql"
-          bash scripts/run_ci_newman.sh liv191 tests/postman/flow1-platform-provisioning-decisions.postman_collection.json \
+            -v reason='LIV-191 isolated CI fixture bootstrap' < "$docker_dir/../database/bootstrap/bootstrap-platform-admin.sql"
+          suite="$(python3 -B tests/postman/run.py export --module platform --function 'Provisioning decisions')"
+          bash scripts/run_ci_newman.sh liv191 "$suite" \
             --environment "$private_env" --bail
-          liv192_env="$(python3 tests/postman/setup-flow1-platform-provision-tenant-env.py --admin-environment "$private_env")"
-          bash scripts/run_ci_newman.sh liv192 tests/postman/flow1-platform-provision-tenant.postman_collection.json \
+          liv192_env="$(python3 tests/postman/run.py prepare --profile provision-tenant --admin-environment "$private_env")"
+          suite="$(python3 -B tests/postman/run.py export --module platform --function 'Provision tenant')"
+          bash scripts/run_ci_newman.sh liv192 "$suite" \
             --environment "$liv192_env" --bail
-          liv194_env="$(python3 tests/postman/setup-flow1-platform-administration-env.py --admin-environment "$private_env")"
-          bash scripts/run_ci_newman.sh liv194 tests/postman/flow1-platform-administration.postman_collection.json \
+          liv194_env="$(python3 tests/postman/run.py prepare --profile platform-admin --admin-environment "$private_env")"
+          suite="$(python3 -B tests/postman/run.py export --module platform --function 'Platform administration')"
+          bash scripts/run_ci_newman.sh liv194 "$suite" \
             --environment "$liv194_env" --bail
 
       - name: Upload sanitized test evidence

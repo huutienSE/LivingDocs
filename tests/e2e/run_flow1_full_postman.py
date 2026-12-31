@@ -35,9 +35,11 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import github_consent_browser  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from postman.run import suite_file
+
 ROOT = Path(__file__).resolve().parents[2]
 TARGET = ROOT / "backend/repository-integration-service/target"
-COLLECTION = ROOT / "tests/postman/flow1-full-e2e.postman_collection.json"
 CONVENIENCE_DIR = TARGET / "flow1-full-postman"
 
 TENANT = "12200000-0000-4000-8000-000000000001"
@@ -343,7 +345,7 @@ def main():
     parser.add_argument("--github-client-secret-path", default="")
     parser.add_argument(
         "--collection",
-        default=str(COLLECTION),
+        default=None,
         help="Path to the Flow 1 or LIV-152 Postman collection JSON",
     )
     parser.add_argument(
@@ -352,7 +354,7 @@ def main():
         help="Run the selected Postman collection automatically via Newman CLI and exit",
     )
     args = parser.parse_args()
-    selected_collection = Path(args.collection).resolve()
+    selected_collection = Path(args.collection).resolve() if args.collection else suite_file("flows", "Onboarding and source access")
     if not selected_collection.is_file():
         raise SystemExit(f"Postman collection not found: {selected_collection}")
 
@@ -799,7 +801,7 @@ def main():
             "stopPath": str(stop_path),
             "browserStart": "https://localhost:18443/postman/github/start",
             "notes": [
-                "Import flow1-full-e2e.postman_collection.json and PRIVATE.postman_environment.json into Postman Desktop.",
+                "Import the file at collectionPath and PRIVATE.postman_environment.json into Postman Desktop.",
                 "Run Folder 1 -> 2 -> (optional 3 after Browser OAuth) -> 4 -> 5 -> 6, or click Run Collection directly.",
                 "Create STOP file (or press Ctrl+C) to shut down local Gateway/S01/S02/Redis/PostgreSQL cleanly.",
             ],

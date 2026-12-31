@@ -6,6 +6,10 @@ import shutil
 import subprocess
 import tempfile
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from postman.run import suite_file
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -39,7 +43,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="livingdocs-api120-newman-") as private:
         raw_report = Path(private) / "PRIVATE.json"
         command = [npx, "--yes", "newman@6.2.3", "run",
-                   str(root / "tests/postman/liv118-review.postman_collection.json"),
+                   str(suite_file("review", "Review decisions")),
                    "--environment", str(environment), "--folder", args.folder,
                    "--timeout-request", "30000", "--timeout", "150000",
                    "--reporters", "json", "--reporter-json-export", str(raw_report)]

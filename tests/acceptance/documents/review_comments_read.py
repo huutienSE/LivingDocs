@@ -7,11 +7,11 @@ import sys
 import time
 from urllib.error import URLError
 from uuid import uuid4
-from submit_integration import ROOT, request
+from submit_integration import request
 from review_queue_integration import main
 API = "api117"
 NEEDS_RESTART = True
-COLLECTION = ROOT / "tests/postman/liv147-review-comments.postman_collection.json"
+FUNCTION = "Read comments"
 SCOPE = "Real Gateway/S01 JWT/API-038/S04 API-117/PostgreSQL/Redis; controlled SQL comments/grants/content; historical anchors and restart; no API-118/FE/AI proof"
 
 def prepare(sql, primary, secondary, hidden, actor, tenant, template, tv):

@@ -9,12 +9,12 @@ import sys
 import time
 from urllib.error import URLError
 from uuid import uuid4
-from submit_integration import ROOT, request
+from submit_integration import request
 from review_queue_integration import main
 
 API = "api121"
 NEEDS_RESTART = True
-COLLECTION = ROOT / "tests/postman/liv146-review-history.postman_collection.json"
+FUNCTION = "Review history"
 SCOPE = "Real Gateway/S01 JWT/API-038/039/S04 API-121: persisted submit/Return/resubmit history, restart, stable pagination and DOCUMENT_SCOPE; controlled SQL grants/content fixtures; PASS fail-closed without S02; no FE/AI/authoring proof"
 
 

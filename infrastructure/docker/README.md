@@ -63,16 +63,18 @@ GRANT USAGE ON SCHEMA document TO ld_s04_app;
 Use the interactive psql `\password` command once for each of the six roles, matching the private application and Flyway settings. Exit psql with `\q`. Prepare both S01 writer groups before Flyway runs.
 
 ```bash
-ld_compose exec -T postgres psql -U postgres -d livingdocs -v ON_ERROR_STOP=1 < http-writer-role.sql
-ld_compose exec -T postgres psql -U postgres -d livingdocs -v ON_ERROR_STOP=1 < platform-provisioning-writer-role.sql
+ld_compose exec -T postgres psql -U postgres -d livingdocs -v ON_ERROR_STOP=1 < ../database/roles/http-writer-role.sql
+ld_compose exec -T postgres psql -U postgres -d livingdocs -v ON_ERROR_STOP=1 < ../database/roles/platform-provisioning-writer-role.sql
 ```
 
 Return to [database setup](../../docs/local-setup.md#2-initialize-the-new-database) for S03 and S05. Flyway owns schema changes. Never use the administrator as an application login.
 
 ## Provisioning and integrations
 
-After S01 migrations, a DBA prepares `provisioner-role.sql`. For a new installation only, register the intended identities. Use `bootstrap-login.sql` to grant a named temporary login, run `bootstrap-platform-admin.sql` once with the approved initial identity and reason, then immediately use `bootstrap-disable.sql`. Enroll individual operators through `operator-enroll.sql` and revoke using `operator-disable.sql`. Keep operator manifests and credentials outside Git. Never repeat bootstrap to repair a login.
+After S01 migrations, a DBA prepares `../database/roles/provisioner-role.sql`. For a new installation only, register the intended identities. Use `../database/bootstrap/bootstrap-login.sql` to grant a named temporary login, run `../database/bootstrap/bootstrap-platform-admin.sql` once with the approved initial identity and reason, then immediately use `../database/bootstrap/bootstrap-disable.sql`. Enroll individual operators through `../database/operators/operator-enroll.sql` and revoke using `../database/operators/operator-disable.sql`. Keep operator manifests and credentials outside Git. Never repeat bootstrap to repair a login.
 
-For GitHub or Google sign-in, inspect the corresponding OAuth Compose overlay, trusted HTTPS origin, callback registration, session cookie and allowed origins together. GitHub App webhooks use a separate signed delivery to `/integrations/github/webhooks`. Expose only the approved route. Keep data stores, Ollama and management ports private. Diagnose delivery with status and correlation ID, without recording headers or payloads.
+For GitHub or Google sign-in, use `compose.yaml` as the first `-f` file, then `overrides/oauth-github.yaml` or `overrides/oauth-google.yaml`. Check the OAuth Compose overlay, trusted HTTPS origin, callback registration, session cookie and allowed origins together. GitHub App webhooks use a separate signed delivery to `/integrations/github/webhooks`. Expose only the approved route. Keep data stores, Ollama and management ports private. Diagnose delivery with status and correlation ID, without recording headers or payloads.
+
+For the optional standalone API reference, run `docker compose -f overrides/swagger-ui.yaml config --quiet` from this directory before starting it. Its read-only specs mount resolves relative to the override file.
 
 If migrations fail, check role memberships, schema ownership, extension availability and checksums before retrying. If Kafka cannot write, check VM storage and broker logs before recovery. Preserve all volumes and offsets. See [monitoring](../monitoring/README.md) and [release packaging](../../docs/deployment.md).

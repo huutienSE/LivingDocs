@@ -20,6 +20,10 @@ from urllib.error import URLError
 from uuid import UUID, uuid4
 from review_queue_live import LiveQueue, ROOT
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from postman.run import suite_file
+
 CONTENT = "# Overview\n\nThis sentense describes the public service behavior.\n\nThe remaining paragraph stays unchanged during review.\n"
 APIS = {"review-context": "API-116", "review-history": "API-121", "review-comments": "API-117", "staff-edits": "API-119"}
 
@@ -514,7 +518,7 @@ def newman(runner, ca_file):
         values = {"gatewayUrl": runner.v["gatewayUrl"], "accessToken": runner.staff, "staffIdentityId": runner.staff_id,
             "workspaceId": runner.v["workspaceId"], "versionId": runner.newman_version}
         env.write_text(json.dumps({"values": [{"key": k, "value": v, "enabled": True} for k, v in values.items()]}), encoding="utf-8")
-        collection = ROOT / "tests/postman/staff-review-live-integration.postman_collection.json"
+        collection = suite_file("review", "Staff live integration")
         process = subprocess.run([npx, "--yes", "newman@6.2.3", "run", str(collection), "--environment", str(env),
             "--ssl-extra-ca-certs", str(ca_file.resolve()), "--timeout-request", "40000", "--timeout", "240000",
             "--reporters", "json", "--reporter-json-export", str(raw)], capture_output=True, timeout=260)
