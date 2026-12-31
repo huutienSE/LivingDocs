@@ -93,7 +93,7 @@ Create a private Postman environment containing gatewayUrl, accessToken and docu
 ~~~zsh
 umask 077
 LIV199_EVIDENCE=$(mktemp -d)
-COLLECTION=tests/postman/liv199-monitoring.postman_collection.json
+COLLECTION=$(python3 -B tests/postman/run.py export --module monitoring --function "Monitoring acceptance")
 python3 scripts/verify_monitoring_runtime.py snapshot > "$LIV199_EVIDENCE/normal-before.json"
 newman run "$COLLECTION" -e "$LIV199_PRIVATE_POSTMAN_ENV" --folder normal -n 200 \
   --bail --reporters cli,json --reporter-json-export "$LIV199_EVIDENCE/normal-private.json"
