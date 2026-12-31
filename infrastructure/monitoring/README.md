@@ -1,4 +1,4 @@
-# LivingDocs monitoring on Docker Compose · LIV-199
+# LivingDocs monitoring on Docker Compose
 
 Prometheus scrapes every 15 seconds. Grafana provisions the Prometheus datasource and five dashboards from this checkout.
 
@@ -27,7 +27,7 @@ Record the project, actual overlays and image IDs, and verify the effective conf
 [{"targets":["s05-execution-worker:8002"],"labels":{"service":"s05"}}]
 ~~~
 
-Keep the file mounted when a configured worker is down. Disabled workers have no configured target. Full LIV-199 acceptance requires both workers and ten expected targets.
+Keep the file mounted when a configured worker is down. Disabled workers have no configured target. Full local monitoring acceptance requires both workers and ten expected targets.
 
 ### S02 with the existing TLS overlay
 
@@ -61,7 +61,7 @@ Verify TLS rejects an unrelated CA and a hostname absent from the SAN. The scrap
 
 ### Validate and apply
 
-From the LIV-199 checkout, set the zsh array LD_COMPOSE to the exact command for the existing project: docker compose -p livingdocs plus the approved absolute --env-file and ordered -f arguments. Use the candidate config for monitoring, preserve the active runtime overlays per service and compare the resolved mounts before applying.
+From the reviewed checkout, set the zsh array LD_COMPOSE to the exact command for the existing project: docker compose -p livingdocs plus the approved absolute --env-file and ordered -f arguments. Use the candidate config for monitoring, preserve the active runtime overlays per service and compare the resolved mounts before applying.
 
 ~~~zsh
 "${LD_COMPOSE[@]}" --profile services --profile gateway --profile platform --profile observability \
@@ -73,7 +73,7 @@ From the LIV-199 checkout, set the zsh array LD_COMPOSE to the exact command for
 python3 scripts/validate_monitoring_dashboards.py
 ~~~
 
-Agree the window with the Owner before recreating containers. Record previous S03 and monitoring image IDs and mount locations. If S03 is running LIV-130 code, use a compatible integration build containing the S03 management fix. Apply only affected services with up -d --no-deps. A healthy S01 with a non-conflicting effective host mapping can stay live. S02 stays on its verified TLS listener. Restore an affected service to its original image and Compose settings if readiness or security checks fail.
+Agree the window with the Owner before recreating containers. Record previous S03 and monitoring image IDs and mount locations. Apply only affected services with up -d --no-deps. A healthy S01 with a non-conflicting effective host mapping can stay live. S02 stays on its verified TLS listener. Restore an affected service to its original image and Compose settings if readiness or security checks fail.
 
 ~~~zsh
 python3 scripts/verify_monitoring_runtime.py check --require-s02-https \
@@ -119,7 +119,7 @@ Execute only after Owner confirms a safe window and no Draft/governance activity
 - **S04** — Snapshot Gateway counters. Stop only S04. Run the downstream Newman folder once and verify S04 503 UPSTREAM_UNAVAILABLE and S01 200. After a fresh scrape, snapshot and reconcile --scenario downstream. Poll verify_monitoring_runtime.py check-s04 firing after its one-minute hold time plus scrape/evaluation delay. Restore S04 with start document-governance-service. Check readiness, check-s04 inactive and a successful API-101 with the same actor. A controlled Gateway timeout test separately covers 504.
 - **Prometheus** — Capture the Gateway counter snapshot, stop only Prometheus and record the Unix epoch once it has stopped. Run the monitoring Newman folder once while it is stopped. Keep the outage at least 60 seconds. Record the end epoch before start prometheus and allow 45 seconds for recovery samples. Run verify_monitoring_runtime.py check-gap START_EPOCH END_EPOCH, check all scrape targets again and capture the Grafana gap over the same period. A 30-second freshness horizon tolerates two scrape intervals and exposes prolonged loss of data.
 
-Keep sanitized timing, counts, status, PromQL and reviewed screenshots in docs/implementation. Keep raw reports, credentials, documents and identifying labels private. Rule firing on Prometheus is distinct from external notification delivery. Full LIV-135 requires the remaining platform and business gates.
+Keep sanitized timing, counts, status, PromQL and reviewed screenshots in private evidence storage outside Git. Keep raw reports, credentials, documents and identifying labels private. Rule firing on Prometheus is distinct from external notification delivery. See [operations](../../docs/operations.md) for delivery checks.
 
 ### S03 Kafka admission recovery (F-03)
 
