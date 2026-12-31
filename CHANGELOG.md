@@ -2,7 +2,8 @@
 
 ## Unreleased — Core Release acceptance
 
-- Add local ARM64 packaging, a non-root Nginx frontend, image checksums and a Compose smoke test for the frontend and Gateway.
+- [PR #122](https://github.com/huutienSE/LivingDocs/pull/122) lets a Technical Lead request repository access for eligible workspace members. Independent verification remains mandatory.
+- [PR #121](https://github.com/huutienSE/LivingDocs/pull/121) adds local ARM64 packaging, a non-root Nginx frontend, image checksums and a Compose smoke test for the frontend and Gateway.
 - Add isolated PostgreSQL recovery and alert delivery checks, a manual packaging workflow and a single-node Kubernetes Gateway exercise.
 
 - [PR #119](https://github.com/huutienSE/LivingDocs/pull/119) adds pinned Java and JavaScript/JSX evidence for supported behavioral changes, grounded PR previews and controlled draft creation on eligible tracked-branch updates.

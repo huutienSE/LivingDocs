@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "15300000-0000-4000-8000-000000000153",
     "name": "LIV-153 API-048 Xem danh sách Repository đã kết nối · Isolated Real Stack",
-    "description": "Bộ kiểm thử Postman/Newman 1-click cho LIV-153 (S02 API-048 GET /api/v1/workspaces/{workspaceId}/repository-connections) qua API Gateway. Chạy `python scripts/run_liv153_postman.py` (hoặc `python scripts/run_liv153_postman.py --newman`) để dựng stack thật cô lập (S01/S02/API Gateway/PostgreSQL 17 RLS/Redis 8.2) và sinh `backend/repository-integration-service/target/liv153-postman/PRIVATE.postman_environment.json`, rồi import collection + environment và bấm Run Collection 1 lần (00 -> 05).",
+    "description": "Bộ kiểm thử Postman/Newman 1-click cho LIV-153 (S02 API-048 GET /api/v1/workspaces/{workspaceId}/repository-connections) qua API Gateway. Chạy `python tests/acceptance/repository/list_newman.py` (hoặc `python tests/acceptance/repository/list_newman.py --newman`) để dựng stack thật cô lập (S01/S02/API Gateway/PostgreSQL 17 RLS/Redis 8.2) và sinh `backend/repository-integration-service/target/liv153-postman/PRIVATE.postman_environment.json`, rồi import collection + environment và bấm Run Collection 1 lần (00 -> 05).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [

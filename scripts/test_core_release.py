@@ -25,6 +25,48 @@ class ReleaseTests(unittest.TestCase):
         release.check_config({"services": {"api-gateway": self.gateway}},
                              {"api-gateway": {"ref": "candidate"}})
 
+    def run_build(self, *flags):
+        with tempfile.TemporaryDirectory() as folder, patch("sys.argv", [
+            "core_release.py", "build", folder, *flags
+        ]), patch.object(release, "build") as build, patch("builtins.print") as output:
+            release.main()
+            return build, output
+
+    def test_default_candidate(self):
+        build, _ = self.run_build("--apply")
+        self.assertEqual(build.call_args.args[1:], (False, "0.1.0-rc.1"))
+
+    def test_explicit_core(self):
+        build, _ = self.run_build("--version", "0.1.0", "--apply")
+        self.assertEqual(build.call_args.args[1:], (False, "0.1.0"))
+
+    def test_dry_run_version(self):
+        build, output = self.run_build("--version", "0.1.0")
+        build.assert_not_called()
+        self.assertEqual(output.call_args.args[-1], "0.1.0")
+
+    def test_unknown_version(self):
+        with patch("sys.stderr"), self.assertRaises(SystemExit) as error:
+            self.run_build("--version", "1.0.0")
+        self.assertEqual(error.exception.code, 2)
+
+    def test_draft_guard(self):
+        self.assertEqual(release.package_version(release.VERSION, True), "0.1.0-rc.1.draft")
+        with self.assertRaisesRegex(ValueError, "Official version"):
+            self.run_build("--version", "0.1.0", "--draft")
+        with self.assertRaisesRegex(ValueError, "Official version"):
+            release.build(Path("."), True, "0.1.0")
+
+    def test_manifest_draft_mismatch(self):
+        for version, draft in [(release.VERSION, True), (release.VERSION + ".draft", False)]:
+            with self.assertRaisesRegex(ValueError, "disagree"):
+                release.validate({"revision": self.sha, "version": version, "draft": draft})
+
+    def test_wrong_image_version(self):
+        self.actual["Config"]["Labels"][release.PREFIX+"version"] = "0.1.0"
+        with self.assertRaisesRegex(ValueError, "revision/version"):
+            self.check()
+
     def test_valid(self):
         self.check()
         self.config()

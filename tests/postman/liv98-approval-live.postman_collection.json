@@ -2,7 +2,7 @@
   "info": {
     "name": "LIV-98 API-122/123 Real Manager approval reads",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Real runtime reads only. Run scripts/test_api122_123_live_flow.py --newman: it creates versions through API-100/105, Submit and Staff PASS, and supplies real Manager/Staff JWTs. No credentials or SQL fixtures here."
+    "description": "Real runtime reads only. Run tests/acceptance/documents/approval_read_live.py --newman: it creates versions through API-100/105, Submit and Staff PASS, and supplies real Manager/Staff JWTs. No credentials or SQL fixtures here."
   },
   "item": [
     {

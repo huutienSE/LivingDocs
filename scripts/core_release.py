@@ -26,6 +26,7 @@ SERVICES = {
 }
 PACKAGING = ("Dockerfile", "nginx.conf", ".dockerignore")
 VERSION = "0.1.0-rc.1"
+CORE_VERSION = "0.1.0"
 PREFIX = "org.opencontainers.image."
 PROJECT = "livingdocs-rc-check"
 
@@ -124,11 +125,19 @@ def package(name, sha, version, draft):
     return item
 
 
+def package_version(version, draft):
+    require(version in (VERSION, CORE_VERSION), "Unsupported package version")
+    require(isinstance(draft, bool), "Invalid draft flag")
+    require(not draft or version == VERSION, "Official version cannot use draft inputs")
+    return version + (".draft" if draft else "")
+
+
 def validate(manifest):
     sha = manifest["revision"]
     require(re.fullmatch("[a-f0-9]{40}", sha), "Bad revision")
-    require(re.fullmatch(r"\d+\.\d+\.\d+(?:-rc\.\d+)?(?:\.draft)?", manifest["version"]),
-            "Bad version")
+    version = manifest["version"]
+    require(version == package_version(version.removesuffix(".draft"), manifest.get("draft")),
+            "Manifest version and draft flag disagree")
     require(set(manifest["images"]) == set(SERVICES), "Incomplete release")
     for name, item in manifest["images"].items():
         expected = f"livingdocs-local/{name}:v{manifest['version']}-{sha[:12]}-{item['input'][:12]}"
@@ -136,11 +145,11 @@ def validate(manifest):
         verify_image(inspect_image(item["ref"]), item, sha, manifest["version"])
 
 
-def build(out, draft):
+def build(out, draft, version=VERSION):
+    version = package_version(version, draft)
     sha = run("git", "rev-parse", "HEAD")
     if not draft:
         require(not run("git", "status", "--porcelain"), "Commit the reviewed inputs first")
-    version = VERSION + (".draft" if draft else "")
     manifest = {"revision": sha, "version": version, "draft": draft, "images": {}}
     require(not (out/"manifest.json").exists(), "Use a new output directory")
     out.mkdir(parents=True, exist_ok=True)
@@ -288,16 +297,20 @@ def main():
     p.add_argument("action", choices=["build", "verify", "archive", "up", "stop", "smoke", "rollback"])
     p.add_argument("output", type=Path)
     p.add_argument("--draft", action="store_true")
+    p.add_argument("--version", choices=(VERSION, CORE_VERSION), help=f"Build only (default {VERSION})")
     p.add_argument("--apply", action="store_true")
     p.add_argument("--previous", type=Path)
     args = p.parse_args()
     out = args.output.resolve()
     require(not out.is_relative_to(ROOT), "Keep artifacts outside the repo")
+    if args.action != "build" and (args.version or args.draft):
+        p.error("--version and --draft are build options only")
+    version = args.version or VERSION
     if not args.apply and args.action not in ("verify", "smoke"):
-        print("Dry run:", args.action, out)
+        print("Dry run:", args.action, out, package_version(version, args.draft) if args.action == "build" else "")
         return
     if args.action == "build":
-        build(out, args.draft)
+        build(out, args.draft, version)
         return
     if os.getenv("GITHUB_ACTIONS") == "true":
         require(args.action == "archive" and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted",

@@ -2,7 +2,7 @@
   "info": {
     "name": "LIV-118 API-120 Staff Decision",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Run all folders through scripts/test_api120_s01_integration.py --newman. Direct real S01/S04 HTTP with disposable PostgreSQL/Redis and CONTROLLED SQL VERIFIED-grant fixtures. The runner owns role/tenant/secret/outage phase changes and DB readback; running all folders without those phase changes is invalid. No real S02 adapter: PASS with valid evidence asserts fail-closed 503, not successful business PASS. Positive PASS remains component-test coverage with a test source provider. No production grant lifecycle, Gateway or full Golden Flow claim. Credentials/environment/raw reports remain temporary and must not be committed."
+    "description": "Run all folders through tests/acceptance/documents/review_decision_integration.py --newman. Direct real S01/S04 HTTP with disposable PostgreSQL/Redis and CONTROLLED SQL VERIFIED-grant fixtures. The runner owns role/tenant/secret/outage phase changes and DB readback; running all folders without those phase changes is invalid. No real S02 adapter: PASS with valid evidence asserts fail-closed 503, not successful business PASS. Positive PASS remains component-test coverage with a test source provider. No production grant lifecycle, Gateway or full Golden Flow claim. Credentials/environment/raw reports remain temporary and must not be committed."
   },
   "item": [
     {
@@ -2413,7 +2413,7 @@
     },
     {
       "name": "08 Live authoring to Staff PASS",
-      "description": "Run with scripts/run_api120_authoring_newman.py. Reuses existing authoring A-C first; no SQL-created Document/Version/Evidence. Requires real Developer and Staff authority.",
+      "description": "Run with tests/acceptance/documents/authoring_review_newman.py. Reuses existing authoring A-C first; no SQL-created Document/Version/Evidence. Requires real Developer and Staff authority.",
       "item": [
         {
           "name": "Login real Staff for authored version",
