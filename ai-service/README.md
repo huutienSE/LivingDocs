@@ -108,7 +108,7 @@ following from the repository root. S05 bootstrap is additive and does not
 modify existing Flow 1/S03 grants.
 
 ~~~sh
-python3 infrastructure/docker/flow2-db-provision.py --s05-only --env-file /path/to/private.env --apply
+python3 infrastructure/database/provision.py --s05-only --env-file /path/to/private.env --apply
 # In the existing Compose context, with the private environment and current overlays:
 docker compose --profile s05-index run --rm --no-deps s05-flyway
 docker compose --profile s05-index run --rm --no-deps s05-flyway validate
@@ -224,7 +224,7 @@ admission remain independent.
    method/path token for each, including the concrete UUID for item routes.
    Retain the `s05` document-context grant and PR1 workload operations.
 3. Provision the execution login with
-   `python3 infrastructure/docker/flow2-db-provision.py --s05-only --s05-execution --apply --env-file <private-env>`.
+   `python3 infrastructure/database/provision.py --s05-only --s05-execution --apply --env-file <private-env>`.
    Supply a new private `FLOW2_S05_EXECUTION_WORKER_PASSWORD`. Existing login
    passwords are preserved. Run the existing Compose wrapper with
    `run --rm --no-deps s05-flyway migrate` and then `validate`.

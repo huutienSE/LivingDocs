@@ -47,7 +47,7 @@ class ProvisioningIntegrationTest {
     @Test
     void operatorEnrollmentScriptValidatesAndBindsNamedLogin() throws Exception {
         UUID actor = identity(admin());
-        Path script = Path.of("../../infrastructure/docker/operator-enroll.sql").toAbsolutePath();
+        Path script = Path.of("../../infrastructure/database/operators/operator-enroll.sql").toAbsolutePath();
         POSTGRES.copyFileToContainer(MountableFile.forHostPath(script), "/tmp/operator-enroll.sql");
         var result = POSTGRES.execInContainer("psql", "-U", "postgres", "-d", "livingdocs",
                 "-v", "operator_login=ld_operator_scripted",
@@ -62,7 +62,7 @@ class ProvisioningIntegrationTest {
         assertThat(admin().queryForObject("""
                 SELECT pg_has_role('ld_operator_scripted', 'ld_s01_provisioner', 'member')
                 """, Boolean.class)).isTrue();
-        Path disable = Path.of("../../infrastructure/docker/operator-disable.sql").toAbsolutePath();
+        Path disable = Path.of("../../infrastructure/database/operators/operator-disable.sql").toAbsolutePath();
         POSTGRES.copyFileToContainer(MountableFile.forHostPath(disable), "/tmp/operator-disable.sql");
         var revoked = POSTGRES.execInContainer("psql", "-U", "postgres", "-d", "livingdocs",
                 "-v", "operator_login=ld_operator_scripted",

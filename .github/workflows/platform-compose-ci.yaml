@@ -109,8 +109,8 @@ jobs:
 
       - name: Provision Flow 2 databases and verify rerun
         run: |
-          python3 flow2-db-provision.py --admin-user postgres --apply
-          python3 flow2-db-provision.py --admin-user postgres --apply
+          python3 ../database/provision.py --admin-user postgres --apply
+          python3 ../database/provision.py --admin-user postgres --apply
 
       - name: Run automated F2A infrastructure and isolation suite
         run: |

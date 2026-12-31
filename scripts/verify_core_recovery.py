@@ -148,7 +148,7 @@ def verify(out):
                 f"CREATE SCHEMA {schema} AUTHORIZATION {role};")
             if schema == "identity":
                 for file in ("http-writer-role.sql", "platform-provisioning-writer-role.sql"):
-                    sql((ROOT/"infrastructure/docker"/file).read_text())
+                    sql((ROOT/"infrastructure/database/roles"/file).read_text())
             if schema == "ai":
                 sql(f"GRANT ld_s05_queue_definer TO {role};")
             flyway(cid, directory, schema, role, "fixture", "migrate")

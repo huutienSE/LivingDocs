@@ -51,9 +51,9 @@ ld_compose --profile platform up -d --wait postgres redis kafka
 fixture_pg=$(ld_compose ps -q postgres)
 test -n "$fixture_pg" && test "$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project" }}' "$fixture_pg")" = livingdocs-fresh || exit 1
 fixture_name=$(docker inspect -f '{{.Name}}' "$fixture_pg")
-python3 flow2-db-provision.py --container "${fixture_name#/}" \
+python3 ../database/provision.py --container "${fixture_name#/}" \
   --admin-user postgres --env-file "$LD_ENV" --apply
-python3 flow2-db-provision.py --container "${fixture_name#/}" \
+python3 ../database/provision.py --container "${fixture_name#/}" \
   --admin-user postgres --env-file "$LD_ENV" --s05-only --s05-execution --apply
 ld_compose --profile s05-index run --rm --no-deps s05-flyway
 ld_compose --profile s05-index run --rm --no-deps s05-flyway validate
