@@ -1,5 +1,21 @@
 # Engineering evidence
 
+## Accepted Core scenarios
+
+[PR #122](https://github.com/huutienSE/LivingDocs/pull/122) integrated workspace grant delegation at `6e8b1cc6b09ec08a54492fe53814dc739925bad6`. Seven push workflows succeeded. The run conclusions alone do not verify individual scenarios.
+
+[Backend](https://github.com/huutienSE/LivingDocs/actions/runs/52901450487) · [Auth chain](https://github.com/huutienSE/LivingDocs/actions/runs/52901450473) · [AI](https://github.com/huutienSE/LivingDocs/actions/runs/52901450565) · [Frontend](https://github.com/huutienSE/LivingDocs/actions/runs/52901450472) · [OpenAPI](https://github.com/huutienSE/LivingDocs/actions/runs/52901450495) · [Compose](https://github.com/huutienSE/LivingDocs/actions/runs/52901450494) · [Secrets](https://github.com/huutienSE/LivingDocs/actions/runs/52901450516)
+
+| Scope | Owner decision and supporting observations |
+| --- | --- |
+| F-08 | Accepted. Browser save, scoped authorization audit and database readback confirmed tracked branch configuration. Automated regression covered stale revision recovery. |
+| F-11 | Accepted on the reviewed implementation before merge. With no eligible Manager the reviewed version waited. After an independent Manager obtained verified access, approval and publication preserved the version ID and content hash without resubmission. |
+| Golden Flow 1 | Accepted through the demonstrated authoring, source mapping, submission, Staff review, Manager approval and publication sequence. |
+| Golden Flow 2 | Accepted through tracked push, grounded draft, human approval, publication and resolution of the corresponding drift. See the historical measurements below. |
+| LD-D14 | Accepted for the Gateway on a single local node, with the limits below. |
+
+[PR #121](https://github.com/huutienSE/LivingDocs/pull/121) integrated local packaging at `3684be5b`. These results precede the release freeze. Rebuild at the final SHA, verify seven ARM64 images, SBOMs, checksums, vulnerabilities and licenses, then check a fresh installation, full startup, smoke, recovery, TLS and alert delivery. Record the actual revision and enabled profiles. Keep private reports outside Git.
+
 ## Local Core packaging
 
 The draft used application source at `a3c2d710c6dd2e0c7ac48199cb43aa7eb7b70b8d`
@@ -16,9 +32,9 @@ Keep the archive and its manifest outside Git.
 | Local checks | The running Compose stack had 10 healthy scrape targets including S02 over HTTPS, eight healthy rules and zero active Alertmanagers. Five mounted dashboard files matched the checkout. The authenticated Grafana API check remains open. |
 | Distribution | Seven CycloneDX inventories matched their local checksums. These inventories do not establish vulnerability or license clearance. The manual workflow passed actionlint 1.7.9. Hosted execution remains unverified. |
 | LD-D14 | Docker Desktop kind v1.36.1, one ARM64 node. Two real Gateway Pods routed requests through Service DNS to Compose S01. Both reported readiness, liveness and route counter increments. A rolling restart took 28.26 s to restore two updated ready endpoints. Controlled removal of one Pod took 14.50 s to restore two endpoints. |
-| Regression | Nine frontend repository tests and two Manager eligibility tests passed. Browser save and same-draft approval continuity still need separate evidence. |
+| Regression | Nine frontend repository tests and two Manager eligibility tests passed. Subsequent acceptance is recorded above. |
 
-Repeat the [local checks](local-setup.md#local-core-package-check) at the
+Repeat the [local checks](deployment.md) at the
 final integrated SHA. A manual packaging workflow does not establish automated
 deployment. Full fresh installation still requires separate evidence.
 
@@ -47,35 +63,3 @@ The fresh checkout built six service images and passed frontend tests, typecheck
 The build initially exhausted Docker VM storage. After reclaiming unused build cache and restarting the existing Kafka broker, the two S03 consumer groups reported zero lag across four partitions. Migration history, runtime roles and readiness were checked on the existing Compose installation. No empty database was provisioned for this checkout.
 
 The owner accepted a live Golden Flow 2 demonstration before merge. A tracked-branch change produced a grounded draft. Staff review, Manager approval and publication led to reconciliation of the same drift. That run measured 130.006 seconds for inference, 279.777 seconds from push to draft receipt and 4.353 seconds from publication to resolution. These are single-run observations. The post-merge replay verified the parser and selected workflow components without duplicating the original webhook or creating another draft.
-
-## Core remediation integration
-
-[PR #118](https://github.com/huutienSE/LivingDocs/pull/118) merged into `develop` at [967e960e](https://github.com/huutienSE/LivingDocs/commit/967e960efaff34bddbf154e644eb9412a5811d2a). The merged tree uses the S05 execution prompt v4. Prompt v5 qualification has separate local evidence.
-
-| Check on the merged SHA | Result |
-| --- | --- |
-| Backend | 1,488 passed and 2 skipped. Both skipped cases require opted-in live GitHub fixtures. [Backend CI](https://github.com/huutienSE/LivingDocs/actions/runs/50753679110) |
-| Frontend | 249 passed. [Frontend CI](https://github.com/huutienSE/LivingDocs/actions/runs/50753679106) |
-| AI service | 18 passed in discovery and 4 PostgreSQL cases passed in the dedicated phase. [S05 CI](https://github.com/huutienSE/LivingDocs/actions/runs/50753679118) |
-| HTTP security and administrative operations | 201 Newman requests and 340 assertions completed without failures. [Auth Chain CI](https://github.com/huutienSE/LivingDocs/actions/runs/50753679132) |
-| Platform | Eight infrastructure gates passed. Three gates are marked NOT RUN for model provisioning, real inference and business runtime regression. [Platform Compose CI](https://github.com/huutienSE/LivingDocs/actions/runs/50753679114) |
-| Contracts and tracked secrets | Both workflow checks passed. [OpenAPI CI](https://github.com/huutienSE/LivingDocs/actions/runs/50753679084) · [Tracked Secrets CI](https://github.com/huutienSE/LivingDocs/actions/runs/50753679127) |
-
-Five evidence types were downloaded and the JSON reports matched the merged SHA. The artifacts have a retention window. Use their original run page if an artifact has expired.
-
-## Fresh-clone verification
-
-The same commit was cloned from GitHub and built in an isolated Compose project. Gateway and S01–S05 reached readiness, and the application roles were verified without superuser or BYPASSRLS privileges. Flyway reached S01 V21, S02 V14, S03 V5, S04 V19 and S05 V2. PostgreSQL reported pgvector 0.8.7. The browser client passed 249 tests, typecheck, and the production build. S05 passed all 22 fresh-clone tests with a PostgreSQL fixture.
-
-A local browser signed in through the Gateway, then created a template as a Technical Lead and preserved form data on a duplicate-name rejection. A query in the isolated database verified version 1, its section description, and one create audit entry. Template list readback was denied for the actor without document-read access. The joined HTTP test uses separate authorized fixtures for list/detail and tracked-branch conflict readback.
-
-BGE-M3 produced a 1,024-dimensional embedding. Qwen 2.5 Coder completed a synthetic route-mismatch fixture using the candidate's prompt v4 and returned INCONCLUSIVE after approximately 145 seconds. This is one CPU measurement. GitHub-triggered end-to-end latency and reconciliation remain acceptance gates.
-
-## Earlier component evidence
-
-- S02 GitHub App and source authority, including reauthorization and tracked-branch integration. [Repository integration evidence](implementation/S02/LIV-151-Flow1-E2E-evidence.json) · [PR #116](https://github.com/huutienSE/LivingDocs/pull/116)
-- S03 durable Kafka admission and historical Gate B execution. [Kafka inbox and worker](implementation/LIV-125-kafka-inbox-worker.md) · [PR #98](https://github.com/huutienSE/LivingDocs/pull/98)
-- S04 template CRUD and governed publication. [Template PR #109](https://github.com/huutienSE/LivingDocs/pull/109) · [Publication reconciliation PR #112](https://github.com/huutienSE/LivingDocs/pull/112)
-- Historical integration release and operations evidence. [PR #114](https://github.com/huutienSE/LivingDocs/pull/114) · [Monitoring acceptance](implementation/LIV-199-monitoring-acceptance.md)
-
-Historical runs establish the stated capabilities on their respective commits and fixtures. Keep the final continuous Golden Flow run, inference timing, and deployment or restore verification tied to the commit and environment that produced them.
