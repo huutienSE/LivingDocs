@@ -55,6 +55,7 @@ export function RequestGrantDialog({
   const queryClient = useQueryClient();
   const { accessContext, refreshAccessContext } = useAuth();
   const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [delegating, setDelegating] = React.useState(false);
   const [manualMemberMode, setManualMemberMode] = React.useState(false);
   const [manualRepoMode, setManualRepoMode] = React.useState(false);
 
@@ -120,6 +121,7 @@ export function RequestGrantDialog({
     setSubmitError(null);
     idempotencyRef.current = null;
     const initialWorkspace = fixedWorkspaceId ?? firstWorkspaceId;
+    setDelegating(false);
     setManualMemberMode(!isTenantOwner);
     setManualRepoMode(false);
     reset({
@@ -242,7 +244,9 @@ export function RequestGrantDialog({
       open={open}
       onClose={handleClose}
       title="Request Repository Access"
-      description="Submit an access request for verification by another organization owner."
+      description={isTenantOwner
+        ? "You cannot verify your own request. If you are the only owner, ask a Technical Lead to submit it instead."
+        : "An organization owner must verify the request before access becomes effective."}
     >
       <form
         onSubmit={form.handleSubmit((values) => requestMutation.mutate(values))}
@@ -273,6 +277,24 @@ export function RequestGrantDialog({
         ) : null}
 
         {!isTenantOwner && inferredWorkspaceMembershipId ? (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={delegating}
+              onChange={(event) => {
+                const enabled = event.target.checked;
+                setDelegating(enabled);
+                setValue("workspaceMembershipId", enabled ? "" : inferredWorkspaceMembershipId, {
+                  shouldValidate: !enabled,
+                });
+                form.clearErrors("workspaceMembershipId");
+              }}
+            />
+            Request for another workspace member
+          </label>
+        ) : null}
+
+        {!isTenantOwner && inferredWorkspaceMembershipId && !delegating ? (
           <input type="hidden" {...form.register("workspaceMembershipId")} />
         ) : (
           <div>
@@ -315,9 +337,9 @@ export function RequestGrantDialog({
                   hasError={Boolean(form.formState.errors.workspaceMembershipId)}
                   {...form.register("workspaceMembershipId")}
                 />
-                {!isTenantOwner && !inferredWorkspaceMembershipId ? (
+                {!isTenantOwner ? (
                   <p className="mt-1 text-xs text-[var(--text-muted)]">
-                    Ask your organization owner for your Workspace Membership ID from Workspace Settings if this is your first request.
+                    Enter the workspace membership ID for an active Developer, Staff member or Manager in this workspace. Ask the owner for the ID.
                   </p>
                 ) : null}
               </div>
@@ -403,7 +425,7 @@ export function RequestGrantDialog({
             </p>
           ) : (
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              Minimum 10 characters. Requests remain pending until verified by another owner.
+              Minimum 10 characters. Pending requests do not grant access.
             </p>
           )}
         </div>

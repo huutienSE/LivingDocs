@@ -81,14 +81,13 @@ public class RepositoryGrantServiceImpl implements RepositoryGrantService {
             grantId = writer.asHuman(tenant, actor, "HTTP repository grant request",
                 () -> { // // Khối kiểm tra quyền: Kiểm người gửi có quyền yêu cầu Grant và người nhận có hợp lệ không.
                     checks.lockTenant(tenant);
-                    if (owner(tenant, actor)) scope.requireTenantOwner(tenant, actor, false);
-                    else {
-                        // Technical Lead chỉ được tự yêu cầu cho chính mình.
-                        try { scope.requireOwnTechnicalLead(tenant, workspace, member, actor); }
+                    if (owner(tenant, actor)) {
+                        scope.requireTenantOwner(tenant, actor, false);
+                        checks.activeWorkspaceMember(tenant, workspace, member);
+                    } else {
+                        try { scope.requireLeadGrantRequest(tenant, workspace, member, actor); }
                         catch (IllegalArgumentException ex) { throw new AuthorityException("GRANT_SCOPE_DENIED"); }
                     }
-                    // Người nhận phải thuộc đúng Workspace và còn ACTIVE.
-                    checks.activeWorkspaceMember(tenant, workspace, member);
                 }, () -> { //tạo grant: Kiểm request trùng, tạo Grant ACTIVE/PENDING và lưu kết quả.
                     // Cùng key + cùng request đã hoàn thành → lấy Grant cũ.
                     UUID prior = idempotency.claimOrResult(idempotencyKey, tenant, actor, payload);
@@ -101,7 +100,7 @@ public class RepositoryGrantServiceImpl implements RepositoryGrantService {
                     // Chọn nhánh Owner hoặc Technical Lead để tạo ACTIVE/PENDING.
                     UUID created = owner(tenant, actor)
                             ? operations.requestPendingForOwner(command, actor)
-                            : operations.requestPending(command, actor);
+                            : operations.requestPendingForLead(command, actor);
 
                     // Lưu Grant ID để lần retry sau trả đúng kết quả cũ.
                     idempotency.finish(idempotencyKey, created);
@@ -115,8 +114,16 @@ public class RepositoryGrantServiceImpl implements RepositoryGrantService {
                 throw new GrantConflictException("Active grant already exists");
             throw ex;
         }
-        // Đọc lại Grant và trả thông tin ACTIVE/PENDING, effective=false.
-        return get(actor, tenant, workspace, grantId);
+        // A delegated POST receipt does not grant GET/list access to the recipient.
+        RepositoryGrant result = context.readInTenant(tenant, () -> {
+            var grant = scopedGrant(tenant, workspace, grantId);
+            if (!actor.equals(grant.getOperatorIdentityId()) || !member.equals(grant.getWorkspaceMembershipId())
+                    || !connection.equals(grant.getRepositoryConnectionId()))
+                throw new AuthorityException("GRANT_SCOPE_DENIED");
+            return grant;
+        });
+        boolean delegated = context.readInTenant(tenant, () -> !owner(tenant, actor) && !recipient(result, actor));
+        return delegated ? describe(result, null) : describe(result);
     }
 
     @Override
@@ -233,6 +240,10 @@ public class RepositoryGrantServiceImpl implements RepositoryGrantService {
             return identities.findById(member.getIdentityId())
                     .orElseThrow(() -> new AuthorityException("GRANT_RECIPIENT_UNAVAILABLE")).getEmail();
         });
+        return describe(grant, memberEmail);
+    }
+
+    private RepositoryGrantResponse describe(RepositoryGrant grant, String memberEmail) {
         if (!"ACTIVE".equals(grant.getStatus()))
             return new RepositoryGrantResponse(grant, memberEmail, false, "GRANT_REVOKED");
         if (!grant.isEffectiveCandidate())

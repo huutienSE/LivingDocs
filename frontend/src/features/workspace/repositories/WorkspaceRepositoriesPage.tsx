@@ -551,7 +551,7 @@ export function WorkspaceRepositoriesPage() {
 
         {!canRequestGrant ? (
           <Alert variant="info">
-            Repository access requests can be submitted by a Technical Lead or Organization Owner.
+            Ask your workspace Technical Lead to request access. An Organization Owner must verify it.
           </Alert>
         ) : null}
 
@@ -572,7 +572,7 @@ export function WorkspaceRepositoriesPage() {
             description={
               canRequestGrant
                 ? "Submit a repository access request so an organization owner can verify it."
-                : "Ask a Technical Lead or Organization Owner to request access for this workspace."
+                : "Ask your Technical Lead to request access for this workspace."
             }
           />
         ) : (

@@ -17,7 +17,7 @@ sequenceDiagram
   participant S01 as S01 HTTP
   participant DB as S01 PostgreSQL/RLS
   participant S02 as S02 binding receiver
-  Lead->>S01: POST Grant + User JWT + Idempotency-Key
+  Lead->>S01: POST Grant + recipient workspaceMembershipId + User JWT + Idempotency-Key
   S01->>DB: Writer transaction; scope, audit, revision
   DB-->>S01: ACTIVE/PENDING
   S01-->>Lead: 201; effective=false
@@ -36,7 +36,7 @@ Prefix chung: /api/v1/tenants/{tenantId}/workspaces/{workspaceId}/repository-gra
 
 | Method/path sau prefix | Operation ID | Actor và request | Success; lỗi chính |
 | --- | --- | --- | --- |
-| POST / | liv162_grant_request | Technical Lead tự request hoặc Tenant Owner request cho Workspace Member ACTIVE; Idempotency-Key UUID; body gồm workspaceMembershipId, repositoryConnectionId, provenance 10–2000 ký tự | 201 ACTIVE/PENDING, effective=false; 400/401/403/409 |
+| POST / | liv162_grant_request | Technical Lead tự request hoặc gửi hộ Developer, Staff, Manager ACTIVE cùng Workspace. Tenant Owner gửi cho Workspace Member ACTIVE; Idempotency-Key UUID; body gồm workspaceMembershipId, repositoryConnectionId, provenance 10–2000 ký tự | 201 ACTIVE/PENDING, effective=false; 400/401/403/409 |
 | GET / | liv162_grant_list | Owner hoặc recipient, đúng Tenant/Workspace | 200 danh sách scoped; 401/403 |
 | GET /{grantId} | liv162_grant_get | Owner hoặc recipient, đúng scope | 200 chi tiết; 401/403 |
 | POST /{grantId}/verify | liv162_grant_verify | Tenant Owner khác người request; không có body; cần binding live | 200 ACTIVE/VERIFIED; 401/403/409/503 |
@@ -93,6 +93,13 @@ cd ../..
 ~~~
 
 **Điểm dừng:** PostgreSQL chạy trên volume hiện có, V1–V6 success=t, V7 chưa có. Nếu thiếu baseline roles/schema, theo PR1 runbook, không tạo role ngẫu hứng. Fixture positive cần hai Identity đã Register với Tenant Membership ACTIVE: Technical Lead có Workspace Membership/Role ACTIVE, Tenant Owner khác người request, và Repository Connection ACTIVE **thật trong S02** cùng Tenant/Workspace. PR3 không tự provision fixture này; UUID Swagger chỉ là ví dụ.
+
+### Gửi hộ qua HTTP khi chỉ có một Tenant Owner
+
+**Không để Owner duy nhất gửi request.** Người gửi không được tự verify. Không đổi operator của request cũ.
+Technical Lead chọn **Request Access → Request for another workspace member**. Nhập workspaceMembershipId do Owner cung cấp, đúng connection và lý do. API danh sách thành viên vẫn dành cho Owner.
+S01 kiểm tra riêng Lead và người nhận trong cùng Tenant/Workspace. Grant mới là PENDING, operator là Lead. Phản hồi gửi hộ ẩn email người nhận. Lead không được đọc hoặc revoke grant của người khác.
+Owner kiểm tra người nhận, connection và người gửi trước khi Verify. Binding S02 phải hợp lệ. Nếu đã có grant ACTIVE/PENDING do chính Owner gửi, Owner cần rà đúng grant và quyết định revoke trước khi Lead gửi lại. Không áp dụng thay đổi này cho CLI.
 
 ## Bước 1 — Java/Testcontainers trước migration local
 
