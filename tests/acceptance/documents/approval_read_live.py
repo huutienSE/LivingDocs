@@ -20,7 +20,7 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 COLLECTION = ROOT / "tests/postman/liv98-approval-live.postman_collection.json"
 REQUIRED = ("s01Base", "gatewayUrl", "directS04Url", "managerEmail", "managerPassword", "staffEmail", "staffPassword",
             "developerEmail", "developerPassword", "tenantId", "workspaceId", "repositoryConnectionId", "collectionId",
@@ -36,7 +36,7 @@ class LiveApproval:
                        "scope": "LIV-98 API-122/123 on real services; no SQL authority or version fixtures",
                        "checks": [], "resources": [], "externalFindings": [],
                        "limits": ["No FE, load/SLA, grant revocation or dependency outage in this live run "
-                                  "(those run in scripts/test_api122_123_integration.py)."]}
+                                  "(those run in tests/acceptance/documents/approval_read_integration.py)."]}
 
     def save(self):
         self.output.parent.mkdir(parents=True, exist_ok=True)

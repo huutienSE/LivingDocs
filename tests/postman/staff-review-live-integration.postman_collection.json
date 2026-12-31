@@ -2,7 +2,7 @@
   "info": {
     "name": "S04 Staff APIs Real Integration - excludes Staff Decision",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "API-115/116/117/118/119/121 only. Requires a real submitted version created through API-100/105/113; run test_staff_review_live_integration.py. No SQL authority/candidate fixtures, no Staff Decision requests."
+    "description": "API-115/116/117/118/119/121 only. Requires a real submitted version created through API-100/105/113; run tests/acceptance/documents/staff_review_live.py. No SQL authority/candidate fixtures, no Staff Decision requests."
   },
   "item": [
     {

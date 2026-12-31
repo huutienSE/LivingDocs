@@ -8,8 +8,8 @@ import time
 from urllib.error import URLError, HTTPError
 from urllib.request import Request, urlopen
 from uuid import uuid4
-from test_api113_s01_integration import ROOT, request
-from test_api115_s01_integration import main
+from submit_integration import ROOT, request
+from review_queue_integration import main
 
 API="api119"
 NEEDS_RESTART=True

@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "16016100-0000-4000-8000-000000000161",
     "name": "LIV-160/161 API-057/058 · Real GitHub acceptance",
-    "description": "Run python scripts/run_liv160_161_postman.py --newman. Uses real S01/S02/Gateway, disposable PostgreSQL/Redis and read-only GitHub App access to a configured test repository. No GitHub repository writes.",
+    "description": "Run python tests/acceptance/repository/tracked_branches_newman.py --newman. Uses real S01/S02/Gateway, disposable PostgreSQL/Redis and read-only GitHub App access to a configured test repository. No GitHub repository writes.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [

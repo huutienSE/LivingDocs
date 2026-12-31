@@ -2,7 +2,7 @@
   "info": {
     "name": "LIV-144 API-115 Real Review Queue",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Real runtime reads. Run scripts/test_api115_live_flow.py --newman to create candidates via APIs and acquire a real Staff JWT. No credentials or SQL authority fixtures in this collection."
+    "description": "Real runtime reads. Run tests/acceptance/documents/review_queue_live.py --newman to create candidates via APIs and acquire a real Staff JWT. No credentials or SQL authority fixtures in this collection."
   },
   "item": [
     {

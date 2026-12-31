@@ -2,7 +2,7 @@
   "info": {
     "name": "LIV-143 API-113 real Gateway S01 S04",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "LIV-143 API-113 fresh authorization. Run all phases through scripts/test_api113_s01_integration.py --gateway-newman. Real Gateway/S01/S04, API-038 and Service JWT/API-039 for DOCUMENT_AUTHOR; controlled SQL VERIFIED grants only. No production onboarding or S02 proof. Repository-free Submit fails closed. Environments/raw credentials remain temporary.\nCurrent real-service slice: run only folder 06 Live Submit with scripts/run_api113_live_newman.py. Earlier folders remain controlled-fixture regression and are not live onboarding evidence."
+    "description": "LIV-143 API-113 fresh authorization. Run all phases through tests/acceptance/documents/submit_integration.py --gateway-newman. Real Gateway/S01/S04, API-038 and Service JWT/API-039 for DOCUMENT_AUTHOR; controlled SQL VERIFIED grants only. No production onboarding or S02 proof. Repository-free Submit fails closed. Environments/raw credentials remain temporary.\nCurrent real-service slice: run only folder 06 Live Submit with tests/acceptance/documents/submit_newman.py. Earlier folders remain controlled-fixture regression and are not live onboarding evidence."
   },
   "item": [
     {
@@ -1949,7 +1949,7 @@
     },
     {
       "name": "07 Live Guards",
-      "description": "Read-only rejection checks against dedicated negative records and real S01/S02/S04. No skip or pre-request scripts. Gateway 401 empty Problem envelope is a known separate contract finding; direct S04 must return typed Problems. Concurrency, DB readback and explicit outages use test_api113_live_guards.py.",
+      "description": "Read-only rejection checks against dedicated negative records and real S01/S02/S04. No skip or pre-request scripts. Gateway 401 empty Problem envelope is a known separate contract finding; direct S04 must return typed Problems. Concurrency, DB readback and explicit outages use tests/acceptance/documents/submit_guards.py.",
       "item": [
         {
           "name": "Login real Developer",

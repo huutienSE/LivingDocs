@@ -1,7 +1,7 @@
 """Run real S01 login/API-038 -> Gateway -> S04 API-122/123 against disposable PostgreSQL/Redis.
 
 Build the S01, S04 and Gateway JARs first (mvn -B -ntp -DskipTests package).
-Default infrastructure is Docker (same as scripts/test_api113_s01_integration.py).
+Default infrastructure is Docker (same as tests/acceptance/documents/submit_integration.py).
 Without Docker, pass --local-pg-bin (PostgreSQL bin directory) and --local-redis to start a
 throwaway cluster and Redis in a temporary directory instead (Linux/macOS; as root it uses runuser).
 --newman also needs Node and Newman 6.2.3 (--newman-cli path/to/newman/bin/newman.js).
@@ -29,7 +29,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 S01 = ROOT / "backend/identity-organization-service"
 S04 = ROOT / "backend/document-governance-service"
 GATEWAY = ROOT / "infrastructure/api-gateway"
@@ -450,7 +450,7 @@ INSERT INTO document.approval_decisions(tenant_id,document_version_id,approver_i
                      "evidenceId": evidence}
         if args.newman:
             report["newman"].append(run_newman("01 Manager reads", variables, args.newman_cli, temp))
-            # The live collection (normally fed by test_api122_123_live_flow.py) checked against these fixtures.
+            # The live collection (normally fed by approval_read_live.py) checked against these fixtures.
             live = {"gatewayUrl": gateway, "managerToken": variables["managerToken"], "staffToken": variables["staffToken"],
                     "workspaceId": workspace, "repositoryConnectionId": repository, "versionId": older,
                     "waitingVersionId": staff_stage, "unknownVersionId": str(uuid4())}
@@ -490,7 +490,7 @@ INSERT INTO document.approval_decisions(tenant_id,document_version_id,approver_i
             report["newman"].append(run_newman("03 S01 unavailable", variables, args.newman_cli, temp))
         check("Denied and failed reads still leave state unchanged", snapshot() == before)
         report["dependencies"] = [
-            {"id": "Real Submit + API-120 PASS to MANAGER_APPROVAL", "status": "NOT_RUN_HERE", "scope": "Needs real accounts and a GitHub-backed S02 binding; covered by scripts/test_api122_123_live_flow.py on a prepared environment. Here MANAGER_APPROVAL versions are SQL fixtures"},
+            {"id": "Real Submit + API-120 PASS to MANAGER_APPROVAL", "status": "NOT_RUN_HERE", "scope": "Needs real accounts and a GitHub-backed S02 binding; covered by tests/acceptance/documents/approval_read_live.py on a prepared environment. Here MANAGER_APPROVAL versions are SQL fixtures"},
             {"id": "Production repository grants", "status": "NOT_VERIFIED", "scope": "Controlled SQL grant in the S02-verified shape (verification_source=S02, revision taken from the S02 fixture). S01 really calls S02 binding verify; no Request/Verify/Activate workflow or GitHub App"},
             {"id": "API-124 eligibility", "status": "OUT_OF_SCOPE", "scope": "No Self Final Approval and API-039 fresh authorization belong to API-124"}]
         report["result"] = "PASS"

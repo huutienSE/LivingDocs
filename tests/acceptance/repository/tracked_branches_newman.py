@@ -3,7 +3,7 @@
 
 import sys
 
-from run_liv153_postman import main
+from list_newman import main
 
 
 if __name__ == "__main__":

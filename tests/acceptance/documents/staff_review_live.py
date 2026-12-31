@@ -18,7 +18,7 @@ import tempfile
 import time
 from urllib.error import URLError
 from uuid import UUID, uuid4
-from test_api115_live_flow import LiveQueue, ROOT
+from review_queue_live import LiveQueue, ROOT
 
 CONTENT = "# Overview\n\nThis sentense describes the public service behavior.\n\nThe remaining paragraph stays unchanged during review.\n"
 APIS = {"review-context": "API-116", "review-history": "API-121", "review-comments": "API-117", "staff-edits": "API-119"}

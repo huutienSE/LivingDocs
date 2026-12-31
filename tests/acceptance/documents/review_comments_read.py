@@ -7,8 +7,8 @@ import sys
 import time
 from urllib.error import URLError
 from uuid import uuid4
-from test_api113_s01_integration import ROOT, request
-from test_api115_s01_integration import main
+from submit_integration import ROOT, request
+from review_queue_integration import main
 API = "api117"
 NEEDS_RESTART = True
 COLLECTION = ROOT / "tests/postman/liv147-review-comments.postman_collection.json"

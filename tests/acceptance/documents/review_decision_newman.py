@@ -16,7 +16,7 @@ def main():
     parser.add_argument("--folder", choices=["06 Live source validation", "07 Live Submit to Staff PASS"],
                         default="06 Live source validation")
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[3]
     environment = args.environment.resolve(strict=True)
     document = json.loads(environment.read_text(encoding="utf-8-sig"))
     values = {entry["key"]: entry.get("value", "") for entry in document.get("values", [])

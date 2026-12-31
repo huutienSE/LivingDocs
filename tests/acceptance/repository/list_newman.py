@@ -29,7 +29,7 @@ from uuid import uuid4
 import zipfile
 from urllib.parse import urlsplit
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 S01 = ROOT / "backend/identity-organization-service"
 S02 = ROOT / "backend/repository-integration-service"
 GATEWAY = ROOT / "infrastructure/api-gateway"
@@ -198,7 +198,7 @@ def main():
 
     try:
         if args.tracked_live:
-            from run_s02_live_tests import settings, source_server, psql
+            from github_live import settings, source_server, psql
             live_values = settings()
             source_container, source_proxy = source_server(args.source_container, run_id)
             source_database = urlsplit(live_values["DB_URL"].removeprefix("jdbc:")).path.lstrip("/")

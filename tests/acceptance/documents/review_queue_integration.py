@@ -4,7 +4,7 @@ Requires prebuilt service JARs, Java 21, Docker, Node/Newman 6.2.3, Python 3.12.
 Never loads .env or deployment databases. SQL authority/Draft/severity fixtures
 are controlled test setup, not production onboarding or S03/S02 proof.
 For current real S01/S02 access and API-created candidates, use
-test_api115_live_flow.py instead. Do not report this harness as verified binding evidence.
+review_queue_live.py instead. Do not report this harness as verified binding evidence.
 """
 import argparse
 from datetime import datetime, timezone
@@ -20,7 +20,7 @@ import time
 from urllib.error import URLError
 from uuid import uuid4
 import zipfile
-from test_api113_s01_integration import ROOT, S01, S04, GATEWAY, java_executable, command, free_port, request, run_newman
+from submit_integration import ROOT, S01, S04, GATEWAY, java_executable, command, free_port, request, run_newman
 
 COLLECTION = ROOT / "tests/postman/liv144-review-queue.postman_collection.json"
 
@@ -40,7 +40,7 @@ def main(scenario=None):
               "scope": "Real Gateway/S01 JWT + API-038/S04 API-115 and Submit/Return/resubmit; controlled SQL authority/Draft/severity fixtures; no FE/S02/S03 proof",
               "checks": [], "newman": [], "artifactsSha256": {
                   str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
-                  for p in [*jars, Path(__file__), Path(__file__).with_name("test_api113_s01_integration.py"), collection_path]}}
+                  for p in [*jars, Path(__file__), Path(__file__).with_name("submit_integration.py"), collection_path]}}
     if scenario is not None:
         report["scope"] = scenario.SCOPE
         report["artifactsSha256"][str(Path(scenario.__file__).relative_to(ROOT))] = hashlib.sha256(Path(scenario.__file__).read_bytes()).hexdigest()

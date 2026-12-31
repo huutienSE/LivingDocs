@@ -37,7 +37,7 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 import zipfile
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 S01 = ROOT / "backend/identity-organization-service"
 S02 = ROOT / "backend/repository-integration-service"
 S04 = ROOT / "backend/document-governance-service"

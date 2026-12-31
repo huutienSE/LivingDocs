@@ -12,7 +12,7 @@ import subprocess
 import time
 import uuid
 
-from test_api113_live_guards import LiveChecks
+from submit_guards import LiveChecks
 
 
 class StaffFlow(LiveChecks):

@@ -24,7 +24,7 @@ def main():
     args = parser.parse_args()
     if args.environment.resolve() == args.output.resolve():
         parser.error('Output must not overwrite the private environment.')
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[3]
     env = json.loads(args.environment.read_text(encoding='utf-8-sig'))
     values = {v['key']: v.get('value', '') for v in env['values'] if v.get('enabled', True)}
     required = ['s01Base', 's02Base', 's04Base', 's01Url', 'tenantId', 'workspaceId',

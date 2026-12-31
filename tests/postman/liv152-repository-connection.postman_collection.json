@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "2c8c9c7d-94e4-49d0-94c8-047a2f152152",
     "name": "LIV-152 API-047 Kết nối GitHub Repository · Flow 1 E2E (Bộ đầy đủ)",
-    "description": "Bộ kiểm thử Postman/Newman 1-click cho LIV-152 (S02 API-047 POST /api/v1/workspaces/{workspaceId}/repository-connections) tích hợp trọn vẹn Flow 1 qua API Gateway. Chạy `python scripts/run_liv152_postman.py` (hoặc `--newman`) để dựng stack thật cô lập (S01/S02/Gateway/PostgreSQL 17 RLS/Redis + loopback GitHub fixture) và sinh `backend/repository-integration-service/target/liv152-postman/PRIVATE.postman_environment.json`, rồi import vào Postman và bấm Run Collection 1 lần (00 -> 06) không cần cấu hình hay mở trình duyệt.",
+    "description": "Bộ kiểm thử Postman/Newman 1-click cho LIV-152 (S02 API-047 POST /api/v1/workspaces/{workspaceId}/repository-connections) tích hợp trọn vẹn Flow 1 qua API Gateway. Chạy `python tests/acceptance/repository/connect_newman.py` (hoặc `--newman`) để dựng stack thật cô lập (S01/S02/Gateway/PostgreSQL 17 RLS/Redis + loopback GitHub fixture) và sinh `backend/repository-integration-service/target/liv152-postman/PRIVATE.postman_environment.json`, rồi import vào Postman và bấm Run Collection 1 lần (00 -> 06) không cần cấu hình hay mở trình duyệt.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [

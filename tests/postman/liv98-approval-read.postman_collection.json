@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "LIV-98 API-122/123 Manager approval reads",
-    "description": "Run all folders through scripts/test_api122_123_integration.py --newman. Real S01 login and API-038 (S01 verifies the repository binding with a real S02), real Gateway and S04 on disposable PostgreSQL/Redis. Identity, the S02 binding and versions at MANAGER_APPROVAL are CONTROLLED SQL fixtures (no GitHub App, no real Submit/Staff PASS). The runner owns the role revoke, S02 binding and S01 outage phase changes and the DB readback; running folders without them is invalid. Credentials and raw reports stay temporary.",
+    "description": "Run all folders through tests/acceptance/documents/approval_read_integration.py --newman. Real S01 login and API-038 (S01 verifies the repository binding with a real S02), real Gateway and S04 on disposable PostgreSQL/Redis. Identity, the S02 binding and versions at MANAGER_APPROVAL are CONTROLLED SQL fixtures (no GitHub App, no real Submit/Staff PASS). The runner owns the role revoke, S02 binding and S01 outage phase changes and the DB readback; running folders without them is invalid. Credentials and raw reports stay temporary.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [

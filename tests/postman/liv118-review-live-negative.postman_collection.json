@@ -2,7 +2,7 @@
   "info": {
     "name": "LIV-118 API-120 real negative acceptance",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Run with test_api120_acceptance.py; newly API-created Staff Review input, actual S01 tokens, direct S04 Problem contract. No SQL fixtures."
+    "description": "Run with tests/acceptance/documents/review_decision_acceptance.py; newly API-created Staff Review input, actual S01 tokens, direct S04 Problem contract. No SQL fixtures."
   },
   "item": [
     {

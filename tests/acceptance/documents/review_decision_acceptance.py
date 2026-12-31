@@ -10,8 +10,8 @@ import tempfile
 import subprocess
 import shutil
 from types import SimpleNamespace
-from test_api115_live_flow import LiveQueue
-from test_api120_live_flow import StaffFlow
+from review_queue_live import LiveQueue
+from review_decision_live import StaffFlow
 
 
 def main():
