@@ -1,0 +1,4733 @@
+{
+  "info": {
+    "name": "LivingDocs · Authoring",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_postman_id": "fc8d0fbf-e2f8-5daf-823f-18c2ab543270",
+    "description": "Export one function with tests/postman/run.py before execution. Each folder has its own private environment and lifecycle. Never run the entire module on a shared stack."
+  },
+  "item": [
+    {
+      "name": "Developer document",
+      "description": "LIV-164 | Nghiệm thu Developer Document APIs\n\nChạy với S01, S02, S04, Gateway và GitHub App thật. Dùng environment local, điền tenantId, workspaceId, repositoryConnectionId, collectionId của collection ACTIVE cùng workspace, s04WorkloadSecret và developerJwt có DOCUMENT_AUTHOR. Giữ s01Base và s02Base trỏ trực tiếp, s04Base trỏ tới Gateway. Giữ HEAD ổn định. Chạy A → B → C → D. B tạo Document và Draft mới. C Submit Draft. D dùng outOfScopeDeveloperJwt của Developer có DOCUMENT_READ ở scope khác và thiếu quyền trên repository test. Giữ JWT, secret và report thô trên máy local.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{developerJwt}}",
+            "type": "text"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Developer document · A · S01 cấp token và S02 trả snapshot",
+          "item": [
+            {
+              "name": "01 · Xin Service JWT source:resolve",
+              "request": {
+                "method": "POST",
+                "auth": {
+                  "type": "basic",
+                  "basic": [
+                    {
+                      "key": "username",
+                      "value": "s04",
+                      "type": "text"
+                    },
+                    {
+                      "key": "password",
+                      "value": "{{s04WorkloadSecret}}",
+                      "type": "text"
+                    }
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json, application/problem+json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv164-postman-token",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{s01Base}}/internal/v1/auth/service-tokens",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"audience\": \"livingdocs-s02-internal\",\n  \"operation\": \"source:resolve\",\n  \"method\": \"POST\",\n  \"path\": \"/internal/v1/source/resolve\",\n  \"tenantId\": \"{{tenantId}}\",\n  \"workspaceId\": \"{{workspaceId}}\",\n  \"repositoryConnectionId\": \"{{repositoryConnectionId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.unset(\"s04ResolveJwt\");",
+                      "pm.environment.unset(\"resolvedSha\");",
+                      "pm.environment.unset(\"resolvedConfigRevision\");"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.unset(\"s04ResolveJwt\");",
+                      "pm.test(\"200 SERVICE_TOKEN_ISSUED\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().code).to.eql(\"SERVICE_TOKEN_ISSUED\");",
+                      "});",
+                      "if (pm.response.code === 200) {",
+                      "    const { code, data } = pm.response.json();",
+                      "    pm.test(\"Bearer token hợp lệ trong tối đa 60 giây\", () => {",
+                      "        pm.expect(data.tokenType).to.eql(\"Bearer\");",
+                      "        pm.expect(data.expiresIn).to.be.within(1, 60);",
+                      "        pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
+                      "    });",
+                      "    if (code === \"SERVICE_TOKEN_ISSUED\" && data.tokenType === \"Bearer\" && data.accessToken) {",
+                      "        pm.environment.set(\"s04ResolveJwt\", data.accessToken);",
+                      "    }",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "02 · API-069 resolve target bằng JWT của S04",
+              "request": {
+                "method": "POST",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{s04ResolveJwt}}",
+                      "type": "text"
+                    }
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json, application/problem+json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv164-postman-snapshot",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{s02Base}}/internal/v1/source/resolve",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"repositoryConnectionId\": \"{{repositoryConnectionId}}\",\n  \"targetKind\": \"{{targetKind}}\",\n  \"targetRef\": \"{{targetRef}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "for (const name of [\"s04ResolveJwt\", \"resolvedSha\", \"resolvedConfigRevision\"]) pm.environment.unset(name);",
+                      "pm.test(\"200 SOURCE_RESOLVED\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().code).to.eql(\"SOURCE_RESOLVED\");",
+                      "});",
+                      "if (pm.response.code === 200) {",
+                      "    const { code, data } = pm.response.json();",
+                      "    pm.test(\"Snapshot có đúng scope, target, SHA và config revision\", () => {",
+                      "        for (const field of [\"tenantId\", \"workspaceId\", \"repositoryConnectionId\", \"targetKind\", \"targetRef\"]) {",
+                      "            pm.expect(data[field], field).to.eql(pm.variables.get(field));",
+                      "        }",
+                      "        pm.expect(data.resolvedSha).to.match(/^[0-9a-f]{40}$/i);",
+                      "        pm.expect(data.configRevision).to.be.a(\"string\").and.not.empty;",
+                      "        if (code === \"SOURCE_RESOLVED\") {",
+                      "            pm.environment.set(\"resolvedSha\", data.resolvedSha);",
+                      "            pm.environment.set(\"resolvedConfigRevision\", data.configRevision);",
+                      "        }",
+                      "    });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Developer document · B · Tạo Document, Draft và đọc lại binding",
+          "item": [
+            {
+              "name": "03 · API-100 Tạo Document test",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.unset(\"e2eDocumentId\");",
+                      "pm.environment.unset(\"e2eVersionId\");",
+                      "pm.environment.unset(\"e2eInitialETag\");",
+                      "pm.environment.unset(\"e2eCurrentETag\");",
+                      "pm.environment.unset(\"e2eCapturedAt\");",
+                      "pm.environment.unset(\"e2eEvidenceRef\");",
+                      "if (!pm.variables.get(\"collectionId\")) throw new Error(\"Thiếu biến collectionId. Kiểm tra bước trước và environment.\");",
+                      "if (!pm.variables.get(\"developerJwt\")) throw new Error(\"Thiếu biến developerJwt. Kiểm tra bước trước và environment.\");",
+                      "if (!pm.variables.get(\"resolvedSha\")) throw new Error(\"Thiếu biến resolvedSha. Kiểm tra bước trước và environment.\");",
+                      "if (!pm.variables.get(\"resolvedConfigRevision\")) throw new Error(\"Thiếu biến resolvedConfigRevision. Kiểm tra bước trước và environment.\");",
+                      "pm.variables.set(\"createKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"201 DOCUMENT_CREATED\", () => {",
+                      "    pm.response.to.have.status(201);",
+                      "    const { code, data } = pm.response.json();",
+                      "    pm.expect(code).to.eql(\"DOCUMENT_CREATED\");",
+                      "    pm.expect(data.workspaceId).to.eql(pm.variables.get(\"workspaceId\"));",
+                      "    pm.expect(data.collectionId).to.eql(pm.variables.get(\"collectionId\"));",
+                      "    pm.expect(data.repositoryConnectionId).to.eql(pm.variables.get(\"repositoryConnectionId\"));",
+                      "    pm.expect(data.status).to.eql(\"ACTIVE\");",
+                      "    pm.expect(data.documentId).to.match(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);",
+                      "    pm.expect(pm.response.headers.get(\"Location\")).to.eql(\"/api/v1/documents/\" + data.documentId);",
+                      "    pm.environment.set(\"e2eDocumentId\", data.documentId);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json, application/problem+json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{createKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{s04Base}}/api/v1/workspaces/{{workspaceId}}/documents",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"LIV-164 E2E {{createKey}}\",\n  \"collectionId\": \"{{collectionId}}\",\n  \"repositoryConnectionId\": \"{{repositoryConnectionId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "04 · API-101 Đọc Document mới",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"200 DOCUMENT_LOADED\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    const { code, data } = pm.response.json();",
+                      "    pm.expect(code).to.eql(\"DOCUMENT_LOADED\");",
+                      "    pm.expect(data.workspaceId).to.eql(pm.variables.get(\"workspaceId\"));",
+                      "    pm.expect(data.collectionId).to.eql(pm.variables.get(\"collectionId\"));",
+                      "    pm.expect(data.repositoryConnectionId).to.eql(pm.variables.get(\"repositoryConnectionId\"));",
+                      "    pm.expect(data.status).to.eql(\"ACTIVE\");",
+                      "    pm.expect(data.documentId).to.eql(pm.variables.get(\"e2eDocumentId\"));",
+                      "    pm.expect(data.latestVersionId).to.be.null;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json, application/problem+json",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{s04Base}}/api/v1/documents/{{e2eDocumentId}}"
+              }
+            },
+            {
+              "name": "05 · API-105 Tạo Draft và ghim SHA",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.unset(\"e2eVersionId\");",
+                      "pm.environment.unset(\"e2eInitialETag\");",
+                      "pm.environment.unset(\"e2eCurrentETag\");",
+                      "pm.environment.unset(\"e2eCapturedAt\");",
+                      "pm.environment.unset(\"e2eEvidenceRef\");",
+                      "if (!pm.variables.get(\"e2eDocumentId\")) throw new Error(\"Thiếu biến e2eDocumentId. Kiểm tra bước trước và environment.\");",
+                      "if (!pm.variables.get(\"resolvedSha\")) throw new Error(\"Thiếu biến resolvedSha. Kiểm tra bước trước và environment.\");",
+                      "pm.variables.set(\"draftKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"201 DOCUMENT_DRAFT_CREATED\", () => {",
+                      "    pm.response.to.have.status(201);",
+                      "    const { code, data } = pm.response.json();",
+                      "    pm.expect(code).to.eql(\"DOCUMENT_DRAFT_CREATED\");",
+                      "    pm.expect(data.documentId).to.eql(pm.variables.get(\"e2eDocumentId\"));",
+                      "    pm.expect(data.state).to.eql(\"DRAFT\");",
+                      "    pm.expect(data.revision).to.eql(0);",
+                      "    pm.expect(data.sourceSha).to.eql(pm.variables.get(\"resolvedSha\"));",
+                      "    pm.expect(data.versionId).to.match(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);",
+                      "    pm.expect(pm.response.headers.get(\"Location\")).to.eql(\"/api/v1/document-versions/\" + data.versionId);",
+                      "    pm.environment.set(\"e2eVersionId\", data.versionId);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json, application/problem+json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{draftKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{s04Base}}/api/v1/documents/{{e2eDocumentId}}/versions",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"content\": \"{{draftContent}}\",\n  \"targetKind\": \"{{targetKind}}\",\n  \"targetRef\": \"{{targetRef}}\",\n  \"explicitSha\": \"{{resolvedSha}}\",\n  \"sourceRelationship\": \"CODE_RELATED\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "06 · API-105 Từ chối explicitSha khác HEAD",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.variables.get(\"e2eDocumentId\")) throw new Error(\"Thiếu biến e2eDocumentId. Kiểm tra bước trước và environment.\");",
+                      "if (!pm.variables.get(\"e2eVersionId\")) throw new Error(\"Thiếu biến e2eVersionId. Kiểm tra bước trước và environment.\");",
+                      "if (!pm.variables.get(\"resolvedSha\")) throw new Error(\"Thiếu biến resolvedSha. Kiểm tra bước trước và environment.\");",
+                      "const sha = pm.variables.get(\"resolvedSha\");",
+                      "if (!/^[0-9a-f]{40}$/i.test(sha)) throw new Error(\"resolvedSha phải là SHA 40 ký tự.\");",
+                      "pm.variables.set(\"mismatchedSha\", (sha[0] === \"a\" ? \"b\" : \"a\") + sha.slice(1));",
+                      "pm.variables.set(\"staleDraftKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"409 STALE_SHA\", () => {",
+                      "    pm.response.to.have.status(409);",
+                      "    const { code } = pm.response.json();",
+                      "    pm.expect(code).to.eql(\"STALE_SHA\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json, application/problem+json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{staleDraftKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{s04Base}}/api/v1/documents/{{e2eDocumentId}}/versions",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"content\": \"{{draftContent}}\",\n  \"targetKind\": \"{{targetKind}}\",\n  \"targetRef\": \"{{targetRef}}\",\n  \"explicitSha\": \"{{mismatchedSha}}\",\n  \"sourceRelationship\": \"CODE_RELATED\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Dùng một SHA hợp lệ về định dạng và khác SHA vừa resolve. Chạy khi HEAD ổn định."
+              }
+            },
+            {
+              "name": "07 · API-101 Kiểm latestVersionId",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"200 DOCUMENT_LOADED\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    const { code, data } = pm.response.json();",
+                      "    pm.expect(code).to.eql(\"DOCUMENT_LOADED\");",
+                      "    pm.expect(data.workspaceId).to.eql(pm.variables.get(\"workspaceId\"));",
+                      "    pm.expect(data.collectionId).to.eql(pm.variables.get(\"collectionId\"));",
+                      "    pm.expect(data.repositoryConnectionId).to.eql(pm.variables.get(\"repositoryConnectionId\"));",
+                      "    pm.expect(data.status).to.eql(\"ACTIVE\");",
+                      "    pm.expect(data.documentId).to.eql(pm.variables.get(\"e2eDocumentId\"));",
+                      "    pm.expect(data.latestVersionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json, application/problem+json",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{s04Base}}/api/v1/documents/{{e2eDocumentId}}"
+              }
+            },
+            {
+              "name": "08 · API-104 Kiểm lịch sử chỉ có Draft đã tạo",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"200 DOCUMENT_VERSIONS_LOADED\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    const { code, data } = pm.response.json();",
+                      "    pm.expect(code).to.eql(\"DOCUMENT_VERSIONS_LOADED\");",
+                      "    pm.expect(data.documentId).to.eql(pm.variables.get(\"e2eDocumentId\"));",
+                      "    pm.expect(data.totalElements).to.eql(1);",
+                      "    pm.expect(data.items).to.have.lengthOf(1);",
+                      "    pm.expect(data.items[0].versionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                      "    pm.expect(data.items[0].state).to.eql(\"DRAFT\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json, application/problem+json",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{s04Base}}/api/v1/documents/{{e2eDocumentId}}/versions?page=0&size=20"
+              }
+            },
+            {
+              "name": "09 · API-106 Đọc nội dung và lấy ETag gốc",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.unset(\"e2eInitialETag\");",
+                      "pm.environment.unset(\"e2eCapturedAt\");"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"200 DOCUMENT_VERSION_LOADED\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    const { code, data } = pm.response.json();",
+                      "    pm.expect(code).to.eql(\"DOCUMENT_VERSION_LOADED\");",
+                      "    pm.expect(data.versionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                      "    pm.expect(data.documentId).to.eql(pm.variables.get(\"e2eDocumentId\"));",
+                      "    pm.expect(data.sourceSha).to.eql(pm.variables.get(\"resolvedSha\"));",
+                      "    pm.expect(data.sourceTargetKind).to.eql(pm.variables.get(\"targetKind\"));",
+                      "    pm.expect(data.sourceTargetRef).to.eql(pm.variables.get(\"targetRef\"));",
+                      "    pm.expect(data.sourceConfigRevision).to.eql(pm.variables.get(\"resolvedConfigRevision\"));",
+                      "    pm.expect(data.state).to.eql(\"DRAFT\");",
+                      "    pm.expect(data.content).to.eql(pm.variables.get(\"draftContent\"));",
+                      "    pm.expect(data.contentFormat).to.eql(\"MARKDOWN\");",
+                      "    pm.expect(data.contentRevisionNo).to.eql(1);",
+                      "    pm.expect(data.revision).to.eql(0);",
+                      "    pm.expect(Number.isFinite(Date.parse(data.sourceCapturedAt))).to.be.true;",
+                      "    const etag = pm.response.headers.get(\"ETag\");",
+                      "    pm.expect(etag).to.be.a(\"string\");",
+                      "    pm.expect(etag).to.match(new RegExp(`^\"${data.versionId}:revision-${data.revision}(?::context-[0-9a-f]{64})?\"$`));",
+                      "    pm.environment.set(\"e2eInitialETag\", etag);",
+                      "    pm.environment.set(\"e2eCapturedAt\", data.sourceCapturedAt);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json, application/problem+json",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Developer document · C · Sửa Draft, đọc evidence và Submit",
+          "item": [
+            {
+              "name": "10 · API-107 Sửa nội dung Draft",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.variables.get(\"e2eVersionId\")) throw new Error(\"Thiếu biến e2eVersionId. Kiểm tra bước trước và environment.\");",
+                      "if (!pm.variables.get(\"e2eInitialETag\")) throw new Error(\"Thiếu biến e2eInitialETag. Kiểm tra bước trước và environment.\");",
+                      "if (!pm.variables.get(\"editedContent\")) throw new Error(\"Thiếu biến editedContent. Kiểm tra bước trước và environment.\");"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"200 DOCUMENT_DRAFT_CONTENT_UPDATED\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    const { code, data } = pm.response.json();",
+                      "    pm.expect(code).to.eql(\"DOCUMENT_DRAFT_CONTENT_UPDATED\");",
+                      "    pm.expect(data.versionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                      "    pm.expect(data.state).to.eql(\"DRAFT\");",
+                      "    pm.expect(data.revision).to.eql(1);",
+                      "    const etag = pm.response.headers.get(\"ETag\");",
+                      "    pm.expect(etag).to.be.a(\"string\");",
+                      "    pm.expect(etag).to.match(new RegExp(`^\"${data.versionId}:revision-${data.revision}(?::context-[0-9a-f]{64})?\"$`));",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json, application/problem+json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "{{e2eInitialETag}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}/content",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"content\": \"{{editedContent}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "11 · API-107 Từ chối ETag cũ",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.variables.get(\"e2eVersionId\")) throw new Error(\"Thiếu biến e2eVersionId. Kiểm tra bước trước và environment.\");",
+                      "if (!pm.variables.get(\"e2eInitialETag\")) throw new Error(\"Thiếu biến e2eInitialETag. Kiểm tra bước trước và environment.\");"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"412 REVISION_CONFLICT\", () => {",
+                      "    pm.response.to.have.status(412);",
+                      "    const { code } = pm.response.json();",
+                      "    pm.expect(code).to.eql(\"REVISION_CONFLICT\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json, application/problem+json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "{{e2eInitialETag}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}/content",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"content\": \"# Nội dung của request dùng ETag cũ\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "12 · API-106 Kiểm nội dung mới và lấy ETag hiện tại",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.unset(\"e2eCurrentETag\");"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"200 DOCUMENT_VERSION_LOADED\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    const { code, data } = pm.response.json();",
+                      "    pm.expect(code).to.eql(\"DOCUMENT_VERSION_LOADED\");",
+                      "    pm.expect(data.versionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                      "    pm.expect(data.documentId).to.eql(pm.variables.get(\"e2eDocumentId\"));",
+                      "    pm.expect(data.sourceSha).to.eql(pm.variables.get(\"resolvedSha\"));",
+                      "    pm.expect(data.sourceTargetKind).to.eql(pm.variables.get(\"targetKind\"));",
+                      "    pm.expect(data.sourceTargetRef).to.eql(pm.variables.get(\"targetRef\"));",
+                      "    pm.expect(data.sourceConfigRevision).to.eql(pm.variables.get(\"resolvedConfigRevision\"));",
+                      "    pm.expect(data.sourceCapturedAt).to.eql(pm.variables.get(\"e2eCapturedAt\"));",
+                      "    pm.expect(data.content).to.eql(pm.variables.get(\"editedContent\"));",
+                      "    pm.expect(data.contentRevisionNo).to.eql(2);",
+                      "    pm.expect(data.state).to.eql(\"DRAFT\");",
+                      "    pm.expect(data.revision).to.eql(1);",
+                      "    const etag = pm.response.headers.get(\"ETag\");",
+                      "    pm.expect(etag).to.be.a(\"string\");",
+                      "    pm.expect(etag).to.match(new RegExp(`^\"${data.versionId}:revision-${data.revision}(?::context-[0-9a-f]{64})?\"$`));",
+                      "    pm.expect(etag).not.to.eql(pm.variables.get(\"e2eInitialETag\"));",
+                      "    pm.environment.set(\"e2eCurrentETag\", etag);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json, application/problem+json",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}"
+              }
+            },
+            {
+              "name": "13 · API-108 Đọc binding và evidence của Draft",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.unset(\"e2eEvidenceRef\");"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"200 DOCUMENT_EVIDENCE_LOADED\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    const { code, data } = pm.response.json();",
+                      "    pm.expect(code).to.eql(\"DOCUMENT_EVIDENCE_LOADED\");",
+                      "    pm.expect(data.versionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                      "    pm.expect(data.sourceBinding.repositoryConnectionId).to.eql(pm.variables.get(\"repositoryConnectionId\"));",
+                      "    pm.expect(data.sourceBinding.headSha).to.eql(pm.variables.get(\"resolvedSha\"));",
+                      "    pm.expect(data.sourceBinding.targetKind).to.eql(pm.variables.get(\"targetKind\"));",
+                      "    pm.expect(data.sourceBinding.targetRef).to.eql(pm.variables.get(\"targetRef\"));",
+                      "    pm.expect(data.sourceBinding.configRevision).to.eql(pm.variables.get(\"resolvedConfigRevision\"));",
+                      "    pm.expect(data.totalElements).to.eql(1);",
+                      "    pm.expect(data.evidence).to.have.lengthOf(1);",
+                      "    const [evidence] = data.evidence;",
+                      "    pm.expect(evidence.kind).to.eql(\"MANUAL_DRAFT_CODE_COMMIT\");",
+                      "    pm.expect(evidence.ref).to.match(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);",
+                      "    pm.expect(evidence.sourceRef).to.include(pm.variables.get(\"repositoryConnectionId\"));",
+                      "    pm.expect(evidence.sourceRef).to.match(new RegExp(\":commit:\" + pm.variables.get(\"resolvedSha\") + \"$\"));",
+                      "    pm.expect(evidence.artifactRef).to.be.null;",
+                      "    pm.environment.set(\"e2eEvidenceRef\", evidence.ref);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json, application/problem+json",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}/evidence?page=0&size=20"
+              }
+            },
+            {
+              "name": "14 · API-113 Submit sang Staff Review",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.variables.get(\"e2eVersionId\")) throw new Error(\"Thiếu biến e2eVersionId. Kiểm tra bước trước và environment.\");",
+                      "if (!pm.variables.get(\"e2eCurrentETag\")) throw new Error(\"Thiếu biến e2eCurrentETag. Kiểm tra bước trước và environment.\");",
+                      "if (!pm.variables.get(\"e2eEvidenceRef\")) throw new Error(\"Thiếu biến e2eEvidenceRef. Kiểm tra bước trước và environment.\");",
+                      "pm.variables.set(\"submitKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"200 DOCUMENT_SUBMITTED\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    const { code, data } = pm.response.json();",
+                      "    pm.expect(code).to.eql(\"DOCUMENT_SUBMITTED\");",
+                      "    pm.expect(data.versionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                      "    pm.expect(data.state).to.eql(\"IN_REVIEW\");",
+                      "    pm.expect(data.reviewStage).to.eql(\"STAFF_REVIEW\");",
+                      "    pm.expect(data.revision).to.eql(2);",
+                      "    pm.expect(data.sourceBinding.headSha).to.eql(pm.variables.get(\"resolvedSha\"));",
+                      "    const etag = pm.response.headers.get(\"ETag\");",
+                      "    pm.expect(etag).to.be.a(\"string\");",
+                      "    pm.expect(etag).to.match(new RegExp(`^\"${data.versionId}:revision-${data.revision}(?::context-[0-9a-f]{64})?\"$`));",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json, application/problem+json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "{{e2eCurrentETag}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{submitKey}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}/submit",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "15 · API-106 Xác nhận trạng thái sau Submit",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"200 DOCUMENT_VERSION_LOADED\", () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    const { code, data } = pm.response.json();",
+                      "    pm.expect(code).to.eql(\"DOCUMENT_VERSION_LOADED\");",
+                      "    pm.expect(data.versionId).to.eql(pm.variables.get(\"e2eVersionId\"));",
+                      "    pm.expect(data.documentId).to.eql(pm.variables.get(\"e2eDocumentId\"));",
+                      "    pm.expect(data.sourceSha).to.eql(pm.variables.get(\"resolvedSha\"));",
+                      "    pm.expect(data.sourceTargetKind).to.eql(pm.variables.get(\"targetKind\"));",
+                      "    pm.expect(data.sourceTargetRef).to.eql(pm.variables.get(\"targetRef\"));",
+                      "    pm.expect(data.sourceConfigRevision).to.eql(pm.variables.get(\"resolvedConfigRevision\"));",
+                      "    pm.expect(data.sourceCapturedAt).to.eql(pm.variables.get(\"e2eCapturedAt\"));",
+                      "    pm.expect(data.content).to.eql(pm.variables.get(\"editedContent\"));",
+                      "    pm.expect(data.contentRevisionNo).to.eql(2);",
+                      "    pm.expect(data.state).to.eql(\"IN_REVIEW\");",
+                      "    pm.expect(data.reviewStage).to.eql(\"STAFF_REVIEW\");",
+                      "    pm.expect(data.revision).to.eql(2);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json, application/problem+json",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Developer document · D · Kiểm quyền ngoài scope",
+          "item": [
+            {
+              "name": "16 · API-108 Ẩn evidence với Developer ngoài scope",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.variables.get(\"e2eVersionId\")) throw new Error(\"Thiếu biến e2eVersionId. Kiểm tra bước trước và environment.\");",
+                      "if (!pm.variables.get(\"outOfScopeDeveloperJwt\")) throw new Error(\"Thiếu biến outOfScopeDeveloperJwt. Kiểm tra bước trước và environment.\");"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"404 DOCUMENT_VERSION_NOT_FOUND\", () => {",
+                      "    pm.response.to.have.status(404);",
+                      "    const { code } = pm.response.json();",
+                      "    pm.expect(code).to.eql(\"DOCUMENT_VERSION_NOT_FOUND\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json, application/problem+json",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{s04Base}}/api/v1/document-versions/{{e2eVersionId}}/evidence",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{outOfScopeDeveloperJwt}}",
+                      "type": "text"
+                    }
+                  ]
+                },
+                "description": "JWT còn hạn của Developer có DOCUMENT_READ ở scope khác và không có quyền trên repository của Document vừa tạo."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Document collections",
+      "description": "LIV-195 Workspace Collections\n\nReal Gateway / S01 / S04. Use an existing Technical Lead and a member without COLLECTION_CREATE in the same Workspace. The collection creates one uniquely named test Collection.",
+      "item": [
+        {
+          "name": "Anonymous list is rejected",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/collections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Workspace member lists active Collections",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberJwt}}"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/collections?page=0&size=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Bounded active page\", () => { const data = pm.response.json().data; pm.expect(data.page).to.equal(0); pm.expect(data.size).to.equal(1); pm.expect(data.items.length).to.be.at.most(1); pm.expect(data.items.every(row => row.workspaceId === pm.environment.get(\"workspaceId\") && row.status === \"ACTIVE\")).to.equal(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Page size above the limit is rejected",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberJwt}}"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/collections?size=101"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Technical Lead without workspace membership is denied",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leadJwt}}"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{outOfScopeWorkspaceId}}/collections"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Workspace member cannot create",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/collections",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"{{collectionName}}-denied\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Collection permission denied\", () => pm.expect(pm.response.json().code).to.equal(\"COLLECTION_FORBIDDEN\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Blank Collection name rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leadJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/collections",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"  \"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Client cannot choose Tenant scope",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leadJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/collections",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Valid\",\"tenantId\":\"00000000-0000-0000-0000-000000000000\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Technical Lead creates Collection with fresh authorization",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leadJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/collections",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"  {{collectionName}}  \"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "const created = pm.response.json().data;",
+                  "pm.test(\"Canonical active Collection\", () => { pm.expect(created.collectionId).to.match(/^[0-9a-f-]{36}$/); pm.expect(created.workspaceId).to.equal(pm.environment.get(\"workspaceId\")); pm.expect(created.name).to.equal(pm.environment.get(\"collectionName\")); pm.expect(created.status).to.equal(\"ACTIVE\"); });",
+                  "pm.test(\"Mutation can be traced to audit\", () => { pm.expect(pm.response.headers.get(\"X-Correlation-ID\")).to.be.a(\"string\").and.not.empty; pm.expect(pm.response.headers.get(\"Cache-Control\")).to.eql(\"no-store\"); });",
+                  "if (created) pm.collectionVariables.set(\"createdCollectionId\", created.collectionId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Case-insensitive duplicate returns conflict",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{leadJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/collections",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"{{duplicateName}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Duplicate name conflict\", () => pm.expect(pm.response.json().code).to.equal(\"COLLECTION_NAME_CONFLICT\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Member reads created Collection on the same Workspace",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{memberJwt}}"
+              }
+            ],
+            "url": "{{gatewayUrl}}/api/v1/workspaces/{{workspaceId}}/collections?page=0&size=100"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Created Collection appears exactly once\", () => { const data = pm.response.json().data; const id = pm.collectionVariables.get(\"createdCollectionId\"); pm.expect(data.items.filter(row => row.collectionId === id)).to.have.lengthOf(1); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Submit",
+      "description": "LIV-143 API-113 real Gateway S01 S04\n\nLIV-143 API-113 fresh authorization. Run all phases through tests/acceptance/documents/submit_integration.py --gateway-newman. Real Gateway/S01/S04, API-038 and Service JWT/API-039 for DOCUMENT_AUTHOR; controlled SQL VERIFIED grants only. No production onboarding or S02 proof. Repository-free Submit fails closed. Environments/raw credentials remain temporary.\nCurrent real-service slice: run only folder 06 Live Submit with tests/acceptance/documents/submit_newman.py. Earlier folders remain controlled-fixture regression and are not live onboarding evidence.",
+      "item": [
+        {
+          "name": "Submit · 01 Scoped submit",
+          "item": [
+            {
+              "name": "01 Login Developer through Gateway",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/auth/login",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"email\": \"{{email}}\", \"password\": \"{{password}}\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Real S01 login yields JWT', () => { pm.response.to.have.status(200); const b=pm.response.json(); pm.expect(b.code).to.eql('LOGIN_SUCCEEDED'); pm.expect(typeof b.data.accessToken).to.eql('string'); pm.variables.set('accessToken', b.data.accessToken); });",
+                      "pm.test('Login is not cached', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "02 S01 effective Developer context through Gateway",
+              "request": {
+                "method": "GET",
+                "url": "{{gatewayUrl}}/api/v1/users/me/access-context",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  }
+                ]
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Scope comes from S01 authority', () => { pm.response.to.have.status(200); const d=pm.response.json().data; pm.expect(d.identityId).to.eql(pm.environment.get('actorId')); pm.expect(d.workspaceGrants.some(g => g.permissions.includes('DOCUMENT_AUTHOR'))).to.eql(true); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "03 Submit Draft through Gateway",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-first"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Atomic submit result and typed success data', () => { pm.response.to.have.status(200); const b=pm.response.json(); pm.expect(b.code).to.eql('DOCUMENT_SUBMITTED'); pm.expect(Object.keys(b).sort()).to.eql(['code','data','message']); pm.expect(b.data.versionId).to.eql(pm.environment.get('newmanVersionId')); pm.expect(b.data.state).to.eql('IN_REVIEW'); pm.expect(b.data.reviewStage).to.eql('STAFF_REVIEW'); pm.expect(b.data.revision).to.eql(1); pm.expect(b.data.sourceBinding.repositoryConnectionId).to.eql(pm.environment.get('newmanRepositoryId')); pm.expect(b.data.sourceBinding.headSha).to.eql('a'.repeat(40)); pm.expect(b.data.sourceBinding.targetKind).to.eql('TRACKED_BRANCH'); pm.expect(b.data.sourceBinding.targetRef).to.eql('refs/heads/main'); pm.variables.set('originalSubmitBody', pm.response.text()); pm.variables.set('originalSubmitEtag', pm.response.headers.get('ETag')); });",
+                      "pm.test('ETag no-store and correlation survive Gateway', () => { pm.expect(pm.response.headers.get('ETag')).to.eql(String.fromCharCode(34)+pm.environment.get('newmanVersionId')+':revision-1'+String.fromCharCode(34)); pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'); pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv143-newman'); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "04 Exact replay retains original receipt",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-first"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Replay returns exact body and ETag', () => { pm.response.to.have.status(200); pm.expect(pm.response.text()).to.eql(pm.variables.get('originalSubmitBody')); pm.expect(pm.response.headers.get('ETag')).to.eql(pm.variables.get('originalSubmitEtag')); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "05 Changed payload conflicts",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-first"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"note\": \"changed\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('HTTP 409 and stable IDEMPOTENCY_CONFLICT', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_CONFLICT'); });",
+                      "pm.test('RFC 9457 with correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); const p=pm.response.json(); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv143-newman'); pm.expect(p.status).to.eql(pm.response.code); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "06 Stale ETag denied",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-check"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('HTTP 412 and stable REVISION_CONFLICT', () => { pm.response.to.have.status(412); pm.expect(pm.response.json().code).to.eql('REVISION_CONFLICT'); });",
+                      "pm.test('RFC 9457 with correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); const p=pm.response.json(); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv143-newman'); pm.expect(p.status).to.eql(pm.response.code); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "07 Cannot submit IN_REVIEW again",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-1\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-check"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('HTTP 409 and stable STATE_TRANSITION_FORBIDDEN', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().code).to.eql('STATE_TRANSITION_FORBIDDEN'); });",
+                      "pm.test('RFC 9457 with correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); const p=pm.response.json(); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv143-newman'); pm.expect(p.status).to.eql(pm.response.code); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "08 If-Match required",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{draftVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-check"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('HTTP 428 and stable PRECONDITION_REQUIRED', () => { pm.response.to.have.status(428); pm.expect(pm.response.json().code).to.eql('PRECONDITION_REQUIRED'); });",
+                      "pm.test('RFC 9457 with correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); const p=pm.response.json(); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv143-newman'); pm.expect(p.status).to.eql(pm.response.code); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "09 Idempotency-Key required",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{draftVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{draftVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('HTTP 400 and stable INVALID_REQUEST', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST'); });",
+                      "pm.test('RFC 9457 with correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); const p=pm.response.json(); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv143-newman'); pm.expect(p.status).to.eql(pm.response.code); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "10 Unknown body field denied",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{draftVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{draftVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-check"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"state\": \"APPROVED\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('HTTP 400 and stable INVALID_REQUEST', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST'); });",
+                      "pm.test('RFC 9457 with correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); const p=pm.response.json(); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv143-newman'); pm.expect(p.status).to.eql(pm.response.code); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "11 Persisted evidence required",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{noEvidenceVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{noEvidenceVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-check"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('HTTP 422 and stable SUBMIT_EVIDENCE_REQUIRED', () => { pm.response.to.have.status(422); pm.expect(pm.response.json().code).to.eql('SUBMIT_EVIDENCE_REQUIRED'); });",
+                      "pm.test('RFC 9457 with correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); const p=pm.response.json(); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv143-newman'); pm.expect(p.status).to.eql(pm.response.code); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "12 Cross tenant hidden",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{foreignVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{foreignVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-check"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('HTTP 404 and stable DOCUMENT_VERSION_NOT_FOUND', () => { pm.response.to.have.status(404); pm.expect(pm.response.json().code).to.eql('DOCUMENT_VERSION_NOT_FOUND'); });",
+                      "pm.test('RFC 9457 with correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); const p=pm.response.json(); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv143-newman'); pm.expect(p.status).to.eql(pm.response.code); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "13 Cross workspace denied",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{wrongWorkspaceVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{wrongWorkspaceVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-check"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('HTTP 403 and stable FORBIDDEN_SCOPE', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().code).to.eql('FORBIDDEN_SCOPE'); });",
+                      "pm.test('RFC 9457 with correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); const p=pm.response.json(); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv143-newman'); pm.expect(p.status).to.eql(pm.response.code); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "14 PENDING repository grant denied",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{pendingVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{pendingVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-check"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('HTTP 403 and stable FORBIDDEN_SCOPE', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().code).to.eql('FORBIDDEN_SCOPE'); });",
+                      "pm.test('RFC 9457 with correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); const p=pm.response.json(); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv143-newman'); pm.expect(p.status).to.eql(pm.response.code); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "15 Gateway denies anonymous Submit; RFC body is external dependency",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{draftVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{draftVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-anonymous"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Gateway requires authenticated identity', () => { pm.response.to.have.status(401); pm.expect(pm.response.headers.get('WWW-Authenticate')).to.include('Bearer'); pm.expect(pm.response.headers.get('X-Correlation-ID')).to.eql('liv143-newman'); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Repository-free Submit fails closed",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{repositoryFreeVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{repositoryFreeVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-fresh-failure"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Fresh authorization fails closed', () => { pm.response.to.have.status(503); const b=pm.response.json(); pm.expect(b.code).to.eql('AUTHORIZATION_UNAVAILABLE'); pm.expect(b.status).to.eql(503); });",
+                      "pm.test('Problem media and correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().correlationId).to.eql('liv143-newman'); });"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Submit · 02 Return and resubmit",
+          "item": [
+            {
+              "name": "16 Existing Staff Return prepares resubmission",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/staff-decisions",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-1\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-return"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise before resubmitting\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Existing API-120 returns same version to Draft', () => { pm.response.to.have.status(200); const b=pm.response.json(); pm.expect(b.code).to.eql('STAFF_REVIEW_RECORDED'); pm.expect(b.data.versionId).to.eql(pm.environment.get('newmanVersionId')); pm.expect(b.data.state).to.eql('DRAFT'); pm.expect(b.data.reviewStage).to.eql(null); pm.expect(b.data.revision).to.eql(2); }); pm.variables.set('staffReturnBody',pm.response.text()); pm.variables.set('staffReturnEtag',pm.response.headers.get('ETag'));",
+                      "pm.test('Return is not cached', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "17 Resubmit starts Staff Review again",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-2\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-resubmit"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Resubmit keeps same version and restarts Staff Review', () => { pm.response.to.have.status(200); const b=pm.response.json(); pm.expect(b.code).to.eql('DOCUMENT_SUBMITTED'); pm.expect(b.data.versionId).to.eql(pm.environment.get('newmanVersionId')); pm.expect(b.data.state).to.eql('IN_REVIEW'); pm.expect(b.data.reviewStage).to.eql('STAFF_REVIEW'); pm.expect(b.data.revision).to.eql(3); pm.variables.set('resubmittedBody',pm.response.text()); pm.variables.set('resubmittedEtag',pm.response.headers.get('ETag')); });",
+                      "pm.test('Resubmit returns ETag and no-store', () => { pm.expect(pm.response.headers.get('ETag')).to.eql(String.fromCharCode(34)+pm.environment.get('newmanVersionId')+':revision-3'+String.fromCharCode(34)); pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "18 Resubmit replay preserves receipt",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-2\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-resubmit"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Resubmit replay preserves body and ETag', () => { pm.response.to.have.status(200); pm.expect(pm.response.text()).to.eql(pm.variables.get('resubmittedBody')); pm.expect(pm.response.headers.get('ETag')).to.eql(pm.variables.get('resubmittedEtag')); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Review repository-free document fails closed",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{repositoryFreeVersionId}}/staff-decisions",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{repositoryFreeVersionId}}:revision-1\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-free-review"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"decision\":\"RETURN_FOR_REVISION\",\"feedback\":\"Revise before resubmitting\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Expected review outcome', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_UNAVAILABLE'); });",
+                      "pm.test('Problem contract and correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(503); pm.expect(pm.response.json().correlationId).to.eql('liv143-newman'); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Staff Return replay requires fresh authorization and keeps receipt",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/staff-decisions",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-1\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-return"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise before resubmitting\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Expected review outcome', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().code).to.eql('STAFF_REVIEW_RECORDED'); });",
+                      "pm.test('Original Return receipt and ETag preserved', () => { pm.expect(pm.response.text()).to.eql(pm.variables.get('staffReturnBody')); pm.expect(pm.response.headers.get('ETag')).to.eql(pm.variables.get('staffReturnEtag')); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Fresh ALLOW cannot bypass missing S02 adapter",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/staff-decisions",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-3\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-source-guard"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"decision\":\"PASS\",\"evidenceRefs\":[\"{{newmanEvidenceId}}\"]}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Expected review outcome', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().code).to.eql('SOURCE_VALIDATION_UNAVAILABLE'); });",
+                      "pm.test('Problem contract and correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(503); pm.expect(pm.response.json().correlationId).to.eql('liv143-newman'); });"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Submit · 03 Revoked role",
+          "item": [
+            {
+              "name": "16 Revoked Developer cannot mutate",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{draftVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{draftVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-check"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('HTTP 403 and stable FORBIDDEN_SCOPE', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().code).to.eql('FORBIDDEN_SCOPE'); });",
+                      "pm.test('RFC 9457 with correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); const p=pm.response.json(); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv143-newman'); pm.expect(p.status).to.eql(pm.response.code); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "17 Revoked Developer cannot replay",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-first"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('HTTP 403 and stable FORBIDDEN_SCOPE', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().code).to.eql('FORBIDDEN_SCOPE'); });",
+                      "pm.test('RFC 9457 with correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); const p=pm.response.json(); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv143-newman'); pm.expect(p.status).to.eql(pm.response.code); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "03 Revoked role denies Staff new decision",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/staff-decisions",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-3\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-review-denied"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"decision\":\"RETURN_FOR_REVISION\",\"feedback\":\"Revise before resubmitting\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Review fails closed', () => { pm.response.to.have.status(403); const b=pm.response.json(); pm.expect(b.code).to.eql('REVIEW_FORBIDDEN'); pm.expect(b.status).to.eql(403); pm.expect(b.correlationId).to.eql('liv143-newman'); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "03 Revoked role denies Staff replay",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/staff-decisions",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-1\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-return"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"decision\":\"RETURN_FOR_REVISION\",\"feedback\":\"Revise before resubmitting\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Review fails closed', () => { pm.response.to.have.status(403); const b=pm.response.json(); pm.expect(b.code).to.eql('REVIEW_FORBIDDEN'); pm.expect(b.status).to.eql(403); pm.expect(b.correlationId).to.eql('liv143-newman'); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); });"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Submit · 04 S01 unavailable",
+          "item": [
+            {
+              "name": "18 S01 outage denies mutation",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{draftVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{draftVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-check"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('HTTP 503 and stable AUTHORIZATION_UNAVAILABLE', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_UNAVAILABLE'); });",
+                      "pm.test('RFC 9457 with correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); const p=pm.response.json(); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv143-newman'); pm.expect(p.status).to.eql(pm.response.code); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "19 S01 outage denies replay",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-first"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('HTTP 503 and stable AUTHORIZATION_UNAVAILABLE', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_UNAVAILABLE'); });",
+                      "pm.test('RFC 9457 with correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); const p=pm.response.json(); ['type','title','detail','instance','code','correlationId'].forEach(k => pm.expect(p[k]).to.be.a('string').and.not.empty); pm.expect(p.correlationId).to.eql('liv143-newman'); pm.expect(p.status).to.eql(pm.response.code); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "04 S01 unavailable denies Staff new decision",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/staff-decisions",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-3\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-review-denied"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"decision\":\"RETURN_FOR_REVISION\",\"feedback\":\"Revise before resubmitting\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Review fails closed', () => { pm.response.to.have.status(503); const b=pm.response.json(); pm.expect(b.code).to.eql('AUTHORIZATION_UNAVAILABLE'); pm.expect(b.status).to.eql(503); pm.expect(b.correlationId).to.eql('liv143-newman'); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "04 S01 unavailable denies Staff replay",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/staff-decisions",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-1\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-return"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"decision\":\"RETURN_FOR_REVISION\",\"feedback\":\"Revise before resubmitting\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Review fails closed', () => { pm.response.to.have.status(503); const b=pm.response.json(); pm.expect(b.code).to.eql('AUTHORIZATION_UNAVAILABLE'); pm.expect(b.status).to.eql(503); pm.expect(b.correlationId).to.eql('liv143-newman'); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); });"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Submit · 05 Review workload unavailable",
+          "item": [
+            {
+              "name": "Invalid workload denies new review",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/staff-decisions",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-3\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-bad-workload"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"decision\":\"RETURN_FOR_REVISION\",\"feedback\":\"Revise before resubmitting\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Expected review outcome', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_UNAVAILABLE'); });",
+                      "pm.test('Problem contract and correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(503); pm.expect(pm.response.json().correlationId).to.eql('liv143-newman'); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Invalid workload denies Staff Return replay",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/staff-decisions",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-1\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-return"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"decision\": \"RETURN_FOR_REVISION\", \"feedback\": \"Revise before resubmitting\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Expected review outcome', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().code).to.eql('AUTHORIZATION_UNAVAILABLE'); });",
+                      "pm.test('Problem contract and correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(503); pm.expect(pm.response.json().correlationId).to.eql('liv143-newman'); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Bad workload denies new Submit",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-3\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-fresh-failure"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Fresh authorization fails closed', () => { pm.response.to.have.status(503); const b=pm.response.json(); pm.expect(b.code).to.eql('AUTHORIZATION_UNAVAILABLE'); pm.expect(b.status).to.eql(503); });",
+                      "pm.test('Problem media and correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().correlationId).to.eql('liv143-newman'); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Bad workload denies Submit replay",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{newmanVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-newman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{newmanVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "nm-first"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('Fresh authorization fails closed', () => { pm.response.to.have.status(503); const b=pm.response.json(); pm.expect(b.code).to.eql('AUTHORIZATION_UNAVAILABLE'); pm.expect(b.status).to.eql(503); });",
+                      "pm.test('Problem media and correlation', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().correlationId).to.eql('liv143-newman'); });"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Submit · 06 Live Submit",
+          "description": "Real configured Gateway/S01/S02/S04 only. No seed, fixture authority or request skipping. A fresh unused Draft/key is required to prove a new Submit; reruns prove replay. DB/restart/RETURN-resubmit evidence is separate. Requires private live* environment values.",
+          "item": [
+            {
+              "name": "Login real Developer",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/auth/login",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-newman"
+                  }
+                ],
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"email\":\"{{liveEmail}}\",\"password\":\"{{livePassword}}\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Real S01 login',()=>{pm.response.to.have.status(200); const b=pm.response.json(); pm.expect(b.data.accessToken).to.be.a('string').and.not.empty; pm.collectionVariables.set('liveToken',b.data.accessToken);});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Inspect effective Developer scope",
+              "request": {
+                "method": "GET",
+                "url": "{{gatewayUrl}}/api/v1/users/me/access-context",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-newman"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Effective author grant',()=>{pm.response.to.have.status(200); const d=pm.response.json().data; pm.expect(d.tenantId).to.eql(pm.environment.get('liveTenantId')); pm.expect(d.workspaceGrants.some(g=>g.workspaceId===pm.environment.get('liveWorkspaceId')&&g.roles.includes('DEVELOPER')&&g.permissions.includes('DOCUMENT_AUTHOR')&&g.repositoryIds.includes(pm.environment.get('liveRepositoryId')))).to.eql(true);});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Submit Draft with actual persisted binding",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{liveVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-newman"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "{{liveSubmitEtag}}"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{liveSubmitKey}}"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"note\":\"LIV-143 live Newman\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Submit or exact existing replay',()=>{pm.response.to.have.status(200); const b=pm.response.json(); pm.expect(b.code).to.eql('DOCUMENT_SUBMITTED'); pm.expect(b.data.versionId).to.eql(pm.environment.get('liveVersionId')); pm.expect(b.data.reviewStage).to.eql('STAFF_REVIEW'); pm.expect(b.data.sourceBinding.headSha).to.eql(pm.environment.get('liveHeadSha')); pm.expect(b.data.sourceBinding.configRevision).to.eql(pm.environment.get('liveConfigRevision')); pm.variables.set('liveOriginalBody',pm.response.text()); pm.variables.set('liveOriginalEtag',pm.response.headers.get('ETag'));});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Exact replay",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{liveVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-newman"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "{{liveSubmitEtag}}"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{liveSubmitKey}}"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"note\":\"LIV-143 live Newman\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Original response and ETag',()=>{pm.response.to.have.status(200); pm.expect(pm.response.text()).to.eql(pm.variables.get('liveOriginalBody')); pm.expect(pm.response.headers.get('ETag')).to.eql(pm.variables.get('liveOriginalEtag'));});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Changed payload with same key",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{liveVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-newman"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "{{liveSubmitEtag}}"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{liveSubmitKey}}"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"note\":\"Changed live Newman note\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Idempotency conflict',()=>{pm.response.to.have.status(409); pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_CONFLICT');});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "New key with stale ETag",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{liveVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-newman"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "{{liveSubmitEtag}}"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{liveSubmitKey}}-stale"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"note\":\"LIV-143 live Newman\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Stale revision denied',()=>{pm.response.to.have.status(412); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');});"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Submit · 07 Live Guards",
+          "description": "Read-only rejection checks against dedicated negative records and real S01/S02/S04. No skip or pre-request scripts. Gateway 401 empty Problem envelope is a known separate contract finding; direct S04 must return typed Problems. Concurrency, DB readback and explicit outages use tests/acceptance/documents/submit_guards.py.",
+          "item": [
+            {
+              "name": "Login real Developer",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/auth/login",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-newman"
+                  }
+                ],
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"email\":\"{{liveEmail}}\",\"password\":\"{{livePassword}}\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Real S01 login',()=>{pm.response.to.have.status(200); const b=pm.response.json(); pm.expect(b.data.accessToken).to.be.a('string').and.not.empty; pm.collectionVariables.set('liveToken',b.data.accessToken);});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Missing JWT",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardBaseVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Authentication denied; Gateway Problem envelope tracked separately',()=>{pm.response.to.have.status(401);});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Malformed JWT",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardBaseVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer invalid-local-test"
+                  }
+                ],
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Authentication denied; Gateway Problem envelope tracked separately',()=>{pm.response.to.have.status(401);});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Invalid JWT signature",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardBaseVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer invalid.signature.value"
+                  }
+                ],
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Authentication denied; Gateway Problem envelope tracked separately',()=>{pm.response.to.have.status(401);});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "S04 direct missing JWT",
+              "request": {
+                "method": "POST",
+                "url": "{{liveS04Url}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardBaseVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(401); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(401); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "S04 direct malformed JWT",
+              "request": {
+                "method": "POST",
+                "url": "{{liveS04Url}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardBaseVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer invalid-local-test"
+                  }
+                ],
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(401); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(401); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "S04 direct invalid JWT",
+              "request": {
+                "method": "POST",
+                "url": "{{liveS04Url}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardBaseVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer invalid.signature.value"
+                  }
+                ],
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(401); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(401); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Missing If-Match",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(428); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(428); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Malformed If-Match",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "invalid"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Weak If-Match",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "W/\"etag\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Wildcard If-Match",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "*"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "ETag from another version",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardNoEvidenceVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(412); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(412); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Stale revision",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardBaseVersionId}}:revision-1\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(412); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(412); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Missing idempotency key",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardBaseVersionId}}:revision-0\""
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Invalid idempotency key",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardBaseVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "bad key"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Oversized idempotency key",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardBaseVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Missing body",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardBaseVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Malformed JSON",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardBaseVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Unknown field",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardBaseVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"unexpected\":true}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Invalid note type",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardBaseVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"note\":[]}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Oversized note",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardBaseVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"note\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(400); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(400); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Unsupported content type",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardBaseVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "text/plain"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardBaseVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(415); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(415); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Foreign tenant",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardForeignTenantVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardForeignTenantVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(404); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(404); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Foreign workspace",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardForeignWorkspaceVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardForeignWorkspaceVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(403); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(403); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Ungranted repository",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardUngrantedRepositoryVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardUngrantedRepositoryVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(403); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(403); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Missing evidence",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardNoEvidenceVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardNoEvidenceVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(422); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(422); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Missing source binding config",
+              "request": {
+                "method": "POST",
+                "url": "{{gatewayUrl}}/api/v1/document-versions/{{guardNoBindingVersionId}}/submit",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "liv143-live-guards"
+                  },
+                  {
+                    "key": "If-Match",
+                    "value": "\"{{guardNoBindingVersionId}}:revision-0\""
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "liv143-guards-postman"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{liveToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Typed denial',()=>{pm.response.to.have.status(422); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); pm.expect(pm.response.json().status).to.eql(422); pm.expect(pm.response.json().code).to.be.a('string').and.not.empty;});"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "developer-document__s01Base",
+      "value": "http://127.0.0.1:8081",
+      "type": "string"
+    },
+    {
+      "key": "developer-document__s02Base",
+      "value": "http://127.0.0.1:8082",
+      "type": "string"
+    },
+    {
+      "key": "developer-document__s04Base",
+      "value": "http://127.0.0.1:8080",
+      "type": "string"
+    },
+    {
+      "key": "developer-document__targetKind",
+      "value": "TRACKED_BRANCH",
+      "type": "string"
+    },
+    {
+      "key": "developer-document__targetRef",
+      "value": "refs/heads/main",
+      "type": "string"
+    },
+    {
+      "key": "developer-document__s04WorkloadSecret",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "developer-document__developerJwt",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "developer-document__tenantId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "developer-document__workspaceId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "developer-document__repositoryConnectionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "developer-document__collectionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "developer-document__outOfScopeDeveloperJwt",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "developer-document__draftContent",
+      "value": "# LIV-164 Draft ban đầu",
+      "type": "string"
+    },
+    {
+      "key": "developer-document__editedContent",
+      "value": "# LIV-164 Draft đã chỉnh sửa",
+      "type": "string"
+    }
+  ]
+}
