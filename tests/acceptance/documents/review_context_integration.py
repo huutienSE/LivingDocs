@@ -8,11 +8,11 @@ this is not S02 artifact retrieval, GitHub source validation, FE or authoring E2
 import sys
 import re
 from uuid import uuid4
-from submit_integration import ROOT, request
+from submit_integration import request
 from review_queue_integration import main
 
 API = "api116"
-COLLECTION = ROOT / "tests/postman/liv145-review-context.postman_collection.json"
+FUNCTION = "Review context"
 SCOPE = "Real Gateway/S01 JWT + API-038/S04 API-116 with canonical snapshots, metadata invalidation, wildcard scope checks and context ETag/Return/resubmit; SQL content/template/evidence/authority fixtures; no FE/S02/S03/artifact-reader proof"
 
 

@@ -15,6 +15,10 @@ import urllib.error
 import urllib.request
 import uuid
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from postman.run import project
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -44,8 +48,8 @@ def main():
         values['developerJwt'] = login['data']['accessToken']
     values['authoringStaffPassKey'] = 'liv118-authoring-pass-' + uuid.uuid4().hex
     # Reuse the merged authoring contract/assertions; exclude its unrelated out-of-scope role probe.
-    authoring = json.loads((root/'tests/postman/liv164-developer-document-e2e.postman_collection.json').read_text(encoding='utf-8-sig'))
-    review = json.loads((root/'tests/postman/liv118-review.postman_collection.json').read_text(encoding='utf-8-sig'))
+    authoring = project("authoring", "Developer document")
+    review = project("review", "Review decisions")
     extension = next(f for f in review['item'] if f['name'] == '08 Live authoring to Staff PASS')
     authoring['info']['name'] = 'LIV-118 real authoring to Staff PASS'
     authoring['item'] = authoring['item'][:3] + [extension]

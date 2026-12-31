@@ -7,6 +7,10 @@ import shutil
 import subprocess
 import tempfile
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from postman.run import suite_file
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -35,7 +39,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='liv143-newman-') as directory:
         report = Path(directory) / 'results.json'
         command = [npx, '--yes', 'newman@6.2.3', 'run',
-                   str(ROOT / 'tests/postman/liv143-submit.postman_collection.json'),
+                   str(suite_file("authoring", "Submit")),
                    '--folder', args.folder, '--environment', str(args.environment.resolve()),
                    '--ssl-extra-ca-certs', str(args.ca_file.resolve()), '--timeout-request', '30000',
                    '--timeout', '150000', '--reporters', 'json', '--reporter-json-export', str(report)]

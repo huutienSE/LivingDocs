@@ -29,13 +29,15 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from postman.run import suite_file
+
 ROOT = Path(__file__).resolve().parents[3]
 S01 = ROOT / "backend/identity-organization-service"
 S04 = ROOT / "backend/document-governance-service"
 GATEWAY = ROOT / "infrastructure/api-gateway"
 S02 = ROOT / "backend/repository-integration-service"
-COLLECTION = ROOT / "tests/postman/liv98-approval-read.postman_collection.json"
-LIVE_COLLECTION = ROOT / "tests/postman/liv98-approval-live.postman_collection.json"
 
 
 def java_executable():
@@ -77,8 +79,9 @@ def request(base, path, token=None, payload=None, headers=None):
         return response.status, dict(response.headers), json.loads(body) if body else None
 
 
-def run_newman(folder, variables, cli, temporary, collection_path=COLLECTION):
+def run_newman(folder, variables, cli, temporary, collection_path=None):
     """Keep credentials and raw Newman response data only in the temporary directory."""
+    collection_path = collection_path or suite_file("approval", "Manager reads")
     collection = json.loads(collection_path.read_text(encoding="utf-8"))
     expected = (len(collection["item"]) if folder is None
                 else len(next(group for group in collection["item"] if group["name"] == folder)["item"]))
@@ -238,6 +241,8 @@ def main():
         raise SystemExit("Build S01, S02, S04 and Gateway with mvn -B -ntp -DskipTests package first.")
     if args.newman and (args.newman_cli is None or not args.newman_cli.is_file() or shutil.which("node") is None):
         raise SystemExit("--newman requires Node and --newman-cli pointing to Newman 6.2.3 bin/newman.js")
+    read_suite = suite_file("approval", "Manager reads")
+    live_suite = suite_file("approval", "Manager live")
     report = {"startedAt": datetime.now(timezone.utc).isoformat(),
               "scope": "Real S01 Identity JWT + API-038 (with S01 -> S02 binding verification), real S02, real Gateway, "
                        "S04 API-122/123 on disposable PostgreSQL/Redis.",
@@ -246,8 +251,8 @@ def main():
                              "MANAGER_APPROVAL (no real Submit/API-120 PASS). Not production provisioning; the live "
                              "LIV-98 runner covers the real flow.",
               "infrastructure": "local" if args.local_pg_bin else "docker",
-              "artifactsSha256": {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
-                                  for path in [*jars, Path(__file__).resolve(), COLLECTION, LIVE_COLLECTION]},
+              "artifactsSha256": {(path.name if path in (read_suite, live_suite) else str(path.relative_to(ROOT))): hashlib.sha256(path.read_bytes()).hexdigest()
+                                  for path in [*jars, Path(__file__).resolve(), read_suite, live_suite]},
               "checks": [], "newman": []}
     processes, logs = [], []
     run_id = uuid4().hex[:12]
@@ -454,7 +459,7 @@ INSERT INTO document.approval_decisions(tenant_id,document_version_id,approver_i
             live = {"gatewayUrl": gateway, "managerToken": variables["managerToken"], "staffToken": variables["staffToken"],
                     "workspaceId": workspace, "repositoryConnectionId": repository, "versionId": older,
                     "waitingVersionId": staff_stage, "unknownVersionId": str(uuid4())}
-            report["newman"].append(run_newman(None, live, args.newman_cli, temp, LIVE_COLLECTION))
+            report["newman"].append(run_newman(None, live, args.newman_cli, temp, live_suite))
         check("Reads leave versions, decisions and audit unchanged", snapshot() == before)
 
         sql(f"UPDATE identity.workspace_role_assignments SET status='REVOKED', ended_at=now() WHERE workspace_membership_id='{membership['manager']}';")

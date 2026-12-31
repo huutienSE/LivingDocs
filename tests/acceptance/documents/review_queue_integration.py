@@ -22,12 +22,22 @@ from uuid import uuid4
 import zipfile
 from submit_integration import ROOT, S01, S04, GATEWAY, java_executable, command, free_port, request, run_newman
 
-COLLECTION = ROOT / "tests/postman/liv144-review-queue.postman_collection.json"
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from postman.run import suite_file
+
+REVIEW_FUNCTIONS = {
+    "api115": "Review queue", "api116": "Review context", "api121": "Review history",
+    "api117": "Read comments", "api118": "Create feedback", "api119": "Minor edits",
+}
 
 
 def main(scenario=None):
     api = scenario.API if scenario is not None else "api115"
-    collection_path = scenario.COLLECTION if scenario is not None else COLLECTION
+    function = REVIEW_FUNCTIONS[api]
+    if scenario is not None and scenario.FUNCTION != function:
+        raise ValueError("Mismatched review scenario")
+    collection_path = suite_file("review", function)
     parser = argparse.ArgumentParser(description=scenario.__doc__ if scenario is not None else __doc__)
     parser.add_argument("--newman-cli", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=S04 / f"target/{api}-s01-integration.json")
@@ -39,7 +49,7 @@ def main(scenario=None):
     report = {"preparedBy": "Codex", "startedAt": datetime.now(timezone.utc).isoformat(),
               "scope": "Real Gateway/S01 JWT + API-038/S04 API-115 and Submit/Return/resubmit; controlled SQL authority/Draft/severity fixtures; no FE/S02/S03 proof",
               "checks": [], "newman": [], "artifactsSha256": {
-                  str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
+                  (p.name if p == collection_path else str(p.relative_to(ROOT))): hashlib.sha256(p.read_bytes()).hexdigest()
                   for p in [*jars, Path(__file__), Path(__file__).with_name("submit_integration.py"), collection_path]}}
     if scenario is not None:
         report["scope"] = scenario.SCOPE

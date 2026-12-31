@@ -13,6 +13,10 @@ from types import SimpleNamespace
 from review_queue_live import LiveQueue
 from review_decision_live import StaffFlow
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from postman.run import suite_file
+
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
@@ -55,7 +59,7 @@ def main():
         ne.write_text(json.dumps({'values': [{'key': k, 'value': val} for k, val in nv.items()]}), encoding='utf-8')
         raw = Path(d) / 'raw-private.json'
         result = subprocess.run([shutil.which('npx.cmd') or 'npx', '--yes', 'newman@6.2.3', 'run',
-            'tests/postman/liv118-review-live-negative.postman_collection.json', '-e', str(ne),
+            str(suite_file("review", "Review live negatives")), '-e', str(ne),
             '--ssl-extra-ca-certs', str(a.ca_file), '--timeout-request', '40000', '--reporters', 'json',
             '--reporter-json-export', str(raw)], capture_output=True, timeout=180)
         run = json.loads(raw.read_text(encoding='utf-8'))['run']

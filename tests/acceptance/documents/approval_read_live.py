@@ -20,8 +20,11 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from postman.run import suite_file
+
 ROOT = Path(__file__).resolve().parents[3]
-COLLECTION = ROOT / "tests/postman/liv98-approval-live.postman_collection.json"
 REQUIRED = ("s01Base", "gatewayUrl", "directS04Url", "managerEmail", "managerPassword", "staffEmail", "staffPassword",
             "developerEmail", "developerPassword", "tenantId", "workspaceId", "repositoryConnectionId", "collectionId",
             "targetRef")
@@ -221,6 +224,7 @@ COMMIT;"""
 
 
 def run_newman(runner, version, waiting, ca_file):
+    collection_path = suite_file("approval", "Manager live")
     npx = shutil.which("npx.cmd") or shutil.which("npx")
     if not npx:
         raise RuntimeError("Node/npm npx is required")
@@ -232,7 +236,7 @@ def run_newman(runner, version, waiting, ca_file):
                   "versionId": version, "waitingVersionId": waiting, "unknownVersionId": str(uuid4())}
         environment.write_text(json.dumps({"values": [{"key": k, "value": v, "enabled": True} for k, v in values.items()]}),
                                encoding="utf-8")
-        command = [npx, "--yes", "newman@6.2.3", "run", str(COLLECTION), "--environment", str(environment),
+        command = [npx, "--yes", "newman@6.2.3", "run", str(collection_path), "--environment", str(environment),
                    "--timeout-request", "40000", "--timeout", "240000", "--reporters", "json", "--reporter-json-export", str(raw)]
         if ca_file:
             command[5:5] = ["--ssl-extra-ca-certs", str(ca_file.resolve())]
@@ -240,12 +244,12 @@ def run_newman(runner, version, waiting, ca_file):
         if not raw.exists():
             raise RuntimeError("Newman did not produce a report; raw diagnostics suppressed")
         run = json.loads(raw.read_text(encoding="utf-8-sig"))["run"]
-        expected = len(json.loads(COLLECTION.read_text(encoding="utf-8"))["item"])
+        expected = len(json.loads(collection_path.read_text(encoding="utf-8"))["item"])
         runner.report["newman"] = {"exitCode": result.returncode, "stats": run["stats"], "failureCount": len(run["failures"]),
             "checks": [{"name": e["item"]["name"], "status": e.get("response", {}).get("code"),
                         "assertions": [{"name": a["assertion"], "passed": not a.get("error")} for a in e.get("assertions", [])]}
                        for e in run["executions"]],
-            "collectionSha256": hashlib.sha256(COLLECTION.read_bytes()).hexdigest()}
+            "collectionSha256": hashlib.sha256(collection_path.read_bytes()).hexdigest()}
         runner.check("Newman real approval-read assertions", result.returncode == 0 and not run["failures"]
                      and run["stats"]["requests"]["total"] == expected and run["stats"]["assertions"]["total"] >= 2 * expected)
 

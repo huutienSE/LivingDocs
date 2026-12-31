@@ -7,12 +7,12 @@ import sys
 import time
 from urllib.error import URLError
 from uuid import uuid4
-from submit_integration import ROOT, request
+from submit_integration import request
 from review_queue_integration import main
 
 API = "api118"
 NEEDS_RESTART = True
-COLLECTION = ROOT / "tests/postman/liv148-review-comments-create.postman_collection.json"
+FUNCTION = "Create feedback"
 SCOPE = "Real Gateway/S01 JWT/API-038/S04 API-118 create and API-117 readback/PostgreSQL/Redis; atomic audit rollback, actual restart, historical anchor, explicit API-120 Return and revocation; controlled SQL authority/Draft/content fixtures; no FE/remap/AI/S02 proof"
 
 

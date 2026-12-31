@@ -8,12 +8,12 @@ import time
 from urllib.error import URLError, HTTPError
 from urllib.request import Request, urlopen
 from uuid import uuid4
-from submit_integration import ROOT, request
+from submit_integration import request
 from review_queue_integration import main
 
 API="api119"
 NEEDS_RESTART=True
-COLLECTION=ROOT/"tests/postman/liv149-staff-minor-edits.postman_collection.json"
+FUNCTION = "Minor edits"
 SCOPE="Real S01 JWT/API-038/API-039 Service JWT + Gateway/S04 API-119/PostgreSQL/Redis; correction readback through API-116/117/121, atomic rollback, actual restart, Return/resubmit and editor evidence; SQL authority/Draft/source/content fixtures; no Manager API-124/live S02/FE proof"
 ORIGINAL="# Guide\n\nUsers signn in with email.\n\nOther paragraph remains.\n"
 FIRST=ORIGINAL.replace("signn","sign")
