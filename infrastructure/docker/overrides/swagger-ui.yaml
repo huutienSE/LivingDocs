@@ -17,4 +17,4 @@ services:
         ]
       URLS_PRIMARY_NAME: "S01 - Identity"
     volumes:
-      - ../../contracts/openapi:/usr/share/nginx/html/specs:ro
+      - ../../../contracts/openapi:/usr/share/nginx/html/specs:ro
