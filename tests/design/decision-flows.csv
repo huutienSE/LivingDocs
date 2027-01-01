@@ -1,0 +1,36 @@
+ID,Group,Condition or state,Action,Expected invariant,Reference,New execution
+FLOW-01,Grant,"Lead, active same-workspace Developer, valid binding",Request grant,PENDING only. No business rights until independent verification.,LIV-162-GRANT-REQUEST,NOT RUN
+FLOW-02,Grant,"Lead, active Staff or Manager, same workspace","Repeat for each permitted role, then use own membership",Subject and actor correct. Duplicate active or pending grant rejected.,LIV-162-GRANT-REQUEST,NOT RUN
+FLOW-03,Grant,"Different tenant, workspace, inactive member or wrong binding",Request delegated grant per invalid condition,Reject each with no new grant or effective permission.,LIV-162-GRANT-REQUEST,NOT RUN
+FLOW-04,Grant,Requester also holds Owner authority,Verify own request,No grant activation. Check denial audit.,LIV-162-GRANT-VERIFY,NOT RUN
+FLOW-05,Grant,Independent authorized Owner,Verify pending grant,One effective grant for the intended recipient only.,LIV-162-GRANT-VERIFY,NOT RUN
+FLOW-06,F-08,"Current actor, fresh revision, valid refs",PUT trackedBranches then read configuration,Same normalized refs and authoritative revision. No unrelated changes.,API-057 API-058,NOT RUN
+FLOW-07,F-08,Stale revision and different desired branch set,Submit stale update and reload,Conflict. Never silently overwrite or automatically retry stale intent.,API-058,NOT RUN
+FLOW-08,F-07,"Authorized author, valid sections and placeholders",Create structured template and read it back,Correct type and version. No silent loss of input or unrelated free-form text.,API-139 API-140,NOT RUN
+FLOW-09,GF1,"Developer, valid repository grant and pinned SHA","Create document, version and exact source links",Read back version and mapping. Persist intended scope only.,API-100 API-105 API-170,NOT RUN
+FLOW-10,GF1,"Draft, valid revision",Submit for review,Same version assigned to Staff stage. Audit links submitter.,API-113,NOT RUN
+FLOW-11,GF1,Draft or pending Staff,Publish or attempt final approval,Deny invalid edge. No publication event.,API-124 API-127,NOT RUN
+FLOW-12,GF1,"Staff stage, independent reviewer",Return for revision with required feedback,Author may revise. No manager bypass or active approval remains.,API-120,NOT RUN
+FLOW-13,F-11,"Staff stage, no eligible Manager",Staff PASS then read document,"Wait safely at Manager stage. Preserve version ID, revision and hash.",API-120 API-123,NOT RUN
+FLOW-14,F-11,Author or actor prohibited by independence rule,Attempt final approval,Deny. Verify absence of approval and unchanged content.,API-124,NOT RUN
+FLOW-15,F-11,"Same version, new eligible independent Manager","Recheck authority, approve, publish once","Same approved ID and hash across API, UI, audit and published event.",API-124 API-127,NOT RUN
+FLOW-16,GF1,"Approval revoked, stale content or invalid stage",Attempt publication,Reject each independently. No new publication.,API-127,NOT RUN
+FLOW-17,GF1,Manager stage,"Return to Staff or Developer, or reject with required reason",Check documented target for each decision and fresh approval before publish.,API-124,NOT RUN
+FLOW-18,GF2,"Valid signed PR, tracked base, pinned head",Deliver preview once,Preview evidence only. No official mutation or draft.,API-068 API-078,NOT RUN
+FLOW-19,GF2,"Bad signature, stale source or foreign repo",Submit disallowed change independently,No official job or disclosure. Separate authentication from currentness.,API-068 API-070,NOT RUN
+FLOW-20,GF2,PR closed or untracked push,Observe delivery and downstream admission,No official intent from PR close. No tracked source event from untracked push.,API-068,NOT RUN
+FLOW-21,GF2,Official tracked push with exact base and head,"Observe S02 outbox, Kafka, S03 inbox and analysis",One durable job. Verify Java and JS/JSX evidence versus production and test source.,API-068 API-078 API-081,NOT RUN
+FLOW-22,GF2,"Same delivery ID, then same event ID",Redeliver each under approved isolated controls,Deduplicate at both boundaries. No second job.,API-068,NOT RUN
+FLOW-23,F-03,Transient store outage before admission,Observe failed admission then recover,"No early offset acknowledgement. Alert fires, clears and a single job survives.",RepositorySourceChanged,NOT RUN
+FLOW-24,F-03,Malformed permanent event or accepted job failure,Exercise each fault separately,Observe configured invalid event and job failure policies. Keep valid later work recoverable.,RepositorySourceChanged,NOT RUN
+FLOW-25,F-02,"FILE linked, changed paths unrelated or METHOD symbol missing",Compare valid and disjoint coverage,Unrelated evidence cannot resolve target. No inferred FILE_SET support.,API-171,NOT RUN
+FLOW-26,GF2,Valid pinned evidence and current document,Retrieve scoped chunks then request real inference,"Record model digest, prompt, index, latency, citations and grounded edits.",API-168 API-164 API-166,NOT RUN
+FLOW-27,GF2,"Missing evidence, wrong citation, invalid quote or stale generation",Submit each invalid candidate separately,"No authoritative draft. Reject or abstain, preserve original document.",API-160 API-164,NOT RUN
+FLOW-28,GF2,Valid official evidence and independent review,Materialize and publish after approval,Exactly one draft. DocumentPublished reconciles the same mapped drift to RESOLVED.,API-160 API-127 API-083,NOT RUN
+FLOW-29,GF2,"Different SHA, workspace, version, target or uncovered link",Reconcile each wrong publication,Original drift stays unresolved. Replayed event has no second effect.,DocumentPublished,NOT RUN
+FLOW-30,Isolation,"Tenant A and B, pooled session reuse","Read or write scoped records, then remove context",No cross-tenant data. No stale session authority.,S01-S04 RLS,NOT RUN
+FLOW-31,Resilience,16 in-flight authority reads confirmed,Attempt request 17 and release the first 16,"HTTP 503 for extra call, exactly 16 upstream calls and 16 successful originals.",GitHubAuthorizationHttpTests.java:555,NOT RUN
+FLOW-32,Operations,Approved disposable data and verified archive,Restore backup and exercise compatible image rollback,Compare schema and record checksums. Keep migration and operational rollback separate.,M2 recovery,NOT RUN
+FLOW-33,Operations,Gateway replicas on single-node cluster,"Resolve DNS, observe traffic, rolling update and one failure","Readiness, continuity and metrics per instance. No host HA claim.",LD-D14,NOT RUN
+FLOW-34,Operations,Known problem on private alert receiver,"Observe firing, delivery and recovery","Confirm sanitized alert and resolution, compare timestamps.",Monitoring,NOT RUN
+FLOW-35,AI,Reviewed evaluation set and frozen expected edits,Rate per-case correctness and source traceability,"Publish numerator, denominator and abstentions. A single demo cannot establish accuracy.",NFR-AI-001 NFR-AI-002,NOT RUN
