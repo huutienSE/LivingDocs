@@ -1,5 +1,13 @@
 # Testing LivingDocs
 
+Read the [Core test strategy](testing/test-strategy.md) for the risks, responsibilities and evidence required for a release. The [test design](testing/test-design.md) explains how to review a partition, reproduce a request and interpret the result.
+
+| Review task | Start here |
+| --- | --- |
+| Find an operation, input rule or decision | [Functions](../tests/design/core-functions.csv) · [Inputs](../tests/design/core-inputs.csv) · [Decision flows](../tests/design/decision-flows.csv) |
+| Inspect one boundary or its equivalence class | [Boundary points](../tests/design/core-boundaries.csv) · [Partitions](../tests/design/equivalence-partitions.csv) |
+| Compare a request with the original control | [Controls](../tests/design/nominal-inputs.csv) · [Case matrix](../tests/design/bva-test-matrix.csv) · [Static Postman collection](../tests/postman/collections/boundary-value-analysis.postman_collection.json) |
+
 ## Automated checks
 
 Run from the repository root with Python 3.12 and PyYAML. Use the versions in [the Flow 2 requirements](../tests/requirements-flow2.txt) for Kafka and JSON Schema. Full contract discovery also requires an RFC 3339 format checker (tested with `rfc3339-validator` 0.1.4). Without it, the date-time validator can accept invalid publication timestamps. Platform CI selects the C1 contract suite separately. The secret check reads the Git index.
@@ -26,10 +34,11 @@ python3 -B -m unittest discover -s tests/infrastructure -p test_kafka_observabil
 
 **Use disposable fixtures.** Registration, publishing, branch changes, grants and recovery scenarios can write data or interrupt a dependency. Never run a whole module against a shared stack. The [ten modules](../tests/postman/collections/) group functions for discovery. Each function retains its own credentials, defaults, hooks, prerequisites and execution order.
 
-From the repository root, Python 3.12 can check the CLI offline. Only the last command below creates a file. It prints the path to a private, standalone collection for Postman Desktop or Newman.
+From the repository root, use Python 3.12 and Node 24 for the offline checks. The final command prints the path to a private, standalone collection for Postman Desktop or Newman.
 
 ```sh
-python3 -B -m unittest discover -s tests/postman -p test_run.py
+python3 -B -m unittest discover -s tests/postman -p 'test_*.py'
+python3 -B tests/postman/run.py bva --case TC-BVA-122-02-11 --dry-run
 python3 -B tests/postman/run.py regression --dry-run
 python3 -B tests/postman/run.py acceptance --dry-run
 python3 -B tests/postman/run.py test --module approval --function "Manager reads" --dry-run
@@ -95,6 +104,16 @@ For `regression` and `acceptance`, pass `--plan` with a private JSON array. Each
 Runner names are `submit`, `queue`, `context`, `history`, `comments`, `feedback`, `correction` and `approval`. Each runs the existing integration harness. A failed, partial or skipped step stops later steps. A conditional skip that omits a request is reported as partial coverage of the selection. Summaries contain counts and status only. Acceptance reports external checkpoints separately and returns nonzero for outstanding manual evidence. Verify GF1 in the browser with distinct actors and a published version. GF2 needs a continuous webhook, job, real inference, draft, publication and resolution of the same drift. Preserve prior Owner decisions separately from a new run.
 
 ### Boundary values and regression
+
+**For full collection runs**, import the [boundary collection](../tests/postman/collections/boundary-value-analysis.postman_collection.json) and a private copy of the [shared environment](../tests/postman/environments/core-bva.postman_environment.json). Follow the [fixture and import guide](testing/test-design.md#isolated-execution) before sending anything. The 24 operation folders contain 312 reads and 130 writes. The shared environment defaults to READ with isolation unconfirmed. An authorized REGRESSION run uses distinct collision keys. Keep strict single-case evidence separate.
+
+Preview all 442 cases and the seven-sheet report offline. CI validates the design and report logic without sending live requests.
+
+```sh
+python3 -B tests/postman/run.py bva --all --dry-run --report "$HOME/LivingDocs-BVA-reports"
+```
+
+**For existing regression runs**, the identity and approval modules retain two data-driven templates with 22 and 12 iterations respectively. Count these 34 trials separately from the static cases. The controls, fixtures and covered partitions differ.
 
 Use both endpoints, the two adjacent integers on **each** side, and the midpoint. For a fractional midpoint use both neighboring integers. Deduplicate overlapping values while retaining their labels. Only the selected boundary function receives iteration data. Existing CI selections do not run the additional boundary folders.
 
