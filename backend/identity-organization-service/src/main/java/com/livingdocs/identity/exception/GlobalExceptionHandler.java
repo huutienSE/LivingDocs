@@ -27,6 +27,7 @@ import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -174,6 +175,15 @@ public class GlobalExceptionHandler {
             IdentityAlreadyExistsException ex, HttpServletRequest request) {
         return problem(HttpStatus.CONFLICT, IdentityAlreadyExistsException.CODE,
                 "Identity already exists", "An identity already exists for this email", request);
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ProblemDetail> methodValidation(HandlerMethodValidationException ex,
+                                                         HttpServletRequest request) {
+        if (ex.isForReturnValue()) {
+            return internalError(request);
+        }
+        return invalidRequest(ex, request);
     }
 
     @ExceptionHandler({MethodArgumentNotValidException.class, ConstraintViolationException.class,
